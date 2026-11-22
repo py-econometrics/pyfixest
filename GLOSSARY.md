@@ -43,6 +43,12 @@ form.
 _Avoid_: model object, fitted result, estimation result, Fixest object, model
 (for the object)
 
+**Component**:
+A typed part of a fitted model's state that is only ever replaced as a whole,
+such as its estimation sample, variance-covariance matrix, or coefficient
+table.
+_Avoid_: attribute (for typed state), result (for a part of a fit)
+
 **Multiple estimation**:
 One call to an estimation function that fits several models, through
 stepwise operators, several dependent variables, a sample split, or several
