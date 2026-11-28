@@ -461,15 +461,11 @@ within each interaction term by their first appearance in the formula: both
 `Y ~ X1 + X2:X1` and `Y ~ X1:Z1:X2 + X2:X1 + Z1` name the two-way
 interaction `X1:X2`.
 
-**Rationale:** Preserves Formulaic's design-matrix column names rather than
-adding custom name canonicalization on top of the formula engine; the fitted
-model and estimates are identical. Users who want interaction rows aligned
-across models in `etable()` or `coefplot()` should write interacted variables
-in a consistent order. See
-[#1813](https://github.com/py-econometrics/pyfixest/issues/1813), the
-[user-facing
-explanation](../explanation/compare-fixest-pyfixest.qmd#interaction-coefficient-names),
-and [ADR 0004](../adr/0004-wilkinson-formula-semantics.md).
+**Rationale:** Keeps Formulaic's column names; the fitted model is identical.
+Writing interacted variables in a consistent order aligns rows in `etable()`
+and `coefplot()`. See
+[#1813](https://github.com/py-econometrics/pyfixest/issues/1813) and [ADR
+0004](../adr/0004-wilkinson-formula-semantics.md).
 
 **Tests:**
 `tests/test_formula_parse.py::test_interaction_coefficient_names_preserve_written_order`;

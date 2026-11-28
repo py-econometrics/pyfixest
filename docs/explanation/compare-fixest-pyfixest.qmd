@@ -64,15 +64,6 @@ to align them on the same row, or when comparing tables with `fixest`.
 This is an intentional naming convention; see
 [#1813](https://github.com/py-econometrics/pyfixest/issues/1813).
 
-```python
-import pyfixest as pf
-
-data = pf.get_data()
-fit_written = pf.feols("Y ~ X1 + X2:X1", data=data)
-fit_reordered = pf.feols("Y ~ X1 + X1:X2", data=data)
-fit_three_way = pf.feols("Y ~ X1:Z1:X2 + X2:X1 + Z1", data=data)
-```
-
 ## Setup
 
 

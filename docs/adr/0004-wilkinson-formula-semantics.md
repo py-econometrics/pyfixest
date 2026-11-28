@@ -13,7 +13,7 @@ the formula.
 - Each such difference is still a ledger entry in
   [fixest-compatibility.md](../developer/fixest-compatibility.md) that cites this
   decision: covariate powers, `i(a)*X` slopes, implicit `i()` references
-  without an intercept, and term deduplication of redundant endogenous
-  variables.
+  without an intercept, term deduplication of redundant endogenous
+  variables, and written variable order in interaction coefficient names.
 - Where a difference changes the fitted model rather than its
   parameterization, the user guide explains it.
