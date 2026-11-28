@@ -56,7 +56,10 @@ def set_figsize(figsize: tuple[int, int] | None, plot_backend: str) -> tuple[int
             )
         return (500, 300)
     else:
-        raise ValueError("plot_backend must be either 'lets_plot' or 'matplotlib'.")
+        raise ValueError(
+            "plot_backend must be either 'lets_plot' or 'matplotlib'; "
+            f"got {plot_backend!r}."
+        )
 
 
 def iplot(
@@ -140,6 +143,10 @@ def iplot(
         not available for objects of type `FixestMulti`, i.e. multiple estimation.
     seed: int, optional
         The seed for the random number generator. Default is None. Only required / used when `joint` is True.
+    ax : matplotlib.axes.Axes, optional
+        The axes to draw on. Only used if `plot_backend` is "matplotlib", in which
+        case `figsize` is ignored and the figure that owns `ax` is returned.
+        Default is None, which creates a new figure.
 
     Returns
     -------
@@ -323,6 +330,10 @@ def coefplot(
         not available for objects of type `FixestMulti`, i.e. multiple estimation.
     seed: int, optional
         The seed for the random number generator. Default is None. Only required / used when `joint` is True.
+    ax : matplotlib.axes.Axes, optional
+        The axes to draw on. Only used if `plot_backend` is "matplotlib", in which
+        case `figsize` is ignored and the figure that owns `ax` is returned.
+        Default is None, which creates a new figure.
 
     Returns
     -------
@@ -439,7 +450,7 @@ def qplot(
     Returns
     -------
     object
-        A matplotplit figure.
+        A matplotlib figure.
 
     Examples
     --------
@@ -505,7 +516,10 @@ def _coefplot(plot_backend, *, figsize, **plot_kwargs):
     elif plot_backend == "matplotlib":
         return _coefplot_matplotlib(figsize=figsize, **plot_kwargs)
     else:
-        raise ValueError("plot_backend must be either 'lets_plot' or 'matplotlib'.")
+        raise ValueError(
+            "plot_backend must be either 'lets_plot' or 'matplotlib'; "
+            f"got {plot_backend!r}."
+        )
 
 
 def _coefplot_lets_plot(
