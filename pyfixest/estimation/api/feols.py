@@ -83,10 +83,10 @@ def feols(
         pass both 'time_id' and 'panel_id'. See `vcov_kwargs` for details.
 
     vcov_kwargs : Optional[dict[str, any]]
-         Additional keyword arguments to pass to the vcov function. These keywoards include
+         Additional keyword arguments to pass to the vcov function. These keywords include
         "lag" for the number of lag to use in the Newey-West (NW) and Driscoll-Kraay (DK) HAC standard errors.
         "time_id" for the time ID used for NW and DK standard errors, and "panel_id" for the panel
-         identifier used for NW and DK standard errors. Currently, the the time difference between consecutive time
+         identifier used for NW and DK standard errors. Currently, the time difference between consecutive time
          periods is always treated as 1. More flexible time-step selection is work in progress.
 
     weights : Union[None, str], optional.
@@ -148,7 +148,7 @@ def feols(
         `fixef_btol=1e-8`, and `fixef_maxiter=1_000`.
         For other options - including the optional Numba backend and the
         torch-based LSMR backends - see the
-        [Demeaner Backends vignette](../../how-to/demeaner-backends.qmd).
+        [Demeaner Backends vignette](/how-to/demeaner-backends.qmd).
 
     use_compression: bool
         .. deprecated::
@@ -482,15 +482,15 @@ def feols(
     fit = pf.feols("y ~ x1 + x21 + x22 + x23", data=data_gelbach)
 
     # simple decomposition
-    res = fit.decompose(param = "x1")
+    res = fit.decompose(decomp_var = "x1")
     res.etable()
 
     # group covariates via "combine_covariates" argument
-    res = fit.decompose(param = "x1", combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]})
+    res = fit.decompose(decomp_var = "x1", combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]})
     res.etable()
 
     # group covariates via regex
-    res = fit.decompose(param="x1", combine_covariates={"g1": re.compile("x2[1-2]"), "g2": re.compile("x23")})
+    res = fit.decompose(decomp_var="x1", combine_covariates={"g1": re.compile("x2[1-2]"), "g2": re.compile("x23")})
     ```
 
     Objects of type `Feols` support a range of other methods to conduct inference.
