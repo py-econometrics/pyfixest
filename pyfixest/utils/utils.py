@@ -213,7 +213,7 @@ def ssc(
     Returns
     -------
     Ssc
-        The validated options; see [Ssc](/reference/utils.utils.Ssc.qmd).
+        The validated options; see [Ssc](/reference/utils.utils.ssc.qmd#pyfixest.utils.utils.Ssc).
 
     Examples
     --------
