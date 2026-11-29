@@ -1,4 +1,4 @@
-"""Check generated API navigation and documented function parameters."""
+"""Check generated API navigation and documented function and constructor parameters."""
 
 from __future__ import annotations
 
@@ -88,8 +88,18 @@ def check_links(docs: Path, pages: list[Path]) -> list[str]:
     return issues
 
 
+def _parameter_sections(obj) -> list:
+    if obj.docstring is None:
+        return []
+    return [
+        section
+        for section in obj.docstring.parsed
+        if section.kind.value == "parameters"
+    ]
+
+
 def check_parameters(package, names: list[str]) -> list[str]:
-    """Compare public signature names with NumPy parameter sections."""
+    """Compare function and constructor signatures with NumPy parameter sections."""
     issues = []
     for name in names:
         obj = package[name]
@@ -99,13 +109,13 @@ def check_parameters(package, names: list[str]) -> list[str]:
             if not obj.target_path.startswith(f"{package.path}."):
                 continue
             obj = obj.final_target
-        if not obj.is_function or obj.docstring is None:
+        if not (obj.is_function or obj.is_class) or obj.docstring is None:
             continue
-        sections = [
-            section
-            for section in obj.docstring.parsed
-            if section.kind.value == "parameters"
-        ]
+        sections = _parameter_sections(obj)
+        # A class documents its constructor in a Parameters section; classes
+        # built internally document their attributes instead.
+        if obj.is_class and not sections:
+            continue
         permitted = {
             parameter.name
             for parameter in obj.parameters
@@ -121,6 +131,14 @@ def check_parameters(package, names: list[str]) -> list[str]:
                 griffe.ParameterKind.var_positional,
             }
         }
+        if obj.is_class:
+            # A subclass documents only the fields its documented bases lack.
+            required -= {
+                parameter.name
+                for base in obj.mro()
+                if _parameter_sections(base)
+                for parameter in base.parameters
+            }
         documented = [
             parameter.name.lstrip("*")
             for section in sections
