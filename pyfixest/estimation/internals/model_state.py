@@ -845,8 +845,8 @@ class VcovSpec:
             repeated = sorted({x for x in clustervar if clustervar.count(x) > 1})
             if repeated:
                 raise ValueError(
-                    f"vcov={vcov!r} repeats the clustering columns {repeated!r}. "
-                    "Name each clustering column once, as in vcov={'CRV1': 'f1+f2'}."
+                    f"vcov={vcov!r} repeats the cluster variables {repeated!r}. "
+                    "Name each cluster variable once, as in vcov={'CRV1': 'f1+f2'}."
                 )
             if any("^" in x for x in clustervar):
                 raise ValueError(
@@ -860,10 +860,16 @@ class VcovSpec:
                 f"vcov must be a string or a dict such as {{'CRV1': 'f1'}}; got {type(vcov).__name__}."
             )
         if vcov not in _VCOV_STRINGS:
+            robust_hint = (
+                " Heteroskedasticity-robust inference is vcov='hetero'."
+                if vcov == "robust"
+                else ""
+            )
             raise ValueError(
                 f"vcov must be one of {_VCOV_STRINGS}; got {vcov!r}. "
                 "Cluster-robust inference is requested with a dict such as "
                 "vcov={'CRV1': 'cluster_var'}, or {'CRV1': 'a + b'} for multiway clustering."
+                + robust_hint
             )
 
         if vcov in ("NW", "DK"):

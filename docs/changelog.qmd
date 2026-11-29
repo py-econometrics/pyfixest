@@ -5,6 +5,7 @@ freeze: auto
 # Changelog
 
 ```{python}
+#| include: false
 import pyfixest as pf
 from pyfixest.report.utils import rename_categoricals
 
@@ -42,6 +43,32 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- Reading a statsmodels result attribute on a fitted model, such as `fit.params`,
+  `fit.bse` or `fit.nobs`, still raises an `AttributeError`, and the message now
+  names the pyfixest spelling, such as `fit.coef()`, `fit.se()` or
+  `fit.sample_info.n_obs`. `vcov="robust"` raises a `ValueError` that points to
+  `vcov="hetero"`
+  ([#2168](https://github.com/py-econometrics/pyfixest/issues/2168)).
+- The warnings for dropped collinear regressors, singleton rows and separated
+  rows now name what was dropped in one line, with correct singular and plural.
+  The singleton warning says that `fixef_rm="none"` keeps the rows, and the
+  separation warning points to `fit.sample_info.dropped_by_stage`
+  ([#2169](https://github.com/py-econometrics/pyfixest/issues/2169)).
+- `etable()`, `summary()`, `iplot()`, `coefplot()`, `qplot()`, `bonferroni()`,
+  `rwolf()` and `wyoung()` raise a `ValueError` naming `models` when passed an
+  empty list. Before, `summary([])` returned `None` and the others failed with
+  an unrelated `IndexError`, `KeyError` or `ValueError`
+  ([#2111](https://github.com/py-econometrics/pyfixest/issues/2111)).
+- `ritest()` now raises a `ValueError` for non-finite null values such as
+  `resampvar="X1=nan"` or `"X1=inf"` instead of running the test
+  ([#2106](https://github.com/py-econometrics/pyfixest/issues/2106)).
+- `collin_tol=nan` and `iwls_tol=nan` now raise a `ValueError`, and Boolean
+  `maxiter` / `iwls_maxiter` values in `quantreg()`, `feglm()`, and `fepois()`
+  now raise a `TypeError`
+  ([#2107](https://github.com/py-econometrics/pyfixest/issues/2107)).
+- `wald_test()` now raises a `ValueError` for non-finite `q` values instead of
+  returning a `NaN` or infinite test statistic
+  ([#2104](https://github.com/py-econometrics/pyfixest/issues/2104)).
 - Time-series Newey–West inference with a missing `time_id` value raises a
   `ValueError` naming the column and the number of affected rows. Before, it
   aborted the Python process. HAC errors name the `time_id` and `panel_id`
@@ -107,6 +134,30 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 - Fits no longer emit pandas 3.1's `Pandas4Warning` about the deprecated
   `inplace=` keyword, and `copy_data=False` no longer resets the index of the
   data you pass in ([#2069](https://github.com/py-econometrics/pyfixest/pull/2069)).
+- The `GelbachDecomposition.etable()` and `.coefplot()` docstring examples import
+  `gelbach_data` from `pyfixest.utils.dgps` instead of calling the nonexistent
+  `pf.gelbach_data()`. The `AttributeError` for `pf.make_table`, removed in an
+  earlier release, now names `pyfixest` instead of `pyfixest.report`
+  ([#2132](https://github.com/py-econometrics/pyfixest/pull/2132)).
+- `feols()`, `feglm()`, and `fepois()` raise `TypeError` when `demeaner` is not
+  `None`, a `MapDemeaner`, or an `LsmrDemeaner`. Before, `demeaner="rust"` was
+  ignored by `feols()` without fixed effects and failed with an unrelated
+  `AttributeError` in `feols()` with fixed effects and in `feglm()`/`fepois()`
+  ([#2109](https://github.com/py-econometrics/pyfixest/issues/2109)).
+- Deprecated formula spellings (`f1^f2`, the fixest-style IV syntax,
+  `Y + Y2 ~ X1`), the old `ssc()` argument names,
+  `FixestMulti.FixestFormulaDict`, `confint(joint=True)`,
+  `decompose(param=...)` and the `rename_categoricals()` and
+  `rename_event_study_coefs()` helpers now warn with
+  `PyfixestDeprecationWarning`. It is a `FutureWarning`, so Python shows it by
+  default, also when the call sits in an imported module; filters on
+  `DeprecationWarning` no longer match
+  ([#2167](https://github.com/py-econometrics/pyfixest/issues/2167)).
+- Argument errors in the estimation functions, `event_study()`, `lpdid()`,
+  `ccv()`, `ritest()`, the demeaners, `get_data()` and the plot and
+  decomposition methods now show the value they received. Messages use
+  consistent terms, such as "cluster variable" and "observation weights"
+  ([#2166](https://github.com/py-econometrics/pyfixest/issues/2166)).
 
 ## PyFixest 0.70.0
 
@@ -861,7 +912,7 @@ pf.etable([fit_gaussian, fit_logit, fit_probit])
 
 ### Breaking Changes for compatibility with `fixest` 0.13
 
-`fixest` 0.13 has recently been released to CRAN, with a range of breaking changes. We are following these in pyfixet 0.40.0.
+`fixest` 0.13 has recently been released to CRAN, with a range of breaking changes. We are following these in pyfixest 0.40.0.
 
 - The default inference method is now always "iid". Before, both `fixest` and `pyfixest` would default to cluster by the first fixest effect
   in the presence of fixed effect.
@@ -886,7 +937,7 @@ We also install all package by default from the free and open source conda-forge
 `rpy2`that we need for testing `pyfixest` against `fixest`, we temporarily have dropped support for the dev and docs environments for windows. A fix is
 work in progress.
 
-## New Features
+### New Features
 
 ### CuPy and SciPy Backends via LSMR
 
@@ -961,7 +1012,7 @@ As can be seen, we by default now return normalized (and not just absolute) effe
 
 We are now also supporting frequency weights for the decomposition (currently without inference).
 
-Additionally, some house keeping and interal refactoring of the `GelbachDecomposition` class.
+Additionally, some house keeping and internal refactoring of the `GelbachDecomposition` class.
 
 ## PyFixest 0.30.0
 
@@ -1128,10 +1179,10 @@ pf.qplot(fit_qr, figsize = [7,3])
 - Input data frames to `pf.feols()` and `pf.fepois()` are now converted to `pandas` via [narwhals](https://github.com/narwhals-dev/narwhals).
   As a result, users can not provide `duckdb` or `ibis` tables as inputs, as well as `pandas` and `polars` data frames. `polars` and `pyarrow`
   are dropped as a dependencies.
-- Fixes a bug in the `wildboottest` method, which incorrectly used to run a regression on the demeaned dependend variable in case it was
+- Fixes a bug in the `wildboottest` method, which incorrectly used to run a regression on the demeaned dependent variable in case it was
   applied after a fixed effects regression. My apologies for that!
 - Fixes a bug in the `ritest` method, which would use randomization inference coefficients instead of t-statistics, leading to incorrect results.
-  This has consequences for the rwolf() function, which, in case of running ri-inference, would default to run the randomization-t. My apolgies!
+  This has consequences for the rwolf() function, which, in case of running ri-inference, would default to run the randomization-t. My apologies!
 - Adds a vignette on multiple testing corrections.
 - Adds a vignette on Gelbach's regression decomposition.
 
@@ -1156,7 +1207,7 @@ See the github changelog for details: [link](https://github.com/py-econometrics/
 - docs: add leostimpfle as a contributor for code @allcontributors (#478)
 - Feols: speed up the creation of interacted fixed effects via `fe1^fe2` syntax @leostimpfle (#475)
 - rename resampling iterations to 'reps' in all methods @s3alfisc (#474)
-- fix a lot of broken links throught the repo @s3alfisc (#472)
+- fix a lot of broken links through the repo @s3alfisc (#472)
 - Multiple readme fixes required after package was moved to py-econometrics project @s3alfisc (#450)
 
 ### Infrastructure
@@ -1182,7 +1233,7 @@ fit.ritest(resampvar="X1=0", reps = 1000)
 
 ## PyFixest 0.19.0
 
-- Fixes multiple smaller and larger performance regressions. The NYC-Taxi example regression now takes approximately 22 seconds to run (... if my laptopt is connected to a power charger)!
+- Fixes multiple smaller and larger performance regressions. The NYC-Taxi example regression now takes approximately 22 seconds to run (... if my laptop is connected to a power charger)!
 
 ```{python}
 #| eval: False
@@ -1213,11 +1264,11 @@ nyc["dofw"] = nyc["dofw"].astype(int)
 nyc["vendor_id"] = nyc["vendor_id"].astype("category")
 nyc["payment_type"] = nyc["payment_type"].astype("category")
 print(f"""
-    I am convering columns of type 'objects' to 'categories' and 'int'data types outside
+    I am converting columns of type 'objects' to 'categories' and 'int'data types outside
     of the regression, hence I am cheating a bit. This saves {np.round(time.time() - tic)} seconds.
     """
 )
-#    I am convering columns of type 'objects' to 'categories' and 'int'data types outside
+#    I am converting columns of type 'objects' to 'categories' and 'int'data types outside
 #    of the regression, hence I am cheating a bit. This saves 7.0 seconds.
 
 run = True
@@ -1275,7 +1326,7 @@ pf.etable([fit, fit_weighted], coef_fmt = "b(se) \n (t) \n (p)")
 
 ## PyFixest 0.18.0
 
-- Large Refactoring of Interal Processing of Model Formulas, in particular `FixestFormulaParser` and `model_matrix_fixest`. As a results, the code should be cleaner and more robust.
+- Large Refactoring of Internal Processing of Model Formulas, in particular `FixestFormulaParser` and `model_matrix_fixest`. As a results, the code should be cleaner and more robust.
 - Thanks to the refactoring, we can now bump the required `formulaic` version to the stable `1.0.0` release.
 - The `fml` argument of `model_matrix_fixest` is deprecated. Instead, `model_matrix_fixest`
   now asks for a `FixestFormula`, which is essentially a dictionary with information on model
@@ -1313,7 +1364,7 @@ fit2.coef()[0:8]
   fit.tidy()
   ```
 
-  The update should not inroduce any breaking changes. Thanks to [@Wenzhi-Ding](https://github.com/Wenzhi-Ding) for the PR!
+  The update should not introduce any breaking changes. Thanks to [@Wenzhi-Ding](https://github.com/Wenzhi-Ding) for the PR!
 
 - Adds support for simultaneous confidence intervals via a multiplier bootstrap. Thanks to [@apoorvalal](https://github.com/apoorvalal) for the contribution!
 
@@ -1527,7 +1578,7 @@ pf.etable([fit_twfe, fit_did2s])
 
 ## PyFixest 0.10.1
 
-- Adapts the internal fixed effects demeaning criteron to match `PyHDFE's default.
+- Adapts the internal fixed effects demeaning criterion to match `PyHDFE's default.
 - Adds Styfen as coauthor.
 
 ## PyFixest 0.10
