@@ -166,8 +166,8 @@ def assert_same_model_other_reference(
     )
     if common is None:
         common = [n for n in py_names if "::" not in n and n != "Intercept"]
-    py_coef = dict(zip(py_names, fit_py.coef().values))
-    r_coef = dict(zip(r_names, get_r_coef_values(fit_r)))
+    py_coef = dict(zip(py_names, fit_py.coef().values, strict=True))
+    r_coef = dict(zip(r_names, get_r_coef_values(fit_r), strict=True))
     np.testing.assert_allclose(
         [py_coef[n] for n in common],
         [r_coef[n] for n in common],
