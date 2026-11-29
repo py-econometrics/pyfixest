@@ -8,7 +8,7 @@ jupyter: python3
 
 Use these examples to move from a fitted model to comparisons, predictions,
 custom formula transforms and inference. The [function reference](/reference/index.qmd)
-gives the exact parameters; the [fitted-result overview](/reference-guide/fitted-results.qmd)
+gives the exact parameters; the [fitted model overview](/reference-guide/fitted-models.qmd)
 explains the objects returned by estimation.
 
 ## Fit and compare specifications
@@ -25,14 +25,14 @@ fit.tidy()
 
 `fit.coef()`, `fit.se()`, `fit.tstat()` and `fit.pvalue()` extract individual
 columns. `fit.confint()` returns confidence intervals. Tables can compare
-several separately fitted results or a `FixestMulti` result:
+several separately fitted models or a `FixestMulti` container:
 
 ```{python}
 fits = pf.feols("Y ~ sw(X1, X2) | f1 + f2", data=data)
 pf.etable(fits)
 ```
 
-Use `fits.to_list()` for all individual results or `fits.fetch_model(0)` for
+Use `fits.to_list()` for all individual models or `fits.fetch_model(0)` for
 one. See [formula syntax](/tutorials/formula-syntax.qmd) for cumulative stepwise
 models, multiple outcomes, sample splitting and interactions.
 
@@ -106,6 +106,9 @@ inference are not yet supported for these models. Slope-only effects such as
 
 ```{python}
 fit.predict()[:5]
+```
+
+```{python}
 fit.predict(newdata=data.head())
 ```
 
@@ -130,7 +133,7 @@ depend on the normalization described in the
 
 ## Change inference after fitting
 
-`fit.vcov()` updates the fitted result in place and returns that same result.
+`fit.vcov()` updates the fitted model in place and returns that same model.
 The next coefficient table uses the new covariance estimate:
 
 ```{python}
@@ -149,13 +152,13 @@ See [wild bootstrap](/reference/estimation.models.feols_.Feols.wildboottest.qmd)
 and [sequential inference](/reference/estimation.models.feols_.Feols.evalue.qmd)
 for methods with additional sampling and model requirements. Choose the
 covariance at estimation time when using `lean=True`; the
-[storage guide](/reference-guide/model-storage.qmd) explains which operations
+[retention guide](/reference-guide/model-storage.qmd) explains which operations
 need retained data.
 
 ## Decompose a coefficient difference
 
 The Gelbach decomposition explains the change between a short-regression
-coefficient and the coefficient after adding covariates. This example computes
+coefficient and the coefficient after adding regressors. This example computes
 point estimates; leave `only_coef=False` to include bootstrap inference.
 
 ```{python}
@@ -168,4 +171,4 @@ decomposition.tidy(panels="levels")
 ```
 
 See [decompose()](/reference/estimation.models.feols_.Feols.decompose.qmd) for
-grouping covariates, clustering and the returned object's tables and plots.
+grouping regressors, clustering and the returned object's tables and plots.

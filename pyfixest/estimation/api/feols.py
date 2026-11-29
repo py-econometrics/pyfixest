@@ -63,7 +63,7 @@ def feols(
     Parameters
     ----------
     fml : str
-        A formula string using fixest formula syntax. The part before the
+        A formula. The part before the
         first `|` holds the dependent variable and the regressors; an optional
         second part after `|` lists the fixed effects, e.g.
         `"Y ~ X1 + X2 | FE1 + FE2"`. Instrumental variables are written in
@@ -127,18 +127,18 @@ def feols(
         changes in the input data.
 
     store_data : bool, optional
-        Keep the estimation data and model matrix on the fitted result. Defaults
+        Keep the data and model matrix on the fitted model. Defaults
         to `True`. If `False`, operations that require them raise
         `MissingModelDataError`; ordinary predictions on supplied `newdata` can
         still work for supported models. See the
-        [storage guide](/reference-guide/model-storage.qmd) for operation-specific
+        [retention guide](/reference-guide/model-storage.qmd) for operation-specific
         requirements.
 
     lean : bool, optional
-        Discard large estimation arrays, residuals, fitted values, and solver
-        state after fitting. Defaults to `False`. Coefficients and inference
-        remain available; operations requiring discarded state raise
-        `MissingModelDataError`. See the [storage guide](/reference-guide/model-storage.qmd).
+        Discard the data, large estimation arrays, residuals, fitted values,
+        and solver state after fitting. Defaults to `False`. Coefficients and
+        inference remain available; operations requiring discarded state raise
+        `MissingModelDataError`. See the [retention guide](/reference-guide/model-storage.qmd).
 
     weights_type : WeightsTypeOptions, optional
         How to interpret `weights`: `aweights` for analytic (precision) weights or
@@ -195,7 +195,7 @@ def feols(
     Returns
     -------
     `Feols` | `Feiv` | `FixestMulti`
-        A [Feols](/reference/estimation.models.feols_.Feols.qmd) fitted result
+        A [Feols](/reference/estimation.models.feols_.Feols.qmd) fitted model
         for a single OLS specification, or
         [Feiv](/reference/estimation.models.feiv_.Feiv.qmd) for IV/2SLS.
         Multiple specifications or sample splitting with `split`/`fsplit`
@@ -204,17 +204,10 @@ def feols(
 
     Notes
     -----
-    An OLS fit supports coefficient inference, prediction, fixed-effect
-    recovery and further post-estimation operations, subject to each
-    method's model and storage restrictions. Wild bootstrap requires
-    unweighted OLS. SAVI additionally requires no absorbed fixed effects.
-    IV fits do not support prediction, fixed-effect recovery, wild bootstrap,
-    randomization inference, decomposition, causal cluster variance,
-    online updates, SAVI, or CRV3/HC2/HC3 covariance.
-
-    See [fitted results](/reference-guide/fitted-results.qmd) for common operations,
-    [model support](/reference-guide/model-support.qmd) for estimator restrictions,
-    and [model storage](/reference-guide/model-storage.qmd) for retained-data requirements.
+    See [fitted models](/reference-guide/fitted-models.qmd) for common operations,
+    [model support](/reference-guide/model-support.qmd) for the methods each estimator
+    supports, and [data retention](/reference-guide/model-storage.qmd) for
+    retained-data requirements.
 
     Examples
     --------
@@ -228,7 +221,7 @@ def feols(
     fit.tidy()
     ```
 
-    Cluster standard errors by a column in the estimation data:
+    Cluster standard errors by a column of `data`:
 
     ```{python}
     fit_cluster = pf.feols(
@@ -237,11 +230,16 @@ def feols(
     fit_cluster.confint()
     ```
 
-    Use an instrument block for IV/2SLS, or stepwise syntax for several fits:
+    Use an instrument block for IV/2SLS:
 
     ```{python}
     fit_iv = pf.feols("Y ~ X2 + [X1 ~ Z1] | f1 + f2", data=data)
     fit_iv.coef()
+    ```
+
+    Use stepwise syntax for several fits:
+
+    ```{python}
     fits = pf.feols("Y ~ sw(X1, X2) | f1", data=data)
     pf.etable(fits)
     ```
