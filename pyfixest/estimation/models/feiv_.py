@@ -8,11 +8,13 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
+from pyfixest.core.collinear import find_collinear_variables
 from pyfixest.core.demean import Preconditioner
+from pyfixest.errors import IVIdentificationError
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
 from pyfixest.estimation.internals.demean_ import DemeanedData
-from pyfixest.estimation.internals.fit_ import fit_iv
+from pyfixest.estimation.internals.fit_ import fit_iv, project_onto_design
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
@@ -24,7 +26,6 @@ from pyfixest.estimation.internals.model_state import (
     ModelDescription,
     SampleSplit,
     WithinIvData,
-    WithinLinearData,
 )
 from pyfixest.estimation.internals.retention import require_retained
 from pyfixest.estimation.internals.vcov_ import meat_hetero
@@ -34,64 +35,99 @@ from pyfixest.utils.utils import get_ssc
 
 
 class Feiv(Feols):
-    """Fitted instrumental-variables result returned by `pf.feols()`.
+    """
+    Non user-facing class to estimate an IV model using a 2SLS estimator.
 
-    Access as ``fit = pf.feols("Y ~ X + [D ~ Z] | fe", data)``. The
-    instrument block selects two-stage least squares instead of OLS. Construct
-    this result through ``feols()``.
+    Inherits from the Feols class. Users should not directly instantiate this class,
+    but rather use the [feols()](/reference/estimation.api.feols.feols.qmd)
+    function. This class constructs the second-stage and instrument within
+    arrays through the shared ``DemeanCache`` supplied by the estimation runner.
+
+    Parameters
+    ----------
+    FixestFormula : Formula
+        Parsed fixest formula, including the first stage.
+    data : pd.DataFrame
+        Estimation data, already converted to pandas and reindexed.
+    options : EstimationOptions
+        Every estimation option the fit is built with, as built by the
+        estimation function.
+    lookup_demeaned_data : dict[frozenset[int], DemeanedData]
+        Demeaning cache shared across the models of one cache block.
+    lookup_preconditioner : Optional[dict[frozenset[int], Preconditioner]]
+        Preconditioner cache shared across the models of one cache block.
+    sample_split : SampleSplit or None
+        The variable and value by which the estimation sample was split.
+        ``None`` if the model was fit on the entire input data set (minus
+        dropping of missings etc). For all model classes.
 
     Attributes
     ----------
-    first_stage : FirstStage
-        Access as ``fit.first_stage``: first-stage coefficients, within-scale
-        predictions and residuals, fitted first-stage model, excluded-instrument
-        names, and instrument-strength diagnostics.
+    _Z : np.ndarray
+        Processed instruments after handling multicollinearity.
+    _weights_type_feiv : str
+        Type of the weights variable defined in Feiv class.
+        Either "aweights" for analytic weights or "fweights"
+        for frequency weights.
+    _coefnames_z : list[str]
+        Names of coefficients for Z after handling multicollinearity.
     collinearity_instruments : CollinearityCheck
-        Instrument columns retained or dropped by the rank check.
-    within_data : WithinIvData
-        Demeaned structural regressors, instruments, endogenous regressor, and
-        response. Arrays are not multiplied by square-root observation weights.
-    sandwich : SandwichComponents
-        Weighted scores from the first-stage projection, 2SLS Hessian, and bread.
+        Names and column mask of the instruments dropped by the rank check,
+        set in get_fit().
     capabilities : Capabilities
-        Supported inference and post-estimation features.
+        Inference and post-estimation features this model class supports.
+    sandwich : SandwichComponents
+        Weighted scores of the first-stage projection X_hat, the 2SLS Hessian
+        X_hat' W X_hat, and its inverse, set in get_fit().
+    _beta_hat : np.ndarray
+        Estimated regression coefficients.
+    fitted_values : FittedValues
+        In-sample predictions on the link and the response scale, set in
+        get_fit().
+    _u_hat : np.ndarray
+        Residuals of the regression model.
+    first_stage : FirstStage
+        First-stage regression fitted after second-stage inference: the
+        coefficients pi_hat, the fitted values X_hat, the residuals v_hat, the
+        fitted first-stage model, the instruments, and the
+        instrument-strength `diagnostics`.
+    _data: pd.DataFrame
+        The data frame used in the estimation. None if arguments `lean = True` or
+        `store_data = False`.
+
+
+    Raises
+    ------
+    IVIdentificationError
+        If the exogenous regressors and instruments fully explain an
+        endogenous regressor, or the instruments add no explanatory power for
+        it.
 
     Examples
     --------
+    `Feiv` is returned by [feols()](/reference/estimation.api.feols.feols.qmd)
+    when the formula includes an instrument block, i.e.
+    `depvar ~ exog + [endog ~ instruments] | fe`.
+
     ```{python}
     import pyfixest as pf
 
     fit = pf.feols("Y ~ X2 + [X1 ~ Z1] | f1", pf.get_data())
     fit.tidy()
+    ```
+
+    The first stage F-statistic is stored on the fitted object.
+
+    ```{python}
     fit.first_stage.diagnostics.f_stat
     ```
 
-    Inspect the first-stage regression with ``fit.first_stage.model.tidy()``.
-    Run ``fit.IV_Diag()`` to publish additional instrument-strength diagnostics.
-
-    Notes
-    -----
-    Shared result attributes and coefficient/reporting operations are described
-    in the [fitted-result overview](/reference-guide/fitted-results.qmd).
-    IV fits do not support prediction, fixed-effect recovery, CRV3, wild
-    bootstrap, randomization inference, causal cluster variance, decomposition,
-    coefficient updates, or SAVI. See
-    [model support](/reference-guide/model-support.qmd).
-
-    The first-stage model follows the same storage policy as the second stage;
-    ``lean=True`` removes arrays needed to recompute effective F statistics.
-    See [model storage](/reference-guide/model-storage.qmd).
-
-    See Also
-    --------
-    [feols()](/reference/estimation.api.feols.feols.qmd),
-    [FirstStage](/reference/estimation.state.FirstStage.qmd),
-    [instrumental variables tutorial](/tutorials/instrumental-variables.qmd).
+    See the
+    [instrumental variables tutorial](/tutorials/instrumental-variables.qmd) for
+    details.
     """
 
-    # Set in _fit_first_stage().
     first_stage: FirstStage
-    # Set in get_fit().
     collinearity_instruments: CollinearityCheck
     # Two-stage fit: no single least-squares solve to shortcut.
     _closed_form_ols = False
@@ -105,13 +141,13 @@ class Feiv(Feols):
         cluster_causal_variance=False,
         decomposition=False,
         prediction=False,
+        prediction_inference=False,
         fixed_effect_recovery=False,
         randomization_inference=False,
         sherman_morrison_update=False,
         anytime_valid_inference=False,
     )
 
-    # Constructor and methods implementation...
     def __init__(
         self,
         FixestFormula: FixestFormula,
@@ -156,7 +192,7 @@ class Feiv(Feols):
                 instruments,
                 y_keys=self.model_matrix.column_keys("endogenous"),
                 x_keys=self.model_matrix.column_keys("instruments"),
-                fe=fixed_effects.to_numpy(),
+                fe=self._fixed_effects_for_demeaning(),
                 weights=self.observation_weights.values,
                 na_index=self.sample_info.dropped_row_index,
                 demeaner=self.options.demeaner,
@@ -168,30 +204,126 @@ class Feiv(Feols):
             endogenous=endogenous,
         )
 
-    def _drop_multicollinear_within_data(
-        self, within_data: WithinLinearData
-    ) -> WithinLinearData:
-        """Drop collinear columns from the second-stage design and the instruments."""
-        within_data = super()._drop_multicollinear_within_data(within_data)
-        assert isinstance(within_data, WithinIvData)
-        instruments, collinearity = drop_multicollinear_variables(
-            within_data.instruments,
-            self._coefnames_z,
-            self.options.collin_tol,
+    def _validate_iv_identification(
+        self,
+        within_data: WithinIvData,
+        *,
+        projected_design: NDArray[np.float64],
+        sqrt_weights: NDArray[np.float64] | None,
+    ) -> None:
+        """Check each endogenous regressor's first-stage SSRs.
+
+        Runs before structural column selection, which could otherwise drop an
+        endogenous regressor.
+        """
+        endogenous_frame = self.model_matrix.endogenous
+        assert endogenous_frame is not None
+
+        endogenous_names = endogenous_frame.columns
+        endogenous_positions = self.model_matrix.independent.columns.get_indexer(
+            endogenous_names
         )
-        self.collinearity_instruments = collinearity
-        self._coefnames_z = list(collinearity.coefnames)
-        return replace(within_data, instruments=instruments)
+        # A missing name would select no columns, which broadcast to zero SSRs.
+        if np.any(endogenous_positions < 0):
+            raise RuntimeError(
+                "Endogenous variables are missing from the second-stage design: "
+                f"{list(endogenous_names[endogenous_positions < 0])}. "
+                f"The first-stage terms did not match the main equation for "
+                f"{self.model.model_name!r}. Report this with a minimal formula and data example."
+            )
+        exogenous_mask = np.ones(projected_design.shape[1], dtype=bool)
+        exogenous_mask[endogenous_positions] = False
+
+        endogenous = within_data.endogenous
+        fitted_endogenous = projected_design[:, endogenous_positions]
+        exogenous = within_data.design[:, exogenous_mask]
+
+        # Drop collinear controls before the controls-only regression.
+        if exogenous.shape[1] > 0:
+            collinear, _, _ = find_collinear_variables(
+                np.ascontiguousarray(exogenous.T @ exogenous, dtype=np.float64),
+                self.options.collin_tol,
+            )
+            exogenous = exogenous[:, ~np.asarray(collinear, dtype=bool)]
+
+        residuals = endogenous - fitted_endogenous
+
+        if exogenous.shape[1] == 0:
+            residuals_without_instruments = endogenous
+        else:
+            fitted_without_instruments = project_onto_design(
+                response=endogenous,
+                design=exogenous,
+                sqrt_weights=sqrt_weights,
+                solver=self.options.solver,
+            )
+            residuals_without_instruments = endogenous - fitted_without_instruments
+
+        if sqrt_weights is not None:
+            residuals = residuals * sqrt_weights
+            residuals_without_instruments = residuals_without_instruments * sqrt_weights
+
+        ssr = np.sum(residuals**2, axis=0)
+        ssr_without_instruments = np.sum(residuals_without_instruments**2, axis=0)
+
+        # Absolute thresholds on the first-stage SSRs.
+        for name, ssr_i, ssr_without_instruments_i in zip(
+            endogenous_names, ssr, ssr_without_instruments, strict=True
+        ):
+            if ssr_i < 1e-10:
+                raise IVIdentificationError(
+                    f"The endogenous regressor '{name}' is fully explained by the "
+                    "exogenous regressors and instruments in the first stage. "
+                    "Check for a duplicate or transformation of the endogenous regressor "
+                    "among those terms. See https://pyfixest.org/tutorials/instrumental-variables.html"
+                )
+            if abs(ssr_without_instruments_i - ssr_i) < 1e-10:
+                raise IVIdentificationError(
+                    "The instruments add no explanatory power for the endogenous "
+                    f"regressor '{name}' in the first stage. Check that the instruments "
+                    "predict this regressor after accounting for exogenous regressors and "
+                    "any fixed effects. See https://pyfixest.org/tutorials/instrumental-variables.html"
+                )
 
     def get_fit(self) -> None:
         """Fit a IV model using a 2SLS estimator."""
-        within_data = self._drop_multicollinear_within_data(self._demean())
-        # Narrow the base return type so `within_data.instruments` type-checks.
-        assert isinstance(within_data, WithinIvData)
+        within_data = self._demean()
+        instruments, instrument_collinearity = drop_multicollinear_variables(
+            X=within_data.instruments,
+            names=self._coefnames_z,
+            collin_tol=self.options.collin_tol,
+            matrix="instrument",
+        )
+        self.collinearity_instruments = instrument_collinearity
+        self._coefnames_z = list(instrument_collinearity.coefnames)
+
+        weights = self.observation_weights.values
+        sqrt_weights = (
+            None if weights is None else np.sqrt(weights.reshape(-1))[:, None]
+        )
+        projected_design = project_onto_design(
+            response=within_data.design,
+            design=instruments,
+            sqrt_weights=sqrt_weights,
+            solver=self.options.solver,
+        )
+
+        # Validate identification using first-stage projection
+        # before collinearity removal can drop the endogenous regressor
+        self._validate_iv_identification(
+            within_data=within_data,
+            projected_design=projected_design,
+            sqrt_weights=sqrt_weights,
+        )
+
+        structural_data = self._drop_multicollinear_within_data(within_data)
+        assert isinstance(structural_data, WithinIvData)
+        within_data = replace(structural_data, instruments=instruments)
         self._set_within_data(within_data)
+
         fit = fit_iv(
             X=within_data.design,
-            Z=within_data.instruments,
+            X_hat=self.collinearity.select(projected_design),
             Y=within_data.response,
             weights=self.observation_weights.values,
             solver=self.options.solver,
@@ -220,7 +352,7 @@ class Feiv(Feols):
             str(name) for name in self._coefnames_z if name not in exogenous
         )
 
-        # As in fixest, the first stage uses the second stage's rows and options.
+        # The first stage uses the second stage's rows and options.
         model1 = refit(
             self,
             formula=self.model.parsed_formula.as_first_stage(),
@@ -257,61 +389,88 @@ class Feiv(Feols):
         super()._clear_attributes()
 
     def IV_Diag(self, statistics: list[str] | None = None):
-        """Compute weak-instrument diagnostics for the first stage.
+        """Implement IV diagnostic tests.
 
-        Recomputes the first-stage F-statistic and the effective F-statistic
-        (Olea and Pflueger, 2013) and stores them in
-        `fit.first_stage.diagnostics`. The method returns `None`.
+        Notes
+        -----
+        This method covers diagnostic tests related with IV regression.
+        We currently have IV weak tests only. More test will be updated
+        in future updates!
 
         Parameters
         ----------
         statistics : list[str], optional
-            Diagnostic statistics to compute, out of `"f_stat"` and
-            `"effective_f"`. Currently the argument is only validated: both
-            statistics are always computed, and other values raise a
-            `ValueError`.
+            List of IV diagnostic statistics
 
-        Notes
-        -----
-        Effective F recomputation needs retained first-stage within-scale data
-        and weights. Refit with ``lean=False`` if those arrays were discarded.
+        Example
+        -------
+        The following is an example usage of this method:
 
-        The first-stage F-statistic is adjusted to the model's vcov
-        specification.
+            ```{python}
 
-        Examples
-        --------
-        ```{python}
-        import numpy as np
-        import pandas as pd
-        import pyfixest as pf
+            import numpy as np
+            import pandas as pd
+            from pyfixest.estimation import feols
 
-        rng = np.random.default_rng(1)
-        n = 1000
+            # Seeded generator for reproducibility
+            rng = np.random.default_rng(1)
 
-        z = rng.binomial(1, 0.5, size=n)
-        d = 0.5 * z + rng.normal(size=n)
-        c1 = rng.normal(size=n)
-        y = 1.0 + 1.5 * d + 0.8 * c1 + rng.normal(size=n)
-        data = pd.DataFrame({"y": y, "d": d, "z": z, "c1": c1})
+            # Number of observations
+            n = 1000
 
-        fit_iv = pf.feols("y ~ c1 + [d ~ z]", data=data, vcov="hetero")
-        fit_iv.IV_Diag()
-        fit_iv.first_stage.diagnostics
-        ```
+            # Simulate the data
+            # Instrumental variable
+            z = rng.binomial(1, 0.5, size=n)
+            z2 = rng.binomial(1, 0.5, size=n)
 
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
+            # Endogenous variable
+            d = 0.5 * z + 1.5 * z2 + rng.normal(size=n)
+
+            # Control variables
+            c1 = rng.normal(size=n)
+            c2 = rng.normal(size=n)
+
+            # Outcome variable
+            y = 1.0 + 1.5 * d + 0.8 * c1 + 0.5 * c2 + rng.normal(size=n)
+
+            # Cluster variable
+            cluster = rng.integers(1, 50, size=n)
+            weights = rng.uniform(1, 3, size=n)
+
+            # Create a DataFrame
+            data = pd.DataFrame({
+                'd': d,
+                'y': y,
+                'z': z,
+                'z2': z2,
+                'c1': c1,
+                'c2': c2,
+                'cluster': cluster,
+                'weights': weights
+            })
+
+            vcov_detail = "iid"
+
+            # Fit OLS model
+            fit_ols = feols("y ~ 1 + d + c1 + c2", data=data, vcov=vcov_detail)
+
+            # Fit IV model
+            fit_iv = feols("y ~ 1 + c1 + c2 + [d ~ z]", data=data,
+                     vcov=vcov_detail,
+                     weights="weights")
+            F_stat_pf = fit_iv.first_stage.diagnostics.f_stat
+            fit_iv.IV_Diag()
+            F_stat_eff_pf = fit_iv.first_stage.diagnostics.eff_f
+
+            print("(Unadjusted) F stat :", F_stat_pf)
+            print("Effective F stat :", F_stat_eff_pf)
+
+            ```
         """
-        # Set default statistics
         iv_diag_stat = ["f_stat", "effective_f"]
 
-        # Set statistics allowed in the current version
         iv_diag_stat_allowed = ["f_stat", "effective_f"]
 
-        # Check whether there is unsupported statistics.
         if statistics:
             invalid_stats = [
                 stat for stat in statistics if stat not in iv_diag_stat_allowed
@@ -319,8 +478,8 @@ class Feiv(Feols):
 
             if invalid_stats:
                 raise ValueError(
-                    f"Statistics not supported: {invalid_stats}."
-                    f"You should specify from the following list of statistics {iv_diag_stat_allowed}"
+                    f"IV_Diag() received unsupported statistics {invalid_stats!r}. "
+                    f"Pass statistics from {iv_diag_stat_allowed!r}."
                 )
 
             iv_diag_stat += statistics
@@ -344,18 +503,8 @@ class Feiv(Feols):
         Parameters
         ----------
         iv_diag_statistics : list, optional
-            Names to recompute: ``"f_stat"`` and/or ``"effective_f"``.
-            The default ``None`` performs no update. Unknown names are ignored.
+            List of IV weakness statistics
 
-        Returns
-        -------
-        None
-            Republishes the selected fields in ``fit.first_stage.diagnostics``.
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
         """
         iv_diag_statistics = iv_diag_statistics or []
 
@@ -376,28 +525,7 @@ class Feiv(Feols):
             self.eff_F()
 
     def eff_F(self) -> None:
-        """Compute and store the effective first-stage F statistic.
-
-        Uses Olea and Pflueger (2013),
-        [Journal of Business & Economic Statistics](https://doi.org/10.1080/00401706.2013.806694).
-        For an iid fit, computes a heteroskedasticity-robust instrument covariance;
-        otherwise uses the first-stage model's current covariance.
-
-        Returns
-        -------
-        None
-            Updates ``fit.first_stage.diagnostics.eff_f``.
-
-        Notes
-        -----
-        Requires retained first-stage within-scale arrays, observation weights,
-        and sandwich components. Refit with ``lean=False`` when needed.
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
-        """
+        """Compute Effective F stat (Olea and Pflueger 2013)."""
         published = self.first_stage
         model = published.model
         require_retained(model, "eff_F", "within_data", "observation_weights")
@@ -442,7 +570,7 @@ class Feiv(Feols):
 
 
 def _instrument_positions(*, model: Feols, instruments: tuple[str, ...]) -> list[int]:
-    """Locate the excluded instruments among the first-stage coefficients."""
+    """Locate the instruments among the first-stage coefficients."""
     coefnames = list(model._coefnames)
     return [coefnames.index(instrument) for instrument in instruments]
 
@@ -450,15 +578,15 @@ def _instrument_positions(*, model: Feols, instruments: tuple[str, ...]) -> list
 def first_stage_f_test(
     *, model: Feols, instrument_positions: list[int]
 ) -> FirstStageDiagnostics:
-    r"""Test that the excluded instruments are jointly irrelevant.
+    r"""Test that the instruments are jointly irrelevant.
 
     Wald test of
 
     H0 : \beta_{z_1} = 0 & ... & \beta_{z_{p_iv}} = 0
-         where z_1, ..., z_{p_iv} are the excluded instruments
+         where z_1, ..., z_{p_iv} are the instruments
     H1 : H0 does not hold
 
-    under the first stage's own covariance estimator, so the statistic is
+    under the first stage's own variance estimator, so the statistic is
     heteroskedasticity- or cluster-robust whenever that estimator is.
 
     Parameters
@@ -466,7 +594,7 @@ def first_stage_f_test(
     model : Feols
         The fitted first-stage model.
     instrument_positions : list[int]
-        Positions of the excluded instruments among `model`'s coefficients.
+        Positions of the instruments among `model`'s coefficients.
 
     Returns
     -------
@@ -496,8 +624,8 @@ def effective_f_statistic(
 ) -> float:
     """Compute the effective F statistic of Olea and Pflueger (2013).
 
-    With the excluded instruments Z on within scale, the first-stage
-    coefficients pi on those instruments, and their covariance Sigma,
+    Given demeaned instruments Z, their first-stage coefficients pi,
+    and the variance-covariance matrix Sigma of those coefficients,
 
         F_eff = pi' Q_zz pi / trace(Sigma Q_zz),   Q_zz = Z' W Z.
 
@@ -507,11 +635,11 @@ def effective_f_statistic(
     Parameters
     ----------
     pi_hat : NDArray[np.float64]
-        First-stage coefficients on the excluded instruments, shape (p_iv,).
+        First-stage coefficients on the instruments, shape (p_iv,).
     instruments_within : NDArray[np.float64]
-        Within-scale excluded instruments, shape (n_rows, p_iv).
+        Within-scale instruments, shape (n_rows, p_iv).
     instrument_vcov : NDArray[np.float64]
-        Heteroskedasticity-robust covariance of `pi_hat`, shape (p_iv, p_iv).
+        Heteroskedasticity-robust variance-covariance matrix of `pi_hat`, shape (p_iv, p_iv).
     weights : NDArray[np.float64] or None
         Observation weights, or `None` for an unweighted fit.
 

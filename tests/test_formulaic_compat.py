@@ -11,19 +11,18 @@ import pandas as pd
 import pytest
 from formulaic.errors import FactorEvaluationError
 from formulaic.materializers.base import FormulaMaterializer
+from formulaic.parser import DefaultOperatorResolver
 from formulaic.utils.variables import Variable
 
 import pyfixest as pf
 from pyfixest.errors import (
-    EndogVarsAsCovarsError,
     FixedEffectEvaluationError,
     FormulaSyntaxError,
-    InstrumentsAsCovarsError,
 )
 from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
 from pyfixest.estimation.formula.formulaic_compat import (
     FormulaicCompatibilityError,
-    filter_multistage_endogenous_terms,
+    PyfixestOperatorResolver,
     formula_required_variables,
     get_first_multistage_lhs,
     i_term_columns,
@@ -68,10 +67,12 @@ def test_multistage_iv_parse_structure(data: pd.DataFrame) -> None:
     assert fit.model.is_iv
     assert isinstance(rhs, formulaic.formula.StructuredFormula)
     assert len(rhs.deps) == 1
+    assert {str(term) for term in rhs.root} == {"1", "X1", "X2"}
     assert [str(v) for v in rhs.deps[0].lhs.required_variables] == ["X2"]
     assert "Z1" in {str(v) for v in rhs.deps[0].rhs.required_variables}
 
     matrix = fit.model_matrix
+    assert matrix.effects is None
     for role in ("dependent", "independent", "endogenous", "instruments"):
         keys = matrix.column_keys(role)
         assert tuple(name for _, name in keys) == tuple(getattr(matrix, role).columns)
@@ -94,8 +95,8 @@ def test_terms_without_intercept(formula: str, expected: list[str]) -> None:
     assert [str(term) for term in terms] == expected
 
 
-def test_hat_suffix_filtering(data: pd.DataFrame) -> None:
-    """The _hat suffix from formulaic MULTISTAGE is filtered from exogenous."""
+def test_multistage_excludes_endogenous_placeholders(data: pd.DataFrame) -> None:
+    """The endogenous term is excluded from controls without generated covariates."""
     fit = pf.feols("Y ~ X1 + [X2 ~ Z1]", data=data)
 
     exog_vars = {str(v) for v in fit.model.parsed_formula.exogenous.required_variables}
@@ -105,13 +106,12 @@ def test_hat_suffix_filtering(data: pd.DataFrame) -> None:
     assert "X2_hat" not in exog_vars
 
 
-def test_hat_suffix_filtering_with_transformed_endogenous(data: pd.DataFrame) -> None:
-    """Formulaic names generated terms after the endogenous term, not its variables."""
+def test_multistage_preserves_transformed_endogenous(data: pd.DataFrame) -> None:
+    """The original endogenous term is appended when constructing the second stage."""
     fit = pf.feols("Y ~ X1 + [np.exp(X2) ~ Z1]", data=data)
 
     exog_terms = {str(term) for term in fit.model.parsed_formula.exogenous}
 
-    # `np.exp(X2)` generates `np.exp(X2)_hat`, never `X2_hat`.
     assert exog_terms == {"1", "X1"}
     assert fit.model.parsed_formula.second_stage == formulaic.Formula(
         "Y ~ 1 + X1 + np.exp(X2)"
@@ -151,12 +151,17 @@ def test_multistage_access_guard_raises_loudly() -> None:
         get_first_multistage_lhs(malformed_rhs)
 
 
-def test_hat_suffix_guard_raises_loudly() -> None:
-    """Missing formulaic _hat terms must fail before endogenous leakage."""
-    exogenous = SimpleNamespace(root=["1", "X1"])
-
-    with pytest.raises(FormulaicCompatibilityError, match="endogenous suffix"):
-        filter_multistage_endogenous_terms(exogenous, ["X2"])
+@pytest.mark.parametrize("count", [0, 2])
+def test_multistage_operator_guard_raises_loudly(monkeypatch, count) -> None:
+    """Operator drift must fail before falling back to generated-name collisions."""
+    operators = DefaultOperatorResolver().operators * count
+    monkeypatch.setattr(
+        DefaultOperatorResolver, "operators", property(lambda self: operators)
+    )
+    with pytest.raises(
+        FormulaicCompatibilityError, match="multistage '~' operator definition"
+    ):
+        _ = PyfixestOperatorResolver().operators
 
 
 def test_encoder_state_tuple_shape(data: pd.DataFrame) -> None:
@@ -456,14 +461,13 @@ def test_fe_rejects_object_dtype(data, term, prediction, kind):
         "C(f1)",
         "Q('f1')",
         "f1:relabel(f2)",
-        "f1[X1]",
-        "f1[[X1]]",
-        "f1:f2[X1, X2]",
         "f1:2",
+        "C(f1)[X1]",
+        "f1:C(f2)[[X1]]",
     ],
 )
 def test_fe_rejects_non_lookup_terms(data, expression):
-    """Estimation rejects transforms and varying slopes before materialization."""
+    """Estimation rejects fixed-effect transforms, including slope levels."""
     with pytest.raises(
         FormulaSyntaxError,
         match=r"Unsupported fixed-effect term.*existing data column.*specified with `:`",
@@ -621,6 +625,8 @@ def test_formulaic_284_transform_state_reused(data):
         ("Q('my var')", {"my var"}),
         ("{X1 * X2}", {"X1", "X2"}),
         ("i(f1, X1)", {"f1", "X1"}),
+        ("my_fun(X1)", {"X1"}),
+        ("X1.fillna(0)", {"X1"}),
     ],
 )
 def test_required_variables_preserve_quoted_names(rhs, expected):
@@ -630,38 +636,18 @@ def test_required_variables_preserve_quoted_names(rhs, expected):
 
 
 @pytest.mark.parametrize(
-    "fml, error",
+    "fml",
     [
-        (
-            "Y ~ I(`my var`) + [Q('my var') ~ Z1]",
-            EndogVarsAsCovarsError,
-        ),
-        (
-            "Y ~ Q('my var') + [I(`my var`) ~ Z1]",
-            EndogVarsAsCovarsError,
-        ),
-        (
-            "Y ~ I(`my var`) + [X2 ~ Q('my var')]",
-            InstrumentsAsCovarsError,
-        ),
-        (
-            "Y ~ Q('my var') + [X2 ~ I(`my var`)]",
-            InstrumentsAsCovarsError,
-        ),
-        (
-            "Y ~ center(`my var`) + [`my var` ~ Z1]",
-            EndogVarsAsCovarsError,
-        ),
-        (
-            "Y ~ scale(`my var`) + [X2 ~ `my var`]",
-            InstrumentsAsCovarsError,
-        ),
+        "Y ~ I(`my var`) + [Q('my var') ~ Z1]",
+        "Y ~ Q('my var') + [I(`my var`) ~ Z1]",
+        "Y ~ center(`my var`) + [`my var` ~ Z1]",
+        "Y ~ scale(`my var`) + [X2 ~ `my var`]",
     ],
 )
-def test_iv_rejects_quoted_variable_overlap(fml, error):
-    """Quoted transformations must not hide a variable used in both IV roles."""
-    with pytest.raises(error, match="my var"):
-        Formula.parse(fml)
+def test_iv_defers_identification_of_distinct_quoted_terms(fml):
+    """Distinct quoted terms reach materialization even when numerically collinear."""
+    parsed = Formula.parse(fml)[0]
+    assert parsed.is_instrumental_variable
 
 
 @pytest.mark.parametrize(

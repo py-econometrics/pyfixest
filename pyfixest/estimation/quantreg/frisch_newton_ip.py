@@ -11,31 +11,28 @@ from scipy.linalg import lapack, solve_triangular
 class QuantregSolution:
     """Solution of the Frisch-Newton interior point solver.
 
-    Access as ``fit.solution``. Available on quantile results; removed by ``lean=True``. With
-    ``multi_method="cfm2"``, only the central quantile has a solver solution.
-
     Fields follow the notation of Portnoy and Koenker (1997), [Statistical
     Science](https://doi.org/10.1214/ss/1030037960).
 
     Parameters
     ----------
     beta : NDArray[np.float64]
-        Coefficient estimates, shape `(n_coefficients,)`; the negated ``y``.
+        Coefficient estimates, shape (n_coefficients,); the negated ``y``.
     has_converged : bool
         Whether the duality gap fell below the tolerance within the iteration
         budget.
     iterations : int
         Index of the final interior point iteration, counted from zero.
     x : NDArray[np.float64]
-        Primal variable, shape `(n_solver_rows,)`.
+        Primal variable, shape (n_solver_rows,).
     s : NDArray[np.float64]
-        Primal slack of the upper bound, ``u - x``, shape `(n_solver_rows,)`.
+        Primal slack of the upper bound, ``u - x``, shape (n_solver_rows,).
     z : NDArray[np.float64]
-        Dual variable of ``x >= 0``, shape `(n_solver_rows,)`.
+        Dual variable of ``x >= 0``, shape (n_solver_rows,).
     w : NDArray[np.float64]
-        Dual variable of ``x <= u``, shape `(n_solver_rows,)`.
+        Dual variable of ``x <= u``, shape (n_solver_rows,).
     y : NDArray[np.float64]
-        Dual variable of ``A x = b``, shape `(n_coefficients,)`.
+        Dual variable of ``A x = b``, shape (n_coefficients,).
 
     Examples
     --------
@@ -45,11 +42,6 @@ class QuantregSolution:
     fit = pf.quantreg("Y ~ X1", pf.get_data(), quantile=0.5)
     fit.solution.has_converged, fit.solution.iterations
     ```
-
-    See Also
-    --------
-    [quantreg()](/reference/estimation.api.quantreg.quantreg.qmd),
-    [model storage](/reference-guide/model-storage.qmd).
     """
 
     beta: NDArray[np.float64]
@@ -95,21 +87,16 @@ def _solve_ADAt(
     )
     y = solve_triangular(chol.T, u_buf, lower=False, check_finite=False)
 
-    # S = np.linalg.cholesky(K)
-    # z = solve_triangular(S, u, lower=True)
-    # z = solve_triangular(S.T, z, lower=False)
-    # y = solve_triangular(chol.T, z, lower=False)
     return y
 
 
 def cold_start(
     A: np.ndarray, c: np.ndarray, q: float, chol: np.ndarray, P: np.ndarray
 ) -> tuple[np.ndarray, ...]:
-    "Initiatiate Frisch-Newton solver with a cold start."
+    "Initiate Frisch-Newton solver with a cold start."
     n = A.shape[1]
     x = np.full(n, 1.0 - q)
 
-    # iniate all other variables
     s = np.full_like(x, q)
     d_plus = np.maximum(c, 0.0)
     d_minus = np.maximum(-c, 0.0)
@@ -123,7 +110,6 @@ def cold_start(
 
     rhs = A @ (c - z + w)
     y = _solve_ADAt(rhs, D=np.ones(n), chol=chol, P=P)
-    # y = np.linalg.solve(A @ A.T, rhs)
     return x, s, z, w, y
 
 
@@ -161,13 +147,10 @@ def frisch_newton_solver(
     r1_hat = np.empty_like(c)
 
     Qinv = np.empty_like(x)
-    # rhs = np.empty_like(b)
-    # work_n = np.empty_like(x)
     work_m = np.empty_like(b)
 
     M = np.empty((m, m))
 
-    # predictor-/corrector direction vectors (allocated once, reused)
     dx_aff = np.empty_like(x)
     ds_aff = np.empty_like(s)
     dz_aff = np.empty_like(z)
@@ -192,13 +175,13 @@ def frisch_newton_solver(
     w_pred = np.empty_like(w)
     y_pred = np.empty_like(y)
 
-    # quick sanity checks on starting values
-    if True:
-        for val in [x, z, s, w]:
-            if np.any(val < 0):
-                raise ValueError(
-                    f"Initial value {val} has negative entries, which is not allowed."
-                )
+    for name, initial in (("x", x), ("z", z), ("s", s), ("w", w)):
+        if np.any(initial < 0):
+            raise ValueError(
+                f"internal error: Frisch-Newton starting value {name} has negative "
+                f"entries (minimum {float(np.min(initial)):g}); please report this "
+                "pyfixest bug."
+            )
 
     mu_curr = _duality_gap(x=x, z=z, s=s, w=w)
 
@@ -214,11 +197,10 @@ def frisch_newton_solver(
         r2_tilde[:] = b - A @ x
 
         # Affine-Scaling Predictor Direction (eq. (8))
-        Qinv[:] = 1.0 / (z / x + w / s)  # diag
+        Qinv[:] = 1.0 / (z / x + w / s)
         M[:] = A @ (Qinv[:, None] * A.T)
         work_m[:] = r2_tilde + A @ (Qinv * r1_tilde)
         dy_aff[:] = np.linalg.solve(M, work_m)
-        # dy_aff[:] = _solve_ADAt(rhs=work_m, D=Qinv, chol=chol, P=P)
 
         dx_aff[:] = Qinv * (A.T @ dy_aff - r1_tilde)
         ds_aff[:] = -dx_aff
@@ -242,13 +224,11 @@ def frisch_newton_solver(
         sigma = ratio**2
         mu_targ = sigma * mu_curr / n
 
-        # corrector direction
         r1_hat = (
             mu_targ * (1 / s - 1 / x) + (dx_aff * dz_aff) / x - (ds_aff * dw_aff) / s
         )
 
         work_m[:] = A @ (Qinv * r1_hat)
-        # dy_cor[:] = _solve_ADAt(rhs = work_m, D = Qinv, chol=chol, P = P)
         dy_cor[:] = np.linalg.solve(M, work_m)
         dx_cor[:] = Qinv * (A.T @ dy_cor - r1_hat)
         ds_cor[:] = -dx_cor
@@ -263,14 +243,12 @@ def frisch_newton_solver(
             a=(z_pred, dz_cor), b=(w_pred, dw_cor), backoff=backoff
         )
 
-        # Update all variables / corrector step
         x[:] = x_pred + alpha_p_cor * dx_cor
         s[:] = s_pred + alpha_p_cor * ds_cor
         y[:] = y_pred + alpha_d_cor * dy_cor
         z[:] = z_pred + alpha_d_cor * dz_cor
         w[:] = w_pred + alpha_d_cor * dw_cor
 
-        # update
         mu_curr = _duality_gap(x=x, z=z, s=s, w=w)
 
     return QuantregSolution(

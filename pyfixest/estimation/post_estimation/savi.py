@@ -13,7 +13,7 @@ The public pyfixest model methods expose these formulas as SAVI e-values,
 sequential p-values, and confidence sequences. They use an asymptotic
 time-uniform approximation. Users must prespecify the tested restriction and
 mixture precision, and ensure that the sequential sampling units satisfy the
-assumptions of the chosen covariance estimator.
+assumptions of the chosen variance estimator.
 """
 
 from __future__ import annotations
@@ -43,14 +43,14 @@ _SAVI_SUPPORTED_VCOV_TYPES = ("iid", "hetero")
 def _validate_positive_float(value: float, name: str) -> float:
     value = float(value)
     if not np.isfinite(value) or value <= 0:
-        raise ValueError(f"{name} must be positive.")
+        raise ValueError(f"{name} must be positive and finite; got {value!r}.")
     return value
 
 
 def _validate_alpha(alpha: float) -> float:
     alpha = float(alpha)
     if not np.isfinite(alpha) or alpha <= 0 or alpha >= 1:
-        raise ValueError("alpha must be between 0 and 1.")
+        raise ValueError(f"alpha must be between 0 and 1, exclusive; got {alpha!r}.")
     return alpha
 
 
@@ -96,23 +96,15 @@ def _savi_confidence_radius(
 def optimal_mixture_precision(
     nobs: float, number_of_coefficients: float, alpha: float
 ) -> float:
-    """
-    Choose mixture precision for a SAVI confidence sequence at a planned sample size.
-
-    Call as `pf.optimal_mixture_precision(...)` after `import pyfixest as pf`.
-    Choose the precision before observing outcomes or beginning monitoring, then
-    use that same value across looks at the accumulating sample.
+    """Compute the mixture precision that minimizes SAVI sequence width
+    at a specified sample size `nobs`.
 
     Parameters
     ----------
     nobs : float
-        Positive target number of observations, greater than
-        `number_of_coefficients`. This is the planned sample size, not a signal
-        to retune precision after inspecting the fitted results.
-
+        Target number of observations.
     number_of_coefficients : float
-        Positive number of estimated coefficients, including the intercept.
-
+        Number of estimated coefficients, including the intercept.
     alpha : float
         Significance level between zero and one.
 
@@ -123,46 +115,25 @@ def optimal_mixture_precision(
 
     Examples
     --------
-    Plan a model with an intercept and two slopes, then reuse its chosen precision:
-
     ```{python}
     import pyfixest as pf
 
-    precision = pf.optimal_mixture_precision(
-        nobs=1000, number_of_coefficients=3, alpha=0.05
+    pf.optimal_mixture_precision(
+        nobs=100,
+        number_of_coefficients=3,
+        alpha=0.05,
     )
-    data = pf.get_data(seed=1234)
-    fit = pf.feols("Y ~ X1 + X2", data=data, vcov="hetero")
-    fit.confint(inference_type="savi", mixture_precision=precision)
-    fit.evalue(mixture_precision=precision)
-    fit.pvalue_savi(mixture_precision=precision)
     ```
-
-    Raises
-    ------
-    ValueError
-        If inputs are outside their stated ranges or if no finite optimum exists
-        for this sample-size, coefficient-count and significance-level combination.
-
-    Notes
-    -----
-    SAVI currently supports unweighted OLS without instruments or absorbed fixed
-    effects, using iid, hetero, HC1, HC2 or HC3 covariance. Confidence sequences,
-    e-values and sequential p-values use an asymptotic construction and are
-    coefficient-wise; tuning does not adjust for multiple coefficients.
-
-    See Also
-    --------
-    [fit.confint()](/reference/estimation.models.feols_.Feols.confint.qmd) computes SAVI confidence sequences.
-    [fit.evalue()](/reference/estimation.models.feols_.Feols.evalue.qmd) and
-    [fit.pvalue_savi()](/reference/estimation.models.feols_.Feols.pvalue_savi.qmd) test zero-coefficient nulls.
     """
     nobs = _validate_positive_float(nobs, "nobs")
     number_of_coefficients = _validate_positive_float(
         number_of_coefficients, "number_of_coefficients"
     )
     if nobs <= number_of_coefficients:
-        raise ValueError("nobs must be greater than number_of_coefficients.")
+        raise ValueError(
+            f"nobs must be greater than number_of_coefficients; got nobs={nobs:g} "
+            f"and number_of_coefficients={number_of_coefficients:g}."
+        )
     alpha = _validate_alpha(alpha)
 
     dfd = nobs - number_of_coefficients
@@ -171,7 +142,7 @@ def optimal_mixture_precision(
     if upper_bound <= 1:
         raise ValueError(
             "No finite optimal mixture precision exists for these inputs because "
-            "the optimization upper bound is not greater than 1."
+            f"the optimization upper bound ({upper_bound:g}) is not greater than 1."
         )
 
     result = minimize_scalar(

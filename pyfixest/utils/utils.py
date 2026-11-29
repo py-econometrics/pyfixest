@@ -10,6 +10,7 @@ import pandas as pd
 from formulaic import Formula
 from formulaic.utils.context import capture_context as _capture_context
 
+from pyfixest.errors import PyfixestDeprecationWarning
 from pyfixest.utils.dev_utils import _create_rng
 
 if TYPE_CHECKING:
@@ -20,42 +21,28 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Ssc:
-    r"""
-    Small-sample correction options.
+    """Small-sample correction options.
 
     Parameters
     ----------
     k_adj : bool, default True
         Apply the ``(N - 1) / (N - k)`` adjustment (``N / (N - k)`` for
         heteroskedasticity-robust estimators).
-    k_fixef : str, default "nonnested"
-        Which fixed-effect parameters count toward ``k``: `none` (no
-        fixed-effect parameters), "full" (all fixed-effect levels, minus one
-        for each fixed effect after the first) or "nonnested" (as "full", but
-        fixed effects nested within a cluster variable do not count).
+    k_fixef : {"nonnested", "full", "none"}, default "nonnested"
+        Which fixed-effect parameters count toward ``k``.
     G_adj : bool, default True
-        Apply the ``G / (G - 1)`` adjustment for clustered and HAC errors,
-        where ``G`` is the number of clusters (the number of time periods for
-        HAC).
-    G_df : str, default "min"
-        For multiway clustering: `min` adjusts every dimension with the
-        smallest cluster count, `conventional` adjusts each dimension with
-        its own cluster count.
+        Apply the ``G / (G - 1)`` cluster adjustment.
+    G_df : {"min", "conventional"}, default "min"
+        Whether multiway clustering adjusts every dimension with the smallest
+        cluster count or with its own.
 
     Examples
     --------
     ```{python}
     import pyfixest as pf
 
-    options = pf.ssc(k_adj=False)
-    options.k_adj, options.k_fixef, options.G_df
+    pf.ssc(k_adj=False)
     ```
-
-    See Also
-    --------
-    [ssc()](/reference/utils.utils.ssc.qmd) : Configure estimator small-sample corrections.
-    [get_ssc()](/reference/utils.utils.get_ssc.qmd) : Compute a correction from model counts.
-    [Small-sample corrections](/explanation/ssc.qmd) : Formulas, defaults, and fixest compatibility.
     """
 
     k_adj: bool = True
@@ -92,11 +79,7 @@ class Ssc:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DegreesOfFreedomCounts:
-    r"""
-    Model counts that enter the small-sample correction.
-
-    Counts passed to `get_ssc()`, usually computed by the estimator.
-    For direct calculations, import this class from `pyfixest.utils`.
+    """Model counts that enter the small-sample correction.
 
     Parameters
     ----------
@@ -105,32 +88,19 @@ class DegreesOfFreedomCounts:
     k : int
         Number of estimated coefficients, excluding fixed effects.
     k_fe : int
-        Number of fixed-effect levels across all fixed effects.
+        Number of levels across the fixed effects with intercepts.
     n_fe : int
-        Number of fixed effects; ``Y ~ X | f1 + f2`` has two.
+        Number of fixed effects with intercepts; ``Y ~ X | f1 + f2`` has two.
     k_fe_nested : int
         Fixed-effect levels nested within the cluster variables.
     n_fe_fully_nested : int
         Fixed effects fully nested within the cluster variables.
+    k_slopes : int
+        Number of varying-slope coefficients. As in fixest, they count under
+        every ``k_fixef`` option, including ``"none"``.
     G : int or float
         Number of clusters; the number of time periods for HAC and ``N``
         for heteroskedasticity-robust inference.
-
-    Examples
-    --------
-    ```{python}
-    from pyfixest.utils import DegreesOfFreedomCounts, get_ssc, ssc
-
-    counts = DegreesOfFreedomCounts(N=1000, k=3, k_fe=0, n_fe=0, G=20)
-    correction = get_ssc(ssc(), counts, vcov_type="CRV")
-    correction.adj, correction.df_t
-    ```
-
-    See Also
-    --------
-    [ssc()](/reference/utils.utils.ssc.qmd) : Configure estimator small-sample corrections.
-    [get_ssc()](/reference/utils.utils.get_ssc.qmd) : Compute a correction from model counts.
-    [Small-sample corrections](/explanation/ssc.qmd) : Formulas, defaults, and fixest compatibility.
     """
 
     N: int | float
@@ -139,42 +109,22 @@ class DegreesOfFreedomCounts:
     n_fe: int
     k_fe_nested: int = 0
     n_fe_fully_nested: int = 0
+    k_slopes: int = 0
     G: int | float
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SmallSampleCorrection:
-    r"""
-    Result of ``get_ssc()``.
-
-    Returned by `pf.get_ssc()`; inspect `.adj`, `.df_k`, and `.df_t`.
-    It is not necessary to construct this result directly.
+    """Result of ``get_ssc()``.
 
     Parameters
     ----------
     adj : float
-        Factor that multiplies the covariance matrix.
+        Adjustment factor that multiplies the variance-covariance matrix.
     df_k : int
         Parameters counted by the ``k_adj`` adjustment.
     df_t : int or float
         Degrees of freedom of the t reference distribution.
-
-    Examples
-    --------
-    ```{python}
-    import pyfixest as pf
-    from pyfixest.utils import DegreesOfFreedomCounts
-
-    counts = DegreesOfFreedomCounts(N=100, k=2, k_fe=0, n_fe=0, G=10)
-    correction = pf.get_ssc(pf.ssc(), counts, vcov_type="CRV")
-    correction.adj, correction.df_k, correction.df_t
-    ```
-
-    See Also
-    --------
-    [ssc()](/reference/utils.utils.ssc.qmd) : Configure estimator small-sample corrections.
-    [get_ssc()](/reference/utils.utils.get_ssc.qmd) : Compute a correction from model counts.
-    [Small-sample corrections](/explanation/ssc.qmd) : Formulas, defaults, and fixest compatibility.
     """
 
     adj: float
@@ -189,59 +139,81 @@ def ssc(
     G_df: GDfOptions = "min",
     **kwargs: Any,
 ) -> Ssc:
-    r"""
-    Set the small sample correction factor applied in `get_ssc()`.
-
-    The defaults match those of `fixest::ssc()`.
+    """
+    Choose a small-sample correction for inference.
 
     Parameters
     ----------
     k_adj : bool, default True
-        If `True`, multiplies the covariance matrix by `(N-1) / (N-k)`, or by
-        N / (N-k) for heteroskedasticity-robust errors, where N is the number
-        of observations and k is the number of estimated coefficients plus the
-        fixed-effect parameters selected by `k_fixef`.
-    k_fixef : str, default "nonnested"
-        Which fixed-effect parameters count toward k. One of `none` (fixed
-        effects are not counted), "full" (all fixed-effect levels count,
-        minus one for each fixed effect after the first) or "nonnested" (as
-        "full", but fixed effects nested within a cluster variable are not
-        counted).
+        If True, multiply the variance-covariance matrix by
+        `(N - 1) / (N - df_k)`, or by `N / (N - df_k)` for
+        heteroskedasticity-robust errors. `N` is the number of observations
+        (the sum of the weights under frequency weights). `df_k` counts the
+        estimated coefficients plus the fixed-effect parameters described
+        under `k_fixef`.
+    k_fixef : {"nonnested", "full", "none"}, default "nonnested"
+        Which fixed-effect parameters count toward `df_k`. "none" leaves out
+        the fixed-effect levels, "full" counts them, and "nonnested" reduces
+        the count for fixed effects nested in a cluster variable. See Details.
     G_adj : bool, default True
-        If `True`, a correction `G/(G-1)` is performed. This argument is only
-        relevant for clustered errors, where G is the number of clusters, and
-        HAC (NW/DK) errors, where G is the number of time periods.
-    G_df : str, default "min"
-        Controls how G is computed for multiway clustering if `G_adj = True`.
-        The covariance matrix in the two-way clustering case is of the form
-        $V = V_1 + V_2 - V_{12}$. If `conventional`, each term $V_i$ is
-        multiplied by its own adjustment $G_i / (G_i - 1)$. If `min`, all
-        terms are multiplied by the same value, $\min(G) / (\min(G) - 1)$.
-        This argument is only relevant for clustered errors.
-    **kwargs
-        Deprecated aliases: `adj` (use `k_adj`), `fixef_k` (use `k_fixef`),
-        `cluster_df` (use `G_df`) and `cluster_adj` (use `G_adj`). They emit a
-        `DeprecationWarning`. Other keyword arguments are currently ignored
-        without a warning.
+        If True, multiply cluster-robust and HAC variance-covariance matrices
+        by `G / (G - 1)`. `G` is the number of clusters, or the number of time
+        periods for HAC errors. It has no effect on iid or
+        heteroskedasticity-robust errors.
+    G_df : {"min", "conventional"}, default "min"
+        Which `G` the `G_adj` factor uses under multiway clustering. "min"
+        uses the smallest cluster count for every term, "conventional" uses
+        each term's own count. It does not change the standard errors under
+        one-way clustering or with `G_adj=False`.
+    **kwargs : Any
+        Accepts only the deprecated names `adj` (now `k_adj`), `fixef_k` (now
+        `k_fixef`), `cluster_adj` (now `G_adj`) and `cluster_df` (now `G_df`).
+        Each takes the same values as its replacement and emits a
+        `PyfixestDeprecationWarning`. Any other keyword raises a `ValueError`.
 
-    Notes
-    -----
-    For cluster-robust errors with `k_adj = True` and `G_adj = True`, the
-    covariance matrix is computed as
+    Details
+    -------
+    The small-sample correction choices mimic fixest's behavior. For details, see
+    https://cran.r-project.org/web/packages/fixest/vignettes/standard_errors.html.
 
-    $$
-    V \cdot \frac{N - 1}{N - k} \cdot \frac{G}{G - 1}.
-    $$
+    The variance-covariance matrix is multiplied by the product of the `k_adj`
+    and `G_adj` factors. A factor that is turned off or does not apply equals
+    one.
 
-    The small sample correction choices mimic fixest's behavior. See
-    [On Small Sample Corrections](/explanation/ssc.qmd) for the formulas and
-    the [fixest vignette](https://cran.r-project.org/web/packages/fixest/vignettes/standard_errors.html)
-    for background.
+    `df_k` is the number of estimated coefficients, excluding fixed effects,
+    plus the following fixed-effect parameters:
+
+    - `"full"`: the number of levels summed over all fixed effects, minus one
+      for each fixed effect after the first.
+    - `"nonnested"`: the same count, but with cluster-robust errors a fixed
+      effect nested in a cluster variable enters the sum as one level. A fixed
+      effect is nested if, within each of its levels, all observations belong
+      to one cluster, as when it is itself the cluster variable. For all other
+      errors, `"nonnested"` equals `"full"`.
+    - `"none"`: no fixed-effect levels.
+
+    Varying-slope coefficients, one per level and slope, count under all three
+    options. A fixed effect with slopes only, such as `f1[[X2]]`, adds no
+    levels to the sum.
+
+    Under two-way clustering, the variance-covariance matrix combines the
+    matrices clustered by the first variable, the second variable and their
+    intersection, `V = V_1 + V_2 - V_12`. With `G_adj=True` and
+    `G_df="conventional"`, each term `V_i` is multiplied by `G_i / (G_i - 1)`,
+    where `G_i` is its own cluster count. With `G_df="min"`, every term is
+    multiplied by `min(G) / (min(G) - 1)`. Clustering on more variables
+    follows the same pattern.
+
+    The degrees of freedom of the t reference distribution are `N - df_k` for
+    iid and heteroskedasticity-robust errors, so `k_fixef` affects them even
+    with `k_adj=False`. They are `G - 1` for cluster-robust and HAC errors,
+    with the smallest `G` under multiway clustering for either `G_df`.
+    Poisson, logit and probit models use the normal distribution instead.
 
     Returns
     -------
     Ssc
-        The validated options; see [Ssc](/reference/utils.utils.ssc.qmd#pyfixest.utils.utils.Ssc).
+        The validated options; see [Ssc](/reference/utils.utils.Ssc.qmd).
 
     Examples
     --------
@@ -259,10 +231,8 @@ def ssc(
     pf.etable([fit, fit_no_adj])
     ```
 
-    See Also
-    --------
-    [get_ssc()](/reference/utils.utils.get_ssc.qmd) : Compute a correction from model counts.
-    [Small-sample corrections](/explanation/ssc.qmd) : Formulas, defaults, and fixest compatibility.
+    Defaults follow `fixest`. See
+    [Small-sample corrections](/explanation/ssc.qmd) for details.
     """
     deprecated_mapping = {
         "adj": "k_adj",
@@ -281,10 +251,9 @@ def ssc(
         if old_name in kwargs:
             warnings.warn(
                 f"The '{old_name}' argument is deprecated. Use '{new_name}' instead.",
-                DeprecationWarning,
+                PyfixestDeprecationWarning,
                 stacklevel=2,
             )
-            # Update parameter values if new name not already provided
             if new_name == "k_adj" and "k_adj" not in kwargs:
                 k_adj = kwargs[old_name]
             elif new_name == "k_fixef" and "k_fixef" not in kwargs:
@@ -303,25 +272,22 @@ def get_ssc(
     *,
     vcov_type: str,
 ) -> SmallSampleCorrection:
-    r"""
-    Compute the small sample adjustment factor and the degrees of freedom.
+    """
+    Compute the adjustment factor and the degrees of freedom.
 
     Parameters
     ----------
     ssc_options : Ssc
-        The options created via the `ssc()` function.
+        The options created via the ssc() function.
     counts : DegreesOfFreedomCounts
         Observation, coefficient, fixed-effect, and cluster counts.
     vcov_type : str
-        Covariance kind: `iid`, `hetero`, `HAC`, "HAC-TS", or `CRV`.
-        "HAC-TS" uses `df_t = N - df_k` without a cluster adjustment. The
-        t distribution uses `df_t = N - df_k` for `iid` and `hetero`, and
-        `df_t = G - 1` for `CRV` (G clusters) and `HAC` (G time periods).
+        The variance estimator: "iid", "hetero", "HAC", or "CRV".
 
     Returns
     -------
     SmallSampleCorrection
-        The factor `adj` that multiplies the covariance matrix, the parameter
+        The factor `adj` that multiplies the variance-covariance matrix, the parameter
         count `df_k` it used, and the degrees of freedom `df_t` of the t
         distribution.
 
@@ -340,12 +306,7 @@ def get_ssc(
     ```
 
     Configure the behaviour with [ssc()](/reference/utils.utils.ssc.qmd). See
-    [On Small Sample Corrections](/explanation/ssc.qmd) for the formulas.
-
-    See Also
-    --------
-    [ssc()](/reference/utils.utils.ssc.qmd) : Configure estimator small-sample corrections.
-    [Small-sample corrections](/explanation/ssc.qmd) : Formulas, defaults, and fixest compatibility.
+    [Small-sample corrections](/explanation/ssc.qmd) for the formulas.
     """
     N, k, k_fe, n_fe = counts.N, counts.k, counts.k_fe, counts.n_fe
     k_fe_nested, n_fe_fully_nested = counts.k_fe_nested, counts.n_fe_fully_nested
@@ -366,21 +327,24 @@ def get_ssc(
         if n_fe == 0:
             df_k = k
         elif k_fe_nested == 0:
-            # no nested fe, so just add all fixed effects
             df_k = k + k_fe_adj
         else:
-            # subtract nested fixed effects and add one for each fully nested
-            # subtracted fixed effect back
             df_k = k + k_fe_adj - k_fe_nested + n_fe_fully_nested
     else:
-        # "full": add all fixed effects
         df_k = k + k_fe_adj if n_fe > 0 else k
+    df_k += counts.k_slopes
 
     if ssc_options.k_adj:
         adj_value = (N - 1) / (N - df_k) if vcov_type != "hetero" else N / (N - df_k)
 
     # G_adj applied with G = N for hetero but not for iid
     if vcov_type in ["CRV", "HAC"] and ssc_options.G_adj:
+        if G < 2:
+            unit = "clusters" if vcov_type == "CRV" else "time periods"
+            raise ValueError(
+                f"The {vcov_type} small-sample correction requires at least two "
+                f"{unit}; got {G}. Check the identifiers on the estimation sample."
+            )
         G_adj_value = G / (G - 1)
 
     df_t = N - df_k if vcov_type in ["iid", "hetero", "HAC-TS"] else G - 1
@@ -388,7 +352,7 @@ def get_ssc(
 
 
 def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
-    r"""
+    """
     Create a random example data set.
 
     Parameters
@@ -398,29 +362,22 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
     seed : int, optional
         Seed for the random number generator. Default is 1234.
     beta_type : str, optional
-        Distribution of the beta coefficients: `'1'` for N(0, 1), `'2'` for
-        N(0, 5) (standard deviation 5), or `'3'` for lognormal. Default is `'1'`.
+        Type of beta coefficients. Must be one of '1', '2', or '3'. Default is '1'.
     error_type : str, optional
-        Distribution of the error term: `'1'` for N(0, 1), `'2'` for N(0, 5)
-        (standard deviation 5), or `'3'` for lognormal. Default is `'1'`.
+        Type of error term. Must be one of '1', '2', or '3'. Default is '1'.
     model : str, optional
-        Type of the DGP. Must be either `Feols` or `Fepois`. Default is `Feols`.
+        Type of the DGP. Must be either 'Feols' or 'Fepois'. Default is 'Feols'.
 
     Returns
     -------
     pandas.DataFrame
-        N rows with numeric outcomes `Y`, `Y2`; covariates `X1`, `X2`;
-        fixed-effect identifiers `f1`, `f2`, `f3`; cluster ID `group_id`;
-        instruments `Z1`, `Z2`; and positive observation `weights`.
-        The first three rows have one missing value each (Y, X1, or f1).
-        With `model="Fepois"`, Y is a count outcome and the design includes
-        separated fixed-effect levels for demonstrating Poisson estimation.
+        A pandas DataFrame with simulated data.
 
     Raises
     ------
     ValueError
-        If `beta_type` is not `'1'`, `'2'`, or `'3'`, or if `error_type` is not `'1'`, `'2'`, or `'3'`,
-        or if model is not `Feols` or `Fepois`.
+        If beta_type is not '1', '2', or '3', or if error_type is not '1', '2', or '3',
+        or if model is not 'Feols' or 'Fepois'.
 
     Examples
     --------
@@ -431,20 +388,13 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
     data.head()
     ```
 
-    The data set contains the outcomes `Y` and `Y2`, covariates `X1` and `X2`,
-    fixed effects `f1`, `f2` and `f3`, a cluster variable `group_id`, the
-    instruments `Z1` and `Z2`, observation `weights`, and some missing values.
-    Set `model="Fepois"` for count outcomes.
+    The data contain a continuous dependent variable `Y`, regressors `X1`
+    and `X2`, fixed effects `f1`, `f2`, and `f3`, an instrument `Z1`, and
+    some missing values. Set `model="Fepois"` to generate counts for `Y`.
 
     ```{python}
     pf.get_data(model="Fepois")["Y"].head()
     ```
-
-    See Also
-    --------
-    [feols()](/reference/estimation.api.feols.feols.qmd) : Fit the simulated linear outcome.
-    [fepois()](/reference/estimation.api.fepois.fepois.qmd) : Fit a count outcome.
-    [Example data](/reference-guide/example-data.qmd) : Choose data for a specific workflow.
     """
     rng = np.random.default_rng(seed)
     G = rng.choice(list(range(10, 20))).astype("int64")
@@ -452,17 +402,14 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
         "int64"
     )
 
-    # create the covariates
     X = rng.normal(0, 3, N * 5).reshape((N, 5))
     X[:, 0] = rng.choice(range(3), N, True)
-    # X = pd.DataFrame(X)
     X[:, 2] = rng.choice(list(range(fe_dims[0])), N, True)
     X[:, 3] = rng.choice(list(range(fe_dims[1])), N, True)
     X[:, 4] = rng.choice(list(range(fe_dims[2])), N, True)
 
     X = pd.DataFrame(X)
     X.columns = ["X1", "X2", "f1", "f2", "f3"]
-    # X1, X2, X3 as pd.Categorical
     X["f1"] = X["f1"].astype("category")
     X["f2"] = X["f2"].astype("category")
     X["f3"] = X["f3"].astype("category")
@@ -472,7 +419,6 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
 
     k = mm.shape[1]
 
-    # create the coefficients
     if beta_type == "1":
         beta = rng.normal(0, 1, k).reshape(k, 1)
     elif beta_type == "2":
@@ -480,9 +426,8 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
     elif beta_type == "3":
         beta = np.exp(rng.normal(0, 1, k)).reshape(k, 1)
     else:
-        raise ValueError("beta_type needs to be '1', '2' or '3'.")
+        raise ValueError(f"beta_type must be '1', '2' or '3'; got {beta_type!r}.")
 
-    # create the error term
     if error_type == "1":
         u = rng.normal(0, 1, N).reshape(N, 1)
     elif error_type == "2":
@@ -490,9 +435,8 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
     elif error_type == "3":
         u = np.exp(rng.normal(0, 1, N)).reshape(N, 1)
     else:
-        raise ValueError("error_type needs to be '1', '2' or '3'.")
+        raise ValueError(f"error_type must be '1', '2' or '3'; got {error_type!r}.")
 
-    # create the depvar and cluster variable
     if model == "Feols":
         Y = (1 + mm.to_numpy() @ beta + u).flatten()
         Y2 = Y + rng.normal(0, 5, N)
@@ -502,7 +446,7 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
         Y = rng.poisson(mu, N)
         Y2 = Y + rng.choice(range(10), N, True)
     else:
-        raise ValueError("model needs to be 'Feols' or 'Fepois'.")
+        raise ValueError(f"model must be 'Feols' or 'Fepois'; got {model!r}.")
 
     Y, Y2 = (pd.Series(x.flatten()) for x in [Y, Y2])
     Y.name, Y2.name = "Y", "Y2"
@@ -513,26 +457,21 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
 
     df = pd.concat([Y, Y2, X, cluster], axis=1)
 
-    # add some NaN values
     df.loc[0, "Y"] = np.nan
     df.loc[1, "X1"] = np.nan
     df.loc[2, "f1"] = np.nan
 
-    # compute some instruments
     df["Z1"] = df["X1"] + rng.normal(0, 1, N)
     df["Z2"] = df["X2"] + rng.normal(0, 1, N)
 
-    # change all variables in the data frame to float
     for col in df.columns:
         df[col] = df[col].astype("float64")
 
     df[df == "nan"] = np.nan
 
     df["weights"] = rng.uniform(0, 1, N)
-    # df["weights"].iloc[]
 
     if model == "Fepois":
-        # add separation
         idx = np.array([10, 11, 12])
         df.loc[idx[0], "f1"] = np.max(df["f1"]) + 1
         df.loc[idx[1], "f2"] = np.max(df["f2"]) + 1
@@ -553,7 +492,7 @@ def simultaneous_crit_val(
     Parameters
     ----------
     C: numpy.ndarray
-        Covariance matrix. Symmetric, and contains as many rows/columns
+        Variance-covariance matrix. Symmetric, and contains as many rows/columns
         as parameters of interest.
     S: int
         Number of replications

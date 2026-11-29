@@ -11,42 +11,35 @@ from pyfixest.report.visualize import _HAS_LETS_PLOT, _coefplot
 
 
 class LPDID(DID):
-    r"""
-    Fitted local-projections difference-in-differences results.
+    """
+    A class used to represent the Local Projections Diff-in-Diff Estimator.
 
-    Returned by [lpdid()](/reference/did.estimation.lpdid.qmd); use that
-    function to estimate a model. This result has its own small interface:
-    `fit.tidy()` returns the coefficient table, `fit.summary()` returns the
-    same table, and `fit.iplot()` plots it. It is not a `Feols` result.
-
-    Notes
-    -----
-    The coefficient table contains Estimate, Std. Error, t value, Pr(>|t|),
-    2.5%, 97.5%, and N (the observations used for each regression). For a
-    dynamic model its index names event times as `time_to_treatment::<h>`;
-    relative period -1 is the omitted reference. A pooled ATT has one row.
-
-    This result does not expose fitted-data attributes, predictions, covariance
-    updates, or the general `Feols` post-estimation interface. Its `vcov()`
-    estimator hook is not an operation for retrieving or changing inference.
-
-    Examples
-    --------
-    ```{python}
-    import pyfixest as pf
-
-    data = pf.get_motherhood_event_study_data(n_per_country=8, seed=2026)
-    fit = pf.lpdid(
-        data, yname="log_earnings", idname="unit", tname="year", gname="g",
-        pre_window=-3, post_window=3, att=False,
-    )
-    fit.tidy()
-    ```
-
-    See Also
-    --------
-    [lpdid()](/reference/did.estimation.lpdid.qmd) : Arguments and pooled or dynamic examples.
-    [Difference-in-differences tutorial](/tutorials/difference-in-differences.qmd) : Estimator selection and interpretation.
+    Attributes
+    ----------
+    data : pandas.DataFrame
+        The DataFrame containing all variables.
+    yname : str
+        The name of the dependent variable.
+    idname : str
+        The name of the identifier variable.
+    tname : str
+        The name of the time variable.
+    gname : str
+        The name of the group variable.
+    xfml : str
+        The transformation to apply to the data.
+    att : str
+        The attribute to consider in the model.
+    cluster : str
+        The cluster to consider in the model.
+    vcov : str
+        The type of variance-covariance matrix to use.
+    pre_window : tuple
+        The pre-treatment window to consider in the model.
+    post_window : tuple
+        The post-treatment window to consider in the model.
+    never_treated : bool
+        Whether to consider never-treated units in the model.
     """
 
     def __init__(
@@ -64,8 +57,6 @@ class LPDID(DID):
         post_window: int | None = None,
         never_treated: int | None = 0,
     ):
-        # if att:
-        #    raise NotImplementedError("ATT is not yet supported.")
 
         super().__init__(
             data=data,
@@ -78,16 +69,14 @@ class LPDID(DID):
             cluster=cluster,
         )
         if not (isinstance(xfml, str) or xfml is None):
-            raise TypeError("xfml must be a string or None.")
+            raise TypeError(f"xfml must be a string or None; got {xfml!r}.")
 
-        data = data.copy()
-        data.sort_values([idname, tname], inplace=True)
+        data = data.sort_values([idname, tname])
         data[f"{yname}_lag"] = data.groupby(idname)[yname].shift(1)
 
         data["treat"] = np.where(data[gname] <= data[tname], 1, 0)
         data["rel_year"] = data[tname] - data[gname]
 
-        # handle never treated units
         data["treat"] = np.where(data[gname] == never_treated, 0, data["treat"])
         data["rel_year"] = np.where(
             data[gname] == never_treated, np.inf, data["rel_year"]
@@ -100,16 +89,25 @@ class LPDID(DID):
 
         rel_years = np.unique(data["rel_year"])
         rel_years = rel_years[np.isfinite(rel_years)]
+        if not rel_years.size:
+            raise ValueError(
+                f"lpdid() found no finite event times for gname={gname!r} "
+                f"and never_treated={never_treated!r}. Check that the data contain "
+                f"treated cohorts and that {tname!r} uses the same period scale. "
+                "See https://pyfixest.org/tutorials/difference-in-differences.html"
+            )
 
         pre_window_int = int(np.min(rel_years)) if pre_window is None else pre_window
         post_window_int = int(np.max(rel_years)) if post_window is None else post_window
 
-        # check that pre_window is in rel_years
         if pre_window_int not in rel_years:
-            raise ValueError(f"pre_window must be in {rel_years}")
-        # check that post_window is in rel_years
+            raise ValueError(
+                f"pre_window={pre_window_int!r} must match an observed event time."
+            )
         if post_window_int not in rel_years:
-            raise ValueError(f"post_window must be in {rel_years}")
+            raise ValueError(
+                f"post_window={post_window_int!r} must match an observed event time."
+            )
 
         pre_window_int = np.abs(pre_window_int)
 
@@ -151,46 +149,34 @@ class LPDID(DID):
         coord_flip: bool = False,
         plot_backend: str = "lets_plot" if _HAS_LETS_PLOT else "matplotlib",
     ):
-        r"""
+        """
         Create coefficient plots.
 
         Parameters
         ----------
         alpha : float, optional
-            Only 0.05 (the default) is currently supported. The stored coefficient
-            table contains fixed 95% limits named `2.5%` and `97.5%`; this method
-            does not recompute intervals. Other values request missing columns
-            and can raise KeyError.
+            Significance level for visualization options. Defaults to 0.05.
         figsize : tuple[int, int], optional
-            Size of the plot (width, height): in pixels for lets-plot, in
-            inches for matplotlib. Defaults to `None`, which uses (500, 300) for
-            lets-plot and `(10, 6)` for matplotlib.
+            Size of the plot (width, height) in inches. Defaults to (500, 300).
         yintercept : float, optional
-            Value at which to draw a horizontal reference line on the y-axis.
-            Defaults to `None`.
+            Value to set as the y-axis intercept (vertical line).
+            Defaults to None.
         xintercept : float, optional
-            Value at which to draw a vertical reference line on the x-axis.
-            Defaults to `None`.
+            Value to set as the x-axis intercept (horizontal line).
+            Defaults to None.
         rotate_xticks : int, optional
             Rotation angle for x-axis tick labels. Defaults to 0.
         title : str, optional
             Title of the plot.
         coord_flip : bool, optional
-            Whether to flip the coordinates of the plot. Defaults to `False`.
+            Whether to flip the coordinates of the plot. Defaults to False.
         plot_backend: str, optional
-            `lets_plot` if installed, otherwise `matplotlib`.
+            The plotting backend to use between "lets_plot" (default) and "matplotlib".
 
         Returns
         -------
-        matplotlib.figure.Figure or lets_plot.plot.core.PlotSpec
-            Figure for the matplotlib backend or plot specification for lets-plot,
-            showing coefficient estimates with confidence intervals. Save with
-            `fig.savefig(...)` or `lets_plot.ggsave(plot, ...)`, respectively.
-
-        See Also
-        --------
-        [LPDID](/reference/did.lpdid.LPDID.qmd) : Fitted coefficient table and example.
-        [iplot()](/reference/report.iplot.qmd) : Plot `i()` terms from `Feols` results.
+        lets-plot figure
+            A lets-plot or matplotlib figure with coefficient estimates and confidence intervals.
         """
         df = self._coeftable.copy().reset_index()
         df["fml"] = "lpdid"
@@ -207,38 +193,10 @@ class LPDID(DID):
             flip_coord=coord_flip,
         )
 
-    def tidy(self):
-        r"""
-        Return the coefficient table as a pandas `DataFrame`.
-
-        Returns
-        -------
-        pandas.DataFrame
-            Estimates, standard errors, t statistics, p values, 95% confidence
-            limits, and N; dynamic rows are indexed by relative period.
-            The stored table itself is returned, so copy it before changing it.
-
-        See Also
-        --------
-        [LPDID](/reference/did.lpdid.LPDID.qmd) : Result structure and executable example.
-        """
+    def tidy(self):  # noqa: D102
         return self._coeftable
 
-    def summary(self):
-        r"""
-        Return the coefficient table as a pandas `DataFrame`.
-
-        Unlike `pf.summary()`, this method returns a table rather than printing.
-
-        Returns
-        -------
-        pandas.DataFrame
-            The same stored coefficient table returned by `fit.tidy()`.
-
-        See Also
-        --------
-        [LPDID](/reference/did.lpdid.LPDID.qmd) : Result structure and executable example.
-        """
+    def summary(self):  # noqa: D102
         return self._coeftable
 
 
@@ -254,12 +212,12 @@ def _lpdid_estimate(
     xfml: str | None = None,
 ) -> pd.DataFrame:
     """
-    Estimate a  Difference-in-Differences / Event Study Model via Local Projections.
+    Estimate a  Difference-in-Differences / Event Study Model via Linear Projections.
 
     Parameters
     ----------
     data: pandas.DataFrame
-        The `DataFrame` containing all variables.
+        The DataFrame containing all variables.
     yname: str
         The name of the dependent variable.
     idname: str
@@ -269,17 +227,17 @@ def _lpdid_estimate(
     gname:  str
         unit-specific time of initial treatment.
     vcov: VcovTypeOptions, dict[str, str], None
-        The name of the cluster variable. If `None`, then defaults to `{"CRV1": idname}`.
-        Either `iid`, `hetero`, or a dictionary, e.g. `{"CRV1": idname}` or
-        {`CRV3`: "idname"}. You can pass anything that is accepted by the vcov
+        The name of the cluster variable. If None, then defaults to {"CRV1": idname}.
+        Either "iid", "hetero", or a dictionary, e.g. {"CRV1": idname} or
+        {"CRV3": "idname"}. You can pass anything that is accepted by the vcov
         argument of feols.
     pre_window: int
         The number of periods before the treatment to include in the
-        estimation. Default is `None`, which means that the `pre_window` is set to
+        estimation. Default is None, which means that the pre_window is set to
         the minimum relative year in the data.
     post_window: int
         The number of periods after the treatment to include in the
-        estimation. Default is `None`, which means that the `post_window` is set to
+        estimation. Default is None, which means that the post_window is set to
         the maximum relative year in the data.
     never_treated: int
         Value in gname that indicates that a unit was never treated.
@@ -287,15 +245,15 @@ def _lpdid_estimate(
     att: bool
         Whether to estimate the average treatment effect on the treated (ATT)
         or a canonical event study design with all leads and lags.
-        Default is `True`.
+        Default is True.
     xfml: str
-        Optional formula for the covariates, e.g. "X1 + X2 + X3". Added to
-        every local projection regression.
+        Optional formula for the regressors. Not yet supported.
+        E.g. "X1 + X2 + X3".
 
     Returns
     -------
     pandas.DataFrame
-        A `DataFrame` with the estimated coefficients.
+        A DataFrame with the estimated coefficients.
     """
     # the implementation here is highly influenced by Alex Cardazzi's R
     # code for the lpdid package: https://github.com/alexCardazzi/lpdid
@@ -309,8 +267,6 @@ def _lpdid_estimate(
         fml = f"Dy ~ treat_diff + {xfml} | {tname}"
 
     if att:
-        # post window
-
         data[f"{yname}_post"] = _pooled_adjustment(data, yname, post_window, idname)
         data["Dy"] = data[f"{yname}_post"] - data[f"{yname}_lag"]
         sample_idx_post = (data["treat_diff"] == 1) | (
@@ -339,7 +295,6 @@ def _lpdid_estimate(
 
         for h in range(pre_window + 1):
             if h <= 1:
-                # skip the reference period
                 continue
 
             data["Dy"] = data.groupby(idname)[yname].shift(h) - data[f"{yname}_lag"]
@@ -382,14 +337,11 @@ def _pooled_adjustment(
     np.ndarray
         The average of all future values in the analysis.
     """
-    # Initialize lead variable
     x = np.zeros(df.shape[0])
 
-    # Calculate lead sum
     for k in range(0, pool_lead + 1, 1):
         x += df.groupby(idname)[y].shift(-k).to_numpy().astype(float)
 
-    # Average the lead sum
     x /= pool_lead + 1
 
     return x

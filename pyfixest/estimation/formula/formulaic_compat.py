@@ -4,19 +4,24 @@ from __future__ import annotations
 
 import ast
 from collections import deque
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
+from functools import partial
 from typing import TYPE_CHECKING, Any, cast
 
 import formulaic
 import formulaic.formula
 import numpy as np
 import pandas as pd
-from formulaic.parser.types import Factor
+from formulaic.parser import DefaultOperatorResolver
+from formulaic.parser.types import Factor, Operator, OrderedSet, Term, Token
 from formulaic.utils import variables as formulaic_variables
 from formulaic.utils.code import format_expr
 from formulaic.utils.stateful_transforms import _is_stateful_transform
+from formulaic.utils.structured import Structured
 from formulaic.utils.variables import Variable
 
+from pyfixest import __version__
+from pyfixest.errors import FormulaSyntaxError
 from pyfixest.estimation.formula.transforms.factor_interaction import (
     bin_mapping_state_key,
     is_i_contrast_state_key,
@@ -92,6 +97,117 @@ if formulaic.__version__ == "1.2.2":
 class FormulaicCompatibilityError(RuntimeError):
     """Raised when formulaic internals no longer match pyfixest expectations."""
 
+    def __init__(self, message: str) -> None:
+        super().__init__(
+            f"{message} If this persists, report a minimal formula and data example "
+            f"with PyFixest {__version__} and Formulaic {formulaic.__version__}."
+        )
+
+
+def _iv_block(
+    lhs: OrderedSet[Term], rhs: OrderedSet[Term]
+) -> Structured[OrderedSet[Term]]:
+    """Preserve multistage formula terms without generating `_hat` placeholders."""
+    if isinstance(lhs, Structured) or isinstance(rhs, Structured):
+        raise FormulaSyntaxError(
+            "Nested instrumental-variable specifications are not supported. "
+            "Use a single `[endogenous ~ instruments]` block."
+        )
+    return Structured(lhs, deps=(Structured(lhs=lhs, rhs=rhs),))
+
+
+def _interaction_without_iv(
+    lhs: OrderedSet[Term] | Structured[OrderedSet[Term]],
+    rhs: OrderedSet[Term] | Structured[OrderedSet[Term]],
+    *,
+    operator: Operator,
+    context: Mapping[str, Any],
+) -> OrderedSet[Term] | Structured[OrderedSet[Term]]:
+    """Reject implicit exogenous interactions with an instrument block."""
+    has_iv = any(
+        isinstance(terms, Structured) and count_multistage_blocks(terms)
+        for terms in (lhs, rhs)
+    )
+    result = Structured._merge(
+        lhs, rhs, merger=partial(operator.to_terms, context=context)
+    )
+    if not has_iv:
+        return result
+    original_terms = {
+        term
+        for terms in (lhs, rhs)
+        for term in (terms.root if isinstance(terms, Structured) else terms)
+    }
+    # A power of a single IV term can just deduplicate it. Reject expansions
+    # that introduce new terms, whose endogenous/exogenous role is ambiguous.
+    if set(result.root).difference(original_terms):
+        raise FormulaSyntaxError(
+            "Interactions around an instrumental-variable block are not supported. "
+            "Write interactions explicitly and specify which term is endogenous "
+            "inside `[endogenous ~ instruments]`."
+        )
+    return result
+
+
+class PyfixestOperatorResolver(DefaultOperatorResolver):
+    """Keep IV terms in dependencies without generating placeholder regressors.
+
+    The root contains the original endogenous terms, allowing ordinary formula
+    deduplication and validation of the resulting second-stage specification.
+    """
+
+    @staticmethod
+    def _is_multistage_formula_operator(operator: Operator) -> bool:
+        """Identify the `~` operator used inside `[endogenous ~ instruments]`."""
+        return (
+            operator.symbol == "~"
+            and operator.arity == 2
+            and operator.accepts_context([Token("[", kind=Token.Kind.CONTEXT)])
+            and not operator.accepts_context([])
+        )
+
+    @property
+    def operators(self) -> list[Operator]:
+        """Preserve IV terms and reject implicit interactions around instrument blocks."""
+        operators = super().operators
+        multistage_operator_positions = [
+            position
+            for position, operator in enumerate(operators)
+            if self._is_multistage_formula_operator(operator)
+        ]
+        if len(multistage_operator_positions) != 1:
+            raise FormulaicCompatibilityError(
+                "Formulaic's operator definitions changed: expected exactly one "
+                "multistage '~' operator definition."
+            )
+        position = multistage_operator_positions[0]
+        operator = operators[position]
+        operators[position] = Operator(
+            operator.symbol,
+            arity=operator.arity,
+            precedence=operator.precedence,
+            associativity=operator.associativity,
+            fixity=operator.fixity,
+            to_terms=_iv_block,
+            accepts_context=operator.accepts_context,
+            structural=operator.structural,
+            disabled=operator.disabled,
+        )
+        for position, operator in enumerate(operators):
+            if operator.symbol in {"*", ":", "/", "in", "^", "**"}:
+                operators[position] = Operator(
+                    operator.symbol,
+                    arity=operator.arity,
+                    precedence=operator.precedence,
+                    associativity=operator.associativity,
+                    fixity=operator.fixity,
+                    to_terms=partial(_interaction_without_iv, operator=operator),
+                    accepts_context=operator.accepts_context,
+                    structural=True,
+                    disabled=operator.disabled,
+                )
+        return operators
+
 
 def get_fixed_effect_encoding(
     *, transform_state: Mapping[str, Any], column: str
@@ -121,7 +237,7 @@ def formula_required_variables(formula: formulaic.formula.SimpleFormula) -> set[
         for term in formula
         for factor in term.factors
         for variable in factor.required_variables
-        if Variable.Role.CALLABLE not in variable.roles  # ignore transforms
+        if Variable.Role.CALLABLE not in variable.roles
     }
 
 
@@ -130,8 +246,10 @@ def is_structured_formula(rhs: formulaic.formula.Formula) -> bool:
     return isinstance(rhs, formulaic.formula.StructuredFormula)
 
 
-def count_multistage_blocks(rhs: formulaic.formula.Formula) -> int:
-    """Count formulaic MULTISTAGE deps on a StructuredFormula RHS."""
+def count_multistage_blocks(
+    rhs: formulaic.formula.Formula | Structured[OrderedSet[Term]],
+) -> int:
+    """Count formulaic MULTISTAGE deps on a parsed RHS or structured term set."""
     # formulaic internal: MULTISTAGE stores the parsed first-stage formulas in
     # `.deps`; formulaic does not currently expose a documented accessor.
     deps = getattr(rhs, "deps", ())
@@ -167,27 +285,6 @@ def _get_single_multistage_block(rhs: formulaic.formula.Formula) -> Any:
             "expose `.lhs` and `.rhs` formulas."
         )
     return block
-
-
-def filter_multistage_endogenous_terms(
-    exogenous: formulaic.formula.Formula,
-    endogenous_terms: Iterable[Any],
-) -> formulaic.formula.SimpleFormula:
-    """Drop formulaic's generated ``<endogenous term>_hat`` second-stage terms."""
-    # formulaic internal: MULTISTAGE renames each endogenous *term* to
-    # "<term>_hat" in the second-stage RHS -- `log(X2)` becomes `log(X2)_hat`,
-    # not `X2_hat`. If formulaic changes the suffix, compat tests catch it.
-    generated_endogenous = {f"{term}_hat" for term in endogenous_terms}
-    terms = list(exogenous.root)
-    missing = generated_endogenous - {str(term) for term in terms}
-    if missing:
-        raise FormulaicCompatibilityError(
-            "formulaic MULTISTAGE endogenous suffix changed: expected generated "
-            f"second-stage terms {sorted(missing)} to be present before filtering."
-        )
-    return formulaic.formula.SimpleFormula(
-        [term for term in terms if str(term) not in generated_endogenous]
-    )
 
 
 def flatten_model_matrix(model_matrix: formulaic.ModelMatrix) -> list[pd.DataFrame]:
