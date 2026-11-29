@@ -92,7 +92,7 @@ def quantreg(
     Parameters
     ----------
     fml : str
-        A two-sided formula using fixest formula syntax.
+        A two-sided formula.
         In contrast to `feols()` and `feglm()`, no fixed effects formula syntax is supported.
 
     data : DataFrameType
@@ -143,9 +143,7 @@ def quantreg(
     ssc : Ssc | Mapping[str, Any] | None, optional
         Small sample correction for inference, created with
         [ssc()](/reference/utils.utils.ssc.qmd). If `None`, uses the default
-        settings of `pf.ssc()`. Note that by default, R's quantreg and Stata's
-        qreg2 do not use small sample corrections. To match their behavior, set
-        `ssc = pf.ssc(k_adj=False, G_adj=False)`.
+        settings of `pf.ssc()`.
 
     collin_tol : float, optional
         Tolerance for collinearity check, by default 1e-09.
@@ -166,20 +164,18 @@ def quantreg(
         changes in the input data.
 
     store_data : bool, optional
-        Keep the estimation data and model matrix on the fitted result. Defaults
+        Keep the data and model matrix on the fitted model. Defaults
         to `True`. If `False`, operations that require them raise
         `MissingModelDataError`; ordinary predictions on supplied `newdata` can
         still work for supported models. See the
-        [storage guide](/reference-guide/model-storage.qmd) for operation-specific
+        [retention guide](/reference-guide/model-storage.qmd) for operation-specific
         requirements.
 
     lean : bool, optional
-        Remove large retained arrays as well as the estimation data. Defaults to
-        `False`. Coefficients and their fitted inference remain available, but
-        residuals, in-sample predictions and covariance updates require omitted
-        state. Set `vcov` at estimation time. Ordinary predictions on supplied
-        `newdata` remain possible for supported models without absorbed fixed
-        effects; see the [storage guide](/reference-guide/model-storage.qmd).
+        Discard the data, large estimation arrays, residuals, fitted values,
+        and solver state after fitting. Defaults to `False`. Coefficients and
+        inference remain available; operations requiring discarded state raise
+        `MissingModelDataError`. See the [retention guide](/reference-guide/model-storage.qmd).
 
     context : int | Mapping[str, Any] | None, optional
         Additional context variables to be used by formulaic during the
@@ -206,7 +202,7 @@ def quantreg(
     -------
     Quantreg | `FixestMulti`
         A [Quantreg](/reference/estimation.quantreg.quantreg_.Quantreg.qmd)
-        fitted result for a single specification and quantile. A list of
+        fitted model for a single specification and quantile. A list of
         quantiles, multiple specifications, or sample splitting with
         `split`/`fsplit` returns
         [FixestMulti](/reference/estimation.FixestMulti_.FixestMulti.qmd).
@@ -214,16 +210,12 @@ def quantreg(
 
     Notes
     -----
-    Quantile fits support coefficient inference and point prediction, but
-    not absorbed fixed effects, weights, IV, fixed-effect recovery, wild
-    bootstrap, randomization inference, causal cluster variance,
-    decomposition, online updates or SAVI. CRV3, multiway clustering and
-    HAC covariance are unsupported. Predictions are fitted conditional
-    quantiles, not conditional means.
+    Predictions are fitted conditional quantiles, not conditional means.
 
-    See [fitted results](/reference-guide/fitted-results.qmd) for common operations,
-    [model support](/reference-guide/model-support.qmd) for estimator restrictions,
-    and [model storage](/reference-guide/model-storage.qmd) for retained-data requirements.
+    See [fitted models](/reference-guide/fitted-models.qmd) for common operations,
+    [model support](/reference-guide/model-support.qmd) for the methods each estimator
+    supports, and [data retention](/reference-guide/model-storage.qmd) for
+    retained-data requirements.
 
     R's quantreg and Stata's qreg2 do not apply small-sample corrections by
     default. To match their behavior, pass
