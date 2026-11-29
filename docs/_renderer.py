@@ -1,6 +1,6 @@
 """Render a task-oriented reference while preserving object IDs and URLs.
 
-Callable labels show the package or fitted-result access used in examples.
+Callable labels show the package or fitted-model access used in examples.
 Shared methods link to one canonical page; property summaries have rendered
 detail targets. The first executable example moves before parameter tables,
 and long estimator parameter tables are grouped without changing docstrings.
@@ -72,9 +72,6 @@ _INSTANCE_ACCESS = {
     "FixedEffectEstimates": "fit.fixef_estimates",
     "FixedEffect": "fit.fixef_estimates.fixed_effects[formulaic_name]",
     "QuantregSolution": "fit.solution",
-    "SampleSplit": "fit.model.sample_split",
-    "InferenceDist": "fit.model.inference_dist",
-    "RetentionPolicy": "fit.options.retention",
     "EventStudyDesign": "fit.event_study_design",
     "Ssc": "fit.options.ssc",
     "GelbachResults": "decomposition.results",
@@ -111,7 +108,7 @@ _PARAMETER_GROUPS = {
         "accelerate",
         "seed",
     },
-    "Storage": {"copy_data", "store_data", "lean"},
+    "Data and retention": {"copy_data", "store_data", "lean"},
     "Compatibility options": {"use_compression", "reps"},
 }
 

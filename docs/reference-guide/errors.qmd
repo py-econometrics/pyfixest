@@ -11,15 +11,15 @@ importable from `pyfixest.errors`.
 
 | Error or symptom | What to check | Next step |
 | --- | --- | --- |
-| `FormulaSyntaxError`, `UnsupportedMultipleEstimationSyntax` | Formula parts, stepwise operators, and the placement of an IV block | [Formula syntax](/tutorials/formula-syntax.qmd) |
-| `EndogVarsAsCovarsError`, `InstrumentsAsCovarsError`, `UnderDeterminedIVError`, `IVIdentificationError` | Endogenous variables, excluded instruments, and identification | [Instrumental variables](/tutorials/instrumental-variables.qmd) |
+| `FormulaSyntaxError`, `UnsupportedMultipleEstimationSyntax` | Formula parts, stepwise operators, and the placement of an instrument block | [Formula syntax](/tutorials/formula-syntax.qmd) |
+| `EndogVarsAsCovarsError`, `InstrumentsAsCovarsError`, `UnderDeterminedIVError`, `IVIdentificationError` | Endogenous regressors, instruments, and identification | [Instrumental variables](/tutorials/instrumental-variables.qmd) |
 | `FixedEffectEvaluationError`, `FixedEffectInteractionError`, `CovariateInteractionError` | Column names, supported fixed-effect syntax, dtypes, and interactions | [Formula syntax](/tutorials/formula-syntax.qmd); the error's named term |
 | `DepvarIsNotNumericError` | Numeric dependent variable and family-appropriate support | The estimator's `data`, formula, and family parameters |
 | `MatrixNotFullRankError`, `EmptyDesignMatrixError`, `EmptyEstimationSampleError` | Collinear or absorbed regressors, empty samples, and filters | Inspect `fit.collinearity` on a completed fit; simplify the formula or inspect the input sample |
 | `VcovTypeNotSupportedError`, `EmptyVcovError` | Covariance type, estimator/design support, and whether the fit estimated any coefficients | [Model support](/reference-guide/model-support.qmd); [`fit.vcov()`](/reference/estimation.models.feols_.Feols.vcov.qmd) |
 | `NanInClusterVarError` | Missing cluster identifiers in the estimation sample | Clean the relevant cluster column before fitting |
 | `NonConvergenceError` | Solver convergence, separation, scaling, and iteration/tolerance settings | The estimator's computation parameters and [demeaner guide](/how-to/demeaner-backends.qmd) |
-| `MissingModelDataError` | State removed by `store_data=False` or `lean=True` | Refit with the storage options named by the error; see [model storage](/reference-guide/model-storage.qmd) |
+| `MissingModelDataError` | State removed by `store_data=False` or `lean=True` | Refit with the retention options named by the error; see [data retention](/reference-guide/model-storage.qmd) |
 | `FeatureDeprecationError` | Removed or unsupported compatibility features | The named replacement and [changelog](/changelog.qmd) |
 | `NotImplementedError` from a method | An estimator, weighting, or design combination is unsupported | [Model support](/reference-guide/model-support.qmd) |
 | `ValueError` for an option | Allowed values, spelling, type, and required companion options | The called function's Parameters section |
@@ -39,4 +39,4 @@ except MissingModelDataError as error:
     print(error)
 ```
 
-See also [working with fitted results](/reference-guide/fitted-results.qmd).
+See also [working with fitted models](/reference-guide/fitted-models.qmd).
