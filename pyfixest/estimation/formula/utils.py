@@ -239,7 +239,9 @@ def _validate_single_dependent(dependent: str) -> None:
 
 
 def _preprocess_fixest_multiple_dependents(formula: str) -> str:
-    """Convert multiple dependent variables to multiple estimation syntax.
+    """Validate the dependent variables and convert them to multiple estimation syntax.
+
+    Each dependent-variable expression is checked for unsupported operators.
     Y + Y2 ~ X1 + X2 will be converted to sw(Y, Y2) ~ X1 + X2.
     """
     if "~" not in formula:
@@ -254,8 +256,9 @@ def _preprocess_fixest_multiple_dependents(formula: str) -> str:
     if _SW_CALL_PATTERN.match(expression):
         try:
             start, end = _get_position_of_first_parenthesis_pair(string=expression)
-        except ValueError as exc:
-            raise FormulaSyntaxError(str(exc)) from exc
+        except ValueError:
+            # Unbalanced parentheses: leave the error to Formulaic's parser.
+            return formula
         if end != len(expression) - 1:
             raise FormulaSyntaxError(_SW_TOP_LEVEL_ERROR)
         for argument in _str_split_by_sep(string=expression[start:end], separator=","):
