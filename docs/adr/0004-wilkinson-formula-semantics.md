@@ -10,9 +10,6 @@ the formula.
 
 ## Consequences
 
-- To prevent an R habit from silently fitting a different model, `^` in
-  Python expressions such as `I(x^2)` raises `FormulaSyntaxError` because
-  Python reads it as bitwise XOR.
 - Each such difference that changes the fitted model or its parameterization
   is still a ledger entry in
   [fixest-compatibility.md](../developer/fixest-compatibility.md) that cites this
@@ -23,5 +20,7 @@ the formula.
 - Where a difference changes the fitted model rather than its
   parameterization, the user guide explains it.
 - Python expressions such as `I(...)`, `{...}`, and function calls keep
-  Python's meaning. R spellings that already raise an error, such as
-  `as.factor(x)`, keep their existing error.
+  Python's meaning, except that `^` raises `FormulaSyntaxError`: Python reads
+  it as bitwise XOR, so the R habit `I(x^2)` would silently fit a different
+  model. R spellings that already raise an error, such as `as.factor(x)`,
+  keep their existing error.
