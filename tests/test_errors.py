@@ -1407,6 +1407,19 @@ def test_errors_compressed():
         pf.feols("Y ~ X1", data=data, use_compression=True, vcov="iid", seed=1.2)
 
 
+@pytest.mark.parametrize(
+    ("function", "argument", "value"),
+    [
+        ("feols", "reps", 200),
+        ("feols", "seed", 1),
+        ("quantreg", "separation_check", ["fe"]),
+    ],
+)
+def test_argument_without_effect_is_deprecated(function, argument, value):
+    with pytest.warns(PyfixestDeprecationWarning, match=f"`{argument}` argument"):
+        getattr(pf, function)("Y ~ X1", pf.get_data(N=100), **{argument: value})
+
+
 def test_errors_panelview():
     """Test all ValueError conditions in panelview."""
     sample_df = pd.DataFrame(
