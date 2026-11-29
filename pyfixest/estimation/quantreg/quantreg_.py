@@ -38,11 +38,9 @@ from pyfixest.utils.dev_utils import _find_stack_level
 
 
 class Quantreg(Feols):
-    """Fitted conditional-quantile result returned by `pf.quantreg()`.
+    """Fitted quantile regression returned by `pf.quantreg()`.
 
-    Access as ``fit = pf.quantreg(formula, data, quantile=...)``. A list of
-    quantiles returns a `FixestMulti` container. Construct results with the
-    estimation function rather than this class.
+    A list of quantiles returns a `FixestMulti` container instead.
 
     Attributes
     ----------
@@ -73,15 +71,10 @@ class Quantreg(Feols):
 
     Notes
     -----
-    Use the shared coefficient, prediction, and reporting methods from the
-    [fitted-result overview](/reference-guide/fitted-results.qmd). Fixed
-    effects, weights, CRV3, HAC, multiway clustering, wild bootstrap,
-    randomization inference, decomposition, fixed-effect recovery, coefficient
-    updates, and SAVI are unsupported. Covariance choices are ``"nid"``,
-    ``"iid"``, ``"hetero"`` (including the HC aliases), and one-way CRV1.
-    There is no ``sandwich`` attribute; covariance ``meat`` is ``None``.
-    See [model support](/reference-guide/model-support.qmd) and
-    [model storage](/reference-guide/model-storage.qmd).
+    Fixed effects and weights are unsupported, and the variance estimator is
+    one of ``"nid"``, ``"iid"``, ``"hetero"`` (including the HC aliases), or
+    one-way CRV1. See [model support](/reference-guide/model-support.qmd) for
+    the other operations.
 
     The interior-point algorithm follows Portnoy and Koenker (1997),
     [Statistical Science](https://doi.org/10.1214/ss/1030037960).
@@ -458,21 +451,10 @@ class Quantreg(Feols):
 
     @property
     def objective_value(self):
-        """Return the current residual-based diagnostic scalar.
+        """Return the total loss of the quantile regression model.
 
-        This experimental property currently uses an expression that differs from
-        conventional quantile check loss. Do not use it as a quantile-regression
-        objective or to compare optimization quality. It requires retained
-        residuals and is unavailable after ``lean=True``.
-
-        Returns
-        -------
-        float
-            The implementation's diagnostic scalar, which can be negative.
-
-        See Also
-        --------
-        [QuantregSolution](/reference/estimation.state.QuantregSolution.qmd).
+        The current value is not the quantile check loss and can be negative.
+        Unavailable after ``lean=True``.
         """
         require_retained(self, "objective_value", "_u_hat")
         return np.sum(np.abs(self._u_hat) * (self.options.quantile - (self._u_hat < 0)))
