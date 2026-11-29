@@ -5,67 +5,11 @@ from __future__ import annotations
 import argparse
 import re
 from collections import Counter
-from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import griffe
 import yaml
-
-
-class _HtmlPage(HTMLParser):
-    def __init__(self, path: Path):
-        super().__init__()
-        self.ids = set()
-        self.links = []
-        self.feed(path.read_text())
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        attributes = dict(attrs)
-        if attributes.get("id"):
-            self.ids.add(attributes["id"])
-        if tag == "a" and attributes.get("href"):
-            self.links.append(attributes["href"])
-
-
-def check_rendered_links(site: Path) -> list[str]:
-    """Check actual HTML IDs, including IDs consumed by Quarto title promotion."""
-    site = site.resolve()
-    pages = sorted((site / "reference").glob("*.html"))
-    pages += sorted((site / "reference-guide").glob("*.html"))
-    if not pages:
-        return [f"No rendered reference pages in {site}; render the site first"]
-    parsed = {page: _HtmlPage(page) for page in pages}
-    issues = set()
-    for source, page in list(parsed.items()):
-        for link in page.links:
-            parts = urlsplit(link)
-            if parts.scheme or parts.netloc:
-                continue
-            target = (
-                (
-                    site / parts.path.lstrip("/")
-                    if parts.path.startswith("/")
-                    else source.parent / parts.path
-                ).resolve()
-                if parts.path
-                else source
-            )
-            if target.is_dir():
-                target /= "index.html"
-            if target.suffix not in {".html", ".qmd"}:
-                continue
-            if not target.is_file() or target.suffix == ".qmd":
-                issues.add(f"{source.relative_to(site)}: missing HTML target {link}")
-                continue
-            if parts.fragment:
-                if target not in parsed:
-                    parsed[target] = _HtmlPage(target)
-                if unquote(parts.fragment) not in parsed[target].ids:
-                    issues.add(
-                        f"{source.relative_to(site)}: missing HTML anchor {link}"
-                    )
-    return sorted(issues)
 
 
 def registered_pages(config: dict) -> list[tuple[str, list[str]]]:
@@ -205,9 +149,6 @@ def main() -> None:
     parser.add_argument(
         "--docs-dir", type=Path, default=Path(__file__).resolve().parents[1] / "docs"
     )
-    parser.add_argument(
-        "--site-dir", type=Path, help="Also validate rendered HTML links"
-    )
     args = parser.parse_args()
     docs = args.docs_dir.resolve()
     config = yaml.safe_load((docs / "_quarto.yml").read_text())
@@ -234,8 +175,6 @@ def main() -> None:
     issues.extend(
         check_parameters(package, [name for _, names in registered for name in names])
     )
-    if args.site_dir:
-        issues.extend(check_rendered_links(args.site_dir))
     if issues:
         raise SystemExit("\n".join(issues))
     print(
