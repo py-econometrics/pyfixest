@@ -56,7 +56,7 @@ class Ssc:
     --------
     [ssc()](/reference/utils.utils.ssc.qmd) : Configure estimator small-sample corrections.
     [get_ssc()](/reference/utils.utils.get_ssc.qmd) : Compute a correction from model counts.
-    [Small-sample corrections](/explanation/ssc.qmd) : Formulas, defaults, and fixest compatibility.
+    [Small-sample corrections](/explanation/ssc.qmd) : Formulas and defaults.
     """
 
     k_adj: bool = True
@@ -134,7 +134,7 @@ class DegreesOfFreedomCounts:
     --------
     [ssc()](/reference/utils.utils.ssc.qmd) : Configure estimator small-sample corrections.
     [get_ssc()](/reference/utils.utils.get_ssc.qmd) : Compute a correction from model counts.
-    [Small-sample corrections](/explanation/ssc.qmd) : Formulas, defaults, and fixest compatibility.
+    [Small-sample corrections](/explanation/ssc.qmd) : Formulas and defaults.
     """
 
     N: int | float
@@ -179,7 +179,7 @@ class SmallSampleCorrection:
     --------
     [ssc()](/reference/utils.utils.ssc.qmd) : Configure estimator small-sample corrections.
     [get_ssc()](/reference/utils.utils.get_ssc.qmd) : Compute a correction from model counts.
-    [Small-sample corrections](/explanation/ssc.qmd) : Formulas, defaults, and fixest compatibility.
+    [Small-sample corrections](/explanation/ssc.qmd) : Formulas and defaults.
     """
 
     adj: float
@@ -196,8 +196,6 @@ def ssc(
 ) -> Ssc:
     r"""
     Choose a small-sample correction for inference.
-
-    The defaults match those of `fixest::ssc()`.
 
     Parameters
     ----------
@@ -230,8 +228,7 @@ def ssc(
 
     Notes
     -----
-    The small-sample correction choices mimic fixest's behavior. See
-    [Small-sample corrections](/explanation/ssc.qmd) for the formulas and
+    See [Small-sample corrections](/explanation/ssc.qmd) for the formulas and
     the [fixest vignette](https://cran.r-project.org/web/packages/fixest/vignettes/standard_errors.html)
     for background.
 
@@ -293,7 +290,7 @@ def ssc(
     See Also
     --------
     [get_ssc()](/reference/utils.utils.get_ssc.qmd) : Compute a correction from model counts.
-    [Small-sample corrections](/explanation/ssc.qmd) : Formulas, defaults, and fixest compatibility.
+    [Small-sample corrections](/explanation/ssc.qmd) : Formulas and defaults.
     """
     deprecated_mapping = {
         "adj": "k_adj",
@@ -375,7 +372,7 @@ def get_ssc(
     See Also
     --------
     [ssc()](/reference/utils.utils.ssc.qmd) : Configure estimator small-sample corrections.
-    [Small-sample corrections](/explanation/ssc.qmd) : Formulas, defaults, and fixest compatibility.
+    [Small-sample corrections](/explanation/ssc.qmd) : Formulas and defaults.
     """
     N, k, k_fe, n_fe = counts.N, counts.k, counts.k_fe, counts.n_fe
     k_fe_nested, n_fe_fully_nested = counts.k_fe_nested, counts.n_fe_fully_nested
@@ -442,12 +439,12 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
     Returns
     -------
     pandas.DataFrame
-        N rows with numeric outcomes `Y`, `Y2`; covariates `X1`, `X2`;
-        fixed-effect identifiers `f1`, `f2`, `f3`; cluster ID `group_id`;
+        N rows with numeric dependent variables `Y`, `Y2`; regressors `X1`,
+        `X2`; fixed-effect identifiers `f1`, `f2`, `f3`; cluster ID `group_id`;
         instruments `Z1`, `Z2`; and positive observation `weights`.
         The first three rows have one missing value each (Y, X1, or f1).
-        With `model="Fepois"`, Y is a count outcome and the design includes
-        separated fixed-effect levels for demonstrating Poisson estimation.
+        With `model="Fepois"`, `Y` is a count variable, and rows 10 to 12 have
+        singleton fixed-effect levels.
 
     Raises
     ------
@@ -475,8 +472,8 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
 
     See Also
     --------
-    [feols()](/reference/estimation.api.feols.feols.qmd) : Fit the simulated linear outcome.
-    [fepois()](/reference/estimation.api.fepois.fepois.qmd) : Fit a count outcome.
+    [feols()](/reference/estimation.api.feols.feols.qmd) : Fit a linear model to the data.
+    [fepois()](/reference/estimation.api.fepois.fepois.qmd) : Fit a Poisson model to the count data.
     [Example data](/reference-guide/example-data.qmd) : Choose data for a specific workflow.
     """
     rng = np.random.default_rng(seed)

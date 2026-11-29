@@ -252,8 +252,9 @@ class LsmrDemeaner(BaseDemeaner):
     Configure sparse LSMR demeaning of fixed effects.
 
     Pass an instance as `demeaner=` to an estimator. The default `"within"`
-    backend solves a sparse least-squares problem with modified LSMR and adaptive
-    preconditioning, escalating from diagonal to additive Schwarz when needed. A single fixed-effect factor without varying slopes uses MAP instead.
+    backend solves a sparse least-squares problem with modified LSMR and
+    adaptive preconditioning. A single fixed-effect factor without varying
+    slopes uses MAP instead.
 
     Parameters
     ----------
@@ -270,34 +271,39 @@ class LsmrDemeaner(BaseDemeaner):
         Torch device, default `auto`: prefer CUDA, then MPS when precision is
         float32, otherwise CPU. Ignored by `within`, which runs on CPU.
     fixef_atol : float, optional
-        Absolute-tolerance setting, strictly between zero and one; default 1e-8.
-        Both backends currently receive `max(fixef_atol, fixef_btol)` as one
-        tolerance; these are not independent stopping controls. The tolerance
-        controls solver convergence, not the error in each demeaned value or
-        derived statistic.
+        Absolute tolerance, strictly between zero and one; default 1e-8. See
+        Notes.
     fixef_btol : float, optional
-        Relative-tolerance setting, strictly between zero and one; default 1e-8.
-        Combined with `fixef_atol` using their maximum on both backends.
+        Relative tolerance, strictly between zero and one; default 1e-8. See
+        Notes.
     warn_on_cpu_fallback : bool, optional
         Default is `True`. Currently validated and stored but not passed to the
         torch backend: changing this flag does not control its device warnings.
     preconditioner : {"auto", "adaptive", "off", "additive", "diagonal"} or Preconditioner, optional
         Default `auto` chooses `adaptive` for within and `diagonal` for torch.
-        Within supports adaptive, additive, off, and diagonal; torch supports only diagonal.
-        An incompatible string emits a warning at solve time and uses the
-        backend default. A prebuilt
-        [Preconditioner](/reference/core.demean.Preconditioner.qmd), obtained
-        from `fit.preconditioner`, can be reused only with within; pairing it
-        with torch raises ValueError. Reuse requires the same fixed-effect
-        design and observation weights. Single-factor MAP does not use one.
-        In `fepois` and `feglm`, IWLS reuses the first preconditioner while
-        solving each projection with its current working weights. If an
-        adaptive solve escalates, later iterations reuse the additive
-        replacement.
+        Within supports adaptive, additive, off, and diagonal; torch supports
+        only diagonal. A prebuilt
+        [Preconditioner](/reference/core.demean.Preconditioner.qmd) from
+        `fit.preconditioner` works only with within. See Notes.
     local_size : int or None, optional
         Within-only reorthogonalization window; default `None` uses the solver's
         default. A positive integer may help difficult convergence but retains
         extra working vectors. Torch ignores this option.
+
+    Notes
+    -----
+    Both backends receive `max(fixef_atol, fixef_btol)` as one stopping
+    tolerance. It controls solver convergence, not the error in each demeaned
+    value or derived statistic.
+
+    The adaptive preconditioner starts diagonal and escalates to additive
+    Schwarz when needed. An incompatible preconditioner string emits a warning
+    at solve time and uses the backend default; a prebuilt `Preconditioner`
+    with torch raises `ValueError`. Reuse requires the same fixed-effect design
+    and observation weights, and single-factor MAP does not use one. In
+    `fepois` and `feglm`, IWLS reuses the first preconditioner while solving
+    each projection with its current working weights; if an adaptive solve
+    escalates, later iterations reuse the additive replacement.
 
     Examples
     --------
