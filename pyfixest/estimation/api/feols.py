@@ -146,7 +146,7 @@ def feols(
         `fixef_btol=1e-8`, and `fixef_maxiter=1_000`.
         For other options - including the optional Numba backend and the
         torch-based LSMR backends - see the
-        [Demeaner Backends vignette](../../how-to/demeaner-backends.qmd).
+        [Demeaner Backends vignette](/how-to/demeaner-backends.qmd).
 
     use_compression: bool
         .. deprecated::
@@ -265,14 +265,13 @@ def feols(
     fit.vcov("iid").summary()
     ```
 
-    The `ssc` argument specifies the small-sample correction for inference. In
-    general, `feols()` uses all of `fixest::feols()` defaults, but sets the
-    `fixef.K` argument to `"none"` whereas the `fixest::feols()` default is `"nested"`.
-    See here for more details: [link to github](https://github.com/py-econometrics/pyfixest/issues/260).
+    The `ssc` argument specifies the small-sample correction for inference,
+    created with [ssc()](/reference/utils.utils.ssc.qmd). The default is
+    `pf.ssc(k_adj=True, k_fixef="nonnested", G_adj=True, G_df="min")`.
 
-    `feols()` supports a range of multiple estimation syntax, i.e. you can estimate
+    `feols()` supports multiple estimation, i.e. you can estimate
     multiple models in one call. The following example estimates two models, one with
-    fixed effects for `f1` and one with fixed effects for `f2` using the `sw()` syntax.
+    fixed effects for `f1` and one with fixed effects for `f2` using the `sw()` stepwise operator.
 
     ```{python}
     fit = pf.feols("Y ~ X1 + X2 | sw(f1, f2)", data)
@@ -288,7 +287,7 @@ def feols(
     pf.etable(fit)
     ```
 
-    Other supported multiple estimation syntax include `sw0()`, `csw()` and `csw0()`.
+    Other supported stepwise operators include `sw0()`, `csw()` and `csw0()`.
     While `sw()` adds variables in a "stepwise" fashion, `csw()` does so cumulatively.
 
     ```{python}
@@ -296,7 +295,7 @@ def feols(
     pf.etable(fit)
     ```
 
-    The `sw0()` and `csw0()` syntax are similar to `sw()` and `csw()`, but start
+    The `sw0()` and `csw0()` operators are similar to `sw()` and `csw()`, but start
     with a model that excludes the variables specified in `sw()` and `csw()`:
 
     ```{python}
@@ -313,14 +312,14 @@ def feols(
     pf.etable(fit)
     ```
 
-    It is possible to combine different multiple estimation operators:
+    It is possible to combine different stepwise operators:
 
     ```{python}
     fit = pf.feols("sw(Y, Y2) ~ X1 | sw(f1, f2)", data)
     pf.etable(fit)
     ```
 
-    As in `fixest`, the arguments of a multiple estimation operator may span
+    As in `fixest`, the arguments of a stepwise operator may span
     several lines, for example in a triple-quoted string with one argument per
     line, and a space may separate the operator from its parenthesis, as in
     `csw (X1, X2)`:
@@ -483,15 +482,15 @@ def feols(
     fit = pf.feols("y ~ x1 + x21 + x22 + x23", data=data_gelbach)
 
     # simple decomposition
-    res = fit.decompose(param = "x1")
+    res = fit.decompose(decomp_var = "x1")
     res.etable()
 
     # group covariates via "combine_covariates" argument
-    res = fit.decompose(param = "x1", combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]})
+    res = fit.decompose(decomp_var = "x1", combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]})
     res.etable()
 
     # group covariates via regex
-    res = fit.decompose(param="x1", combine_covariates={"g1": re.compile("x2[1-2]"), "g2": re.compile("x23")})
+    res = fit.decompose(decomp_var="x1", combine_covariates={"g1": re.compile("x2[1-2]"), "g2": re.compile("x23")})
     ```
 
     Objects of type `Feols` support a range of other methods to conduct inference.

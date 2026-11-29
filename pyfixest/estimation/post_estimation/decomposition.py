@@ -93,7 +93,7 @@ class GelbachResults:
             return self.relative_to_direct
         else:
             raise ValueError(
-                f"relative_to must be None, 'explained', or 'direct'. Got {relative_to}"
+                f"relative_to must be None, 'explained', or 'direct'; got {relative_to!r}."
             )
 
 
@@ -209,7 +209,7 @@ class GelbachDecomposition:
 
         if self.combine_covariates is not None and not self.agg_first:
             warnings.warn(
-                "You have provided combine_covariates, but agg_first is False. We recommend setting agg_first=True as this might massively decrease the computation time (in particular when boostrapping CIs).",
+                "You have provided combine_covariates, but agg_first is False. We recommend setting agg_first=True as this might massively decrease the computation time (in particular when bootstrapping CIs).",
                 UserWarning,
                 stacklevel=_find_stack_level(),
             )
@@ -585,7 +585,7 @@ class GelbachDecomposition:
 
         if not self.only_coef:
             if not 0 < alpha < 1:
-                raise ValueError(f"alpha must be in (0, 1). Got {alpha}.")
+                raise ValueError(f"alpha must be in (0, 1); got {alpha!r}.")
             absolute_df = pd.concat(
                 [absolute_df, self._compute_ci(self._bootstrap_absolute_df, alpha)],
                 axis=1,
@@ -787,7 +787,9 @@ class GelbachDecomposition:
         --------
         ```{python}
         import pyfixest as pf
-        data = pf.gelbach_data(nobs=500)
+        from pyfixest.utils.dgps import gelbach_data
+
+        data = gelbach_data(nobs=500)
         fit = pf.feols("y ~ x1 + x21 + x22 + x23", data=data)
         gb = fit.decompose(decomp_var = "x1", x1_vars = ["x21"],reps = 10, nthreads = 1)
         gb.etable()
@@ -797,11 +799,14 @@ class GelbachDecomposition:
 
         ```{python}
         gb.etable(column_heads = ["Full Difference", "Unexplained Difference", "Explained Difference"])
+        ```
         """
         from maketables import MTable
 
         if column_heads is not None and len(column_heads) != 3:
-            raise ValueError("The 'column_heads' parameter must be a list of length 3.")
+            raise ValueError(
+                f"column_heads must be a list of length 3; got {column_heads!r}."
+            )
 
         panels_arg_to_label = PANEL_ALIASES
 
@@ -830,7 +835,7 @@ class GelbachDecomposition:
 
         if panel_heads is not None and len(panel_heads) != len(panel_list):
             raise ValueError(
-                f"The 'panel_heads' parameter must have length {len(panel_list)} to match the number of panels panels. Got {len(panel_heads)}."
+                f"panel_heads must have length {len(panel_list)} to match the number of panels; got {panel_heads!r}."
             )
 
         digits = kwargs.get("digits", 3)
@@ -1005,8 +1010,9 @@ class GelbachDecomposition:
         --------
         ```python
         import pyfixest as pf
+        from pyfixest.utils.dgps import gelbach_data
 
-        data = pf.gelbach_data(nobs=500)
+        data = gelbach_data(nobs=500)
         fit = pf.feols("y ~ x1 + x21 + x22 + x23", data=data)
         gb = fit.decompose(decomp_var="x1", only_coef=True)
         # Basic waterfall chart

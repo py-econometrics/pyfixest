@@ -19,7 +19,7 @@ The default is `vcov="iid"` for `feols`, `fepois` and `feglm`, with or
 without fixed effects, and `"nid"` for `quantreg`. There are no `cluster=` or
 `se=` arguments.
 
-| `vcov=` | Estimator |
+| `vcov=` | Variance estimator |
 |---|---|
 | `"iid"` | homoskedastic |
 | `"hetero"` or `"HC1"` | heteroskedasticity-robust (same estimator) |
@@ -96,7 +96,7 @@ pf.feols("Y ~ X1 | f1", data, vcov={"CRV1": "f1"}, ssc=pf.ssc(k_adj=False, G_adj
 - `ssc=` is set when fitting; `fit.vcov(...)` keeps the fit's `ssc`. Refit to
   change it.
 - A dict such as `{"k_adj": False}` also works. The old names `adj`,
-  `fixef_k`, `cluster_adj` and `cluster_df` emit a `DeprecationWarning`.
+  `fixef_k`, `cluster_adj` and `cluster_df` emit a `PyfixestDeprecationWarning`.
 - `feols` p-values use a t distribution with `N - k` degrees of freedom, or
   `G - 1` when clustered (the smallest `G` for multiway clustering). GLMs use
   the normal distribution. `fit.variance_covariance.df_t` holds the value.
@@ -124,7 +124,7 @@ multi.vcov({"CRV1": "group_id"})  # every model at once
 ```python
 fit.confint(alpha=0.10)  # 90% intervals, DataFrame
 fit.tidy(alpha=0.10)  # estimates with 90% intervals
-fit.confint(inference_type="simult", seed=1)  # simultaneous bands; seed makes them reproducible
+fit.confint(inference_type="simult", seed=1)  # simultaneous confidence intervals; seed makes them reproducible
 fit.wald_test()  # joint test that all coefficients are zero (F)
 fit.wald_test(R=np.array([[1.0, -1.0]]), q=np.array([0.0]), distribution="chi2")  # X1 = X2
 ```
@@ -135,7 +135,7 @@ fit.wald_test(R=np.array([[1.0, -1.0]]), q=np.array([0.0]), distribution="chi2")
 warns. `confint(joint=True)` is deprecated; use `inference_type="simult"`.
 
 Anytime-valid inference (SAVI) works for `feols` without IV, fixed effects or
-weights, and with an iid or HC covariance:
+weights, and with an iid or heteroskedasticity-robust variance estimator:
 
 ```python
 ols = pf.feols("Y ~ X1 + X2", data, vcov="hetero")
