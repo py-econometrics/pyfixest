@@ -175,7 +175,7 @@ class Quantreg(Feols):
     def drop_multicol_vars(self):
         """Remove collinear regressors using the same rank check as OLS.
 
-        Quantile models do not support fixed effects, so within_data holds
+        Quantile models do not support fixed effects, so `within_data` holds
         the original response and regressor arrays without demeaning.
         """
         self._set_within_data(self._drop_multicollinear_within_data(self.within_data))
@@ -445,6 +445,21 @@ class Quantreg(Feols):
 
     @property
     def objective_value(self):
-        "Compute the total loss of the quantile regression model."
+        """Return the current residual-based diagnostic scalar.
+
+        This experimental property currently uses an expression that differs from
+        conventional quantile check loss. Do not use it as a quantile-regression
+        objective or to compare optimization quality. It requires retained
+        residuals and is unavailable after ``lean=True``.
+
+        Returns
+        -------
+        float
+            The implementation's diagnostic scalar, which can be negative.
+
+        See Also
+        --------
+        [QuantregSolution](/reference/estimation.state.QuantregSolution.qmd).
+        """
         require_retained(self, "objective_value", "_u_hat")
         return np.sum(np.abs(self._u_hat) * (self.options.quantile - (self._u_hat < 0)))

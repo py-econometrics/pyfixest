@@ -108,7 +108,7 @@ def _import_torch() -> ModuleType:
 
 @dataclass(frozen=True, slots=True)
 class BaseDemeaner:
-    """
+    r"""
     Base configuration shared by all fixed-effects demeaners.
 
     Holds the settings shared by all backends, currently `fixef_maxiter`. This
@@ -119,6 +119,12 @@ class BaseDemeaner:
     [Choosing a Demeaner Backend](/how-to/demeaner-backends.qmd) for a
     comparison.
 
+    Parameters
+    ----------
+    fixef_maxiter : int, optional
+        Positive iteration limit shared by the concrete backends. Default is
+        10_000 here and for `MapDemeaner`; `LsmrDemeaner` defaults to 1_000.
+
     Examples
     --------
     ```{python}
@@ -126,6 +132,12 @@ class BaseDemeaner:
 
     pf.MapDemeaner(), pf.LsmrDemeaner()
     ```
+
+    See Also
+    --------
+    [MapDemeaner](/reference/demeaners.MapDemeaner.qmd) : Alternating projections configuration.
+    [LsmrDemeaner](/reference/demeaners.LsmrDemeaner.qmd) : Sparse least-squares configuration.
+    [Choosing a demeaner](/how-to/demeaner-backends.qmd) : Backend selection and optional dependencies.
     """
 
     fixef_maxiter: int = 10_000
@@ -137,7 +149,7 @@ class BaseDemeaner:
 
 @dataclass(frozen=True, slots=True)
 class MapDemeaner(BaseDemeaner):
-    """
+    r"""
     Method of Alternating Projections (MAP) demeaner.
 
     Projects out the fixed effects using the method of alternating
@@ -145,16 +157,32 @@ class MapDemeaner(BaseDemeaner):
     [Choosing a Demeaner Backend](/how-to/demeaner-backends.qmd) for when to use
     which backend.
 
+    Parameters
+    ----------
+    fixef_maxiter : int, optional
+        Positive maximum number of projection sweeps. Default is 10_000.
+    fixef_tol : float, optional
+        Convergence tolerance, strictly between zero and one. Default is 1e-6.
+    backend : {"rust", "numba"}, optional
+        Implementation of alternating projections. Default is `rust`.
+        `numba` requires `pip install pyfixest[numba]`.
+
     Examples
     --------
     ```{python}
     import pyfixest as pf
 
-    data = pf.get_data()
+    data = pf.get_data(seed=1234)
 
     fit = pf.feols("Y ~ X1 | f1 + f2", data, demeaner=pf.MapDemeaner(fixef_tol=1e-08))
     fit.tidy()
     ```
+
+    See Also
+    --------
+    [LsmrDemeaner](/reference/demeaners.LsmrDemeaner.qmd) : Sparse least-squares alternative.
+    [feols()](/reference/estimation.api.feols.feols.qmd) : Pass the configuration as `demeaner=`.
+    [Choosing a demeaner](/how-to/demeaner-backends.qmd) : Compare backends.
     """
 
     fixef_tol: float = 1e-06

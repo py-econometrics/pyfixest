@@ -147,14 +147,6 @@ def etable(
     fe_absent: str, optional
         Symbol to use when a fixed effect is absent from a model. Default is "-".
         Common alternatives include "N", "NO", "✗", "", or any custom string.
-    digits: int
-        The number of digits to round to.
-    thousands_sep: bool, optional
-        The thousands separator. Default is False.
-    scientific_notation: bool, optional
-        Whether to use scientific notation. Default is True.
-    scientific_notation_threshold: int, optional
-        The threshold for using scientific notation. Default is 10_000.
     notes: str, optional
         Custom table notes. Default shows the significance levels and the format of
         the coefficient cell.
@@ -177,6 +169,9 @@ def etable(
         `{"font_name": "Arial", "font_size_pt": 12, "notes_font_size_pt": 9}`.
         See `maketables.MTable.DEFAULT_DOCX_STYLE` for supported options.
         Default is None, which uses maketables' Word style defaults.
+
+    **kwargs
+        Further keyword arguments are forwarded to `maketables.ETable`.
 
     Returns
     -------

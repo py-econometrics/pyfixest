@@ -24,7 +24,41 @@ PANEL_ALIASES = {
 
 @dataclass
 class GelbachResults:
-    """Container for all Gelbach decomposition results."""
+    """Coefficient decomposition and contributions returned by Gelbach estimation.
+
+    Access as ``gb.results`` after ``gb = fit.decompose(...)``. Field names
+    are historical: ``direct_effect`` is the focal coefficient in the short
+    regression, while ``full_effect`` is its coefficient in the long regression.
+
+    Attributes
+    ----------
+    direct_effect : float
+        Focal coefficient in the short model, including ``x1_vars`` if supplied.
+    full_effect : float
+        Focal coefficient in the long model with all covariates.
+    explained_effect : float
+        Sum of the selected mediator/group contributions. Equals the
+        short-minus-long coefficient change when all mediators are included.
+    unexplained_effect : float
+        ``direct_effect - explained_effect``. Equals the long-model coefficient
+        up to numerical tolerance only when all mediators are included.
+    mediator_effects : dict[str, float]
+        Contributions keyed by covariate or user-defined group name.
+    absolute : dict[str, float]
+        The four named effects followed by mediator contributions in their units.
+    relative_to_explained : dict[str, float]
+        All effects divided by ``explained_effect``; all ``NaN`` when it is zero.
+    relative_to_direct : dict[str, float]
+        All effects divided by the short-model coefficient ``direct_effect``;
+        all ``NaN`` when it is zero.
+    all_effect_names : list[str]
+        Core effect names followed by mediator names, in dictionary order.
+
+    See Also
+    --------
+    [GelbachDecomposition](/reference/estimation.post_estimation.decomposition.GelbachDecomposition.qmd),
+    [decompose()](/reference/estimation.models.feols_.Feols.decompose.qmd).
+    """
 
     direct_effect: float
     full_effect: float
@@ -42,7 +76,12 @@ class GelbachResults:
 
     @property
     def absolute(self) -> dict[str, float]:
-        """Absolute levels (backward compatibility with contribution_dict)."""
+        """Return core effects and mediator contributions in coefficient units.
+
+        Keys are ``direct_effect``, ``full_effect``, ``explained_effect``,
+        ``unexplained_effect``, followed by mediator names. A new dictionary is
+        returned; the stored result is unchanged.
+        """
         return {
             "direct_effect": self.direct_effect,
             "full_effect": self.full_effect,
@@ -53,7 +92,13 @@ class GelbachResults:
 
     @property
     def relative_to_explained(self) -> dict[str, float]:
-        """Relative to explained effect (backward compatibility)."""
+        """Return all effects divided by the sum of included contributions.
+
+        The denominator is ``explained_effect``, the sum of selected mediator/group
+        contributions. It equals the full coefficient change only when all
+        mediators are included.
+        Returns ``NaN`` for every entry when that denominator is zero.
+        """
         if self.explained_effect == 0:
             return {name: np.nan for name in self.absolute}
         return {
@@ -62,7 +107,11 @@ class GelbachResults:
 
     @property
     def relative_to_direct(self) -> dict[str, float]:
-        """Relative to direct effect (backward compatibility)."""
+        """Return all effects divided by the short-model focal coefficient.
+
+        The denominator is the historically named ``direct_effect`` field.
+        Returns ``NaN`` for every entry when that denominator is zero.
+        """
         if self.direct_effect == 0:
             return {name: np.nan for name in self.absolute}
         return {
@@ -71,19 +120,28 @@ class GelbachResults:
 
     @property
     def all_effect_names(self) -> list[str]:
-        """All effect names (core + mediators)."""
+        """Return core effect names followed by mediator names in storage order."""
         return list(self.absolute.keys())
 
     def to_dict(self, relative_to: str | None = None) -> dict[str, float]:
-        """
-        Convert to dictionary format.
+        """Return absolute or normalized decomposition effects as a dictionary.
 
         Parameters
         ----------
         relative_to : str, optional
-            If None, returns absolute values.
-            If "explained", returns values relative to explained effect.
-            If "direct", returns values relative to direct effect.
+            ``None`` returns absolute effects. ``"explained"`` divides by the
+            sum of included mediator/group contributions; ``"direct"`` divides
+            by the short-model coefficient. Other values raise ``ValueError``.
+
+        Returns
+        -------
+        dict[str, float]
+            Core effects and mediator contributions. Normalization by zero gives
+            ``NaN`` for every entry. The stored results are unchanged.
+
+        See Also
+        --------
+        [GelbachDecomposition.tidy()](/reference/estimation.post_estimation.decomposition.GelbachDecomposition.qmd#pyfixest.estimation.post_estimation.decomposition.GelbachDecomposition.tidy).
         """
         if relative_to is None:
             return self.absolute
@@ -557,27 +615,46 @@ class GelbachDecomposition:
         ).set_index("effect")
 
     def tidy(self, alpha: float = 0.05, panels: str = "all") -> pd.DataFrame:
-        """
-        Tidy the Gelbach decomposition output into a DataFrame.
-
-        Return a tidy pd.DataFrame with the decomposition results, including
-        point estimates and confidence intervals.
+        """Return decomposition estimates and optional bootstrap intervals.
 
         Parameters
         ----------
         alpha : float, optional
-            The significance level for the confidence intervals, by default 0.05.
-            Computes a 95% percentile bootstrap confidence interval when
-            alpha = 0.05. Ignored when the decomposition was fit with
-            `only_coef=True`.
+            Significance level, default 0.05. With inference, must lie in (0, 1)
+            and yields percentile bootstrap bounds at level ``1 - alpha``.
+            Ignored for ``only_coef=True`` results.
         panels : str, optional
-            Which panels to include. One of 'all', 'levels', 'share_explained',
-            'share_full', by default "all". Also accepts full names for backward compatibility.
+            ``"all"`` (default), ``"levels"``, ``"share_full"``, or
+            ``"share_explained"``. Full panel labels are also accepted. The
+            ``share_full`` denominator is the short-model coefficient;
+            ``share_explained`` uses the sum of included mediator/group
+            contributions.
 
         Returns
         -------
-        pd.DataFrame
-            A tidy DataFrame with the decomposition results.
+        pandas.DataFrame
+            Index named ``effect`` contains four core effects and then mediators.
+            Columns are ``coefficients`` and ``panels``, plus ``ci_lower`` and
+            ``ci_upper`` when bootstrap inference was run. ``"all"`` stacks levels,
+            shares of the short-model coefficient, then shares of the included
+            contribution sum; the effect index repeats across panels. Shares are
+            fractions, not percentages. The stored result is unchanged.
+
+        Examples
+        --------
+        ```{python}
+        import pyfixest as pf
+        from pyfixest.utils.dgps import gelbach_data
+
+        fit = pf.feols("y ~ x1 + x21 + x22 + x23", gelbach_data(nobs=200))
+        gb = fit.decompose(decomp_var="x1", only_coef=True)
+        gb.tidy(panels="levels")
+        ```
+
+        See Also
+        --------
+        [decompose()](/reference/estimation.models.feols_.Feols.decompose.qmd),
+        [regression decomposition guide](/how-to/regression_decomposition.qmd).
         """
         absolute_df = self._dict_to_df(self.results.absolute)
         relative_explained_df = self._dict_to_df(self.results.relative_to_explained)

@@ -211,7 +211,7 @@ def test_rendered_reference_checker_requires_actual_html_ids(tmp_path):
 
 def test_parameter_code_preserves_formula_pipes(renderer):
     page = renderer.render(_document("estimation.api.feols.feols"))
-    assert '`"Y ~ X1 + X2 | FE1 + FE2"`' in page
+    assert '`"Y ~ X1 + X2 + [X_endog ~ Z1] | FE1 + FE2"`' in page
     assert r"\| FE1" not in page
 
 

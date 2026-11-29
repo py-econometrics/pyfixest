@@ -108,6 +108,11 @@ SECTIONS = {
     ],
     "How-to guides": [
         (
+            "how-to/estimation-examples",
+            "Estimation and post-estimation examples",
+            "Examples of estimation, prediction, inference, and decomposition.",
+        ),
+        (
             "how-to/demeaner-backends",
             "Choose a demeaner backend",
             "Pick and configure the fixed-effects demeaning algorithm (MAP or LSMR, CPU or GPU).",
@@ -159,6 +164,13 @@ SECTIONS = {
             "Does PyFixest match fixest?",
             "Intentional formula differences from R's fixest, and side-by-side OLS and Poisson results.",
         ),
+    ],
+    "Reference guides": [
+        ("reference-guide/fitted-results", "Fitted results", "Choose an estimator and work with fitted results."),
+        ("reference-guide/model-support", "Model support", "Check which operations each estimator supports."),
+        ("reference-guide/model-storage", "Model storage", "Choose retained data and understand fitted state."),
+        ("reference-guide/example-data", "Example data", "Find data generators for examples."),
+        ("reference-guide/errors", "Errors", "Find guidance for common errors."),
     ],
     "API reference: estimation": [
         (

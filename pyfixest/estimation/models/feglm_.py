@@ -36,28 +36,62 @@ from pyfixest.utils.utils import DegreesOfFreedomCounts
 
 
 class Feglm(Feols):
-    """
-    Base class for the estimation of a fixed-effects GLM model.
+    """Fitted generalized-linear-model result returned by `pf.feglm()`.
 
-    Returned by [feglm()](/reference/estimation.api.feglm.feglm.qmd). Fixed
-    effects are handled via iteratively reweighted least squares with demeaning,
-    following Stammann (2018),
-    [arXiv:1707.01815](https://arxiv.org/pdf/1707.01815). The `family` argument
-    selects a subclass that declares its `GlmFamily`. `poisson` dispatches to
-    [Fepois](/reference/estimation.models.fepois_.Fepois.qmd).
+    Access as ``fit = pf.feglm(formula, data, family=...)``. The selected
+    family determines the concrete subclass: `Felogit`, `Feprobit`,
+    `Fegaussian`, or `Fepois`. Construct results with the estimation functions.
+
+    Attributes
+    ----------
+    options : GlmEstimationOptions
+        Access as ``fit.options``: shared estimation settings and the IRLS
+        tolerance, iteration limit, separation check, and acceleration option.
+    working_state : GlmWorkingState
+        Final IRLS response, design, working weights, and residuals.
+    fitted_values : FittedValues
+        Linear predictor (``link``) and fitted mean (``response``), in retained
+        estimation-row order.
+    sandwich : SandwichComponents
+        Final scores, weighted Hessian, and its inverse.
+    convergence : bool
+        Whether IRLS converged.
 
     Examples
     --------
     ```{python}
-    import numpy as np
     import pyfixest as pf
 
     data = pf.get_data()
-    data["Y_bin"] = np.where(data["Y"] > 0, 1, 0)
-
+    data["Y_bin"] = (data["Y"] > 0).astype(int)
     fit = pf.feglm("Y_bin ~ X1 + X2 | f1", data, family="logit")
     fit.tidy()
+    fit.predict(type="response")[:3]
     ```
+
+    Notes
+    -----
+    Shared coefficient accessors and reporting methods are described in the
+    [fitted-result overview](/reference-guide/fitted-results.qmd). Logit,
+    probit, and Gaussian families reject wild bootstrap, randomization
+    inference, causal cluster variance, decomposition, coefficient updates,
+    and SAVI. They also reject CRV3 covariance. Poisson has its own support
+    contract. See [model support](/reference-guide/model-support.qmd).
+
+    Predictions default to the link scale; request ``type="response"`` for
+    means or probabilities. Recovered fixed effects are on the link scale.
+    Prediction standard errors are unsupported; interval arguments currently
+    have no effect. ``lean=True`` removes working arrays; see
+    [model storage](/reference-guide/model-storage.qmd).
+
+    Fixed effects are handled by IRLS with demeaning following Stammann
+    (2018), [arXiv:1707.01815](https://arxiv.org/abs/1707.01815).
+
+    See Also
+    --------
+    [feglm()](/reference/estimation.api.feglm.feglm.qmd),
+    [Fepois](/reference/estimation.models.fepois_.Fepois.qmd),
+    [fitted-result overview](/reference-guide/fitted-results.qmd).
     """
 
     options: GlmEstimationOptions
@@ -285,19 +319,39 @@ class Feglm(Feols):
         return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
 
     def resid(self, type: str = "response") -> np.ndarray:
-        """
-        Return residuals from a fitted GLM.
+        """Return residuals from a fitted GLM.
 
         Parameters
         ----------
         type : str, optional
-            The type of residuals to return. Either "response" (default) or
-            "working".
+            The type of residuals to return. Either `response` (default) or
+            `working`.
 
         Returns
         -------
         np.ndarray
-            A flat array with the requested residuals.
+            A flat array of length ``fit.sample_info.n_rows``, ordered by the
+            rows retained during estimation. Response residuals are ``Y - mu``;
+            working residuals use the final IRLS working response and design.
+
+        Notes
+        -----
+        Requires retained ``working_state`` and is unavailable after
+        ``lean=True``. It does not pad rows dropped before estimation.
+
+        Examples
+        --------
+        ```{python}
+        import pyfixest as pf
+
+        fit = pf.fepois("Y ~ X1", pf.get_data(model="Fepois"))
+        fit.resid(type="response")[:3]
+        ```
+
+        See Also
+        --------
+        [fitted-result overview](/reference-guide/fitted-results.qmd),
+        [model support](/reference-guide/model-support.qmd).
         """
         if type not in {"response", "working"}:
             raise ValueError("type must be one of 'response' or 'working'.")

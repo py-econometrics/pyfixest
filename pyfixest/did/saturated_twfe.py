@@ -18,7 +18,8 @@ from .did2s import DID
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class EventStudyDesign:
-    """Event-study design a fitted event study was estimated on.
+    r"""
+    Event-study design a fitted event study was estimated on.
 
     Published as `fit.event_study_design` by
     [event_study()](/reference/did.estimation.event_study.qmd) with
@@ -37,8 +38,9 @@ class EventStudyDesign:
         Name of the variable holding the unit-specific period of initial
         treatment.
     att : bool
-        Whether the average treatment effect on the treated was estimated
-        instead of the canonical event study with all leads and lags.
+        The `att` argument passed to `event_study()`. It is recorded only:
+        the saturated estimator always estimates the full event study with
+        one coefficient per cohort and relative period.
     cohort_event_times : Mapping[str, Mapping[str, Any]]
         Cohort-specific event-study curves, keyed by treatment cohort. Each
         value holds the tidy coefficient table of that cohort (`"est"`) and
@@ -50,7 +52,7 @@ class EventStudyDesign:
     import pyfixest as pf
 
     fit = pf.event_study(
-        pf.get_motherhood_event_study_data(),
+        pf.get_motherhood_event_study_data(n_per_country=8, seed=2026),
         yname="log_earnings",
         idname="unit",
         tname="year",
@@ -60,6 +62,11 @@ class EventStudyDesign:
     design = fit.event_study_design
     design.gname, sorted(design.cohort_event_times)
     ```
+
+    See Also
+    --------
+    [event_study()](/reference/did.estimation.event_study.qmd) : Creates `fit.event_study_design` for saturated fits.
+    [Saturated event-study results](/reference/did.saturated_twfe.SaturatedEventStudy.qmd) : Aggregation and plotting operations.
     """
 
     yname: str
@@ -205,7 +212,19 @@ class SaturatedEventStudy(DID):
         pass
 
     def iplot(self):
-        """Plot DID estimates."""
+        r"""
+        Display one event-time curve per treatment cohort with 95% confidence bands.
+
+        Returns
+        -------
+        None
+            Displays a matplotlib figure using `plt.show()`.
+
+        See Also
+        --------
+        [Saturated event-study results](/reference/did.saturated_twfe.SaturatedEventStudy.qmd) : Obtain a fit and follow the cohort/aggregation example.
+        [event_study()](/reference/did.estimation.event_study.qmd) : Use `estimator="saturated"` to access this operation.
+        """
         import matplotlib.pyplot as plt
 
         model = self.mod if isinstance(self, SaturatedEventStudy) else self
@@ -242,17 +261,24 @@ class SaturatedEventStudy(DID):
         return self.mod.summary()
 
     def test_treatment_heterogeneity(self) -> WaldTest:
-        """
-        Test for treatment heterogeneity in the event study design.
+        r"""
+        Wald test on the post-treatment cohort-specific event study coefficients.
 
-        Parameters
-        ----------
-        by : str, optional
+        Despite its name, the current implementation tests the joint null that
+        all cohort-specific coefficients at event times greater than 0 are
+        zero. It does not test whether the effects are equal across cohorts
+        as in Lal (2025, [arXiv](https://arxiv.org/abs/2503.05125)), and it
+        leaves out event time 0.
 
-                The type of test to perform. Can be either "cohort" or "time".
-                Default is "cohort". If "cohort", tests for treatment heterogeneity
-                across cohorts as in Lal (2025). See https://arxiv.org/abs/2503.05125
-                for details.
+        Returns
+        -------
+        WaldTest
+            The chi2 statistic of the joint test and its p-value.
+
+        See Also
+        --------
+        [Saturated event-study results](/reference/did.saturated_twfe.SaturatedEventStudy.qmd) : Obtain a fit and follow the cohort/aggregation example.
+        [event_study()](/reference/did.estimation.event_study.qmd) : Use `estimator="saturated"` to access this operation.
         """
         return _test_treatment_heterogeneity(
             model=self.mod if isinstance(self, SaturatedEventStudy) else self,
@@ -341,23 +367,28 @@ class SaturatedEventStudy(DID):
         return df_agg
 
     def iplot_aggregate(self, agg="period", weighting: str | None = "shares"):
-        """
+        r"""
         Plot the aggregated estimates.
 
         Parameters
         ----------
         agg : str, optional
-            The type of aggregation to perform. Can be either "att" or "cohort" or "period".
-            Default is "att". If "att", computes the average treatment effect on the treated.
-            If "cohort", computes the average treatment effect by cohort. If "period",
-            computes the average treatment effect by period.
-
+            The aggregation level. Only `"period"`, the default, is supported:
+            the cohort-specific effects are aggregated by event time.
         weighting : str, optional
-            The type of weighting to use. Can be either 'shares' or 'variance'.
+            The weighting scheme. Only `"shares"`, the default, is supported:
+            each cohort enters an event time with its share of the cohort
+            observations at that event time (Sun and Abraham 2021).
 
         Returns
         -------
         None
+            Displays a matplotlib figure using `plt.show()`; does not return it.
+
+        See Also
+        --------
+        [Saturated event-study results](/reference/did.saturated_twfe.SaturatedEventStudy.qmd) : Obtain a fit and follow the cohort/aggregation example.
+        [event_study()](/reference/did.estimation.event_study.qmd) : Use `estimator="saturated"` to access this operation.
         """
         import matplotlib.pyplot as plt
 
@@ -452,21 +483,22 @@ def _test_treatment_heterogeneity(
     model: Feols,
 ) -> WaldTest:
     """
-    Test for treatment heterogeneity in the event study design.
+    Wald test on the post-treatment cohort-specific event study coefficients.
 
-    For details, see https://github.com/apoorvalal/TestingInEventStudies
+    Tests the joint null that all cohort-specific coefficients at event times
+    greater than 0 are zero. This is not the test of equal effects across
+    cohorts in Lal (2025, [arXiv](https://arxiv.org/abs/2503.05125)); see
+    https://github.com/apoorvalal/TestingInEventStudies for that test.
 
     Parameters
     ----------
-    model : SaturatedEventStudy
-        The fitted event study model
+    model : Feols
+        The fitted saturated event study model.
 
     Returns
     -------
     WaldTest
-
-            The chi2 test statistic of the joint null of no heterogeneity and
-            its p-value.
+        The chi2 statistic of the joint test and its p-value.
     """
     mmres = model.tidy().reset_index()
     P = mmres.shape[0]
@@ -490,14 +522,15 @@ def compute_period_weights(
     treatment: str = "treatment",
     include_grid: bool = True,
 ) -> pd.DataFrame:
-    """
+    r"""
     Compute Sun & Abraham interaction weights for all relative times.
 
     For l < 0, weight_{g,l} = n^0_{g,l} / Σ_{g'} n^0_{g',l}, where
       n^0_{g,l} = count of (cohort=g, period=l) still untreated but eventually treated.
     For l > 0, weight_{g,l} = n^1_{g,l} / Σ_{g'} n^1_{g',l}, where
       n^1_{g,l} = count of (cohort=g, period=l) already treated.
-    For l = 0, weight is set to zero in the final grid.
+    Event time 0 uses treated cohort shares, like other post-treatment periods.
+    Cells without observations have zero weight when `include_grid=True`.
 
     Parameters
     ----------
@@ -510,7 +543,7 @@ def compute_period_weights(
     treatment : str
         Column name of treatment indicator (0/1).
     include_grid : bool, default True
-        If True, returns a full (cohort x period) grid with zero-filled weights.
+        If `True`, returns a full (cohort x period) grid with zero-filled weights.
 
     Returns
     -------

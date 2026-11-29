@@ -49,7 +49,9 @@ _HAC_KWARGS_HINT = {
 class EstimationOptions:
     """Estimation options a fitted model was built with.
 
-    Every model class publishes one value in its constructor as
+    Access as ``fit.options``. Retained with both ``store_data=False`` and ``lean=True``.
+
+    Every model class publishes one value as
     ``fit.options``, so the options a result was produced with can be read
     back from the result itself. GLM and quantile fits publish the
     estimator-specific extensions below. The value survives
@@ -69,10 +71,13 @@ class EstimationOptions:
     weights : str or None
         Name of the observation-weight column, or ``None`` for an unweighted
         fit.
-    weights_type : {"aweights", "fweights"} or None
-        Interpretation of `weights`: analytic or frequency weights.
+    weights_type : str or None
+        Configured weight interpretation: ``"aweights"`` (analytic) or
+        ``"fweights"`` (frequency). An unweighted fit can still retain
+        ``"aweights"`` here; check ``weights`` or ``has_weights`` to determine
+        whether observation weights were supplied.
     offset : str or None
-        Name of the offset column of a GLM fit, or ``None``.
+        Offset column name or expression for a GLM fit, or ``None``.
     collin_tol : float
         Tolerance of the rank check that drops collinear columns.
     solver : str
@@ -82,13 +87,13 @@ class EstimationOptions:
     store_data : bool
         Whether the estimation data and formula state were retained.
     copy_data : bool
-        Whether the estimation data was copied before the fit, the documented
-        exception to never mutating user input.
+        Whether input data was copied before fitting. ``False`` allows
+        estimation to modify the caller's data.
     lean : bool
         Whether the large fit products were dropped after estimation.
     context : Mapping[str, Any]
-        Variables made available to formulaic when materializing the model
-        matrix, as captured by `capture_context`.
+        Variables available to Formulaic when materializing the model
+        matrix, resolved from the public ``context`` argument.
 
     Examples
     --------
@@ -98,6 +103,11 @@ class EstimationOptions:
     fit = pf.feols("Y ~ X1 | f1", pf.get_data(), weights="weights")
     fit.options.weights, fit.options.weights_type, fit.options.demeaner
     ```
+
+    See Also
+    --------
+    [fitted-result overview](/reference-guide/fitted-results.qmd),
+    [model storage](/reference-guide/model-storage.qmd).
     """
 
     ssc: Ssc
@@ -176,14 +186,16 @@ class GlmEstimationOptions(EstimationOptions):
 class QuantregEstimationOptions(EstimationOptions):
     """Estimation options of a quantile-regression fit.
 
+    Access as ``fit.options``. Includes the shared fields described by ``EstimationOptions``.
+
     Published as ``fit.options`` by `quantreg()` fits.
 
     Parameters
     ----------
     quantile : float
         The quantile of the conditional distribution that was fitted.
-    method : {"fn", "pfn"}
-        Frisch-Newton interior point solver, with or without preprocessing.
+    method : str
+        ``"fn"`` for Frisch-Newton, or ``"pfn"`` for its preprocessed variant.
     quantile_tol : float
         Convergence tolerance of the interior point solver.
     quantile_maxiter : int or None
@@ -200,6 +212,11 @@ class QuantregEstimationOptions(EstimationOptions):
     fit = pf.quantreg("Y ~ X1", pf.get_data(), quantile=0.25)
     fit.options.quantile, fit.options.method
     ```
+
+    See Also
+    --------
+    [EstimationOptions](/reference/estimation.state.EstimationOptions.qmd),
+    [fitted-result overview](/reference-guide/fitted-results.qmd).
     """
 
     quantile: float
@@ -213,6 +230,8 @@ class QuantregEstimationOptions(EstimationOptions):
 class SampleSplit:
     """The sample one model of a `split` or `fsplit` estimation is fitted on.
 
+    Access as ``fit.model.sample_split``. The value is ``None`` on an unsplit result.
+
     Parameters
     ----------
     var : str
@@ -222,6 +241,10 @@ class SampleSplit:
         Value of `var` the model was fit on. ``None`` for the full-sample
         fit of an `fsplit` estimation, which keeps every row where `var`
         is not missing.
+
+    See Also
+    --------
+    [fitted-result overview](/reference-guide/fitted-results.qmd).
     """
 
     var: str
@@ -319,6 +342,8 @@ class ModelDescription:
 class ObservationWeights:
     """Canonical observation weights retained by a fitted model.
 
+    Access as ``fit.observation_weights``. Removed by ``lean=True``.
+
     ``values`` are always user-scale weights; ``None`` means no weights.
     Observation counts, including the frequency-weight sum, live in
     ``EstimationSample``.
@@ -327,8 +352,9 @@ class ObservationWeights:
     ----------
     values : NDArray[np.float64] or None
         Flat, user-scale observation weights. ``None`` for an unweighted fit.
-    weights_type : {"aweights", "fweights"} or None
-        Weight type. ``None`` for an unweighted fit.
+    weights_type : str or None
+        ``"aweights"`` (analytic), ``"fweights"`` (frequency), or ``None``
+        for an unweighted fit.
 
     Examples
     --------
@@ -338,6 +364,11 @@ class ObservationWeights:
     fit = pf.feols("Y ~ X1", pf.get_data(), weights="weights")
     fit.observation_weights.values[:3]
     ```
+
+    See Also
+    --------
+    [fitted-result overview](/reference-guide/fitted-results.qmd),
+    [model storage](/reference-guide/model-storage.qmd).
     """
 
     values: NDArray[np.float64] | None
@@ -375,6 +406,8 @@ class ObservationWeights:
 class DroppedRowCounts:
     """Counts of rows removed at each sample-filtering stage.
 
+    Access as ``fit.sample_info.dropped_by_stage``. Retained with both storage options.
+
     Counts are mutually exclusive and stages run in field order, matching
     ``DropStageOptions``. Sample splitting is not a filtering stage.
 
@@ -399,6 +432,10 @@ class DroppedRowCounts:
     fit = pf.feols("Y ~ X1 | f1", pf.get_data())
     fit.sample_info.dropped_by_stage
     ```
+
+    See Also
+    --------
+    [fitted-result overview](/reference-guide/fitted-results.qmd).
     """
 
     missing: int = 0
@@ -423,6 +460,8 @@ class DroppedRowCounts:
 class EstimationSample:
     """Summary of the sample used to fit a model.
 
+    Access as ``fit.sample_info``. Retained with both storage options.
+
     ``dropped_row_index`` holds zero-based row positions within the estimator
     input after sample splitting.
 
@@ -446,6 +485,10 @@ class EstimationSample:
     fit = pf.feols("Y ~ X1 | f1", pf.get_data())
     fit.sample_info.n_rows, fit.sample_info.n_obs, fit.sample_info.dropped_by_stage.missing
     ```
+
+    See Also
+    --------
+    [fitted-result overview](/reference-guide/fitted-results.qmd).
     """
 
     dropped_row_index: frozenset[int]
@@ -587,6 +630,8 @@ class CollinearityCheck:
 class WithinLinearData:
     """Response and regressors after demeaning by the fixed effects.
 
+    Access as ``fit.within_data``. Used by OLS and quantile results; removed by ``lean=True``.
+
     Without fixed effects, the arrays retain their original values. When
     observation weights are supplied, demeaning uses those weights.
     These arrays have not been multiplied by square-root observation weights.
@@ -594,10 +639,10 @@ class WithinLinearData:
     Parameters
     ----------
     response : NDArray[np.float64]
-        Demeaned response, shape (n_rows, 1).
+        Demeaned response, shape `(n_rows, 1)`.
     design : NDArray[np.float64]
         Demeaned regressors after removing collinear columns,
-        shape (n_rows, n_coefficients).
+        shape `(n_rows, n_coefficients)`.
 
     Examples
     --------
@@ -607,6 +652,11 @@ class WithinLinearData:
     fit = pf.feols("Y ~ X1 | f1", pf.get_data())
     fit.within_data.design.shape
     ```
+
+    See Also
+    --------
+    [fitted-result overview](/reference-guide/fitted-results.qmd),
+    [model storage](/reference-guide/model-storage.qmd).
     """
 
     response: NDArray[np.float64]
@@ -702,16 +752,19 @@ class GlmWorkingState:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class FittedValues:
-    """In-sample predictions / fitted values on link and the response scale.
+    """In-sample fitted values on the link and response scales.
+
+    Access as ``fit.fitted_values``. Removed by ``lean=True``; arrays follow retained estimation-row order.
 
     Parameters
     ----------
     link : NDArray[np.float64]
         Prediction on the scale of the linear predictor, including the
-        fixed-effect contribution and any offset, shape (n_rows,).
+        fixed-effect contribution and any offset, shape `(n_rows,)`.
     response : NDArray[np.float64]
-        Prediction on the scale of the dependent variable, ``E(Y|X)``,
-        shape (n_rows,).
+        Prediction on the dependent-variable scale, shape `(n_rows,)`.
+        Represents a fitted conditional mean for linear/GLM estimators
+        and a conditional quantile for quantile regression.
 
     Examples
     --------
@@ -721,6 +774,11 @@ class FittedValues:
     fit = pf.feols("Y ~ X1 | f1", pf.get_data())
     fit.fitted_values.response[:3]
     ```
+
+    See Also
+    --------
+    [fitted-result overview](/reference-guide/fitted-results.qmd),
+    [model storage](/reference-guide/model-storage.qmd).
     """
 
     link: NDArray[np.float64]
@@ -1216,13 +1274,15 @@ class Capabilities:
 class RitestStatistics:
     """Randomization-inference draws, the sample statistic, and the p-value.
 
+    Access as ``fit.ritest_statistics``. Created by ``ritest(store_ritest_statistics=True)`` for later plotting.
+
     ``ritest(store_ritest_statistics=True)`` publishes one value as
     ``fit.ritest_statistics``.
 
     Parameters
     ----------
     statistics : NDArray[np.float64]
-        Resampled test statistics, shape (reps + 1,). The first entry is the
+        Resampled test statistics, shape `(reps + 1,)`. The first entry is the
         observed statistic under the original assignment; the remaining
         ``reps`` entries are the randomization draws.
     sample_stat : float
@@ -1239,6 +1299,11 @@ class RitestStatistics:
     fit.ritest("X1", reps=100, store_ritest_statistics=True)
     fit.ritest_statistics.pvalue
     ```
+
+    See Also
+    --------
+    [ritest()](/reference/estimation.models.feols_.Feols.ritest.qmd),
+    [fitted-result overview](/reference-guide/fitted-results.qmd).
     """
 
     statistics: NDArray[np.float64]

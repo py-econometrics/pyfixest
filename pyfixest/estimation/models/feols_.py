@@ -519,6 +519,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         that replaced it when a later adaptive solve escalated. Pass it back via
         ``LsmrDemeaner(backend='within', preconditioner=...)`` to skip the
         setup phase on a later fit over the same design.
+
+        See Also
+        --------
+        [fitted-result overview](/reference-guide/fitted-results.qmd),
+        [model support](/reference-guide/model-support.qmd).
         """
         return self._demean_cache.lookup_preconditioner.get(
             self.sample_info.dropped_row_index
@@ -1024,10 +1029,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         q: float | np.ndarray | None = None,
         distribution: WaldDistributionOptions = "F",
     ) -> WaldTest:
-        """
-        Conduct Wald test.
+        """Conduct Wald test.
 
-        Compute a Wald test for a linear hypothesis of the form R * beta = q.
+        Compute a Wald test for a linear hypothesis of the form `R * beta = q`.
         where R is m x k matrix, beta is a k x 1 vector of coefficients,
         and q is m x 1 vector.
         By default, tests the joint null hypothesis that all coefficients are zero.
@@ -1036,15 +1040,15 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         ----------
         R : array-like, optional
             The matrix R of the linear hypothesis.
-            If None, defaults to an identity matrix.
+            If `None`, defaults to an identity matrix.
         q : array-like, optional
             The vector q of the linear hypothesis.
-            If None, defaults to a vector of zeros.
+            If `None`, defaults to a vector of zeros.
         distribution : str, optional
-            The distribution to use for the p-value. Can be either "F" or "chi2".
-            Defaults to "F". The F distribution is only used for the joint null
+            The distribution to use for the p-value. Can be either `F` or `chi2`.
+            Defaults to `F`. The F distribution is only used for the joint null
             that all coefficients are zero; any other restriction falls back to
-            "chi2" with a warning.
+            `chi2` with a warning.
 
         Returns
         -------
@@ -1071,6 +1075,17 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         print(f"Python statistic: {wald.stat}")
         print(f"Python p-value: {wald.pvalue}")
         ```
+
+        Notes
+        -----
+        Returns the test and stores it as ``fit.wald``. Restrictions must use the
+        same coefficient order as ``fit.coef().index``. This operation uses the
+        current coefficient covariance and does not refit the model.
+
+        See Also
+        --------
+        [fitted-result overview](/reference-guide/fitted-results.qmd),
+        [model support](/reference-guide/model-support.qmd).
         """
         _validate_literal_argument(
             distribution, WaldDistributionOptions, name="distribution"
@@ -1167,8 +1182,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             of clusters. Defaults to True.
         parallel : bool, optional
             Indicates whether to run the bootstrap in parallel. Defaults to False.
-        seed : Union[str, None], optional
-            An option to provide a random seed. Defaults to None.
         return_bootstrapped_t_stats : bool, optional:
             If True, the method returns a tuple of the regular output and the
             bootstrapped t-stats. Defaults to False.
@@ -1857,25 +1870,93 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         return med
 
     def summary(self, **kwargs):
-        """Print a summary of this model. See [`pyfixest.summary`](report.summary.qmd) for the arguments."""
+        """Print a model summary.
+
+        Parameters
+        ----------
+        **kwargs
+            Arguments forwarded to ``pf.summary()`` with this result as ``models``.
+
+        Returns
+        -------
+        None
+            Prints the summary to standard output.
+
+        See Also
+        --------
+        [summary()](/reference/report.summary.qmd),
+        [fitted-result overview](/reference-guide/fitted-results.qmd).
+        """
         from pyfixest.report import summary
 
         return summary(models=self, **kwargs)
 
     def etable(self, **kwargs):
-        """Create a regression table. See [`pyfixest.etable`](report.etable.qmd) for the arguments."""
+        """Create a regression table.
+
+        Parameters
+        ----------
+        **kwargs
+            Arguments forwarded to ``pf.etable()`` with this result as ``models``.
+
+        Returns
+        -------
+        pandas.DataFrame, GT, Document, str, or None
+            Output selected by ``type``: table, formatted `DataFrame`, document,
+            or text. Markdown output is printed and returns `None`. See the
+            canonical ``pf.etable()`` page for formats and forwarded options.
+
+        See Also
+        --------
+        [etable()](/reference/report.etable.qmd),
+        [fitted-result overview](/reference-guide/fitted-results.qmd).
+        """
         from pyfixest.report import etable
 
         return etable(models=self, **kwargs)
 
     def coefplot(self, **kwargs):
-        """Plot the coefficients. See [`pyfixest.coefplot`](report.coefplot.qmd) for the arguments."""
+        """Plot model coefficients.
+
+        Parameters
+        ----------
+        **kwargs
+            Arguments forwarded to ``pf.coefplot()`` with this result as ``models``.
+
+        Returns
+        -------
+        matplotlib.figure.Figure or lets_plot.plot.core.PlotSpec
+            Plot object from the selected backend. See the canonical plotting
+            page for arguments and save examples.
+
+        See Also
+        --------
+        [coefplot()](/reference/report.coefplot.qmd),
+        [fitted-result overview](/reference-guide/fitted-results.qmd).
+        """
         from pyfixest.report import coefplot
 
         return coefplot(models=self, **kwargs)
 
     def iplot(self, **kwargs):
-        """Plot the `i()` interaction coefficients. See [`pyfixest.iplot`](report.iplot.qmd) for the arguments."""
+        """Plot coefficients generated by `i()` terms.
+
+        Parameters
+        ----------
+        **kwargs
+            Arguments forwarded to ``pf.iplot()`` with this result as ``models``.
+
+        Returns
+        -------
+        matplotlib.figure.Figure or lets_plot.plot.core.PlotSpec
+            Plot object from the selected backend. See the canonical plotting
+            page for arguments and save examples.
+
+        See Also
+        --------
+        [iplot()](/reference/report.iplot.qmd),
+        [fitted-result overview](/reference-guide/fitted-results.qmd).
+        """
         from pyfixest.report import iplot
 
         return iplot(models=self, **kwargs)
@@ -1994,10 +2075,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         newdata : DataFrameType, optional
             A narwhals compatible DataFrame (polars, pandas, duckdb, etc).
             If None (default), the data used for fitting the model is used.
-        type : str, optional
-            The type of prediction to be computed.
-            Can be either "response" (default) or "link". For linear models, both are
-            identical.
         atol : Float, default 1e-6
             Stopping tolerance for scipy.sparse.linalg.lsqr().
             See https://docs.scipy.org/doc/
@@ -2450,19 +2527,41 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         return res
 
     def plot_ritest(self, plot_backend="lets_plot"):
-        """
-        Plot the distribution of the Randomization Inference Statistics.
+        """Plot the distribution of the Randomization Inference Statistics.
 
         Parameters
         ----------
         plot_backend : str, optional
-            The plotting backend to use. Defaults to "lets_plot". Alternatively,
-            "matplotlib" is available.
+            The plotting backend to use. Defaults to `lets_plot`. Alternatively,
+            `matplotlib` is available.
 
         Returns
         -------
-        A lets_plot or matplotlib figure with the distribution of the Randomization
+        A `lets_plot` or matplotlib figure with the distribution of the Randomization
         Inference Statistics.
+
+        Examples
+        --------
+        ```{python}
+        import numpy as np
+        import pyfixest as pf
+
+        fit = pf.feols("Y ~ X1 + X2", pf.get_data(N=100))
+        fit.ritest("X1", reps=99, rng=np.random.default_rng(1),
+                   store_ritest_statistics=True)
+        fit.plot_ritest(plot_backend="matplotlib")
+        ```
+
+        Notes
+        -----
+        Run ``ritest(store_ritest_statistics=True)`` first; otherwise this method
+        raises ``ValueError``. It uses the stored draws without refitting.
+
+        See Also
+        --------
+        [ritest()](/reference/estimation.models.feols_.Feols.ritest.qmd),
+        [fitted-result overview](/reference-guide/fitted-results.qmd),
+        [model support](/reference-guide/model-support.qmd).
         """
         from pyfixest.estimation.post_estimation.ritest import _plot_ritest_pvalue
 

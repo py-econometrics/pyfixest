@@ -37,14 +37,16 @@ class TidyColumnAccessors:
 
     def coef(self) -> pd.Series:
         """
-        Estimated coefficients as a pandas Series.
+        Estimated coefficients as a pandas `Series`.
 
+        Access as `fit.coef()` on a supported fitted result.
         Returns the `Estimate` column of `tidy()`.
 
         Returns
         -------
         pandas.Series
-            Point estimates, indexed by coefficient name.
+            Point estimates, indexed by coefficient name. On a
+            `FixestMulti`, the index has the levels `fml` and `Coefficient`.
 
         Examples
         --------
@@ -54,20 +56,28 @@ class TidyColumnAccessors:
         fit = pf.feols("Y ~ X1 + X2 | f1", pf.get_data())
         fit.coef()
         ```
+
+        See Also
+        --------
+        [fit.tidy()](/reference/estimation.models.feols_.Feols.tidy.qmd) returns the full coefficient table;
+        [fit.confint()](/reference/estimation.models.feols_.Feols.confint.qmd) returns confidence intervals.
+        See [fitted results](/reference-guide/fitted-results.qmd) for other result accessors.
         """
         return self.tidy()["Estimate"]
 
     def se(self) -> pd.Series:
         """
-        Coefficient standard errors as a pandas Series.
+        Coefficient standard errors as a pandas `Series`.
 
+        Access as `fit.se()` on a supported fitted result.
         Returns the `Std. Error` column of `tidy()`. The values depend on the
         variance estimator of the model, which can be changed via `vcov()`.
 
         Returns
         -------
         pandas.Series
-            Standard errors, indexed by coefficient name.
+            Standard errors, indexed by coefficient name. On a
+            `FixestMulti`, the index has the levels `fml` and `Coefficient`.
 
         Examples
         --------
@@ -77,20 +87,35 @@ class TidyColumnAccessors:
         fit = pf.feols("Y ~ X1 + X2 | f1", pf.get_data())
         fit.se()
         ```
+
+        See Also
+        --------
+        [fit.tidy()](/reference/estimation.models.feols_.Feols.tidy.qmd) returns the full coefficient table;
+        [fit.confint()](/reference/estimation.models.feols_.Feols.confint.qmd) returns confidence intervals.
+        See [fitted results](/reference-guide/fitted-results.qmd) for other result accessors.
+
+        Notes
+        -----
+        Values use the model's current covariance estimator. Calling
+        `fit.vcov(...)` changes subsequent inference; it updates the fitted
+        result in place. These coefficient summaries remain available with
+        `store_data=False` or `lean=True`.
         """
         return self.tidy()["Std. Error"]
 
     def tstat(self) -> pd.Series:
         """
-        Coefficient t-statistics as a pandas Series.
+        Coefficient t-statistics as a pandas `Series`.
 
+        Access as `fit.tstat()` on a supported fitted result.
         Returns the `t value` column of `tidy()`, i.e. each estimate divided by
         its standard error.
 
         Returns
         -------
         pandas.Series
-            t-statistics, indexed by coefficient name.
+            t-statistics, indexed by coefficient name. On a
+            `FixestMulti`, the index has the levels `fml` and `Coefficient`.
 
         Examples
         --------
@@ -100,20 +125,35 @@ class TidyColumnAccessors:
         fit = pf.feols("Y ~ X1 + X2 | f1", pf.get_data())
         fit.tstat()
         ```
+
+        See Also
+        --------
+        [fit.tidy()](/reference/estimation.models.feols_.Feols.tidy.qmd) returns the full coefficient table;
+        [fit.confint()](/reference/estimation.models.feols_.Feols.confint.qmd) returns confidence intervals.
+        See [fitted results](/reference-guide/fitted-results.qmd) for other result accessors.
+
+        Notes
+        -----
+        Values use the model's current covariance estimator. Calling
+        `fit.vcov(...)` changes subsequent inference; it updates the fitted
+        result in place. These coefficient summaries remain available with
+        `store_data=False` or `lean=True`.
         """
         return self.tidy()["t value"]
 
     def pvalue(self) -> pd.Series:
         """
-        Coefficient p-values as a pandas Series.
+        Coefficient p-values as a pandas `Series`.
 
+        Access as `fit.pvalue()` on a supported fitted result.
         Returns the `Pr(>|t|)` column of `tidy()`, for the two-sided null that a
         coefficient is zero.
 
         Returns
         -------
         pandas.Series
-            p-values, indexed by coefficient name.
+            p-values, indexed by coefficient name. On a
+            `FixestMulti`, the index has the levels `fml` and `Coefficient`.
 
         Examples
         --------
@@ -123,6 +163,19 @@ class TidyColumnAccessors:
         fit = pf.feols("Y ~ X1 + X2 | f1", pf.get_data())
         fit.pvalue()
         ```
+
+        See Also
+        --------
+        [fit.tidy()](/reference/estimation.models.feols_.Feols.tidy.qmd) returns the full coefficient table;
+        [fit.confint()](/reference/estimation.models.feols_.Feols.confint.qmd) returns confidence intervals.
+        See [fitted results](/reference-guide/fitted-results.qmd) for other result accessors.
+
+        Notes
+        -----
+        Values use the model's current covariance estimator. Calling
+        `fit.vcov(...)` changes subsequent inference; it updates the fitted
+        result in place. These coefficient summaries remain available with
+        `store_data=False` or `lean=True`.
         """
         return self.tidy()["Pr(>|t|)"]
 
@@ -276,14 +329,15 @@ class ResultAccessorMixin(TidyColumnAccessors):
         """
         Tidy model outputs.
 
-        Return a tidy pd.DataFrame with the point estimates, standard errors,
-        t-statistics, and p-values.
+        Access as `fit.tidy(...)` on a supported fitted result.
+        Return a pandas `DataFrame` with the point estimates, standard errors,
+        t-statistics, p-values and confidence intervals.
 
         Parameters
         ----------
-        alpha: Optional[float]
-            The significance level for the confidence intervals. If None,
-            computes a 95% confidence interval (`alpha = 0.05`).
+        alpha : float, optional
+            The significance level for the confidence intervals. Defaults to
+            0.05, which gives a 95% confidence interval.
         inference_type : {"regular"}, optional
             Type of coefficient-wise inference to report. Only `"regular"` is
             currently available. Defaults to `"regular"`.
@@ -291,8 +345,10 @@ class ResultAccessorMixin(TidyColumnAccessors):
         Returns
         -------
         tidy_df : pd.DataFrame
-            A tidy pd.DataFrame containing the regression results, including point
-            estimates, standard errors, t-statistics, and p-values.
+            A data frame indexed by `Coefficient`, with the columns `Estimate`,
+            `Std. Error`, `t value`, `Pr(>|t|)` and the lower and upper
+            confidence bounds (e.g. `2.5%` and `97.5%` for `alpha=0.05`). Fits
+            estimated with `split` or `fsplit` add a `Sample` column.
 
         Examples
         --------
@@ -309,6 +365,20 @@ class ResultAccessorMixin(TidyColumnAccessors):
         ```{python}
         fit.vcov("hetero").tidy()
         ```
+
+        Notes
+        -----
+        Uses the current covariance estimator and refreshes `fit.coeftable`
+        with the requested `alpha`. Coefficient summaries remain available with
+        `store_data=False` or `lean=True`. For simultaneous intervals or SAVI
+        confidence sequences, use `fit.confint(inference_type=...)` instead.
+
+        See Also
+        --------
+        [fit.coef()](/reference/estimation.models.feols_.Feols.coef.qmd) and
+        [fit.se()](/reference/estimation.models.feols_.Feols.se.qmd) extract individual columns.
+        [fit.vcov()](/reference/estimation.models.feols_.Feols.vcov.qmd) changes inference;
+        [pf.etable()](/reference/report.etable.qmd) compares fitted models.
         """
         inference_type = self._normalize_inference_type(inference_type)
         if inference_type == "simult":
@@ -521,14 +591,20 @@ class ResultAccessorMixin(TidyColumnAccessors):
         """
         Fitted model residuals.
 
+        Access as `fit.resid()` on a supported fitted result.
         Residuals are stored and returned on the scale of the original dependent
         variable. Observation weights are applied only where an estimating
-        equation or diagnostic requires them.
+        equation or diagnostic requires them. GLM fits override this method
+        with a `type` argument (`"response"` or `"working"` residuals); see
+        [Feglm.resid()](/reference/estimation.models.feglm_.Feglm.qmd).
 
         Returns
         -------
         np.ndarray
-            A np.ndarray with the residuals of the estimated regression model.
+            A one-dimensional array of length `fit.sample_info.n_rows`, in
+            estimation-sample order after missing-row and singleton removal
+            (and separation removal for GLMs). It is not padded to the original
+            input length. Observation weights do not rescale these residuals.
 
         Examples
         --------
@@ -538,6 +614,19 @@ class ResultAccessorMixin(TidyColumnAccessors):
         fit = pf.feols("Y ~ X1 + X2 | f1", pf.get_data())
         fit.resid()[:5]
         ```
+
+        Notes
+        -----
+        Residuals require retained arrays and are unavailable with `lean=True`.
+        `store_data=False` alone retains them. GLMs provide their own `type`
+        argument to choose response or working residuals; the default is
+        response residuals.
+
+        See Also
+        --------
+        [fit.predict()](/reference/estimation.models.feols_.Feols.predict.qmd) returns fitted or new-data predictions.
+        [EstimationSample](/reference/estimation.state.EstimationSample.qmd) records sample alignment.
+        See [model storage](/reference-guide/model-storage.qmd) for retained-state requirements.
         """
         require_retained(self, "resid", "_u_hat")
         return self._u_hat.flatten()

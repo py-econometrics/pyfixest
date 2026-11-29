@@ -64,7 +64,7 @@ def feols(
     ----------
     fml : str
         A formula using fixest formula syntax.
-        Syntax: "Y ~ X1 + X2 + [X_endog ~ Z1] | FE1 + FE2". "|" separates the model
+        Syntax: `"Y ~ X1 + X2 + [X_endog ~ Z1] | FE1 + FE2"`. "|" separates the model
         from the fixed effects; instruments go into a "[endogenous ~ instruments]"
         block on the right-hand side. Special syntax includes stepwise operators,
         multiple dependent variables via `sw()`,

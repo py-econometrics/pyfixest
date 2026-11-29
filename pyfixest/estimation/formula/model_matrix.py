@@ -560,8 +560,8 @@ class ModelMatrix:
         Returns
         -------
         pd.DataFrame or None
-            DataFrame containing the observation weights (must be non-negative
-            numeric values), or None if no weights are specified.
+            `DataFrame` containing the observation weights (must be non-negative
+            numeric values), or `None` if no weights are specified.
         """
         if self._weights_column_names is None:
             return None
@@ -575,9 +575,9 @@ class ModelMatrix:
         Returns
         -------
         pd.DataFrame or None
-            DataFrame containing the evaluated offset expression, which is
+            `DataFrame` containing the evaluated offset expression, which is
             added to the linear predictor with a fixed coefficient of 1, or
-            None if no offset is specified.
+            `None` if no offset is specified.
         """
         if self._offset_column_names is None:
             return None

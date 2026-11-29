@@ -4,7 +4,17 @@ from formulaic.errors import FactorEvaluationError
 
 
 class FixedEffectEvaluationError(FactorEvaluationError):
-    """A parsed fixed-effect factor or encoding could not be evaluated."""
+    r"""
+    A fixed-effect factor or encoding cannot be evaluated.
+
+    Check that fixed-effect columns exist, their transformations evaluate, and
+    their values support the requested encoding.
+
+    See Also
+    --------
+    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
+    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
+    """
 
 
 class FixedEffectInteractionError(Exception):  # noqa: D101
@@ -87,7 +97,18 @@ class EmptyVcovError(Exception):
 
 
 class MissingModelDataError(RuntimeError):
-    """Required model state was removed by fitted-model storage options."""
+    r"""
+    Required fitted-model state was removed by storage options.
+
+    Refit with the data or intermediate state required by the requested operation.
+    See [model storage](/reference-guide/model-storage.qmd) for `lean` and
+    `store_data` restrictions.
+
+    See Also
+    --------
+    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
+    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
+    """
 
 
 class FormulaSyntaxError(Exception):  # noqa: D101

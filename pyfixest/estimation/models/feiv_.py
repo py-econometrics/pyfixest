@@ -503,8 +503,18 @@ class Feiv(Feols):
         Parameters
         ----------
         iv_diag_statistics : list, optional
-            List of IV weakness statistics
+            Names to recompute: ``"f_stat"`` and/or ``"effective_f"``.
+            The default ``None`` performs no update. Unknown names are ignored.
 
+        Returns
+        -------
+        None
+            Republishes the selected fields in ``fit.first_stage.diagnostics``.
+
+        See Also
+        --------
+        [fitted-result overview](/reference-guide/fitted-results.qmd),
+        [model support](/reference-guide/model-support.qmd).
         """
         iv_diag_statistics = iv_diag_statistics or []
 
@@ -525,7 +535,28 @@ class Feiv(Feols):
             self.eff_F()
 
     def eff_F(self) -> None:
-        """Compute Effective F stat (Olea and Pflueger 2013)."""
+        """Compute and store the effective first-stage F statistic.
+
+        Uses Olea and Pflueger (2013),
+        [Journal of Business & Economic Statistics](https://doi.org/10.1080/00401706.2013.806694).
+        For an iid fit, computes a heteroskedasticity-robust instrument covariance;
+        otherwise uses the first-stage model's current covariance.
+
+        Returns
+        -------
+        None
+            Updates ``fit.first_stage.diagnostics.eff_f``.
+
+        Notes
+        -----
+        Requires retained first-stage within-scale arrays, observation weights,
+        and sandwich components. Refit with ``lean=False`` when needed.
+
+        See Also
+        --------
+        [fitted-result overview](/reference-guide/fitted-results.qmd),
+        [model support](/reference-guide/model-support.qmd).
+        """
         published = self.first_stage
         model = published.model
         require_retained(model, "eff_F", "within_data", "observation_weights")
