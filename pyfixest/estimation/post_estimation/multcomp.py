@@ -25,8 +25,8 @@ def bonferroni(models: ModelInputType, param: str) -> pd.DataFrame:
     Parameters
     ----------
     models : Feols or FixestMulti or list
-        A fitted result with ordinary coefficient p-values, a list of such
-        results, or a `FixestMulti` container. Includes supported OLS, IV,
+        A fitted model with ordinary coefficient p-values, a list of such
+        models, or a `FixestMulti` container. Includes supported OLS, IV,
         Poisson, other GLM and quantile fits. No resampling is performed.
 
     param : str
@@ -103,9 +103,11 @@ def rwolf(
     the chosen method:
 
     - `"wild-bootstrap"`: unweighted `Feols` fits only. `Feiv`, `Fepois`,
-      `Feglm` and weighted `Feols` fits raise a `NotImplementedError`.
+      `Feglm`, `Quantreg` and weighted `Feols` fits raise a
+      `NotImplementedError`.
     - `"ri"`: unweighted `Feols` fits without instruments and `Fepois` fits.
-      `Feiv`, `Feglm` and weighted fits raise a `NotImplementedError`.
+      `Feiv`, `Feglm`, `Quantreg` and weighted fits raise a
+      `NotImplementedError`.
 
     Parameters
     ----------
@@ -119,9 +121,7 @@ def rwolf(
         The number of bootstrap replications (`"wild-bootstrap"`) or random
         permutations (`"ri"`). Use a common one-way cluster structure across
         clustered models. If `reps` exceeds `2**G` for `G` clusters, wild
-        bootstrap uses all `2**G` sign vectors and warns. With
-        `sampling_method="ri"`, this case currently raises an error, so keep
-        `reps` at or below `2**G`.
+        bootstrap uses all `2**G` sign vectors and warns.
     seed : int
         The seed for the random number generator.
     sampling_method : str, optional
@@ -159,7 +159,7 @@ def rwolf(
 
     Methods may need retained model data; see the
     [storage guide](/reference-guide/model-storage.qmd). RI writes each
-    fitted result's `ritest_statistics` state. These routines do not adjust
+    fitted model's `ritest_statistics` state. These routines do not adjust
     coefficients or their confidence intervals.
 
     See Also
@@ -242,9 +242,11 @@ def wyoung(
     the chosen method:
 
     - `"wild-bootstrap"`: unweighted `Feols` fits only. `Feiv`, `Fepois`,
-      `Feglm` and weighted `Feols` fits raise a `NotImplementedError`.
+      `Feglm`, `Quantreg` and weighted `Feols` fits raise a
+      `NotImplementedError`.
     - `"ri"`: unweighted `Feols` fits without instruments and `Fepois` fits.
-      `Feiv`, `Feglm` and weighted fits raise a `NotImplementedError`.
+      `Feiv`, `Feglm`, `Quantreg` and weighted fits raise a
+      `NotImplementedError`.
 
     Parameters
     ----------
@@ -258,9 +260,7 @@ def wyoung(
         The number of bootstrap replications (`"wild-bootstrap"`) or random
         permutations (`"ri"`). Use a common one-way cluster structure across
         clustered models. If `reps` exceeds `2**G` for `G` clusters, wild
-        bootstrap uses all `2**G` sign vectors and warns. With
-        `sampling_method="ri"`, this case currently raises an error, so keep
-        `reps` at or below `2**G`.
+        bootstrap uses all `2**G` sign vectors and warns.
     seed : int
         The seed for the random number generator.
     sampling_method : str, optional
@@ -298,7 +298,7 @@ def wyoung(
 
     Methods may need retained model data; see the
     [storage guide](/reference-guide/model-storage.qmd). RI writes each
-    fitted result's `ritest_statistics` state. These routines do not adjust
+    fitted model's `ritest_statistics` state. These routines do not adjust
     coefficients or their confidence intervals.
 
     See Also
