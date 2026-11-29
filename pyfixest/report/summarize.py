@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 from numbers import Real
 from typing import TYPE_CHECKING
 
@@ -12,7 +13,10 @@ from pyfixest.estimation.internals.literals import InferenceType
 from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
-from pyfixest.report.utils import _post_processing_input_checks
+from pyfixest.report.utils import (
+    _check_positional_model_argument,
+    _post_processing_input_checks,
+)
 
 if TYPE_CHECKING:
     from docx.document import Document
@@ -42,6 +46,47 @@ def _get_estimation_method_name(fxst: Feols) -> str:
     raise ValueError(
         f"summary() does not support {method!r} fits yet; please report this "
         "pyfixest bug."
+    )
+
+
+# Pointers for keyword arguments of R's `etable()` that pyfixest spells differently.
+_ETABLE_ARGUMENT_HINTS = {
+    "tex": 'Use type="tex" for LaTeX output.',
+    "dict": "Use labels= to rename variables.",
+}
+
+
+def _check_etable_kwargs(kwargs: dict[str, object]) -> None:
+    """Raise TypeError for keyword arguments that maketables does not consume."""
+    # ETable forwards its own **kwargs to MTable, which accepts and ignores
+    # any further keywords, so only the named parameters of the two are used.
+    accepted = {
+        name
+        for init in (maketables.ETable.__init__, maketables.MTable.__init__)
+        for name, parameter in inspect.signature(init).parameters.items()
+        if parameter.kind is not inspect.Parameter.VAR_KEYWORD
+    }
+    unexpected = [name for name in kwargs if name not in accepted]
+    if not unexpected:
+        return
+    names = ", ".join(repr(name) for name in unexpected)
+    what = (
+        "an unexpected keyword argument"
+        if len(unexpected) == 1
+        else "unexpected keyword arguments"
+    )
+    hints = [
+        _ETABLE_ARGUMENT_HINTS[n] for n in unexpected if n in _ETABLE_ARGUMENT_HINTS
+    ]
+    raise TypeError(
+        " ".join(
+            [
+                f"etable() got {what} {names}.",
+                *hints,
+                "Keyword arguments that etable() does not name are passed to "
+                "maketables.ETable; see its documentation for the accepted names.",
+            ]
+        )
     )
 
 
@@ -169,6 +214,10 @@ def etable(
         `{"font_name": "Arial", "font_size_pt": 12, "notes_font_size_pt": 9}`.
         See `maketables.MTable.DEFAULT_DOCX_STYLE` for supported options.
         Default is None, which uses maketables' Word style defaults.
+    **kwargs
+        Passed to `maketables.ETable`, for example `digits` (decimal places
+        when `coef_fmt` has no format specifiers), `model_stats`, or `caption`.
+        A keyword that `maketables.ETable` does not accept raises a TypeError.
 
     **kwargs
         Further keyword arguments are forwarded to `maketables.ETable`.
@@ -206,6 +255,10 @@ def etable(
     document.add_paragraph("Additional discussion of the estimates.")
     ```
     """
+    _check_etable_kwargs(kwargs)
+
+    _check_positional_model_argument("etable", "type", type)
+
     # Apply pyfixest default for signif_code (different from maketables default)
     if signif_code is None:
         signif_code = [0.001, 0.01, 0.05]
@@ -367,6 +420,8 @@ def summary(
     pf.summary([fit1, fit2, fit3])
     ```
     """
+    _check_positional_model_argument("summary", "digits", digits)
+
     models = _post_processing_input_checks(models)
 
     for fxst in list(models):
