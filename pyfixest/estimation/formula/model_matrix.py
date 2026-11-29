@@ -726,7 +726,7 @@ _UNDEFINED_FUNCTION_HINTS: Final[Mapping[str, str]] = MappingProxyType(
             "with an optional reference level."
         ),
         "c": (
-            "Use a Python list such as `[1, 2]` for several values of an argument."
+            "If using `c()` inside an argument, use a Python list such as `[1, 2]`."
         ),
         **dict.fromkeys(
             ("l", "f", "d"),
