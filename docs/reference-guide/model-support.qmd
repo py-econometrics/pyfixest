@@ -57,12 +57,12 @@ design and retained state:
 | [`ritest()`](/reference/estimation.models.feols_.Feols.ritest.qmd) | Supported OLS and Poisson paths reject observation weights; resampling and retained-data requirements apply. |
 | [`ccv()`](/reference/estimation.models.feols_.Feols.ccv.qmd) | Binary treatment, no absorbed fixed effects, and no observation weights. |
 | [`decompose()`](/reference/estimation.models.feols_.Feols.decompose.qmd) | Analytic weights are unsupported. Frequency weights require `only_coef=True`; clustered bootstrap supports one cluster variable. Retained-data requirements depend on fixed effects and clustering. |
-| [`update()`](/reference/estimation.models.feols_.Feols.update.qmd) | No absorbed fixed effects or observation weights. Returns new coefficients; it does not append observations to the fitted result. |
+| [`update()`](/reference/estimation.models.feols_.Feols.update.qmd) | No absorbed fixed effects or observation weights. Returns new coefficients; it does not append observations to the fitted model. |
 | SAVI methods | No absorbed fixed effects or observation weights, with supported IID or heteroskedasticity-robust covariance. See [anytime-valid inference](/how-to/anytime-valid-inference.qmd). |
 | Covariance estimators | `HC2`/`HC3` require an eligible model without absorbed fixed effects. Quantile regression has its own inference choices and only one-way clustering. |
 
 Basic coefficient accessors and ordinary confidence intervals are available
-on the standard result classes. [Storage options](/reference-guide/model-storage.qmd)
+on the standard fitted model classes. [Retention options](/reference-guide/model-storage.qmd)
 can remove state needed by residuals, prediction, refits, or covariance updates.
 
 Difference-in-differences results have additional contracts. DID2S covariance
@@ -72,5 +72,5 @@ reject ordinary point prediction and resampling procedures that cannot replay
 the two-stage estimator. LPDID and saturated aggregation have their own result
 interfaces; see the [DiD tutorial](/tutorials/difference-in-differences.qmd).
 
-See also [fitted results](/reference-guide/fitted-results.qmd) and
+See also [fitted models](/reference-guide/fitted-models.qmd) and
 [errors and remedies](/reference-guide/errors.qmd).
