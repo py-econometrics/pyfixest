@@ -113,7 +113,7 @@ intercept of a slope-only model:
 pf.feols("Y ~ X1 | f1[[X2]]", data=data).coef()
 ```
 
-After `|`, `a[b]` always means a varying slope, not Python indexing.
+After `|`, `a[b]` is reserved for varying-slope syntax.
 
 ## Instrumental Variables (IV) Syntax
 
