@@ -17,17 +17,61 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ## PyFixest 0.70.0 (In Development)
 
-OLS and IV now use the Rust `formula` engine. Both bracketed and pipe IV
-specifications remain available, along with ordinary and varying-slope fixed
-effects, weights, and stepwise estimation. OLS/IV no longer support `context`, arbitrary Python
-expressions, or `i()`. Use the engine's built-in transforms or
-precompute columns in the input data. Categorical terms require explicit
-`C()`; choose a reference with `C(group, reference=...)`. A `C()` term whose
-data contain no level other than its reference raises a `ValueError`.
-Other estimators continue to use Formulaic during this initial port.
-The new dependency requires Python 3.11 or later. Until `formula-py` is
-published, installation uses a pinned Git revision and requires Rust >=1.95
-to build it. Native fitted formula state does not yet support pickling.
+### Formulas are parsed and materialized by `formula`
+
+`feols()`, `fepois()`, `feglm()`, `quantreg()` and the DiD estimators now use
+the Rust [`formula`](https://github.com/py-econometrics/formula) engine;
+Formulaic is no longer a dependency. The engine expands a multiple estimation
+and materializes all of its models in one pass. Until `formula-py` is
+published, installation uses a pinned Git revision and needs Rust >=1.95 to
+build it.
+
+Formulas that must be rewritten:
+
+| Before | Now |
+|---|---|
+| `I(X1**2)`, `{X1 * X2}`, `np.exp(X2 / 5)`, `log(X2 + 10)` | `pow(X1, 2)`, `mul(X1, X2)`, `exp(div(X2, 5))`, `log(add(X2, 10))` |
+| own functions through `context=` | precompute the column; the `context` argument is removed |
+| `(X1 + X2)**2` | `(X1 + X2)^2` |
+| `C(f, contr.treatment(base=1))`, `i(f, ref=1, ref2=2)` | `C(f, omit=1)`, `i(f, omit=1, omit2=2)` |
+| `i(f, ref=1)` on a float column | `i(f, omit=1.0)`: the level must have the column's type |
+| `Y ~ X1 \| f1 \| X2 ~ Z1` | `Y ~ X1 + [X2 ~ Z1] \| f1` |
+| `Y + Y2 ~ X1` | `sw(Y, Y2) ~ X1` |
+| `Y ~ X1 \| f1^f2` | `Y ~ X1 \| f1:f2` |
+| `Y ~ X1 \| 0`, `Y ~ X1 \| 1` | `Y ~ X1` |
+| `csw (X1, X2)` | `csw(X1, X2)`, without a space |
+
+The same formula can now fit a different parameterization or sample:
+
+- With a fixed effect, a categorical regressor keeps every level and the
+  collinearity check drops the last one with a warning; before, the first
+  level was the reference. In `X1 + i(g, X1)` the first group's slope is the
+  baseline instead of the last.
+- Boolean columns are categorical: `flag` gives ``C(flag)[`True`]``, and
+  ``C(flag)[`False`]`` with fixed effects, whose coefficient has the opposite
+  sign. `i(g, flag)` gives one indicator per cell instead of one slope per
+  level. Cast the column to a number to keep the old model.
+- A pandas categorical is ordered by sorted level, not by its declared
+  category order, and one with numeric categories is a numeric regressor.
+- A factor level of `inf` or `-inf` is a missing value, so its rows are
+  dropped. Recode never-treated units before an event study.
+- Factor levels are learned from all input rows, including rows dropped for a
+  missing value elsewhere, so the reference can be a level that the estimation
+  sample does not contain.
+- Rows with a missing value in a single-level factor are kept.
+- A regressor that repeats the endogenous variable, as in
+  `Y ~ X2 + [X2 ~ Z1]`, raises instead of being dropped.
+- Non-finite values count as `dropped_by_stage.missing` and no longer warn;
+  `predict()` returns `NaN` where it returned `-inf`.
+- `mvsw()` lists its models in a different order, and duplicate models of a
+  multiple estimation are removed without a warning.
+
+Coefficient and model labels come from the engine: ``C(f)[`a`]`` for `C()`,
+`i()` and string columns (no `f::a`, no `[T.a]`), `poly(X1, degree=2, raw=false)[1]`,
+the categorical factor first in an interaction, backticks kept on quoted
+column names, and model names such as `Y ~ X1 - 1 | f1`. `iplot()` plots every
+categorical encoding. `fit.model.model_spec` is a `FittedDesign`, and
+`fit.model.parsed_formula` holds the engine's canonical formula text.
 
 Invalid Wald-test restrictions raise the intended `ValueError` with NumPy 1.25.
 
