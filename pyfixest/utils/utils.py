@@ -10,6 +10,7 @@ import pandas as pd
 from formulaic import Formula
 from formulaic.utils.context import capture_context as _capture_context
 
+from pyfixest.errors import PyfixestDeprecationWarning
 from pyfixest.utils.dev_utils import _create_rng
 
 if TYPE_CHECKING:
@@ -168,7 +169,7 @@ def ssc(
         Accepts only the deprecated names `adj` (now `k_adj`), `fixef_k` (now
         `k_fixef`), `cluster_adj` (now `G_adj`) and `cluster_df` (now `G_df`).
         Each takes the same values as its replacement and emits a
-        `DeprecationWarning`. Any other keyword raises a `ValueError`.
+        `PyfixestDeprecationWarning`. Any other keyword raises a `ValueError`.
 
     Details
     -------
@@ -250,7 +251,7 @@ def ssc(
         if old_name in kwargs:
             warnings.warn(
                 f"The '{old_name}' argument is deprecated. Use '{new_name}' instead.",
-                DeprecationWarning,
+                PyfixestDeprecationWarning,
                 stacklevel=2,
             )
             if new_name == "k_adj" and "k_adj" not in kwargs:
@@ -425,7 +426,7 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
     elif beta_type == "3":
         beta = np.exp(rng.normal(0, 1, k)).reshape(k, 1)
     else:
-        raise ValueError("beta_type needs to be '1', '2' or '3'.")
+        raise ValueError(f"beta_type must be '1', '2' or '3'; got {beta_type!r}.")
 
     if error_type == "1":
         u = rng.normal(0, 1, N).reshape(N, 1)
@@ -434,7 +435,7 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
     elif error_type == "3":
         u = np.exp(rng.normal(0, 1, N)).reshape(N, 1)
     else:
-        raise ValueError("error_type needs to be '1', '2' or '3'.")
+        raise ValueError(f"error_type must be '1', '2' or '3'; got {error_type!r}.")
 
     if model == "Feols":
         Y = (1 + mm.to_numpy() @ beta + u).flatten()
@@ -445,7 +446,7 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
         Y = rng.poisson(mu, N)
         Y2 = Y + rng.choice(range(10), N, True)
     else:
-        raise ValueError("model needs to be 'Feols' or 'Fepois'.")
+        raise ValueError(f"model must be 'Feols' or 'Fepois'; got {model!r}.")
 
     Y, Y2 = (pd.Series(x.flatten()) for x in [Y, Y2])
     Y.name, Y2.name = "Y", "Y2"

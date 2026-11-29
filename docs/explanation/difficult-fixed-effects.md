@@ -1,4 +1,4 @@
-# "When Are Fixed Effects Estimations Difficult?"
+# "When Are Fixed Effects Problems Difficult?"
 
 If you have ever fitted a fixed effects regression, you might have noticed that models with the same number of observations and fixed effects levels can take orders of magnitude longer to run. This happens because the runtime of a fixed effects problem is not only determined by the sheer size of the data, but also by the structure of the fixed effects. Problems that are known to be particularly "hard" are ubiquitous in economics and arise, for example, in matched employer-employee data, patient-doctor panels, or trade networks.
 
@@ -448,7 +448,7 @@ Increasing the number of occupation levels makes the problem harder
 as the occupation sub-graph thins out. With 10 occupations, each level is observed at many firms and held by
 many workers, so the occupation cross-tabulation blocks are dense and
 well-conditioned. With 5,000 occupations, each level appears in far
-fewer observations, and the cross-tabulation blocks become sparse. This is the same graph-thinning mechanism that makes low mobility hard, just in the occupation dimension. The bencmark varies `n_occupations` from 10 to 5,000 while holding all other parameters at their defaults.
+fewer observations, and the cross-tabulation blocks become sparse. This is the same graph-thinning mechanism that makes low mobility hard, just in the occupation dimension. The benchmark varies `n_occupations` from 10 to 5,000 while holding all other parameters at their defaults.
 
 <p align="center">
   <img src="figures/akm-occupation-benchmarks/bench_occsize.png" width="85%">

@@ -86,7 +86,7 @@ def feols(
          Additional keyword arguments to pass to the vcov function. These keywords include
         "lag" for the number of lag to use in the Newey-West (NW) and Driscoll-Kraay (DK) HAC standard errors.
         "time_id" for the time ID used for NW and DK standard errors, and "panel_id" for the panel
-         identifier used for NW and DK standard errors. Currently, the the time difference between consecutive time
+         identifier used for NW and DK standard errors. Currently, the time difference between consecutive time
          periods is always treated as 1. More flexible time-step selection is work in progress.
 
     weights : Union[None, str], optional.
@@ -105,7 +105,10 @@ def feols(
         Tolerance for collinearity check, by default 1e-10.
 
     drop_intercept : bool, optional
-        Whether to drop the intercept from the model, by default False.
+        Whether to drop the intercept column after the model matrix is built, by
+        default False. Categorical regressors such as `C(f)` still omit their
+        reference level. To fit a model without an intercept, write `0 +` or
+        `- 1` in the formula. This option is mainly used by `did2s()`.
 
     copy_data : bool, optional
         Whether to copy the data before estimation, by default True.
@@ -269,9 +272,9 @@ def feols(
     created with [ssc()](/reference/utils.utils.ssc.qmd). The default is
     `pf.ssc(k_adj=True, k_fixef="nonnested", G_adj=True, G_df="min")`.
 
-    `feols()` supports a range of multiple estimation syntax, i.e. you can estimate
+    `feols()` supports multiple estimation, i.e. you can estimate
     multiple models in one call. The following example estimates two models, one with
-    fixed effects for `f1` and one with fixed effects for `f2` using the `sw()` syntax.
+    fixed effects for `f1` and one with fixed effects for `f2` using the `sw()` stepwise operator.
 
     ```{python}
     fit = pf.feols("Y ~ X1 + X2 | sw(f1, f2)", data)
@@ -287,7 +290,7 @@ def feols(
     pf.etable(fit)
     ```
 
-    Other supported multiple estimation syntax include `sw0()`, `csw()` and `csw0()`.
+    Other supported stepwise operators include `sw0()`, `csw()` and `csw0()`.
     While `sw()` adds variables in a "stepwise" fashion, `csw()` does so cumulatively.
 
     ```{python}
@@ -295,7 +298,7 @@ def feols(
     pf.etable(fit)
     ```
 
-    The `sw0()` and `csw0()` syntax are similar to `sw()` and `csw()`, but start
+    The `sw0()` and `csw0()` operators are similar to `sw()` and `csw()`, but start
     with a model that excludes the variables specified in `sw()` and `csw()`:
 
     ```{python}
@@ -312,14 +315,14 @@ def feols(
     pf.etable(fit)
     ```
 
-    It is possible to combine different multiple estimation operators:
+    It is possible to combine different stepwise operators:
 
     ```{python}
     fit = pf.feols("sw(Y, Y2) ~ X1 | sw(f1, f2)", data)
     pf.etable(fit)
     ```
 
-    As in `fixest`, the arguments of a multiple estimation operator may span
+    As in `fixest`, the arguments of a stepwise operator may span
     several lines, for example in a triple-quoted string with one argument per
     line, and a space may separate the operator from its parenthesis, as in
     `csw (X1, X2)`:
@@ -482,15 +485,15 @@ def feols(
     fit = pf.feols("y ~ x1 + x21 + x22 + x23", data=data_gelbach)
 
     # simple decomposition
-    res = fit.decompose(param = "x1")
+    res = fit.decompose(decomp_var = "x1")
     res.etable()
 
     # group covariates via "combine_covariates" argument
-    res = fit.decompose(param = "x1", combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]})
+    res = fit.decompose(decomp_var = "x1", combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]})
     res.etable()
 
     # group covariates via regex
-    res = fit.decompose(param="x1", combine_covariates={"g1": re.compile("x2[1-2]"), "g2": re.compile("x23")})
+    res = fit.decompose(decomp_var="x1", combine_covariates={"g1": re.compile("x2[1-2]"), "g2": re.compile("x23")})
     ```
 
     Objects of type `Feols` support a range of other methods to conduct inference.

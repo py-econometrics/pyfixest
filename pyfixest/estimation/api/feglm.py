@@ -122,7 +122,7 @@ def feglm(
          Additional keyword arguments to pass to the vcov function. These keywords include
         "lag" for the number of lag to use in the Newey-West (NW) and Driscoll-Kraay (DK) HAC standard errors.
         "time_id" for the time ID used for NW and DK standard errors, and "panel_id" for the panel
-         identifier used for NW and DK standard errors. Currently, the the time difference between consecutive time
+         identifier used for NW and DK standard errors. Currently, the time difference between consecutive time
          periods is always treated as 1. More flexible time-step selection is work in progress.
 
     weights : Union[None, str], optional
@@ -179,7 +179,10 @@ def feglm(
         [Demeaner Backends vignette](/how-to/demeaner-backends.qmd).
 
     drop_intercept : bool, optional
-        Whether to drop the intercept from the model, by default False.
+        Whether to drop the intercept column after the model matrix is built, by
+        default False. Categorical regressors such as `C(f)` still omit their
+        reference level. To fit a model without an intercept, write `0 +` or
+        `- 1` in the formula. This option is mainly used by `did2s()`.
 
     copy_data : bool, optional
         Whether to copy the data before estimation, by default True.

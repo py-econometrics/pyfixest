@@ -9,7 +9,7 @@ toc: true
 toc-title: "On this page"
 bibliography: references.bib
 nocite: |
-  @wooldridge2010, @neal2020, @lundborg2017, @borusyak2022, @oleapflueger2013, @stockyogo2005
+  @wooldridge2010, @neal2020, @lundborg2017, @borusyak2022, @oleapflueger2013, @stockyogo2005, @staigerstock1997
 ---
 
 ::: {.callout-note}
@@ -95,7 +95,7 @@ digraph IV2 {
 
 ## IV formula syntax in PyFixest 0.70
 
-Starting with PyFixest 0.70, write an IV specification with Formulaic's
+Starting with PyFixest 0.70, write an IV model with Formulaic's
 bracketed multistage syntax:
 
 ```
@@ -113,7 +113,7 @@ fit_iv = pf.feols("Y ~ X2 + [X1 ~ Z1] | f1 + f2", data=data)
 ## Legacy IV syntax is deprecated
 
 The former fixest-style syntax, `Y ~ X2 | f1 + f2 | X1 ~ Z1`, still works in
-0.70, but raises a `DeprecationWarning` and will become an error in a future
+0.70, but raises a `PyfixestDeprecationWarning` (a `FutureWarning`) and will become an error in a future
 release. Update formulas to the bracketed syntax above. See the
 [Formulas Parsed by `formulaic` section of the changelog](/changelog.qmd#formulas-parsed-by-formulaic)
 for the full set of formula-parsing changes in 0.70.
@@ -122,7 +122,7 @@ for the full set of formula-parsing changes in 0.70.
 ::: {.callout-note}
 ## Fixed Effects with IV
 
-When panel data are available, endogeneity may also stem from time-invariant unobserved heterogeneity — unit-specific characteristics (e.g., ability, culture, geography) that are fixed over time but correlated with both treatment and outcome. `PyFixest` addresses this simultaneously by applying demeaning to absorb unit fixed effects before running 2SLS, following the FE-IV approach described in @wooldridge2010 [Ch. 11]. Crucially, after demeaning, the instrument must retain within-unit variation over time — time-invariant instruments are eliminated along with the fixed effects and cannot be used for identification. When both fixed effects and an instrument are specified, `PyFixest` therefore isolates the clean variation in treatment that is both within-unit and driven by the instrument, blocking confounding from time-invariant unobservables and time-varying endogenous confounders simultaneously.
+When panel data are available, endogeneity may also stem from time-invariant unobserved heterogeneity — unit-specific characteristics (e.g., ability, culture, geography) that are fixed over time but correlated with both treatment and outcome. `PyFixest` addresses this simultaneously by applying demeaning to absorb unit fixed effects before running 2SLS, following the fixed effects IV approach described in @wooldridge2010 [Ch. 11]. Crucially, after demeaning, the instrument must retain within-unit variation over time — time-invariant instruments are eliminated along with the fixed effects and cannot be used for identification. When both fixed effects and an instrument are specified, `PyFixest` therefore isolates the clean variation in treatment that is both within-unit and driven by the instrument, blocking confounding from time-invariant unobservables and time-varying endogenous confounders simultaneously.
 :::
 
 This tutorial walks through three applications, all addressing endogeneity from **selection bias — a form of Omitted Variable Bias (OVB) where unobserved confounders drive both selection into treatment and the outcome.** Application 1 operates in an observational setting, exploiting quasi-random variation from individual-level selection. Application 2 arises in an experimental setting where encouragement is randomly assigned but treatment take-up remains subject to self-selection. Application 3 returns to an observational setting, exploiting regional-level sorting via a shift-share instrument.
@@ -360,7 +360,7 @@ Weak instruments, which are only loosely correlated with the endogenous regresso
 
 ### The First-Stage F-Statistic
 
-Every IV fit estimates its first stage and reports the **first-stage F-statistic**, which tests $H_0\colon \pi = 0$ (all instrument coefficients are jointly zero). The classic rule of thumb is $F > 10$ for iid errors (@stockyogo2005).
+Every IV fit estimates its first stage and reports the **first-stage F-statistic**, which tests $H_0\colon \pi = 0$ (all instrument coefficients are jointly zero). The classic rule of thumb is $F > 10$ for iid errors (@staigerstock1997).
 
 
 ```{python}
@@ -375,7 +375,7 @@ print(f"First-stage p-value:     {diagnostics.p_value:.4f}")
 
 ### The Effective F-Statistic
 
-The standard F-statistic can be misleading when there are multiple endogenous regressors or when errors are non-homoskedastic. The **effective F-statistic** (@oleapflueger2013) is a more robust measure of instrument strength that remains valid under heteroskedasticity:
+The standard F-statistic can be misleading when errors are non-homoskedastic. The **effective F-statistic** (@oleapflueger2013) is a more robust measure of instrument strength that remains valid under heteroskedasticity:
 
 $$
 F_{\text{eff}} = \frac{\hat{\pi}' Q_{ZZ} \hat{\pi}}{\text{tr}(\hat{\Sigma} \, Q_{ZZ})}

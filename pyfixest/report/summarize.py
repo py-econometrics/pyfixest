@@ -97,7 +97,7 @@ def etable(
         For further available formatting rules, see `maketables.ETable`.
     custom_stats: dict, optional
         A dictionary of custom statistics that can be used in the coef_fmt string to be displayed
-        in the coefficuent cells analogously to "b", "se" etc. The keys are the names of the custom
+        in the coefficient cells analogously to "b", "se" etc. The keys are the names of the custom
         statistics, and the values are lists of lists, where each inner list contains the custom
         statistic values for all coefficients each model.
         Note that "b", "se", "t", or "p" are reserved and cannot be used as keys.

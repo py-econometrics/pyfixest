@@ -5,6 +5,7 @@ freeze: auto
 # Changelog
 
 ```{python}
+#| include: false
 import pyfixest as pf
 from pyfixest.report.utils import rename_categoricals
 
@@ -42,6 +43,17 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- Reading a statsmodels result attribute on a fitted model, such as `fit.params`,
+  `fit.bse` or `fit.nobs`, still raises an `AttributeError`, and the message now
+  names the pyfixest spelling, such as `fit.coef()`, `fit.se()` or
+  `fit.sample_info.n_obs`. `vcov="robust"` raises a `ValueError` that points to
+  `vcov="hetero"`
+  ([#2168](https://github.com/py-econometrics/pyfixest/issues/2168)).
+- The warnings for dropped collinear regressors, singleton rows and separated
+  rows now name what was dropped in one line, with correct singular and plural.
+  The singleton warning says that `fixef_rm="none"` keeps the rows, and the
+  separation warning points to `fit.sample_info.dropped_by_stage`
+  ([#2169](https://github.com/py-econometrics/pyfixest/issues/2169)).
 - `etable()`, `summary()`, `iplot()`, `coefplot()`, `qplot()`, `bonferroni()`,
   `rwolf()` and `wyoung()` raise a `ValueError` naming `models` when passed an
   empty list. Before, `summary([])` returned `None` and the others failed with
@@ -132,6 +144,20 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   ignored by `feols()` without fixed effects and failed with an unrelated
   `AttributeError` in `feols()` with fixed effects and in `feglm()`/`fepois()`
   ([#2109](https://github.com/py-econometrics/pyfixest/issues/2109)).
+- Deprecated formula spellings (`f1^f2`, the fixest-style IV syntax,
+  `Y + Y2 ~ X1`), the old `ssc()` argument names,
+  `FixestMulti.FixestFormulaDict`, `confint(joint=True)`,
+  `decompose(param=...)` and the `rename_categoricals()` and
+  `rename_event_study_coefs()` helpers now warn with
+  `PyfixestDeprecationWarning`. It is a `FutureWarning`, so Python shows it by
+  default, also when the call sits in an imported module; filters on
+  `DeprecationWarning` no longer match
+  ([#2167](https://github.com/py-econometrics/pyfixest/issues/2167)).
+- Argument errors in the estimation functions, `event_study()`, `lpdid()`,
+  `ccv()`, `ritest()`, the demeaners, `get_data()` and the plot and
+  decomposition methods now show the value they received. Messages use
+  consistent terms, such as "cluster variable" and "observation weights"
+  ([#2166](https://github.com/py-econometrics/pyfixest/issues/2166)).
 
 ## PyFixest 0.70.0
 
@@ -886,7 +912,7 @@ pf.etable([fit_gaussian, fit_logit, fit_probit])
 
 ### Breaking Changes for compatibility with `fixest` 0.13
 
-`fixest` 0.13 has recently been released to CRAN, with a range of breaking changes. We are following these in pyfixet 0.40.0.
+`fixest` 0.13 has recently been released to CRAN, with a range of breaking changes. We are following these in pyfixest 0.40.0.
 
 - The default inference method is now always "iid". Before, both `fixest` and `pyfixest` would default to cluster by the first fixest effect
   in the presence of fixed effect.
@@ -911,7 +937,7 @@ We also install all package by default from the free and open source conda-forge
 `rpy2`that we need for testing `pyfixest` against `fixest`, we temporarily have dropped support for the dev and docs environments for windows. A fix is
 work in progress.
 
-## New Features
+### New Features
 
 ### CuPy and SciPy Backends via LSMR
 
@@ -1181,7 +1207,7 @@ See the github changelog for details: [link](https://github.com/py-econometrics/
 - docs: add leostimpfle as a contributor for code @allcontributors (#478)
 - Feols: speed up the creation of interacted fixed effects via `fe1^fe2` syntax @leostimpfle (#475)
 - rename resampling iterations to 'reps' in all methods @s3alfisc (#474)
-- fix a lot of broken links throughout the repo @s3alfisc (#472)
+- fix a lot of broken links through the repo @s3alfisc (#472)
 - Multiple readme fixes required after package was moved to py-econometrics project @s3alfisc (#450)
 
 ### Infrastructure
@@ -1207,7 +1233,7 @@ fit.ritest(resampvar="X1=0", reps = 1000)
 
 ## PyFixest 0.19.0
 
-- Fixes multiple smaller and larger performance regressions. The NYC-Taxi example regression now takes approximately 22 seconds to run (... if my laptopt is connected to a power charger)!
+- Fixes multiple smaller and larger performance regressions. The NYC-Taxi example regression now takes approximately 22 seconds to run (... if my laptop is connected to a power charger)!
 
 ```{python}
 #| eval: False
@@ -1338,7 +1364,7 @@ fit2.coef()[0:8]
   fit.tidy()
   ```
 
-  The update should not inroduce any breaking changes. Thanks to [@Wenzhi-Ding](https://github.com/Wenzhi-Ding) for the PR!
+  The update should not introduce any breaking changes. Thanks to [@Wenzhi-Ding](https://github.com/Wenzhi-Ding) for the PR!
 
 - Adds support for simultaneous confidence intervals via a multiplier bootstrap. Thanks to [@apoorvalal](https://github.com/apoorvalal) for the contribution!
 
