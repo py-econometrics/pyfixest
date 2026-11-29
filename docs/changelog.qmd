@@ -1035,9 +1035,10 @@ Additionally, some housekeeping and internal refactoring of the `GelbachDecompos
 
 We find pretty great performance improvements and want to make the Rust backend the default in PyFixest 0.31.0.
 
-To back up the performance claim, here is a benchmark:
+To back up the performance claim, here is a benchmark. When this release was prepared, the Numba backend took about 15.5 seconds and the Rust backend about 4.5 seconds.
 
 ```{python}
+#| eval: false
 import pyfixest as pf
 import numpy as np
 import pandas as pd
@@ -1082,6 +1083,7 @@ print(f"Rust backend took {toc-tic}.")
 Results are also matching =)
 
 ```{python}
+#| eval: false
 pf.etable([fit_nb, fit_rust], digits = 8)
 ```
 
@@ -1382,7 +1384,7 @@ fit2.coef()[0:8]
 - Adds support for simultaneous confidence intervals via a multiplier bootstrap. Thanks to [@apoorvalal](https://github.com/apoorvalal) for the contribution!
 
   ```{python}
-  fit.confint(joint = True, seed = 123)
+  fit.confint(inference_type = "simult", seed = 123)
   ```
 
 - Adds support for the causal cluster variance estimator by [Abadie et al. (QJE, 2023)](https://academic.oup.com/qje/article/138/1/1/6750017)
