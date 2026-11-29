@@ -79,10 +79,12 @@ def session(args, task, rep):
     run_dir.mkdir(parents=True, exist_ok=True)
     work = Path(os.path.realpath(tempfile.mkdtemp(prefix="pf-agent-eval-")))
     shutil.copy(args.out / task["id"] / "data" / "data.csv", work)
-    env = {
-        k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "AI_AGENT"))
-    }
+    # PYTHON* variables such as PYTHONPATH would let the agent's and the
+    # scorer's interpreter import another pyfixest than the reference's.
+    hidden = ("CLAUDE", "AI_AGENT", "PYTHON")
+    env = {k: v for k, v in os.environ.items() if not k.startswith(hidden)}
     ref, site = task["reference"], os.path.realpath(task["site"])
+    sites = dict.fromkeys([task["site"], site])  # the agent may use either form
     prompt = PROMPT.format(
         prompt=task["prompt"], python=args.python, keys=", ".join(ref)
     )
@@ -101,12 +103,16 @@ def session(args, task, rep):
         *isolation, "--strict-mcp-config",
         "--tools", allowed_tools, "--permission-mode", "dontAsk",
         "--allowedTools", f"Read(/{work}/**)", f"Edit(/{work}/**)",
-        f"Read(/{site}/**)", f"Bash({args.python} *)",
+        *(f"Read(/{s}/**)" for s in sites), f"Bash({args.python} *)",
     ]  # fmt: skip
-    res = sh(cmd, cwd=work, env=env, timeout=1800)
+    end = None
+    try:
+        res = sh(cmd, cwd=work, env=env, timeout=1800)
+    except subprocess.TimeoutExpired:  # still score the solution.py it left
+        res, end = subprocess.CompletedProcess(cmd, None, "", ""), "timeout"
     (run_dir / "transcript.jsonl").write_text(res.stdout + res.stderr)
     meta = last_json(res.stdout) or {}
-    tools = {}  # tool calls by name, e.g. how often it read site-packages
+    tools, site_calls = {}, 0  # tool calls by name, and those naming site-packages
     for line in res.stdout.splitlines():
         msg = json.loads(line) if line.startswith("{") else {}
         # A permission_denied event carries its message as a string.
@@ -115,17 +121,23 @@ def session(args, task, rep):
         for part in parts or []:
             if isinstance(part, dict) and part.get("type") == "tool_use":
                 tools[part["name"]] = tools.get(part["name"], 0) + 1
+                site_calls += any(s in json.dumps(part.get("input")) for s in sites)
     row = {
         "task": task["id"], "rep": rep, "correct": False, "clean": False,
         "turns": meta.get("num_turns"), "cost": meta.get("total_cost_usd", 0.0),
-        "end": meta.get("subtype"), "denied": len(meta.get("permission_denials", [])),
-        "tools": tools,
+        "end": end or meta.get("subtype"),
+        "denied": len(meta.get("permission_denials", [])),
+        "tools": tools, "site_calls": site_calls,
     }  # fmt: skip
     solution = work / "solution.py"
     if solution.exists():
         shutil.copy(solution, run_dir)
-        plain = sh([args.python, "solution.py"], cwd=work)
-        strict = sh([args.python, "-c", STRICT], cwd=work)
+        try:
+            plain = sh([args.python, "solution.py"], cwd=work, env=env)
+            strict = sh([args.python, "-c", STRICT], cwd=work, env=env)
+        except subprocess.TimeoutExpired:
+            plain = strict = subprocess.CompletedProcess([], -9, "", "timeout\n")
+            row["end"] = "timeout"
         (run_dir / "solution.out").write_text(
             plain.stdout + plain.stderr + strict.stderr
         )

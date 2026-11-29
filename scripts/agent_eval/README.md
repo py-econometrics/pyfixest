@@ -8,15 +8,19 @@ and scores:
 - **correct**: the printed numbers match the reference (relative tolerance 1e-4);
 - **clean**: the script also runs with `DeprecationWarning`, `FutureWarning` and
   `PyfixestDeprecationWarning` raised as errors, and reads no private attribute
-  such as `fit._N`;
+  such as `fit._N`. pandas' own warnings (`PandasChangeWarning`) stay ignored,
+  because pyfixest itself triggers some of them;
 - **turns** and **cost**, from the session's output.
 
 An agent that can rerun its script fixes whatever raises, so the pass rates
 move only on mistakes that run silently or only warn. For the rest, compare
-turns. `results.jsonl` also counts each session's tool calls, which shows
-whether it read the installed package.
+turns. `results.jsonl` also records each session's tool calls by name
+(`tools`), how many of them name a path in the environment's `site-packages`
+(`site_calls`), which shows whether it read the installed package, and how
+many were denied (`denied`). A session that times out is recorded with
+`end` set to `timeout`.
 
-Not part of pytest or CI. A session costs about 0.03 USD with the defaults
+Not part of pytest or CI. A session costs about 0.02 USD with the defaults
 (cap 0.50 USD and 20 turns per session).
 
 ## Environment under test
