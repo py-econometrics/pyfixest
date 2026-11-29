@@ -12,11 +12,10 @@ from pyfixest.estimation.models.feglm_ import Feglm
 
 
 class Fepois(Feglm):
-    """Fitted Poisson-regression result returned by `pf.fepois()`.
+    """Fitted Poisson regression returned by `pf.fepois()`.
 
-    Access as ``fit = pf.fepois(formula, data)``. ``pf.feglm(...,
-    family="poisson")`` returns the same result type. Use those functions to
-    construct a fit. Estimation uses iteratively reweighted least squares.
+    ``pf.feglm(..., family="poisson")`` returns the same class. Estimation uses
+    iteratively reweighted least squares.
 
     Attributes
     ----------
@@ -47,25 +46,15 @@ class Fepois(Feglm):
 
     Notes
     -----
-    Use ``fit.coef().index`` for coefficient names. Shared result attributes and
-    methods are listed in the
-    [fitted-result overview](/reference-guide/fitted-results.qmd). Poisson
-    supports fixed-effect recovery and unweighted randomization inference,
-    but rejects wild bootstrap, causal cluster variance, decomposition,
-    coefficient updates, and SAVI. See
-    [model support](/reference-guide/model-support.qmd).
-
-    Predictions default to the link scale. Recovered fixed effects are on that
-    scale too. Prediction standard errors are unsupported, and interval
-    arguments currently have no effect. Storage options can remove the
-    arrays needed by later operations; see
-    [model storage](/reference-guide/model-storage.qmd).
+    Use ``fit.coef().index`` for coefficient names. Supported operations are
+    listed in [model support](/reference-guide/model-support.qmd). Predictions
+    and recovered fixed effects are on the link scale by default. Prediction
+    standard errors and prediction intervals raise `NotImplementedError`.
 
     See Also
     --------
     [fepois()](/reference/estimation.api.fepois.fepois.qmd),
-    [Feglm](/reference/estimation.models.feglm_.Feglm.qmd),
-    [model support](/reference-guide/model-support.qmd).
+    [Feglm](/reference/estimation.models.feglm_.Feglm.qmd).
     """
 
     _family: ClassVar[GlmFamily] = POISSON

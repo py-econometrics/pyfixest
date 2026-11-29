@@ -39,7 +39,6 @@ class TidyColumnAccessors:
         """
         Estimated coefficients as a pandas `Series`.
 
-        Access as `fit.coef()` on a supported fitted result.
         Returns the `Estimate` column of `tidy()`.
 
         Returns
@@ -61,7 +60,6 @@ class TidyColumnAccessors:
         --------
         [fit.tidy()](/reference/estimation.models.feols_.Feols.tidy.qmd) returns the full coefficient table;
         [fit.confint()](/reference/estimation.models.feols_.Feols.confint.qmd) returns confidence intervals.
-        See [fitted results](/reference-guide/fitted-results.qmd) for other result accessors.
         """
         return self.tidy()["Estimate"]
 
@@ -69,7 +67,6 @@ class TidyColumnAccessors:
         """
         Coefficient standard errors as a pandas `Series`.
 
-        Access as `fit.se()` on a supported fitted result.
         Returns the `Std. Error` column of `tidy()`. The values depend on the
         variance estimator of the model, which can be changed via `vcov()`.
 
@@ -92,14 +89,6 @@ class TidyColumnAccessors:
         --------
         [fit.tidy()](/reference/estimation.models.feols_.Feols.tidy.qmd) returns the full coefficient table;
         [fit.confint()](/reference/estimation.models.feols_.Feols.confint.qmd) returns confidence intervals.
-        See [fitted results](/reference-guide/fitted-results.qmd) for other result accessors.
-
-        Notes
-        -----
-        Values use the model's current covariance estimator. Calling
-        `fit.vcov(...)` changes subsequent inference; it updates the fitted
-        result in place. These coefficient summaries remain available with
-        `store_data=False` or `lean=True`.
         """
         return self.tidy()["Std. Error"]
 
@@ -107,7 +96,6 @@ class TidyColumnAccessors:
         """
         Coefficient t-statistics as a pandas `Series`.
 
-        Access as `fit.tstat()` on a supported fitted result.
         Returns the `t value` column of `tidy()`, i.e. each estimate divided by
         its standard error.
 
@@ -130,14 +118,6 @@ class TidyColumnAccessors:
         --------
         [fit.tidy()](/reference/estimation.models.feols_.Feols.tidy.qmd) returns the full coefficient table;
         [fit.confint()](/reference/estimation.models.feols_.Feols.confint.qmd) returns confidence intervals.
-        See [fitted results](/reference-guide/fitted-results.qmd) for other result accessors.
-
-        Notes
-        -----
-        Values use the model's current covariance estimator. Calling
-        `fit.vcov(...)` changes subsequent inference; it updates the fitted
-        result in place. These coefficient summaries remain available with
-        `store_data=False` or `lean=True`.
         """
         return self.tidy()["t value"]
 
@@ -145,7 +125,6 @@ class TidyColumnAccessors:
         """
         Coefficient p-values as a pandas `Series`.
 
-        Access as `fit.pvalue()` on a supported fitted result.
         Returns the `Pr(>|t|)` column of `tidy()`, for the two-sided null that a
         coefficient is zero.
 
@@ -168,14 +147,6 @@ class TidyColumnAccessors:
         --------
         [fit.tidy()](/reference/estimation.models.feols_.Feols.tidy.qmd) returns the full coefficient table;
         [fit.confint()](/reference/estimation.models.feols_.Feols.confint.qmd) returns confidence intervals.
-        See [fitted results](/reference-guide/fitted-results.qmd) for other result accessors.
-
-        Notes
-        -----
-        Values use the model's current covariance estimator. Calling
-        `fit.vcov(...)` changes subsequent inference; it updates the fitted
-        result in place. These coefficient summaries remain available with
-        `store_data=False` or `lean=True`.
         """
         return self.tidy()["Pr(>|t|)"]
 
@@ -204,8 +175,6 @@ class ResultAccessorMixin(TidyColumnAccessors):
         """
         Compute coefficient-wise asymptotic SAVI e-values.
 
-        Access as `fit.evalue(...)` on a supported fitted result.
-
         Parameters
         ----------
         mixture_precision : float, optional
@@ -227,9 +196,9 @@ class ResultAccessorMixin(TidyColumnAccessors):
         for `HC2`/`HC3`, pyfixest's default small-sample correction scales the
         variance by `n / (n - k)` while the R implementation in `avlm` does not.
         Inference is coefficient-wise, without multiplicity adjustment. Fix
-            `mixture_precision` before monitoring. An e-value at least `1 / alpha`
-            is evidence against the corresponding null at level `alpha`; this uses
-            the asymptotic SAVI construction, not a finite-sample guarantee.
+        `mixture_precision` before monitoring. An e-value at least `1 / alpha`
+        is evidence against the corresponding null at level `alpha`; this uses
+        the asymptotic SAVI construction, not a finite-sample guarantee.
 
         Examples
         --------
@@ -263,7 +232,6 @@ class ResultAccessorMixin(TidyColumnAccessors):
         """
         Compute coefficient-wise asymptotic SAVI sequential p-values.
 
-        Access as `fit.pvalue_savi(...)` on a supported fitted result.
         Returns `min(1, 1 / evalue)` for each two-sided zero-coefficient null.
         See [fit.evalue()](/reference/estimation.models.feols_.Feols.evalue.qmd)
         for the interpretation and supported-model restrictions.
@@ -290,13 +258,6 @@ class ResultAccessorMixin(TidyColumnAccessors):
         fit = pf.feols("Y ~ X1 + X2", data=data, vcov="HC1")
         fit.pvalue_savi()
         ```
-
-        Notes
-        -----
-        Supported only for unweighted, non-IV OLS without absorbed fixed
-        effects and with iid, hetero, HC1, HC2 or HC3 covariance. Mixture
-        precision must be fixed before monitoring. SAVI inference is asymptotic;
-        see `fit.evalue()` for the small-sample scaling convention.
 
         See Also
         --------
@@ -361,7 +322,6 @@ class ResultAccessorMixin(TidyColumnAccessors):
         """
         Tidy model outputs.
 
-        Access as `fit.tidy(...)` on a supported fitted result.
         Return a pandas `DataFrame` with the point estimates, standard errors,
         t-statistics, p-values and confidence intervals.
 
@@ -400,9 +360,8 @@ class ResultAccessorMixin(TidyColumnAccessors):
 
         Notes
         -----
-        Uses the current covariance estimator and refreshes `fit.coeftable`
-        with the requested `alpha`. Coefficient summaries remain available with
-        `store_data=False` or `lean=True`. For simultaneous intervals or SAVI
+        Uses the current variance estimator and refreshes `fit.coeftable`
+        with the requested `alpha`. For simultaneous intervals or SAVI
         confidence sequences, use `fit.confint(inference_type=...)` instead.
 
         See Also
@@ -492,8 +451,6 @@ class ResultAccessorMixin(TidyColumnAccessors):
         r"""
         Compute pointwise, simultaneous or SAVI confidence intervals.
 
-        Access as `fit.confint(...)` on a supported fitted result.
-
         Parameters
         ----------
         alpha : float, optional
@@ -527,7 +484,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
             when `inference_type="simult"`.
         inference_type : {"regular", "simult", "savi"}, optional
             Type of confidence interval to compute. `regular` returns pointwise
-            intervals; `simult` returns simultaneous (joint) intervals for the
+            intervals; `simult` returns simultaneous intervals for the
             coefficients selected by `keep` and `drop`; `savi` returns
             coefficient-wise asymptotic SAVI confidence sequences. Defaults to
             `regular`. Supersedes the deprecated `joint` argument.
@@ -647,11 +604,10 @@ class ResultAccessorMixin(TidyColumnAccessors):
         """
         Fitted model residuals.
 
-        Access as `fit.resid()` on a supported fitted result.
         Residuals are stored and returned on the scale of the original dependent
         variable. Observation weights are applied only where an estimating
         equation or diagnostic requires them. GLM fits override this method
-        with a `type` argument (`"response"` or `"working"` residuals); see
+        with a `type` argument that selects residuals or working residuals; see
         [Feglm.resid()](/reference/estimation.models.feglm_.Feglm.qmd).
 
         Returns
@@ -673,16 +629,12 @@ class ResultAccessorMixin(TidyColumnAccessors):
 
         Notes
         -----
-        Residuals require retained arrays and are unavailable with `lean=True`.
-        `store_data=False` alone retains them. GLMs provide their own `type`
-        argument to choose response or working residuals; the default is
-        response residuals.
+        Residuals are unavailable with `lean=True`.
 
         See Also
         --------
         [fit.predict()](/reference/estimation.models.feols_.Feols.predict.qmd) returns fitted or new-data predictions.
         [EstimationSample](/reference/estimation.state.EstimationSample.qmd) records sample alignment.
-        See [model storage](/reference-guide/model-storage.qmd) for retained-state requirements.
         """
         require_retained(self, "resid", "_u_hat")
         return self._u_hat.flatten()

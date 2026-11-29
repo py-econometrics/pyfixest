@@ -146,15 +146,14 @@ def _fixed_effect_counts(model_matrix: ModelMatrix) -> FixedEffectCounts:
 
 
 class Feols(ResultAccessorMixin, DeprecatedAttributes):
-    """Fitted linear-regression result returned by `pf.feols()`.
+    """Fitted linear regression returned by `pf.feols()`.
 
-    Access this object as ``fit = pf.feols(formula, data)``. Use the estimation
-    function to construct it. Fit several specifications in one call to obtain a
-    `FixestMulti` container instead. An IV formula returns the `Feiv` subclass.
+    Several specifications in one call return a `FixestMulti` container
+    instead, and an IV formula returns the `Feiv` subclass.
 
-    Use ``fit.tidy()`` for labeled coefficient results, ``fit.predict()`` for
+    Use ``fit.tidy()`` for coefficient inference, ``fit.predict()`` for
     predictions, and ``fit.fitstat`` for goodness-of-fit statistics. The
-    [fitted-result overview](/reference-guide/fitted-results.qmd) groups the
+    [fitted-model overview](/reference-guide/fitted-models.qmd) groups the
     available operations by task.
 
     Attributes
@@ -218,10 +217,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
     Notes
     -----
-    Storage options remove attributes rather than replacing them with ``None``.
-    See [model storage](/reference-guide/model-storage.qmd) before discarding
-    state needed by a later operation. Subclasses share result methods but do
-    not support every operation; see
+    Storage options remove attributes rather than setting them to ``None``;
+    see [model storage](/reference-guide/model-storage.qmd). Subclasses inherit
+    these methods but do not support every operation; see
     [model support](/reference-guide/model-support.qmd).
 
     The private attributes of PyFixest 0.60, such as `_se`, `_vcov`, or `_N`,
@@ -233,8 +231,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     See Also
     --------
     [feols()](/reference/estimation.api.feols.feols.qmd),
-    [FixestMulti](/reference/estimation.FixestMulti_.FixestMulti.qmd),
-    [fitted-result overview](/reference-guide/fitted-results.qmd).
+    [FixestMulti](/reference/estimation.FixestMulti_.FixestMulti.qmd).
     """
 
     collinearity: CollinearityCheck
@@ -499,11 +496,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         that replaced it when a later adaptive solve escalated. Pass it back via
         ``LsmrDemeaner(backend='within', preconditioner=...)`` to skip the
         setup phase on a later fit over the same design.
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
         """
         return self._demean_cache.lookup_preconditioner.get(
             self.sample_info.dropped_row_index
@@ -635,7 +627,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     ) -> Feols:
         """Update a fitted model's variance-covariance matrix and inference in place.
 
-        The same fitted result is returned, without refitting the coefficients.
+        Returns the same fitted model, without refitting the coefficients.
         The update refreshes ``variance_covariance`` and ``coeftable``.
 
         Parameters
@@ -673,7 +665,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Returns
         -------
         Feols
-            The same fitted result (including its estimator-specific subclass),
+            The same fitted model (including its estimator-specific subclass),
             with updated inference.
 
         Examples
@@ -695,19 +687,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         See [Small-sample corrections](/explanation/ssc.qmd) for how the
         `ssc` adjustments interact with each estimator.
-
-        Notes
-        -----
-        Requires retained estimation data even when ``data`` is supplied.
-        Refit with ``store_data=True, lean=False`` if needed; see
-        [model storage](/reference-guide/model-storage.qmd) and
-        [model support](/reference-guide/model-support.qmd).
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd),
-        [model storage](/reference-guide/model-storage.qmd).
         """
         if data is not None:
             raise ValueError(
@@ -1085,12 +1064,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         -----
         Returns the test and stores it as ``fit.wald``. Restrictions must use the
         same coefficient order as ``fit.coef().index``. This operation uses the
-        current coefficient covariance and does not refit the model.
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
+        current variance-covariance matrix and does not refit the model.
         """
         _validate_literal_argument(
             distribution, WaldDistributionOptions, name="distribution"
@@ -1171,12 +1145,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             one cluster variable is supported.
         param : str
             The name of the coefficient to test (null: the coefficient is zero).
-            Although it defaults to `None`, it is required: with `None`, the
-            method returns a `NaN` t-statistic and a meaningless p-value.
+            Required; `None` raises a `ValueError`.
         weights_type : str, optional
             The type of bootstrap weights: `rademacher`, `mammen`, `webb` or
-            'norm'. The heteroskedastic (unclustered) bootstrap supports only
-            `rademacher` and 'norm'. Defaults to `rademacher`.
+            `norm`. The heteroskedastic (unclustered) bootstrap supports only
+            `rademacher` and `norm`. Defaults to `rademacher`.
         impose_null : bool, optional
             Indicates whether to impose the null hypothesis on the bootstrap DGP.
             Defaults to `True`.
@@ -1230,16 +1203,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Notes
         -----
-        Only unweighted OLS fits are supported, with at most one cluster
-        variable. Install the optional package with ``pip install wildboottest``.
-        The procedure requires retained data for clustered or fixed-effect fits,
-        and retained within-scale arrays otherwise. The fitted result is not
-        replaced; see [model support](/reference-guide/model-support.qmd).
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
+        Install the optional package with ``pip install wildboottest``. The fit
+        is not changed.
         """
         if param is not None and param not in self._coefnames:
             raise ValueError(
@@ -1434,17 +1399,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Notes
         -----
-        Supported for unweighted OLS without absorbed fixed effects. The
-        treatment must be a coefficient in the model and have only values 0 and 1.
-        Requires retained estimation data and within-scale arrays. For an
-        initially unclustered model, this method stores CRV1 inference on the fit.
-        The returned `DataFrame` has rows ``CCV`` and ``CRV1`` with coefficient,
+        The treatment must be a coefficient in the model and have only values 0
+        and 1; see [model support](/reference-guide/model-support.qmd) for the
+        supported fits. The fit's inference is not changed. The returned
+        `DataFrame` has rows ``CCV`` and ``CRV1`` with coefficient,
         standard-error, test, and confidence-bound columns.
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
         """
         if not self.capabilities.cluster_causal_variance:
             raise NotImplementedError(
@@ -1752,7 +1711,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             Indicates whether to compute inference for the decomposition. Defaults to `False`.
             If `True`, skips the inference step and only returns the decomposition results.
         digits : int, optional
-            Currently unused: the results are not rounded. Defaults to 4.
+            Has no effect; the results are not rounded. Defaults to 4.
 
         Returns
         -------
@@ -1781,7 +1740,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         gb.tidy()
         ```
 
-        Combine covariates into groups, and skip inference:
+        Combine regressors into groups, and skip inference:
 
         ```{python}
         gb = fit.decompose(
@@ -1807,22 +1766,16 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Notes
         -----
-        Pass exactly one of ``decomp_var`` and the deprecated ``param``.
-        Requires supported OLS and retained within-scale arrays and weight state.
-        Original estimation data is also required for models with fixed effects
-        or clustering, including a cluster supplied here. Unclustered models
-        without fixed effects can use bootstrap inference with
-        ``store_data=False``. A partial ``combine_covariates`` mapping reports
-        only the named groups, so their sum need not equal the full coefficient
-        change. Returns a separate decomposition result without replacing the
-        regression fit. Small
-        bootstrap examples illustrate syntax; use more repetitions for analysis.
+        Fits with fixed effects or clustering, including a cluster supplied
+        here, need the retained estimation sample; see
+        [model storage](/reference-guide/model-storage.qmd). A partial
+        ``combine_covariates`` mapping reports only the named groups, so their
+        sum need not equal the full coefficient change. The small bootstrap
+        examples illustrate syntax; use more repetitions for analysis.
 
         See Also
         --------
-        [GelbachDecomposition](/reference/estimation.post_estimation.decomposition.GelbachDecomposition.qmd),
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
+        [GelbachDecomposition](/reference/estimation.post_estimation.decomposition.GelbachDecomposition.qmd).
         """
         self._require_capability(capability="decomposition", method="decompose")
 
@@ -1945,7 +1898,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Parameters
         ----------
         **kwargs
-            Arguments forwarded to ``pf.summary()`` with this result as ``models``.
+            Arguments forwarded to ``pf.summary()`` with this fit as ``models``.
 
         Returns
         -------
@@ -1954,8 +1907,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         See Also
         --------
-        [summary()](/reference/report.summary.qmd),
-        [fitted-result overview](/reference-guide/fitted-results.qmd).
+        [summary()](/reference/report.summary.qmd).
         """
         from pyfixest.report import summary
 
@@ -1967,7 +1919,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Parameters
         ----------
         **kwargs
-            Arguments forwarded to ``pf.etable()`` with this result as ``models``.
+            Arguments forwarded to ``pf.etable()`` with this fit as ``models``.
 
         Returns
         -------
@@ -1978,8 +1930,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         See Also
         --------
-        [etable()](/reference/report.etable.qmd),
-        [fitted-result overview](/reference-guide/fitted-results.qmd).
+        [etable()](/reference/report.etable.qmd).
         """
         from pyfixest.report import etable
 
@@ -1991,7 +1942,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Parameters
         ----------
         **kwargs
-            Arguments forwarded to ``pf.coefplot()`` with this result as ``models``.
+            Arguments forwarded to ``pf.coefplot()`` with this fit as ``models``.
 
         Returns
         -------
@@ -2001,8 +1952,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         See Also
         --------
-        [coefplot()](/reference/report.coefplot.qmd),
-        [fitted-result overview](/reference-guide/fitted-results.qmd).
+        [coefplot()](/reference/report.coefplot.qmd).
         """
         from pyfixest.report import coefplot
 
@@ -2014,7 +1964,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Parameters
         ----------
         **kwargs
-            Arguments forwarded to ``pf.iplot()`` with this result as ``models``.
+            Arguments forwarded to ``pf.iplot()`` with this fit as ``models``.
 
         Returns
         -------
@@ -2024,8 +1974,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         See Also
         --------
-        [iplot()](/reference/report.iplot.qmd),
-        [fitted-result overview](/reference-guide/fitted-results.qmd).
+        [iplot()](/reference/report.iplot.qmd).
         """
         from pyfixest.report import iplot
 
@@ -2078,18 +2027,12 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Notes
         -----
-        Requires absorbed fixed effects and retained model frames. IV, quantile,
-        and DID2S fits do not support recovery. The solution uses treatment
-        normalization: the first observed level of the second and each later
-        fixed effect is omitted. Individual coefficients depend on normalization;
-        their per-observation sum does not. See
+        Requires absorbed fixed effects and the retained model matrix. IV,
+        quantile, and DID2S fits do not support recovery. The solution sets the
+        first level (code 0) of the second and each later fixed effect to zero.
+        Individual coefficients depend on this normalization; their
+        per-observation sum does not. See
         [FixedEffectEstimates](/reference/estimation.state.FixedEffectEstimates.qmd).
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd),
-        [model storage](/reference-guide/model-storage.qmd).
         """
         if not self.model.has_fixef:
             raise ValueError(
@@ -2156,7 +2099,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Without ``newdata``, returns values only for rows retained during
         estimation, in their retained order. With ``newdata``, output follows its
-        row order and length. Missing covariate or fixed-effect values and unseen
+        row order and length. Missing regressor or fixed-effect values and unseen
         categorical or fixed-effect levels produce ``NaN``. For a GLM with an
         offset, an offset expression that evaluates to missing values in
         ``newdata`` raises ``ValueError`` instead.
@@ -2216,19 +2159,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Notes
         -----
-        IV and DID2S results reject prediction. Prediction standard errors and
-        intervals require an unweighted OLS model without absorbed fixed
-        effects; GLMs reject both.
-        In-sample predictions require retained fitted arrays. Predictions on
-        supplied data can use the retained formula specification without the
-        original data; fixed-effect prediction additionally needs recovered
-        fixed effects or the data to recover them. See
-        [model storage](/reference-guide/model-storage.qmd).
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd),
+        IV and DID2S fits reject prediction. Storage options limit which
+        predictions remain available; see
         [model storage](/reference-guide/model-storage.qmd).
         """
         self._require_capability(capability="prediction", method="predict")
@@ -2451,16 +2383,13 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Notes
         -----
-        Requires retained estimation data. When ``cluster`` is supplied for an
-        initially unclustered fit, CRV1 inference is computed and stored on the
-        fitted result. Setting ``store_ritest_statistics=True`` publishes draws
-        for ``plot_ritest()``; it does not change the return type.
+        Requires the retained estimation sample. The fit's inference is not
+        changed. Setting ``store_ritest_statistics=True`` publishes draws for
+        ``plot_ritest()``; it does not change the return type.
 
         See Also
         --------
-        [plot_ritest()](/reference/estimation.models.feols_.Feols.plot_ritest.qmd),
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
+        [plot_ritest()](/reference/estimation.models.feols_.Feols.plot_ritest.qmd).
         """
         from pyfixest.estimation.post_estimation.ritest import (
             _HAS_NUMBA,
@@ -2691,9 +2620,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         See Also
         --------
-        [ritest()](/reference/estimation.models.feols_.Feols.ritest.qmd),
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
+        [ritest()](/reference/estimation.models.feols_.Feols.ritest.qmd).
         """
         from pyfixest.estimation.post_estimation.ritest import _plot_ritest_pvalue
 
@@ -2728,7 +2655,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             Dependent-variable values for new observations.
         inplace : bool, optional
             Must be `False`. In-place updates are unsupported because appending
-            design rows cannot reconstruct the complete fitted-result state.
+            design rows cannot reconstruct the complete fitted-model state.
 
         Returns
         -------
@@ -2737,14 +2664,14 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Notes
         -----
-        Only unweighted OLS without absorbed fixed effects is supported.
-        Requires retained within-scale arrays. The coefficient order follows
-        ``fit.coef().index``; use that order for ``X_new``.
+        Weighted fits are not supported. Requires retained within-scale arrays.
+        The coefficient order follows ``fit.coef().index``; use that order for
+        ``X_new``.
 
         Updates the coefficients in closed form via the Sherman-Morrison
         identity instead of refitting on the full sample. `X_new` has to include
         the intercept column. The returned coefficients do not mutate the fitted
-        result. Models with fixed effects are not supported.
+        model. Models with fixed effects are not supported.
 
         Examples
         --------
@@ -2765,12 +2692,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         fit.update(X_new, y_new)
         ```
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd),
-        [model storage](/reference-guide/model-storage.qmd).
         """
         if self.model.has_fixef:
             raise NotImplementedError(

@@ -4,7 +4,7 @@ description: "Choose store_data and lean without losing the operations your anal
 sidebar: reference
 ---
 
-`store_data=False` discards the retained estimation data and model frames.
+`store_data=False` discards the retained input data and model matrix.
 `lean=True` additionally discards large estimation arrays, residuals, fitted
 values, and solver state. The result keeps coefficients, inference, model and
 sample descriptions, and its estimation options. Removed attributes are
@@ -20,13 +20,13 @@ import pyfixest as pf
 from pyfixest.errors import MissingModelDataError
 
 data = pf.get_data(N=100, seed=1234)
-storage_modes = {
+retention_modes = {
     "Default": {},
     "store_data=False": {"store_data": False},
     "lean=True": {"lean": True},
 }
 rows = []
-for name, options in storage_modes.items():
+for name, options in retention_modes.items():
     fit = pf.feols("Y ~ X1 + X2", data, **options)
     operations = {
         "Coefficients": lambda: fit.coef(),
@@ -35,7 +35,7 @@ for name, options in storage_modes.items():
         "In-sample predictions": lambda: fit.predict(),
         "Predictions on supplied new data": lambda: fit.predict(newdata=data.head()),
     }
-    row = {"Storage": name}
+    row = {"Retention": name}
     for operation, call in operations.items():
         try:
             call()
@@ -43,7 +43,7 @@ for name, options in storage_modes.items():
         except MissingModelDataError:
             row[operation] = "Requires retained state"
     rows.append(row)
-print(pd.DataFrame(rows).set_index("Storage").T.to_markdown())
+print(pd.DataFrame(rows).set_index("Retention").T.to_markdown())
 ```
 
 ## Plan the operations you need
@@ -56,7 +56,7 @@ print(pd.DataFrame(rows).set_index("Storage").T.to_markdown())
   or recover the required state.
 - Covariance updates and resampling can require designs, scores, original
   data, or refits. Choose inference at estimation time when retaining less data.
-- IV first-stage models follow the same storage policy as their parent fit.
+- IV first-stage models follow the same retention options as their parent fit.
 
 ## Know when state appears
 
