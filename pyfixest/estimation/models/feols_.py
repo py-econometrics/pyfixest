@@ -2112,17 +2112,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                     fixed_effect_columns=formula_required_variables(fe_spec.formula),
                     data_name="`newdata`",
                 ):
-                    try:
-                        fe_mm = fe_spec.get_model_matrix(
-                            newdata,
-                            context=context,
-                            na_action="ignore",
-                        )
-                    except FactorEvaluationError as exc:
-                        raise exc.__class__(
-                            f"{exc} While predicting from {self.model.model_name!r}, "
-                            "include the fixed-effect columns used during fitting in newdata."
-                        ) from (exc.__cause__ or exc)
+                    fe_mm = fe_spec.get_model_matrix(
+                        newdata,
+                        context=context,
+                        na_action="ignore",
+                    )
                 valid_fixed_effects = fe_mm.notna().all(axis="columns").to_numpy()
                 valid_idx = valid_idx[valid_fixed_effects[valid_idx]]
                 if not hasattr(self, "fixef_estimates"):
