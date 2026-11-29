@@ -48,7 +48,7 @@ def event_study(
         With ``estimator="did2s"``, inference is fixed at estimation time, and
         post-estimation ``vcov()`` updates are rejected.
     xfml : str
-        The formula for the covariates.
+        The formula for the regressors.
     estimator : str
         The estimator to use. Options are "did2s", "twfe", and "saturated".
     att : bool, optional
@@ -59,7 +59,7 @@ def event_study(
     Returns
     -------
     object
-        A fitted model object of class [Feols](/reference/estimation.models.feols_.Feols.qmd).
+        A fitted model of class [Feols](/reference/estimation.models.feols_.Feols.qmd).
         With `estimator = "saturated"`, the fit additionally carries its
         [EventStudyDesign](/reference/did.saturated_twfe.EventStudyDesign.qmd) as
         `event_study_design` and provides the `aggregate()`, `iplot_aggregate()`,
@@ -101,7 +101,7 @@ def event_study(
     ```
     """
     if not isinstance(data, pd.DataFrame):
-        raise TypeError("data must be a pandas DataFrame.")
+        raise TypeError(f"data must be a pandas DataFrame; got {type(data).__name__}.")
     for name, value in (
         ("yname", yname),
         ("idname", idname),
@@ -109,12 +109,13 @@ def event_study(
         ("gname", gname),
     ):
         if not isinstance(value, str):
-            raise TypeError(f"{name} must be a string.")
+            raise TypeError(f"{name} must be a string; got {value!r}.")
     if not (isinstance(xfml, str) or xfml is None):
-        raise TypeError("xfml must be a string or None.")
+        raise TypeError(f"xfml must be a string or None; got {xfml!r}.")
     if not isinstance(estimator, str):
         raise TypeError(
-            "estimator must be a string: one of 'twfe', 'did2s', or 'saturated'."
+            "estimator must be a string, one of 'twfe', 'did2s', or 'saturated'; "
+            f"got {estimator!r}."
         )
     if estimator not in ("twfe", "did2s", "saturated"):
         raise ValueError(
@@ -122,9 +123,9 @@ def event_study(
             f"got {estimator!r}."
         )
     if not isinstance(att, bool):
-        raise TypeError("att must be a boolean.")
+        raise TypeError(f"att must be a boolean; got {att!r}.")
     if not (isinstance(cluster, str) or cluster is None):
-        raise TypeError("cluster must be a string or None.")
+        raise TypeError(f"cluster must be a string or None; got {cluster!r}.")
 
     cluster = idname if cluster is None else cluster
 
@@ -196,7 +197,6 @@ def event_study(
         fit.aggregate = saturated.aggregate.__get__(fit, type(fit))  # type: ignore
         fit.iplot_aggregate = saturated.iplot_aggregate.__get__(fit, type(fit))  # type: ignore
 
-    # update inference with vcov matrix
     fit.get_inference()
 
     return fit
@@ -231,11 +231,15 @@ def did2s(
         The name of the cluster variable.
         Inference is fixed at estimation time, and
         post-estimation ``vcov()`` updates are rejected.
+    weights : str, optional
+        The name of the column in `data` that holds the analytic observation
+        weights. They are used in both stages. Default is None, which weights
+        all observations equally.
 
     Returns
     -------
     object
-        A fitted model object of class [Feols](/reference/estimation.models.feols_.Feols.qmd).
+        A fitted model of class [Feols](/reference/estimation.models.feols_.Feols.qmd).
 
     Examples
     --------
@@ -294,7 +298,7 @@ def did2s(
         cluster=cluster,
         weights=weights,
     )
-    fit.get_inference()  # update inference with correct vcov matrix
+    fit.get_inference()
     _mark_as_did2s(fit)
 
     return fit
@@ -356,18 +360,25 @@ def lpdid(
         The type of inference to employ. Defaults to {"CRV1": idname}.
         Options include "iid", "hetero", or a dictionary like {"CRV1": idname}.
     pre_window : int, optional
-        The number of periods before the treatment to include in the estimation.
-        Default is the minimum relative year in the data.
+        The earliest event time to estimate, given as a negative number. For
+        example, `pre_window=-20` estimates event times -20 through -2 (event
+        time -1 is the reference). It must equal an event time that occurs in
+        the data. Default is the minimum event time in the data. Unused during
+        estimation when `att=True` (still validated against observed event
+        times).
     post_window : int, optional
-        The number of periods after the treatment to include in the estimation.
-        Default is the maximum relative year in the data.
+        The latest event time to estimate, given as a non-negative number. For
+        example, `post_window=20` estimates event times 0 through 20 (with
+        `att=True`, the pooled ATT over these event times). It must equal an
+        event time that occurs in the data. Default is the maximum event time
+        in the data.
     never_treated : int, optional
         Value in gname indicating units never treated. Default is 0.
     att : bool, optional
         If True, estimates the pooled average treatment effect on the treated (ATT).
         Default is True.
     xfml : str, optional
-        Formula for the covariates. Not yet supported.
+        Formula for the regressors. Not yet supported.
 
     Returns
     -------
@@ -422,7 +433,7 @@ def lpdid(
         idname=idname,
         tname=tname,
         gname=gname,
-        cluster="",  # just something to pass DID input checks
+        cluster="",
         vcov=vcov,
         pre_window=pre_window,
         post_window=post_window,

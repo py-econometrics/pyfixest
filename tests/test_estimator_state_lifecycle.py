@@ -236,9 +236,7 @@ def test_glm_separation_replaces_formula_data_with_filtered_state() -> None:
         }
     )
 
-    with pytest.warns(
-        UserWarning, match="2 observations removed because of separation"
-    ):
+    with pytest.warns(UserWarning, match="Dropped 2 rows because of separation"):
         fit = pf.fepois(
             "y ~ x | fe",
             data=data,
@@ -268,7 +266,7 @@ def test_zero_weight_rows_are_dropped_and_counted() -> None:
     data.loc[data.index[:5], "weights"] = 0.0
     data.loc[data.index[5], "Y"] = np.nan
 
-    with pytest.warns(UserWarning, match="5 rows with zero weight dropped"):
+    with pytest.warns(UserWarning, match="Dropped 5 rows with zero weight"):
         fit = pf.feols("Y ~ X1 | f1", data=data, weights="weights")
     expected = pf.feols(
         "Y ~ X1 | f1", data=data[data["weights"] != 0], weights="weights"
@@ -863,6 +861,21 @@ def test_get_inference_before_vcov_raises_empty_vcov(lifecycle_data):
     assert not hasattr(fit, "variance_covariance")
     with pytest.raises(EmptyVcovError, match="estimated no coefficients"):
         fit.get_inference()
+
+
+@pytest.mark.parametrize("estimator", [pf.feols, pf.fepois])
+@pytest.mark.parametrize("vcov", ["iid", "hetero", {"CRV1": "fe"}])
+def test_vcov_on_fixed_effects_only_fit_is_a_no_op(lifecycle_data, estimator, vcov):
+    """Post-estimation vcov() skips a fixed-effects-only fit, as estimation does."""
+    data = lifecycle_data.assign(y=lambda d: d["y"].abs())
+    fit = estimator("y ~ 1 | fe", data)
+
+    assert fit.vcov(vcov) is fit
+    assert not hasattr(fit, "variance_covariance")
+    # Multiple estimation updates its fixed-effects-only member without failing.
+    multi = estimator("y ~ csw0(x) | fe", data).vcov(vcov)
+    assert not hasattr(multi.fetch_model(0, print_fml=False), "variance_covariance")
+    assert hasattr(multi.fetch_model(1, print_fml=False), "variance_covariance")
 
 
 def test_quantreg_rejects_multiway_clustering(lifecycle_data):

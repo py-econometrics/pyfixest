@@ -47,8 +47,15 @@ def _find_stack_level() -> int:
     return outermost_level + 1
 
 
-def _narwhals_to_pandas(data: IntoDataFrame) -> pd.DataFrame:
-    return nw.from_native(data, eager_or_interchange_only=True).to_pandas()
+def _narwhals_to_pandas(data: IntoDataFrame, *, argument: str = "data") -> pd.DataFrame:
+    try:
+        frame = nw.from_native(data, eager_or_interchange_only=True)
+    except TypeError as exc:
+        raise TypeError(
+            f"{argument} must be a supported DataFrame, such as a pandas or Polars "
+            f"DataFrame; got {type(data).__name__}. Convert {argument} before passing it."
+        ) from exc
+    return frame.to_pandas()
 
 
 def _create_rng(seed: int | None = None) -> np.random.Generator:
@@ -117,9 +124,9 @@ def _select_order_coefs(
         drop = [drop]
 
     coefs = list(coefs)
-    res = [] if keep else coefs[:]  # Store matched coefs
+    res = [] if keep else coefs[:]
     for pattern in keep:
-        _coefs = []  # Store remaining coefs
+        _coefs = []
         for coef in coefs:
             if (exact_match and pattern == coef) or (
                 exact_match is False and re.findall(pattern, coef)
@@ -131,7 +138,7 @@ def _select_order_coefs(
 
     for pattern in drop:
         _coefs = []
-        for coef in res:  # Remove previously matched coefs that match the drop pattern
+        for coef in res:
             if (exact_match and pattern == coef) or (
                 exact_match is False and re.findall(pattern, coef)
             ):
@@ -165,5 +172,8 @@ def _select_coefnames_and_indices(
 
     indices = [coefnames_all.index(name) for name in selected]
     if not indices:
-        raise ValueError("No coefficients match the keep/drop patterns.")
+        raise ValueError(
+            f"No coefficients match the keep/drop patterns (keep={keep!r}, drop={drop!r}). "
+            "Compare the patterns with fit.coef().index."
+        )
     return selected, indices
