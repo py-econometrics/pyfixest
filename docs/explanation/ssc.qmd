@@ -1,5 +1,6 @@
 ---
 title: Small-sample corrections
+description: "How fixest and PyFixest apply small-sample corrections to variance estimates."
 aliases:
   - /ssc.html
   - /explanation/ssc.html
