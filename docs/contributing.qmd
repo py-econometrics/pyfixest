@@ -3,7 +3,6 @@ title: Contributing
 description: "How to report bugs, propose enhancements, set up a development environment, and run the PyFixest test suites."
 toc: true
 toc-title: "On this page"
-toc-location: left
 ---
 
 ## Overview
@@ -17,7 +16,8 @@ either Python or econometrics will help, but you really don't need to be a `nump
 
 The repository's local developer guides are authoritative:
 
-- [Architecture](https://github.com/py-econometrics/pyfixest/blob/master/docs/developer/architecture.md)
+- [Coding standards](https://github.com/py-econometrics/pyfixest/blob/master/CODING_STANDARDS.md)
+- [Architectural decisions](https://github.com/py-econometrics/pyfixest/tree/master/docs/adr)
 - [Testing and verification](https://github.com/py-econometrics/pyfixest/blob/master/docs/developer/testing.md)
 - [`fixest` compatibility](https://github.com/py-econometrics/pyfixest/blob/master/docs/developer/fixest-compatibility.md)
 - [Git and pull-request style](https://github.com/py-econometrics/pyfixest/blob/master/docs/developer/git-and-pr-style.md)
@@ -121,6 +121,16 @@ This installs prek as a git hook so checks run automatically on each commit.
 
 ```{.bash .code-copy}
 pixi run lint
+```
+
+### Type checking
+
+We use [ty](https://github.com/astral-sh/ty) to type-check `pyfixest`. It runs
+as a blocking CI check but is not one of the `prek`/pre-commit hooks, so run it
+directly before pushing:
+
+```{.bash .code-copy}
+pixi run ty
 ```
 
 ### Building the documentation

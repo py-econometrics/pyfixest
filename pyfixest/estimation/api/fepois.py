@@ -15,17 +15,18 @@ from pyfixest.estimation.internals.literals import (
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
 from pyfixest.utils.dev_utils import DataFrameType
+from pyfixest.utils.utils import Ssc, capture_context
 
 
 def fepois(
     fml: str,
-    data: DataFrameType,  # type: ignore
+    data: DataFrameType,
     vcov: VcovTypeOptions | dict[str, str] | None = None,
     vcov_kwargs: dict[str, str | int] | None = None,
     weights: str | None = None,
     weights_type: WeightsTypeOptions = "aweights",
     offset: str | None = None,
-    ssc: dict[str, str | bool] | None = None,
+    ssc: Ssc | Mapping[str, Any] | None = None,
     fixef_rm: FixedRmOptions = "singleton",
     iwls_tol: float = 1e-08,
     iwls_maxiter: int = 25,
@@ -40,6 +41,7 @@ def fepois(
     context: int | Mapping[str, Any] | None = None,
     split: str | None = None,
     fsplit: str | None = None,
+    accelerate: bool = True,
 ) -> Feols | Fepois | FixestMulti:
     """
     Estimate Poisson regression model with fixed effects using the `ppmlhdfe` algorithm.
@@ -47,73 +49,77 @@ def fepois(
     Parameters
     ----------
     fml : str
-        A two-sided formula string using fixest formula syntax.
-        Syntax: "Y ~ X1 + X2 | FE1 + FE2". "|" separates left-hand side and fixed
+        A two-sided formula using fixest formula syntax.
+        Syntax: "Y ~ X1 + X2 | FE1 + FE2". "|" separates the model from the fixed
         effects.
         Special syntax includes:
-        - Stepwise regressions (sw, sw0)
-        - Cumulative stepwise regression (csw, csw0)
-        - Multiple dependent variables (Y1 + Y2 ~ X)
+        - Stepwise operators (sw, sw0)
+        - Cumulative stepwise operators (csw, csw0)
+        - Multiple dependent variables (sw(Y1, Y2) ~ X)
         - Interaction of variables (i(X1,X2))
         - Interacted fixed effects (fe1:fe2)
+        - Varying slopes (fe1[x], fe1[[x]])
         Compatible with formula parsing via the formulaic module.
 
     data : DataFrameType
         A pandas or polars dataframe containing the variables in the formula.
 
-    vcov : Union[VcovTypeOptions, dict[str, str]]
-        Type of variance-covariance matrix for inference. Options include "iid",
-          "hetero", "HC1", "HC2", "HC3", "NW" for Newey-West HAC standard errors,
+    vcov : VcovTypeOptions or dict[str, str], optional
+        Variance estimator. Default is None, which means "iid". Options include "iid",
+        "hetero", "HC1", "HC2", "HC3", "NW" for Newey-West HAC standard errors,
         "DK" for Driscoll-Kraay HAC standard errors, or a dictionary for CRV1/CRV3 inference.
         Note that NW and DK require to pass additional keyword arguments via the `vcov_kwargs` argument.
         For time-series HAC, you need to pass the 'time_id' column. For panel-HAC, you need to add
         pass both 'time_id' and 'panel_id'. See `vcov_kwargs` for details.
 
-    vcov_kwargs : Optional[dict[str, any]]
-         Additional keyword arguments to pass to the vcov function. These keywoards include
+    vcov_kwargs : dict[str, str | int], optional
+         Additional keyword arguments to pass to the vcov function. These keywords include
         "lag" for the number of lag to use in the Newey-West (NW) and Driscoll-Kraay (DK) HAC standard errors.
         "time_id" for the time ID used for NW and DK standard errors, and "panel_id" for the panel
-         identifier used for NW and DK standard errors. Currently, the the time difference between consecutive time
+         identifier used for NW and DK standard errors. Currently, the time difference between consecutive time
          periods is always treated as 1. More flexible time-step selection is work in progress.
 
-    weights : Union[None, str], optional.
-        Default is None. Weights for weighted Poisson regression. If None, all observations
-        are weighted equally. If a string, the name of the column in `data` that
-        contains the weights.
+    weights : str or None, optional
+        Default is None, which weights all observations equally. Otherwise, the
+        name of the column in `data` that contains the observation weights.
 
-    weights_type: WeightsTypeOptions, optional
-        Options include `aweights` or `fweights`. `aweights` implement analytic or
-        precision weights, while `fweights` implement frequency weights. Frequency weights
-        are useful for compressed count data where identical observations are aggregated.
-        For details see this blog post: https://notstatschat.rbind.io/2020/08/04/weights-in-statistics/.
+    weights_type : WeightsTypeOptions, optional
+        How to interpret `weights`: "aweights" for analytic (precision) weights or
+        "fweights" for frequency weights, which suit data in which identical
+        observations are aggregated into one row. Default is "aweights". For details
+        see this blog post: https://notstatschat.rbind.io/2020/08/04/weights-in-statistics/.
 
-    offset : str | None, optional
+    offset : str or None, optional
         Default is None. Formulaic expression that evaluates to one numeric
         column in `data`. The offset is added to the linear predictor with its
-        coefficient fixed at 1. This is useful for modeling rates when exposure
-        differs across observations, e.g. `offset="log(population)"`.
+        coefficient fixed at 1. Only Poisson models support an offset. This is
+        useful for modeling rates when exposure differs across observations, e.g.
+        `offset="log(population)"`.
 
-    ssc : str
-        A ssc object specifying the small sample correction for inference.
+    ssc : Ssc or Mapping[str, Any], optional
+        The small-sample correction for inference, created with `ssc()`. Default is
+        None, which uses the defaults of `ssc()`.
 
     fixef_rm : FixedRmOptions
-        Specifies whether to drop singleton fixed effects.
-        Can be equal to "singletons" (default) or "none".
-        "singletons" will drop singleton fixed effects. This will not impact point
-        estimates but it will impact standard errors.
+        Use "singleton" (default) to drop rows in singleton levels or "none"
+        to retain them. This can affect standard errors.
 
-    iwls_tol : Optional[float], optional
+    iwls_tol : float, optional
         Tolerance for IWLS convergence, by default 1e-08.
 
-    iwls_maxiter : Optional[float], optional
+    iwls_maxiter : int, optional
         Maximum number of iterations for IWLS convergence, by default 25.
 
     collin_tol : float, optional
-        Tolerance for collinearity check, by default 1e-10.
+        Tolerance for collinearity check, by default 1e-09.
 
-    separation_check: list[str], optional
+    separation_check : list[str], optional
         Methods to identify and drop separated observations.
         Either "fe" or "ir". Executes "fe" by default (when None).
+        "fe" drops fixed-effect levels where the dependent variable is always 0,
+        and for logit and probit also levels where it is always 1. "ir" detects
+        separation by the regressors at zero and applies only to Poisson;
+        logit and probit fits warn and skip it. Gaussian fits skip both checks.
 
     solver : SolverOptions, optional.
         The solver to use for the regression. Can be "np.linalg.lstsq",
@@ -123,61 +129,56 @@ def fepois(
     demeaner : AnyDemeaner | None, optional
         Typed demeaner configuration. Controls the fixed-effects demeaning
         backend, tolerance, and iteration limits. Accepts a `MapDemeaner`
-        or `LsmrDemeaner` instance. Defaults to
-        `MapDemeaner()` (Rust MAP algorithm, tol=1e-6, maxiter=10_000).
+        or `LsmrDemeaner` instance. Defaults to `LsmrDemeaner()` with the
+        `within` backend, `preconditioner="auto"`, `fixef_atol=1e-8`,
+        `fixef_btol=1e-8`, and `fixef_maxiter=1_000`.
         For other options - including the optional Numba backend and the
         torch-based LSMR backends - see the
-        [Demeaner Backends vignette](../../how-to/demeaner-backends.qmd).
-
-        .. deprecated::
-            The ``cupy`` / ``scipy`` LSMR backends are deprecated and will
-            be removed in a future release. Replacements:
-
-            - cupy LSMR on GPU →
-              ``LsmrDemeaner(backend="torch", device="cuda")``.
-            - Scipy / cupy LSMR on CPU → ``LsmrDemeaner()``
-              (the default within backend).
+        [Demeaner Backends vignette](/how-to/demeaner-backends.qmd).
 
     drop_intercept : bool, optional
-        Whether to drop the intercept from the model, by default False.
+        Whether to drop the intercept column after the model matrix is built, by
+        default False. Categorical regressors such as `C(f)` still omit their
+        reference level. To fit a model without an intercept, write `0 +` or
+        `- 1` in the formula. This option is mainly used by `did2s()`.
 
     copy_data : bool, optional
-        Whether to copy the data before estimation, by default True.
-        If set to False, the data is not copied, which can save memory but
-        may lead to unintended changes in the input data outside of `fepois`.
-        For example, the input data set is re-index within the function.
-        As far as I know, the only other relevant case is
-        when using interacted fixed effects, in which case you'll find
-        a column with interacted fixed effects in the data set.
+        Whether to copy the data before estimation, by default True. If False, the
+        data is not copied, which can save memory but may lead to unintended changes
+        in the input data.
 
     store_data : bool, optional
-        Whether to store the data in the model object, by default True.
-        If set to False, the data is not stored in the model object, which can
-        improve performance and save memory. However, it will no longer be possible
-        to access the data via the `data` attribute of the model object. This has
-        impact on post-estimation capabilities that rely on the data, e.g. `predict()`
-        or `vcov()`.
+        Whether the fitted model retains the data, by default True. Set to
+        False to save memory. Accessing `fit.data` or calling a post-estimation
+        operation that needs the data, such as `predict()` or `vcov()`, then
+        raises `MissingModelDataError`.
 
     lean: bool, optional
         False by default. If True, then all large objects are removed from the
         returned result: this will save memory but will block the possibility
-        to use many methods. It is recommended to use the argument vcov
+        to use many methods, which raise `MissingModelDataError` when required
+        attributes were removed. It is recommended to use the argument vcov
         to obtain the appropriate standard-errors at estimation time,
         since obtaining different SEs won't be possible afterwards.
 
-    context : int or Mapping[str, Any]
+    context : int or Mapping[str, Any], optional
         A dictionary containing additional context variables to be used by
         formulaic during the creation of the model matrix. This can include
         custom factorization functions, transformations, or any other
         variables that need to be available in the formula environment.
 
-    split: Optional[str]
+    split : str, optional
         A character string, i.e. 'split = var'. If provided, the sample is split according to the
         variable and one estimation is performed for each value of that variable. If you also want
         to include the estimation for the full sample, use the argument fsplit instead.
 
-    fsplit: Optional[str]
+    fsplit : str, optional
         This argument is the same as split but also includes the full sample as the first estimation.
+
+    accelerate : bool, optional
+        Whether to use acceleration tricks developed in the ppmlhdfe paper (warm start and adaptive fixed effects
+        tolerance) for models with fixed effects. Produces numerically identical results faster, so we
+        recommend to always set it to True.
 
     Returns
     -------
@@ -196,6 +197,11 @@ def fepois(
     the function reference for the full list.
 
     `predict()` does not support `se_fit=True` for Poisson models.
+
+    Varying slopes such as `f1[X2]` and `f1[[X2]]` are supported with the default
+    `within` demeaner, with the same restrictions as in
+    [feols()](/reference/estimation.api.feols.feols.qmd). A slope-only effect
+    like `f1[[X2]]` keeps the model's intercept.
 
     Examples
     --------
@@ -244,9 +250,11 @@ def fepois(
 
     Shared arguments such as `vcov`, `ssc`, `split`, `fsplit`, `context`, and typed demeaners
     are documented in the [feols() reference](/reference/estimation.api.feols.feols.html).
-    For applied examples, see the [Poisson & GLMs tutorial](/tutorials/poisson-glm.html).
     """
-    # Thin wrapper: fepois is exactly feglm(family="poisson").
+    # Thin wrapper: fepois is exactly feglm(family="poisson"). Capture the
+    # context here, as an integer frame offset passed on to feglm would resolve
+    # relative to this frame rather than the user's.
+    context = {} if context is None else capture_context(context)
     return feglm(
         fml=fml,
         data=data,
@@ -271,4 +279,5 @@ def fepois(
         context=context,
         split=split,
         fsplit=fsplit,
+        accelerate=accelerate,
     )

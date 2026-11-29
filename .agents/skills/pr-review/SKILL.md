@@ -1,68 +1,82 @@
 ---
 name: pr-review
-description: Review pyfixest diffs for compatibility, numerical correctness, unsupported estimation paths, and repository policy.
+description: Review a pyfixest diff for defects and scope, self-review a change, or guide a requested walkthrough. Explanations use the walkthrough mode rather than launching a full audit.
 ---
 
-# Review a pyfixest PR
+# Review or explain a pyfixest diff
 
-Use this skill for an explicit PR review or the final self-review before
-handoff. Resolve the actual base as described in
-`docs/developer/git-and-pr-style.md`, then review the complete diff, including
-uncommitted and untracked files.
+Resolve the [intended base](../../../docs/developer/git-and-pr-style.md#establish-the-base)
+and include the relevant working changes. For a stack, distinguish the current
+layer from its ancestors and the cumulative result. If the displayed diff
+contains unrelated files, fix the comparison before explaining them.
 
-## Review priorities
+## Guided walkthrough
 
-Prioritize findings that can produce silently wrong numbers:
+When the user wants to review together, follow their pace. Start with the
+concrete problem and the before/after behavior, then suggest the first changed
+function to inspect. Explain one function or hunk at a time when requested.
 
-1. weights, fixed effects, IV, multiple estimation, vcov/SSC, or stripped-data
-   paths with undefined or untested behavior;
-2. numerical changes without a permanent external reference;
-3. public behavior that differs from `fixest` without a documented, tested
-   decision;
-4. estimator-specific logic leaking into shared runners or model classes;
-5. input mutation, unstable RNG, unjustified tolerances, or missing convergence
-   checks, including any widened tolerance or `baseline.skip` in
-   `tests/test_release_contract.py`, which is a behaviour-change declaration
-   and needs a changelog entry and an external reference;
-6. avoidable test-suite growth: one-off tests that belong in an existing matrix,
-   duplicated fixtures/adapters/assertions, redundant coverage, or
-   disproportionate runtime;
-7. optional-dependency failures, export/doc gaps, generated churn, and
-   unmeasured performance claims.
+Use a small, consistent example: show the formula or input, the relevant
+intermediate values, and how the result changes. Define names before using
+them. Connect numerical code to its equation, including shapes, scales,
+ordering, and weights where they matter. Distinguish outputs you ran from
+illustrations. Answer the current question directly; a syntax question does
+not require a fresh review or a test run. Explain tests by the behavior and
+failure they distinguish, unless the user asks for their mechanics.
 
-Check that a new estimator is an add-on and that every claimed support path is
-tested or rejected explicitly.
+Questions about alternatives call for an assessment, not an unsolicited
+rewrite. Apply requested edits and use the checks appropriate to those edits.
 
-## Spend verification budget on unresolved risk
+## Defect review and self-review
 
-Select checks with the `change-verification` skill, but review differs from
-authoring in what it should re-run. Treat checks named in a PR brief as evidence
-requirements, not as instructions to rerun every command locally. First resolve
-the exact head SHA and inventory completed CI for that SHA, then run only the
-cheapest check that can answer each remaining review question.
+Check that the diff does what its linked issue or request asked, and that it
+follows the [coding standards](../../../CODING_STANDARDS.md). For guidance or
+documentation, check accuracy, links, consistency, and scope.
+Numerical tracing applies only to code that can affect results or state.
 
-Do not duplicate an expensive successful exact-head CI job locally without a
-concrete reason. Escalate to a broad suite only when a narrow check fails or
-leaves material uncertainty, the diff crosses subsystems, equivalent exact-head
-CI is missing, stale, cancelled, or non-equivalent, or repository policy
-requires that suite. Before starting a multi-minute local check, state which
-unresolved risk it addresses and why existing CI is insufficient.
+Find [behavior changes](../../../docs/developer/git-and-pr-style.md#change-scope)
+by running code, not by reading the diff. For each check the diff adds or
+rewrites, call the public function on the parent branch with inputs the new
+check rejects: edge values (NaN, inf, empty, `True`, a single group) and every
+option or estimator path that reaches the check. An input that returned a
+result there is a behavior change. For a check the diff removes or relaxes,
+look for inputs that used to raise. Also run the PR's new tests on the parent:
+a test that expects an error and gets a result marks one. Report each, and
+whether the request asked for it.
 
-For a stack, inspect every layer's diff and run targeted checks wherever
-behavior changes. If the stated acceptance boundary is the cumulative stack, run
-the broad regression suite once on the final head; earlier issues that the final
-layer fixes are layering observations, not final blockers. Require broad
-per-layer runs only when each layer must be independently releasable or the user
-explicitly requests them.
+Test every added or reworded raise, warning, or assert message the same way.
+Find a public call that triggers it, run it, and read the actual output. If no
+public call can reach the line, it is an internal invariant and should either be
+deleted or say to report a pyfixest bug. Verify that any cause the message
+blames can actually trigger that check (for example, by testing the call with
+`lean=True` or `store_data=False`).
 
-## Output
+Prioritize silently wrong results. Trace the changed values through their
+callers: construction, fitting, inference, post-estimation, and cleanup as
+applicable. Check mathematical meaning, row/column alignment, weight factors
+already applied, ownership, and lifetime. Frozen fields do not make contained
+arrays immutable. Before deleting a wrapper or accessor, inspect subclass
+overrides and callers; fewer functions alone do not prove a better design.
 
-Report actionable findings first, ordered by severity, with tight file/line
-references and the concrete failure mode. Separate questions from findings.
-Say when no findings remain. Classify material verification as locally run,
-satisfied by exact-head CI, not applicable, or not run, and explain any
-remaining uncertainty. Do not count redundant local and CI runs as independent
-confidence. A green suite never overrides a concrete code finding.
+Check the [supported paths](../../../CODING_STANDARDS.md#results-and-numerical-boundaries),
+independent [numerical evidence](../../../docs/developer/testing.md#choosing-a-numerical-reference),
+and documented compatibility decisions. Audit tests for distinct failures they
+catch, not just their count or agreement with the implementation. Flag any
+added test, ledger entry, or docs paragraph that does not earn its keep: a
+test the [test-design policy](../../../docs/developer/testing.md#test-design)
+exempts, a [ledger](../../../docs/developer/fixest-compatibility.md) entry for
+behavior that matches `fixest` or was never investigated, or a rule restated
+in a second place. Apply the
+[scope policy](../../../docs/developer/git-and-pr-style.md#change-scope) to
+independent improvements discovered in review.
 
-Automated review does not approve a PR. A human maintainer must review every
-layer before merge.
+Use [existing verification evidence](../../../docs/developer/testing.md#runtime-tiers)
+before rerunning checks. A green suite does not rebut a demonstrated defect.
+For a cumulative stack review, a later layer's fix resolves the final-stack
+finding; it does not make the earlier layer independently acceptable.
+
+Report actionable findings first, with file/line references and a concrete
+failure mode. Separate introduced defects, pre-existing issues, compatibility
+decisions, questions, and optional cleanup. Say when no findings remain; do
+not manufacture blockers from naming preferences or unfamiliar syntax.
+Summarize verification and remaining uncertainty without a second checklist.

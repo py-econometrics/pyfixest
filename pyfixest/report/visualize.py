@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 from importlib.util import find_spec
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import pandas as pd
@@ -56,7 +56,10 @@ def set_figsize(figsize: tuple[int, int] | None, plot_backend: str) -> tuple[int
             )
         return (500, 300)
     else:
-        raise ValueError("plot_backend must be either 'lets_plot' or 'matplotlib'.")
+        raise ValueError(
+            "plot_backend must be either 'lets_plot' or 'matplotlib'; "
+            f"got {plot_backend!r}."
+        )
 
 
 def iplot(
@@ -86,7 +89,7 @@ def iplot(
     Parameters
     ----------
     models : Feols, Fepois, Feiv, FixestMulti, or list
-        A fitted model object, or a list of Feols, Fepois, and Feiv models.
+        A fitted model, or a list of Feols, Fepois, and Feiv models.
     figsize : tuple or None, optional
         The size of the figure. If None, the default size is used.
     alpha : float
@@ -134,12 +137,16 @@ def iplot(
         to mimic fixest encoding. But "{variable}--{value}" or "{variable}{value}" or just "{value}"
         are also possible.
     joint: str or bool, optional
-        Whether to plot simultaneous confidence bands for the coefficients. If True, simultaneous confidence bands
+        Whether to plot simultaneous confidence intervals for the coefficients. If True, simultaneous confidence intervals
         are plotted. If False, "standard" confidence intervals are plotted. If "both", both are plotted in
         one figure. Default is None, which returns the standard confidence intervals. Note that this option is
         not available for objects of type `FixestMulti`, i.e. multiple estimation.
     seed: int, optional
         The seed for the random number generator. Default is None. Only required / used when `joint` is True.
+    ax : matplotlib.axes.Axes, optional
+        The axes to draw on. Only used if `plot_backend` is "matplotlib", in which
+        case `figsize` is ignored and the figure that owns `ax` is returned.
+        Default is None, which creates a new figure.
 
     Returns
     -------
@@ -186,7 +193,8 @@ def iplot(
     )
     if joint not in [False, None] and len(models) > 1:
         raise ValueError(
-            "The 'joint' parameter is only available for a single model, i.e. objects of type FixestMulti are not supported."
+            "The 'joint' parameter is only available for a single model. "
+            "Pass one fitted model for simultaneous intervals or set joint=False."
         )
 
     df_all: list[pd.DataFrame] = []
@@ -202,19 +210,19 @@ def iplot(
         rename_models = {}
 
     for x, fxst in enumerate(list(models)):
-        if fxst._icovars is None:
+        if not fxst.model.interacted_covariates:
             raise ValueError(
-                f"The {x} th estimated model did not have ivars / 'i()' model syntax."
-                "In consequence, the '.iplot()' method is not supported."
+                f"Model {x + 1} cannot be plotted with `iplot` because it does not "
+                f"use the `i` syntax: {fxst.model.formula!r}. Use coefplot() for ordinary "
+                "regressors. See https://pyfixest.org/tutorials/formula-syntax.html"
             )
-        all_icovars += fxst._icovars
+        all_icovars += fxst.model.interacted_covariates
 
         df_model = _get_model_df(
             fxst=fxst, alpha=alpha, joint=joint, seed=seed, rename_models=rename_models
         )
         df_all.append(df_model)
 
-    # drop duplicates
     all_icovars = list(set(all_icovars))
 
     df = pd.concat(df_all, axis=0)
@@ -226,7 +234,6 @@ def iplot(
     # keep only coefficients interacted via the i() syntax
     df = df[df["Coefficient"].isin(all_icovars)].reset_index()
 
-    # check that labels match the coef names
     if labels is not None:
         _check_label_keys_in_covars(
             label_keys=list(labels.keys()),
@@ -274,7 +281,7 @@ def coefplot(
     Parameters
     ----------
     models : Feols, Fepois, Feiv, FixestMulti, or list
-        A fitted model object, or a list of Feols, Fepois, and Feiv models.
+        A fitted model, or a list of Feols, Fepois, and Feiv models.
     figsize : tuple or None, optional
         The size of the figure. If None, the default size is used.
     alpha : float
@@ -317,12 +324,16 @@ def coefplot(
         Note that interaction terms will also be relabeled using the labels of the individual variables.
         The renaming is applied after the selection of the coefficients via `keep` and `drop`.
     joint: str or bool, optional
-        Whether to plot simultaneous confidence bands for the coefficients. If True, simultaneous confidence bands
+        Whether to plot simultaneous confidence intervals for the coefficients. If True, simultaneous confidence intervals
         are plotted. If False, "standard" confidence intervals are plotted. If "both", both are plotted in
         one figure. Default is None, which returns the standard confidence intervals. Note that this option is
         not available for objects of type `FixestMulti`, i.e. multiple estimation.
     seed: int, optional
         The seed for the random number generator. Default is None. Only required / used when `joint` is True.
+    ax : matplotlib.axes.Axes, optional
+        The axes to draw on. Only used if `plot_backend` is "matplotlib", in which
+        case `figsize` is ignored and the figure that owns `ax` is returned.
+        Default is None, which creates a new figure.
 
     Returns
     -------
@@ -365,7 +376,8 @@ def coefplot(
     )
     if joint not in [False, None] and len(models) > 1:
         raise ValueError(
-            "The 'joint' parameter is only available for a single model, i.e. objects of type FixestMulti are not supported."
+            "The 'joint' parameter is only available for a single model. "
+            "Pass one fitted model for simultaneous intervals or set joint=False."
         )
 
     if keep is None:
@@ -391,7 +403,6 @@ def coefplot(
         idxs = df.index
     df = df.loc[idxs, :].reset_index()
 
-    # check that labels match the coef names
     if labels is not None:
         _check_label_keys_in_covars(
             label_keys=list(labels.keys()),
@@ -426,7 +437,7 @@ def qplot(
     Parameters
     ----------
     models : Feols, Fepois, Feiv, FixestMulti, or list
-        A fitted model object, or a list of Feols, Fepois, and Feiv models.
+        A fitted model, or a list of Feols, Fepois, and Feiv models.
     figsize : tuple or None, optional
         The size of the figure. If None, the default size is (10, 6).
     rename_models : dict, optional
@@ -439,7 +450,7 @@ def qplot(
     Returns
     -------
     object
-        A matplotplit figure.
+        A matplotlib figure.
 
     Examples
     --------
@@ -472,16 +483,17 @@ def qplot(
     for model in models:
         if not isinstance(model, Quantreg):
             raise TypeError(
-                "The 'qplot' function is only supported for objects of type Quantreg."
+                f"qplot() needs quantreg() fits; got {type(model).__name__}. "
+                "Fit the desired quantiles with quantreg()."
             )
 
         df = model.tidy()
-        df["quantile"] = model._quantile
+        df["quantile"] = model.options.quantile
         df["model"] = model._model_name_plot
 
         df_all = pd.concat([df_all, df], axis=0)
 
-    df_all.reset_index(inplace=True)
+    df_all = df_all.reset_index()
 
     return _qplot(
         data=df_all,
@@ -504,7 +516,10 @@ def _coefplot(plot_backend, *, figsize, **plot_kwargs):
     elif plot_backend == "matplotlib":
         return _coefplot_matplotlib(figsize=figsize, **plot_kwargs)
     else:
-        raise ValueError("plot_backend must be either 'lets_plot' or 'matplotlib'.")
+        raise ValueError(
+            "plot_backend must be either 'lets_plot' or 'matplotlib'; "
+            f"got {plot_backend!r}."
+        )
 
 
 def _coefplot_lets_plot(
@@ -575,8 +590,7 @@ def _coefplot_lets_plot(
 
     LetsPlot.setup_html()
 
-    df.reset_index(inplace=True)
-    df.rename(columns={"fml": "Model"}, inplace=True)
+    df = df.reset_index().rename(columns={"fml": "Model"})
     ub, lb = 1 - alpha / 2, alpha / 2
 
     labels_dict = {} if labels is None else labels
@@ -696,16 +710,14 @@ def _coefplot_matplotlib(
     if ax is None:
         f, ax = plt.subplots(figsize=figsize, **fig_kwargs)
     else:
-        f = ax.get_figure()
+        f = cast(plt.Figure, ax.get_figure())
 
-    # Check if we have multiple models
     models = df["fml"].unique()
     is_multi_model = len(models) > 1
 
-    colors = plt.cm.jet(np.linspace(0, 1, len(models)))
+    colors = plt.get_cmap("jet")(np.linspace(0, 1, len(models)))
     color_dict = dict(zip(models, colors, strict=False))
 
-    # Calculate the positions for dodging
     unique_coefficients = df["Coefficient"].unique()
     if is_multi_model:
         coef_positions = {coef: i for i, coef in enumerate(unique_coefficients)}
@@ -736,7 +748,6 @@ def _coefplot_matplotlib(
             ax.errorbar(
                 y=group["Estimate"],
                 x=x_pos,
-                # yerr=group["Std. Error"] * critval,
                 yerr=err,
                 fmt="o",
                 capsize=5,
@@ -811,7 +822,7 @@ def _qplot(
     k = len(coeffs)
 
     if nrow is not None:
-        assert nrow is not None  # for mypy, do people really do this?
+        assert nrow is not None
         rows, cols = nrow, math.ceil(k / nrow)
     else:
         assert ncol is not None
@@ -855,7 +866,7 @@ def _get_model_df(
     rename_models: dict[str, str] | None = None,
 ) -> pd.DataFrame:
     """
-    Get a tidy model frame as input to the _coefplot function.
+    Prepare a coefficient table for `_coefplot`.
 
     Parameters
     ----------
@@ -864,7 +875,7 @@ def _get_model_df(
     alpha : float
         The significance level for the confidence intervals.
     joint : Optional[Union[str, bool]]
-        Whether to plot simultaneous confidence bands for the coefficients. If True, simultaneous confidence bands
+        Whether to plot simultaneous confidence intervals for the coefficients. If True, simultaneous confidence intervals
         are plotted. If False, "standard" confidence intervals are plotted. If "both", both are plotted in
         one figure. Default is None, which returns the standard confidence intervals. Note that this option is
         not available for objects of type `FixestMulti`, i.e. multiple estimation.
@@ -876,12 +887,12 @@ def _get_model_df(
     Returns
     -------
     pd.DataFrame
-        A tidy model frame.
+        The coefficient table prepared for plotting.
     """
     if rename_models is None:
         rename_models = {}
 
-    df_model = fxst.tidy(alpha=alpha).reset_index()  # Coefficient -> simple column
+    df_model = fxst.tidy(alpha=alpha).reset_index()
 
     df_model["fml"] = fxst._model_name_plot
     df_model["fml"] = df_model["fml"].apply(lambda x: rename_models.get(x, x))
@@ -889,8 +900,7 @@ def _get_model_df(
     if joint in ["both", True]:
         lb, ub = f"{alpha / 2 * 100:.1f}%", f"{(1 - alpha / 2) * 100:.1f}%"
         df_joint = fxst.confint(inference_type="simult", alpha=alpha, seed=seed)
-        df_joint.reset_index(inplace=True)
-        df_joint = df_joint.rename(columns={"index": "Coefficient"})
+        df_joint = df_joint.reset_index().rename(columns={"index": "Coefficient"})
         df_joint_full = (
             df_model.copy()
             .drop([lb, ub], axis=1)

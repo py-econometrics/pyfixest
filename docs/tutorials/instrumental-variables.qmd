@@ -7,12 +7,9 @@ format:
     html-table-processing: none
 toc: true
 toc-title: "On this page"
-toc-location: left
-execute:
-  freeze: false
 bibliography: references.bib
 nocite: |
-  @wooldridge2010, @neal2020, @lundborg2017, @borusyak2022, @oleapflueger2013, @stockyogo2005
+  @wooldridge2010, @neal2020, @lundborg2017, @borusyak2022, @oleapflueger2013, @stockyogo2005, @staigerstock1997
 ---
 
 ::: {.callout-note}
@@ -94,18 +91,38 @@ digraph IV2 {
 }
 ```
 
-`PyFixest` estimates the IV using two-stage least squares (2SLS) estimator where it first projects $T$ onto $Z$ (and all other exogenous variables) to obtain $\hat{T}$, then uses $\hat{T}$ to estimate the causal effect of $T$ on $Y$. Because $\hat{T}$ is not a function of $U$, we can think of the dashed path from the unobserved variable as blocked or removed.
+`PyFixest` estimates the IV using two-stage least squares (2SLS) estimator where it first projects $T$ onto $Z$ (and the exogenous regressors) to obtain $\hat{T}$, then uses $\hat{T}$ to estimate the causal effect of $T$ on $Y$. Because $\hat{T}$ is not a function of $U$, we can think of the dashed path from the unobserved variable as blocked or removed.
 
-In `PyFixest`, the IV syntax is:
+## IV formula syntax in PyFixest 0.70
+
+Starting with PyFixest 0.70, write an IV model with Formulaic's
+bracketed multistage syntax:
 
 ```
-Y ~ exogenous_controls | fixed_effects | endogenous ~ instrument
+Y ~ exogenous_regressors + [endogenous ~ instruments] | fixed_effects
 ```
+
+For example, an IV regression with exogenous regressors and fixed effects is
+specified as follows:
+
+```python
+fit_iv = pf.feols("Y ~ X2 + [X1 ~ Z1] | f1 + f2", data=data)
+```
+
+::: {.callout-warning}
+## Legacy IV syntax is deprecated
+
+The former fixest-style syntax, `Y ~ X2 | f1 + f2 | X1 ~ Z1`, still works in
+0.70, but raises a `PyfixestDeprecationWarning` (a `FutureWarning`) and will become an error in a future
+release. Update formulas to the bracketed syntax above. See the
+[Formulas Parsed by `formulaic` section of the changelog](/changelog.qmd#formulas-parsed-by-formulaic)
+for the full set of formula-parsing changes in 0.70.
+:::
 
 ::: {.callout-note}
 ## Fixed Effects with IV
 
-When panel data are available, endogeneity may also stem from time-invariant unobserved heterogeneity — unit-specific characteristics (e.g., ability, culture, geography) that are fixed over time but correlated with both treatment and outcome. `PyFixest` addresses this simultaneously by applying a within-transformation (demeaning) to absorb unit fixed effects before running 2SLS, following the FE-IV approach described in @wooldridge2010 [Ch. 11]. Crucially, after demeaning, the instrument must retain within-unit variation over time — time-invariant instruments are eliminated along with the fixed effects and cannot be used for identification. When both fixed effects and an instrument are specified, `PyFixest` therefore isolates the clean variation in treatment that is both within-unit and driven by the instrument, blocking confounding from time-invariant unobservables and time-varying endogenous confounders simultaneously.
+When panel data are available, endogeneity may also stem from time-invariant unobserved heterogeneity — unit-specific characteristics (e.g., ability, culture, geography) that are fixed over time but correlated with both treatment and outcome. `PyFixest` addresses this simultaneously by applying demeaning to absorb unit fixed effects before running 2SLS, following the fixed effects IV approach described in @wooldridge2010 [Ch. 11]. Crucially, after demeaning, the instrument must retain within-unit variation over time — time-invariant instruments are eliminated along with the fixed effects and cannot be used for identification. When both fixed effects and an instrument are specified, `PyFixest` therefore isolates the clean variation in treatment that is both within-unit and driven by the instrument, blocking confounding from time-invariant unobservables and time-varying endogenous confounders simultaneously.
 :::
 
 This tutorial walks through three applications, all addressing endogeneity from **selection bias — a form of Omitted Variable Bias (OVB) where unobserved confounders drive both selection into treatment and the outcome.** Application 1 operates in an observational setting, exploiting quasi-random variation from individual-level selection. Application 2 arises in an experimental setting where encouragement is randomly assigned but treatment take-up remains subject to self-selection. Application 3 returns to an observational setting, exploiting regional-level sorting via a shift-share instrument.
@@ -130,7 +147,7 @@ ivf_df = pf.get_ivf_data()
 ivf_df.head()
 ```
 
-We create a synthetic dataset with $N = 2{,}000$ observations. The **true causal effect** of `num_children` on `earnings` is $\beta = -0.15$ — this is the treatment effect the IV estimator should recover (full DGP in the [Appendix](#appendix-dgp-design-notes)).
+We create a synthetic dataset with $N = 2{,}000$ observations. The **true causal effect** of `num_children` on `earnings` is $\beta = -0.15$ — this is the treatment effect the IV estimator should recover (full DGP in [`pf.get_ivf_data()`](/reference/utils.dgps.get_ivf_data.qmd)).
 
 ### Naive OLS
 
@@ -163,7 +180,7 @@ $$\hat{\beta}_{\text{Wald}} = \frac{\bar{Y}_{Z=1} - \bar{Y}_{Z=0}}{\bar{T}_{Z=1}
 In `PyFixest`, we can fit the IV model using the formula interface:
 
 ```{python}
-fit_iv = pf.feols("earnings ~ 1 | num_children ~ ivf_success", data=ivf_df)
+fit_iv = pf.feols("earnings ~ 1 + [num_children ~ ivf_success]", data=ivf_df)
 
 pf.etable([
     fit_ols,
@@ -182,19 +199,20 @@ The IV estimate is closer to the true effect of -0.15. The "naive" OLS estimate 
 
 In the section above, we have argued the IVF success is a credible instrument for fertility - the unconfoundedness assumption is plausible given the quasi-random nature of IVF success. But how do we know if the instrument is strong enough to yield reliable estimates? For this reason, applied econometricians routinely run diagnostic checks for "weak instruments", which aim to validate the "relevance" assumption.
 
-`PyFixest` provides two diagnostics for instrument strength: a standard first-stage F-statistic, and the more robust effective F-statistic from @oleapflueger2013 that remains valid under heteroskedasticity. Both can be accessed via the `._model_1st_stage` attribute.
+`PyFixest` provides two diagnostics for instrument strength: a standard first-stage F-statistic, and the more robust effective F-statistic from @oleapflueger2013 that remains valid under heteroskedasticity. Both live on the `.first_stage` attribute, which every IV fit carries.
 
 ```{python}
-# first_stage() must be called before IV_Diag() — it fits the first-stage OLS
-# regression and stores the model in fit_iv._model_1st_stage, which IV_Diag() requires.
-fit_iv.first_stage()
-fit_iv._model_1st_stage.summary()
+# The first-stage OLS regression is fitted with the model and retained as
+# fit_iv.first_stage.model.
+fit_iv.first_stage.model.summary()
 ```
 
 ```{python}
+# IV_Diag() adds the effective F-statistic to fit_iv.first_stage.diagnostics.
 fit_iv.IV_Diag()
-print(f"First-stage F-statistic : {fit_iv._f_stat_1st_stage:.2f}")
-print(f"Effective F-statistic   : {fit_iv._eff_F:.2f}")
+diagnostics = fit_iv.first_stage.diagnostics
+print(f"First-stage F-statistic : {diagnostics.f_stat:.2f}")
+print(f"Effective F-statistic   : {diagnostics.eff_f:.2f}")
 ```
 
 Both F-statistics are well above 10, which is the canonical threshold for a strong instrument. More recent work instead suggests that for reliable inference, the effective F-statistic should be significantly higher.
@@ -240,7 +258,10 @@ fit_itt = pf.feols("revenue ~ assigned_treatment | user_type", data=ab_df)
 fit_fs = pf.feols("adopted_feature ~ assigned_treatment | user_type", data=ab_df)
 
 # IV / LATE
-fit_late = pf.feols("revenue ~ 1 | user_type | adopted_feature ~ assigned_treatment", data=ab_df)
+fit_late = pf.feols(
+    "revenue ~ 1 + [adopted_feature ~ assigned_treatment] | user_type",
+    data=ab_df,
+)
 ```
 
 ### Compare All Three
@@ -273,11 +294,10 @@ pf.coefplot([fit_itt, fit_late], keep="assigned_treatment|adopted_feature")
 Since the instrument (`assigned_treatment`) is fully randomized, the first stage is expected to be very strong and both statistics should comfortably exceed 10.
 
 ```{python}
-# first_stage() must be called before IV_Diag()
-fit_late.first_stage()
 fit_late.IV_Diag()
-print(f"First-stage F-statistic : {fit_late._f_stat_1st_stage:.2f}")
-print(f"Effective F-statistic   : {fit_late._eff_F:.2f}")
+diagnostics = fit_late.first_stage.diagnostics
+print(f"First-stage F-statistic : {diagnostics.f_stat:.2f}")
+print(f"Effective F-statistic   : {diagnostics.eff_f:.2f}")
 ```
 
 
@@ -314,7 +334,7 @@ fit_ols_b = pf.feols("wages ~ immigration + log_population", data=bartik_df)
 
 # IV: using the Bartik instrument
 fit_iv_b = pf.feols(
-    "wages ~ log_population | immigration ~ bartik_instrument",
+    "wages ~ log_population + [immigration ~ bartik_instrument]",
     data=bartik_df,
 )
 ```
@@ -336,44 +356,41 @@ OLS attenuates the negative wage effect (or may even show a positive coefficient
 
 ## IV Diagnostics in PyFixest
 
-Weak instruments - instruments that are only loosely correlated with the endogenous variable - lead to biased and unreliable IV estimates. PyFixest provides two key diagnostic tools to detect this problem.
+Weak instruments, which are only loosely correlated with the endogenous regressor, can lead to biased and unreliable IV estimates. PyFixest provides two key diagnostic tools to detect this problem.
 
 ### The First-Stage F-Statistic
 
-The `.first_stage()` method re-estimates the first-stage regression and computes the **first-stage F-statistic**, which tests $H_0\colon \pi = 0$ (all instrument coefficients are jointly zero). The classic rule of thumb is $F > 10$ for iid errors (@stockyogo2005).
+Every IV fit estimates its first stage and reports the **first-stage F-statistic**, which tests $H_0\colon \pi = 0$ (all instrument coefficients are jointly zero). The classic rule of thumb is $F > 10$ for iid errors (@staigerstock1997).
 
 
 ```{python}
-# Re-use the motherhood penalty IV model
-# Note: IV_Diag() switches vcov to hetero internally for the effective F computation.
-# Reset to iid here to get the iid-based first-stage F-statistic.
-fit_iv.vcov("iid")
-fit_iv.first_stage()
+fit_iv.IV_Diag()
 
-# The F-stat is stored as an attribute after calling first_stage()
-print(f"First-stage F-statistic: {fit_iv._f_stat_1st_stage:.1f}")
-print(f"First-stage p-value:     {fit_iv._p_value_1st_stage:.4f}")
+diagnostics = fit_iv.first_stage.diagnostics
+print(f"First-stage F-statistic: {diagnostics.f_stat:.1f}")
+print(f"First-stage p-value:     {diagnostics.p_value:.4f}")
 ```
 
 
 
 ### The Effective F-Statistic
 
-The standard F-statistic can be misleading when there are multiple endogenous regressors or when errors are non-homoskedastic. The **effective F-statistic** (@oleapflueger2013) is a more robust measure of instrument strength that remains valid under heteroskedasticity:
+The standard F-statistic can be misleading when errors are non-homoskedastic. The **effective F-statistic** (@oleapflueger2013) is a more robust measure of instrument strength that remains valid under heteroskedasticity:
 
 $$
 F_{\text{eff}} = \frac{\hat{\pi}' Q_{ZZ} \hat{\pi}}{\text{tr}(\hat{\Sigma} \, Q_{ZZ})}
 $$
 
-where $\hat{\pi}$ are the first-stage coefficients on the excluded instruments, $Q_{ZZ} = Z'Z$, and $\hat{\Sigma}$ is the robust variance-covariance matrix of $\hat{\pi}$.
+where $\hat{\pi}$ are the first-stage coefficients on the instruments, $Q_{ZZ} = Z'Z$, and $\hat{\Sigma}$ is the robust variance-covariance matrix of $\hat{\pi}$.
 
 The `.IV_Diag()` method computes both the standard F-statistic and the effective F-statistic in one call:
 
 ```{python}
 fit_iv.IV_Diag()
 
-print(f"Standard F-statistic:  {fit_iv._f_stat_1st_stage:.1f}")
-print(f"Effective F-statistic: {fit_iv._eff_F:.1f}")
+diagnostics = fit_iv.first_stage.diagnostics
+print(f"Standard F-statistic:  {diagnostics.f_stat:.1f}")
+print(f"Effective F-statistic: {diagnostics.eff_f:.1f}")
 ```
 
 ::: {.callout-tip}

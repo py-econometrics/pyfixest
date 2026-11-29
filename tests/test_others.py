@@ -3,6 +3,7 @@ import pandas as pd
 import polars as pl
 import pytest
 
+from pyfixest.errors import PyfixestDeprecationWarning
 from pyfixest.estimation import feols, fepois
 from pyfixest.report.utils import (
     rename_categoricals,
@@ -20,13 +21,15 @@ def test_multicol_overdetermined_iv():
         vcov={"CRV1": "f1"},
     )
 
-    assert fit._collin_vars == ["f1"]
-    assert fit._collin_vars_z == ["f1"]
+    assert fit.collinearity.dropped_coef_names == ("f1",)
+    assert fit.collinearity_instruments.dropped_coef_names == ("f1",)
 
     np.testing.assert_allclose(
         fit._beta_hat, np.array([-0.174227, -0.993607], dtype=float), rtol=1e-5
     )
-    np.testing.assert_allclose(fit._se, np.array([0.018416, 0.104009]), rtol=1e-5)
+    np.testing.assert_allclose(
+        fit.coeftable.se, np.array([0.018416, 0.104009]), rtol=1e-5
+    )
 
 
 def test_polars_input():
@@ -62,6 +65,45 @@ def test_integer_XY():
     np.testing.assert_allclose(fit1.coef().xs("X"), fit2.coef().xs("X"))
 
 
+@pytest.mark.filterwarnings("ignore::RuntimeWarning")
+@pytest.mark.parametrize("dtype", ["Float64", "Int64"])
+def test_log_nullable_dtype(dtype):
+    # log() drops pd.NA rows like non-positive ones (#1807).
+    data = get_data().dropna()
+    data["X3"] = pd.array(np.arange(1, len(data) + 1), dtype=dtype)
+    data.loc[data.index[:4], "X3"] = [pd.NA, pd.NA, 0, -1]
+    x3 = data["X3"].to_numpy(dtype="float64", na_value=np.nan)
+    data["log_X3"] = np.log(np.where(x3 > 0, x3, np.nan))
+
+    fit = feols("Y ~ log(X3)", data=data)
+    expected = feols("Y ~ log_X3", data=data)
+
+    np.testing.assert_allclose(fit.coef().to_numpy(), expected.coef().to_numpy())
+    assert fit.sample_info.n_obs == expected.sample_info.n_obs
+
+
+@pytest.mark.filterwarnings("ignore::RuntimeWarning")
+def test_log_drop_stages():
+    # log() is np.log: zero and inf rows drop as infinite, negative and NaN
+    # rows as missing, and predict() returns -inf/NaN like fixest (#1806).
+    data = get_data().dropna(subset=["Y", "X2"]).reset_index(drop=True)
+    data["Xp"] = data["X2"].abs() + 1
+    data.loc[[0, 1, 2], "Xp"] = 0.0
+    data.loc[[3, 4], "Xp"] = -1.0
+    data.loc[5, "Xp"] = np.nan
+    data.loc[6, "Xp"] = np.inf
+
+    fit = feols("Y ~ log(Xp)", data=data)
+
+    assert fit.sample_info.dropped_by_stage.missing == 3
+    assert fit.sample_info.dropped_by_stage.infinite == 4
+    assert fit.sample_info.n_obs == len(data) - 7
+
+    y_hat = fit.predict(newdata=data.head(7))
+    assert np.isinf(y_hat[[0, 1, 2, 6]]).all()
+    assert np.isnan(y_hat[[3, 4, 5]]).all()
+
+
 def test_coef_update():
     rng = np.random.default_rng(1234)
     data = get_data().dropna(subset=["Y", "X1", "X2"])
@@ -89,37 +131,10 @@ def test_coef_update():
     np.testing.assert_allclose(updated_coefs, full_coefs)
 
 
-def test_coef_update_inplace():
-    rng = np.random.default_rng(1234)
-    data = get_data().dropna(subset=["Y", "X1", "X2"])
-    data_subsample = data.sample(frac=0.3, random_state=1234)
-    m = feols("Y ~ X1 + X2", data=data_subsample)
-    new_points_id = rng.choice(
-        data.index.difference(data_subsample.index), 5, replace=False
-    )
-    X_new, y_new = (
-        np.c_[
-            data.loc[new_points_id][
-                ["X1", "X2"]
-            ].values  # only pass columns; let `update` add the intercept
-        ],
-        data.loc[new_points_id]["Y"].values,
-    )
-    m.update(X_new, y_new, inplace=True)
-    full_coefs = (
-        feols(
-            "Y ~ X1 + X2",
-            data=data.loc[data_subsample.index.append(pd.Index(new_points_id))],
-        )
-        .coef()
-        .values
-    )
-    np.testing.assert_allclose(m.coef().values, full_coefs)
-
-
 def test_rename_categoricals():
     coefnames = ["C(var)[T.1]", "C(var)[T.2]", "C(var2)[T.1]", "C(var2)[T.2]"]
-    renamed = rename_categoricals(coefnames)
+    with pytest.warns(PyfixestDeprecationWarning, match="_relabel_expvar"):
+        renamed = rename_categoricals(coefnames)
     assert renamed == {
         "C(var)[T.1]": "var::1",
         "C(var)[T.2]": "var::2",
@@ -206,7 +221,12 @@ def test_rename_event_study_coefs():
         "Intercept",
     ]
 
-    renamed = rename_event_study_coefs(coefnames)
+    with pytest.warns(PyfixestDeprecationWarning, match="_relabel_expvar") as record:
+        renamed = rename_event_study_coefs(coefnames)
+    assert (
+        sum(1 for w in record if issubclass(w.category, PyfixestDeprecationWarning))
+        == 1
+    )
     assert renamed == {
         "C(rel_year, contr.treatment(base=-1.0))[T.-20.0]": "rel_year::-20.0",
         "C(rel_year, contr.treatment(base=-1.0))[T.-19.0]": "rel_year::-19.0",
@@ -237,7 +257,7 @@ def test_predict_newdata_i_transform(fml):
     pred_full = fit.predict()
     pred_new = fit.predict(newdata=newdata)
 
-    assert pred_full.shape[0] == fit._N
+    assert pred_full.shape[0] == fit.sample_info.n_obs
     assert pred_new.shape[0] == len(newdata)
 
 
@@ -258,7 +278,7 @@ def test_predict_newdata_poly_transform(fml):
     pred_full = fit.predict()
     pred_new = fit.predict(newdata=newdata)
 
-    assert pred_full.shape[0] == fit._N
+    assert pred_full.shape[0] == fit.sample_info.n_obs
     assert pred_new.shape[0] == len(newdata)
 
 
@@ -278,7 +298,7 @@ def test_predict_newdata_fe_interaction(fml):
     pred_full = fit.predict()
     pred_new = fit.predict(newdata=newdata)
 
-    assert pred_full.shape[0] == fit._N
+    assert pred_full.shape[0] == fit.sample_info.n_obs
     assert pred_new.shape[0] == len(newdata)
 
 
@@ -395,8 +415,8 @@ def _fixef_test_data(n=500, with_nan=False, seed=11):
         {
             "Y": rng.normal(size=n),
             "X1": rng.normal(size=n),
-            "g": rng.choice(["north", "south", "east"], n),
-            "h": rng.choice(["u", "v", "w", "x"], n),
+            "g": pd.Series(rng.choice(["north", "south", "east"], n), dtype="string"),
+            "h": pd.Series(rng.choice(["u", "v", "w", "x"], n), dtype="string"),
         }
     )
     if with_nan:
@@ -466,8 +486,8 @@ def test_fixef_interacted_labels():
     fit = feols("Y ~ X1 | g:h", data=df)
     coefficients = fit.fixef(atol=1e-12, btol=1e-12)
 
-    assert fit._fml == "Y ~ X1 | g:h"
-    assert fit._fixef == "g:h"
+    assert fit.model.formula == "Y ~ X1 | g:h"
+    assert fit.model.fixef == "g:h"
     assert coefficients["variable"].unique().tolist() == ["g:h"]
     levels = set(coefficients["level"])
     assert all("," in level for level in levels)
@@ -491,12 +511,14 @@ def test_fixef_excludes_singleton_levels_from_prediction():
         {
             "Y": [1.0, 2.0, 2.0, 4.0, 3.0],
             "X1": [0.0, 1.0, 0.0, 1.0, 2.0],
-            "g": ["a", "a", "b", "b", "c"],
-            "h": ["u", "u", "v", "v", "w"],
+            "g": pd.Series(["a", "a", "b", "b", "c"], dtype="string"),
+            "h": pd.Series(["u", "u", "v", "v", "w"], dtype="string"),
         }
     )
 
-    with pytest.warns(UserWarning, match="1 singleton fixed effect"):
+    with pytest.warns(
+        UserWarning, match="Dropped 1 row in a singleton fixed-effect level"
+    ):
         fit = feols("Y ~ X1 | g:h", data=df)
 
     prediction = fit.predict(newdata=df)

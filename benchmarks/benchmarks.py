@@ -28,16 +28,21 @@ except ImportError:
     HAS_MPS = False
     HAS_CUDA = False
 
-# Backends that accept a backend= argument when called through pyfixest runners
-_PYFIXEST_BACKENDS = {
-    "numba",
-    "rust",
-    "within",
-    "torch_cpu",
-    "torch_mps",
-    "torch_cuda",
-    "torch_cuda32",
+_PYFIXEST_DEMEANERS = {
+    "numba": lambda pf: pf.MapDemeaner(backend="numba"),
+    "rust": lambda pf: pf.MapDemeaner(backend="rust"),
+    "within": lambda pf: pf.LsmrDemeaner(),
+    "torch_cpu": lambda pf: pf.LsmrDemeaner(backend="torch", device="cpu"),
+    "torch_mps": lambda pf: pf.LsmrDemeaner(
+        backend="torch", device="mps", precision="float32"
+    ),
+    "torch_cuda": lambda pf: pf.LsmrDemeaner(backend="torch", device="cuda"),
+    "torch_cuda32": lambda pf: pf.LsmrDemeaner(
+        backend="torch", device="cuda", precision="float32"
+    ),
 }
+
+_PYFIXEST_BACKENDS = set(_PYFIXEST_DEMEANERS)
 
 # =============================================================================
 # Helpers
@@ -69,11 +74,12 @@ def _make_demeaner(backend: str):
     """Create a typed demeaner from a backend name string."""
     import pyfixest as pf
 
-    if backend in {"numba", "rust"}:
-        return pf.MapDemeaner(backend=backend)
-    if backend == "within":
-        return pf.LsmrDemeaner()
-    raise ValueError(f"Unknown backend {backend!r}")
+    if backend not in _PYFIXEST_DEMEANERS:
+        raise ValueError(
+            f"benchmarks.py has no demeaner for backend {backend!r}; "
+            f"mapped backends are {sorted(_PYFIXEST_DEMEANERS)}."
+        )
+    return _PYFIXEST_DEMEANERS[backend](pf)
 
 
 def run_pyfixest_feols(data: pd.DataFrame, formula: str, backend: str) -> float:
@@ -177,7 +183,9 @@ def _run_in_subprocess(
     except MemoryError:
         result_queue.put(("oom", None))
     except Exception as e:
-        result_queue.put(("error", str(e)))
+        result_queue.put(
+            ("error", f"{func_name} on {data_path}: {type(e).__name__}: {e}")
+        )
 
 
 def run_with_timeout(
@@ -186,8 +194,8 @@ def run_with_timeout(
     formula: str,
     timeout: int,
     backend: str | None = None,
-) -> tuple[str, float | None]:
-    """Run a function in subprocess with timeout. Returns (status, elapsed_time)."""
+) -> tuple[str, float | str | None]:
+    """Run a subprocess, returning its status and elapsed time or error message."""
     result_queue = mp.Queue()
     proc = mp.Process(
         target=_run_in_subprocess,
@@ -205,7 +213,11 @@ def run_with_timeout(
         return ("timeout", None)
 
     if result_queue.empty():
-        return ("error", None)
+        return (
+            "error",
+            f"{func_name} on {data_path} exited with code {proc.exitcode} without a result. "
+            "Check the worker logs and data path.",
+        )
 
     return result_queue.get()
 
@@ -420,7 +432,11 @@ def run_benchmark(
     # Get all parquet files
     parquet_files = sorted(data_dir.glob("*.parquet"))
     if not parquet_files:
-        print(f"No parquet files found in {data_dir}", file=sys.stderr)
+        print(
+            f"No parquet files matched {data_dir / '*.parquet'}. "
+            "Pass --data-dir with the directory that holds the benchmark data.",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     # Group files by dataset (excluding iteration suffix)
@@ -490,7 +506,10 @@ def run_benchmark(
                                 print("OOM")
                                 elapsed = None
                             elif status == "error":
-                                print(f"ERROR: {elapsed}")
+                                print(
+                                    f"{est_name} failed for {filepath}: {elapsed}",
+                                    file=sys.stderr,
+                                )
                                 elapsed = None
                             else:
                                 print(f"{elapsed:.3f}s")
