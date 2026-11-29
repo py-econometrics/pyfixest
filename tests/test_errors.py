@@ -1239,7 +1239,7 @@ def test_optional_dependency_fallbacks(data, monkeypatch):
         (
             lambda d: feols("Y + Y2 ~ X1", data=d),
             PyfixestDeprecationWarning,
-            "Specifiying multiple dependent variables",
+            "Specifying multiple dependent variables",
         ),
         (
             lambda d: pf.quantreg("Y ~ X1", data=d.dropna(), quantile=0.5),
@@ -1405,6 +1405,19 @@ def test_errors_compressed():
 
     with pytest.raises(TypeError):
         pf.feols("Y ~ X1", data=data, use_compression=True, vcov="iid", seed=1.2)
+
+
+@pytest.mark.parametrize(
+    ("function", "argument", "value"),
+    [
+        ("feols", "reps", 200),
+        ("feols", "seed", 1),
+        ("quantreg", "separation_check", ["fe"]),
+    ],
+)
+def test_argument_without_effect_is_deprecated(function, argument, value):
+    with pytest.warns(PyfixestDeprecationWarning, match=f"`{argument}` argument"):
+        getattr(pf, function)("Y ~ X1", pf.get_data(N=100), **{argument: value})
 
 
 def test_errors_panelview():

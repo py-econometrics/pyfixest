@@ -25,6 +25,13 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   `I(x^2)` silently fitted `x` XOR 2. Write `I(x**2)`
   ([#2043](https://github.com/py-econometrics/pyfixest/pull/2043)).
 
+### Deprecations
+
+- `feols(reps=, seed=)` and `quantreg(separation_check=)` have no effect and are
+  deprecated. A non-default value now emits a `PyfixestDeprecationWarning`. The
+  arguments stay in the signatures, and estimates do not change
+  ([#2134](https://github.com/py-econometrics/pyfixest/pull/2134)).
+
 ### Documentation
 
 - PyFixest now ships an agent skill for coding agents in
@@ -1019,7 +1026,7 @@ As can be seen, we by default now return normalized (and not just absolute) effe
 
 We are now also supporting frequency weights for the decomposition (currently without inference).
 
-Additionally, some house keeping and internal refactoring of the `GelbachDecomposition` class.
+Additionally, some housekeeping and internal refactoring of the `GelbachDecomposition` class.
 
 ## PyFixest 0.30.0
 

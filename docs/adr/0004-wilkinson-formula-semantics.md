@@ -10,10 +10,15 @@ the formula.
 
 ## Consequences
 
-- Each such difference is still a ledger entry in
+- Each such difference that changes the fitted model or its parameterization
+  is still a ledger entry in
   [fixest-compatibility.md](../developer/fixest-compatibility.md) that cites this
   decision: covariate powers, `i(a)*X` slopes, implicit `i()` references
   without an intercept, and term deduplication of redundant endogenous
-  variables.
+  variables. A difference only in labels, such as the variable order in
+  interaction coefficient names, needs no entry.
 - Where a difference changes the fitted model rather than its
   parameterization, the user guide explains it.
+- Python expressions such as `I(...)`, `{...}`, and function calls keep
+  Python's meaning. R spellings that already raise an error, such as
+  `as.factor(x)`, keep their existing error.
