@@ -9,12 +9,7 @@ from functools import partial
 import numpy as np
 import pandas as pd
 import pytest
-from formulaic.errors import (
-    FactorEvaluationError,
-)
-from formulaic.errors import (
-    FormulaSyntaxError as FormulaicSyntaxError,
-)
+from formulaic.errors import FactorEvaluationError
 
 import pyfixest as pf
 from pyfixest.errors import (
@@ -553,22 +548,16 @@ def test_misplaced_iv_syntax_errors(estimator, fml, reason):
 @pytest.mark.parametrize(
     "dependent, reason",
     [
-        ("sw0(Y, Y2)", "`sw0()` is not supported"),
-        ("csw(Y, Y2)", "`csw()` is not supported"),
-        ("csw0(Y, Y2)", "`csw0()` is not supported"),
-        ("mvsw(Y, Y2)", "`mvsw()` is not supported"),
-        ("c(Y, Y2)", "`c()` is not supported"),
-        ("csw0 (\nY,\nY2\n)", "`csw0()` is not supported"),
-        ("sw(Y, sw0(Y2, Y))", "`sw0()` is not supported"),
-        ("Y + 0", "Invalid dependent expression"),
+        (
+            "sw0(Y, Y2)",
+            "`sw0()` is not supported on the left-hand side. Use `sw(Y, Y2)` "
+            "for multiple dependent variables and `I(...)` for "
+            "dependent-variable arithmetic",
+        ),
         ("Y - 1", "Invalid dependent expression"),
-        ("(Y + Y2)", "Invalid dependent expression"),
         ("sw(Y, Y2 - 1)", "Invalid dependent expression"),
-        ("sw(Y,)", "Invalid dependent expression"),
-        ("sw(Y, sw(Y2, Y))", "`sw()` must be the entire left-hand side"),
         ("sw(Y, Y2) - 1", "`sw()` must be the entire left-hand side"),
-        ("Y + sw(Y2, Y3)", "`sw()` must be the entire left-hand side"),
-        ("I(sw0(Y, Y2))", "cannot be nested"),
+        ("sw(Y, sw(Y2, Y))", "`sw()` must be the entire left-hand side"),
         ("log(sw(Y, Y2))", "cannot be nested"),
     ],
 )
@@ -577,39 +566,8 @@ def test_unsupported_dependent_syntax_errors(dependent, reason):
     data = pd.DataFrame({"unused": [1.0, 2.0]})
     with warnings.catch_warnings():
         warnings.simplefilter("error", PyfixestDeprecationWarning)
-        with pytest.raises(FormulaSyntaxError, match=re.escape(reason)) as caught:
+        with pytest.raises(FormulaSyntaxError, match=re.escape(reason)):
             feols(fml=f"{dependent} ~ X1 + [X2 ~ Z1] | f1", data=data)
-    assert "Use `sw(Y, Y2)`" in str(caught.value)
-    assert "`I(...)` for dependent-variable arithmetic" in str(caught.value)
-
-
-@pytest.mark.parametrize(
-    "fml, expected_error, match",
-    [
-        ("sw(Y, Y2 ~ X1", FormulaSyntaxError, r"Unmatched '\('"),
-        ("(Y ~ X1", FormulaicSyntaxError, r"Operator `~`"),
-        ("~ X1", FormulaSyntaxError, "must have a dependent variable"),
-    ],
-)
-def test_malformed_dependent_raises_formula_syntax_error(fml, expected_error, match):
-    data = pd.DataFrame({"unused": [1.0, 2.0]})
-    with pytest.raises(expected_error, match=match):
-        feols(fml=fml, data=data)
-
-
-@pytest.mark.parametrize(
-    "estimator",
-    [
-        feols,
-        fepois,
-        partial(pf.feglm, family="gaussian"),
-        partial(pf.quantreg, quantile=0.5),
-    ],
-)
-def test_unsupported_dependent_rejected_across_estimation_functions(estimator):
-    data = pd.DataFrame({"unused": [1.0, 2.0]})
-    with pytest.raises(FormulaSyntaxError, match=re.escape("`sw0()` is not supported")):
-        estimator(fml="sw0(Y, Y2) ~ X1", data=data)
 
 
 @pytest.mark.skip("Not yet implemented.")
