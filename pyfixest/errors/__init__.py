@@ -18,94 +18,47 @@ class FixedEffectEvaluationError(FactorEvaluationError):
 
 
 class FixedEffectInteractionError(Exception):
-    r"""
-    A fixed-effect interaction is invalid.
-
-    Check the fixed-effects part of the formula and use supported interaction
-    syntax, with every referenced column present in the data.
-
-    See Also
-    --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
-    """
+    """Not raised by current pyfixest; kept so that existing imports work."""
 
     pass
 
 
 class CovariateInteractionError(Exception):
-    r"""
-    A covariate interaction cannot be constructed.
-
-    Check the interacting variable names, types, and the supported formula syntax.
-
-    See Also
-    --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
-    """
+    """Not raised by current pyfixest; kept so that existing imports work."""
 
     pass
 
 
 class DuplicateKeyError(Exception):
-    r"""
-    A formula component or option contains a duplicate key.
-
-    Remove the duplicate entry identified in the exception message.
-
-    See Also
-    --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
-    """
+    """Not raised by current pyfixest; kept so that existing imports work."""
 
     pass
 
 
 class EndogVarsAsCovarsError(Exception):
-    r"""
-    An endogenous variable is also listed as an ordinary covariate.
-
-    Place the endogenous regressor only inside the instrumental-variable block
-    `[endogenous ~ instruments]`, not on the ordinary right-hand side.
-
-    See Also
-    --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
-    """
+    """Not raised by current pyfixest; kept so that existing imports work."""
 
     pass
 
 
 class InstrumentsAsCovarsError(Exception):
-    r"""
-    An excluded instrument is also listed as an ordinary covariate.
-
-    Separate included exogenous covariates from excluded instruments in the
-    instrumental-variable formula.
-
-    See Also
-    --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
-    """
+    """Not raised by current pyfixest; kept so that existing imports work."""
 
     pass
 
 
 class UnderDeterminedIVError(Exception):
     r"""
-    The instrumental-variable model has too few excluded instruments.
+    The instrument block has fewer instruments than endogenous regressors.
 
-    Supply at least as many excluded instruments as endogenous regressors, and
-    check identification after collinear terms are removed.
+    The formula parser counts the terms on each side of the instrument block
+    before any data is read. Add instruments to the block until there are at
+    least as many as endogenous regressors.
 
     See Also
     --------
     [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
+    [Instrumental variables](/tutorials/instrumental-variables.qmd) : IV formulas and identification.
     """
 
     pass
@@ -115,7 +68,7 @@ class IVIdentificationError(Exception):
     r"""
     The instruments do not identify an endogenous regressor.
 
-    Check that the instrument block contains excluded instruments, that each
+    Check that the instrument block contains instruments, that each
     endogenous regressor is not a duplicate or transformation of an exogenous
     regressor, and that the instruments predict it after accounting for the
     exogenous regressors and fixed effects.
@@ -130,32 +83,22 @@ class IVIdentificationError(Exception):
 
 
 class UnsupportedMultipleEstimationSyntax(Exception):
-    r"""
-    The formula combines unsupported multiple-estimation syntax.
-
-    Use the supported stepwise or multiple-outcome forms from the formula
-    tutorial, or estimate the specifications in separate calls.
-
-    See Also
-    --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
-    """
+    """Not raised by current pyfixest; kept so that existing imports work."""
 
     pass
 
 
 class VcovTypeNotSupportedError(Exception):
     r"""
-    The requested covariance estimator is unavailable for this model.
+    The requested variance estimator is unavailable for this model.
 
-    Choose an inference method supported by the fitted model and estimation path;
-    check the model-support reference for restrictions.
+    Choose a variance estimator supported by the fitted model and estimation
+    path; the model-support guide lists the restrictions.
 
     See Also
     --------
     [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
+    [Model support](/reference-guide/model-support.qmd) : Supported operations and variance estimators for each model.
     """
 
     pass
@@ -171,24 +114,13 @@ class NanInClusterVarError(Exception):
     See Also
     --------
     [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
     """
 
     pass
 
 
 class DepvarIsNotNumericError(Exception):
-    r"""
-    The dependent variable is not numeric.
-
-    Convert the outcome to a supported numeric representation before fitting,
-    checking that the conversion preserves its intended meaning.
-
-    See Also
-    --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
-    """
+    """Not raised by current pyfixest; kept so that existing imports work."""
 
     pass
 
@@ -203,55 +135,25 @@ class NonConvergenceError(Exception):
     See Also
     --------
     [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
     """
 
     pass
 
 
 class MatrixNotFullRankError(Exception):
-    r"""
-    A matrix required by the estimation path is not full rank.
-
-    Inspect collinear regressors, fixed effects, and instrument relevance, then
-    remove redundant terms or use an identified specification.
-
-    See Also
-    --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
-    """
+    """Not raised by current pyfixest; kept so that existing imports work."""
 
     pass
 
 
 class EmptyDesignMatrixError(Exception):
-    r"""
-    No usable regressor columns remain in the design matrix.
-
-    Check the formula, missing-value filtering, and regressors absorbed by the
-    fixed effects; include an estimable regressor for paths that require one.
-
-    See Also
-    --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
-    """
+    """Not raised by current pyfixest; kept so that existing imports work."""
 
     pass
 
 
 class FeatureDeprecationError(Exception):
-    r"""
-    The requested feature has been removed or superseded.
-
-    Use the replacement named in the exception message.
-
-    See Also
-    --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
-    """
+    """Not raised by current pyfixest; kept so that existing imports work."""
 
     pass
 
@@ -266,7 +168,7 @@ class EmptyEstimationSampleError(ValueError):
     See Also
     --------
     [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Model storage](/reference-guide/model-storage.qmd) : Sample information on fitted results.
+    [Data retention](/reference-guide/model-storage.qmd) : Sample information on fitted models.
     """
 
 
@@ -274,14 +176,13 @@ class EmptyVcovError(Exception):
     r"""
     The fit has no variance-covariance matrix because it estimated no coefficients.
 
-    A formula that only demeans the outcome by fixed effects, such as
-    `"Y ~ 1 | f1"`, has no coefficients to make inference on. Add regressors
+    A formula that only demeans the dependent variable by fixed effects, such
+    as `"Y ~ 1 | f1"`, has no coefficients to make inference on. Add regressors
     to the formula to get standard errors and inference.
 
     See Also
     --------
     [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
     """
 
     def __init__(
@@ -298,25 +199,24 @@ class EmptyVcovError(Exception):
 
 class MissingModelDataError(RuntimeError):
     r"""
-    Required fitted-model state was removed by storage options.
+    Required fitted-model state was removed by the retention options.
 
-    Refit with the data or intermediate state required by the requested operation.
-    See [model storage](/reference-guide/model-storage.qmd) for `lean` and
-    `store_data` restrictions.
+    Refit with the data or intermediate state required by the requested
+    operation. See [data retention](/reference-guide/model-storage.qmd) for
+    `lean` and `store_data` restrictions.
 
     See Also
     --------
     [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
     """
 
 
 class FormulaSyntaxError(Exception):
     r"""
-    The model formula cannot be parsed as supported fixest syntax.
+    The model formula cannot be parsed.
 
-    Check separators, fixed effects, instrumental-variable brackets, and
-    multiple-estimation syntax in the formula tutorial.
+    Check the formula's separators, fixed effects, instrument block, stepwise
+    operators, and dependent variables against the formula tutorial.
 
     See Also
     --------

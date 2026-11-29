@@ -8,6 +8,12 @@ PyFixest validates options at the API boundary and raises domain errors for
 failures during estimation. Read the message first: it identifies the invalid
 value, unsupported combination, or missing state. Domain exception classes are
 importable from `pyfixest.errors`.
+Current pyfixest does not raise `UnsupportedMultipleEstimationSyntax`,
+`EndogVarsAsCovarsError`, `InstrumentsAsCovarsError`,
+`FixedEffectInteractionError`, `CovariateInteractionError`,
+`DepvarIsNotNumericError`, `MatrixNotFullRankError`, `EmptyDesignMatrixError`,
+`FeatureDeprecationError`, or `DuplicateKeyError`; they remain importable for
+existing code.
 
 | Error or symptom | What to check | Next step |
 | --- | --- | --- |
