@@ -19,6 +19,8 @@ the formula.
   interaction coefficient names, needs no entry.
 - Where a difference changes the fitted model rather than its
   parameterization, the user guide explains it.
+- pyfixest intervenes only where an R habit would silently fit a different
+  model.
 - Python expressions such as `I(...)`, `{...}`, and function calls keep
   Python's meaning. R spellings that already raise an error, such as
   `as.factor(x)`, keep their existing error.
