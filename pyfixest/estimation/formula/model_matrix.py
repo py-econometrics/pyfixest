@@ -48,16 +48,18 @@ def to_polars(data: pd.DataFrame, *sources: str) -> pl.DataFrame:
     )
 
 
-def _valid_rows(frame: pl.DataFrame) -> NDArray[np.bool_]:
-    """Mark the rows without a null or a non-finite value.
+# A row is valid if no column holds a null or a non-finite value. The engine
+# leaves a null where an input is missing or a level is unseen, and keeps
+# every row. One expression checks all columns in parallel.
+_IS_VALID = pl.all_horizontal(pl.all().is_not_null(), cs.float().is_finite())
+_ROW = "__pyfixest_row__"
 
-    The engine leaves a null where an input is missing or a level is unseen,
-    and keeps every row. One expression checks all columns in parallel.
-    """
+
+def _valid_rows(frame: pl.DataFrame) -> NDArray[np.bool_]:
+    """Mark the rows without a null or a non-finite value."""
     if not frame.width:
         return np.ones(frame.height, dtype=bool)
-    is_valid = pl.all_horizontal(pl.all().is_not_null(), cs.float().is_finite())
-    return frame.select(is_valid).to_series().to_numpy()
+    return frame.select(_IS_VALID).to_series().to_numpy()
 
 
 def _to_pandas(frame: pl.DataFrame) -> pd.DataFrame:
@@ -422,19 +424,27 @@ class ModelMatrix:
                 if present
             ),
         )
-        frame = pl.DataFrame(list(series.values()))
-        valid = _valid_rows(frame)
-        if not valid.all():
-            frame = frame.filter(valid)
-        # Estimators read float designs and signed group codes.
+        # One query keeps the valid rows, numbers them by their position in
+        # the input data, and casts to what the estimators read: float designs
+        # and signed group codes.
         codes = [spec.column for spec in specifications]
-        self._data = frame.with_columns(
-            pl.exclude(codes).cast(pl.Float64), pl.col(codes).cast(pl.Int32)
+        frame = pl.DataFrame(list(series.values()))
+        self._data = (
+            frame.lazy()
+            .with_row_index(_ROW)
+            .filter(_IS_VALID)
+            .with_columns(
+                pl.exclude([_ROW, *codes]).cast(pl.Float64),
+                pl.col(codes).cast(pl.Int32),
+            )
+            .collect()
         )
-        # Rows are identified by their position in the input data.
-        self._rows = np.flatnonzero(valid)
-        self._dropped_row_index = frozenset(np.flatnonzero(~valid).tolist())
-        self._dropped_by_stage = DroppedRowCounts(missing=int((~valid).sum()))
+        self._rows = self._data.drop_in_place(_ROW).to_numpy().astype(np.intp)
+        is_dropped = np.ones(frame.height, dtype=bool)
+        is_dropped[self._rows] = False
+        self._dropped_row_index = frozenset(np.flatnonzero(is_dropped).tolist())
+        self._dropped_by_stage = DroppedRowCounts(missing=int(is_dropped.sum()))
+        self._frames: dict[str, pl.DataFrame | None] = {}
         self._process(drop_singletons=drop_singletons)
 
     def _process(self, drop_singletons: bool) -> None:
@@ -448,7 +458,7 @@ class ModelMatrix:
         ]
         if drop_singletons and intercepts:
             self._drop(
-                detect_singletons(self._data.select(intercepts).to_numpy()),
+                detect_singletons(self._data[intercepts].to_numpy()),
                 "singleton fixed effect(s)",
                 stage="singleton",
             )
@@ -472,6 +482,7 @@ class ModelMatrix:
         )
         self._data = self._data.filter(~is_dropped)
         self._rows = self._rows[~is_dropped]
+        self._frames = {}
         warnings.warn(f"{n_dropped} {reason} dropped from the model.")
 
     def without_rows(self, rows: list[int], *, stage: DropStageOptions) -> ModelMatrix:
@@ -485,6 +496,7 @@ class ModelMatrix:
         filtered = copy.copy(self)
         filtered._data = self._data.filter(~is_dropped)
         filtered._rows = self._rows[~is_dropped]
+        filtered._frames = {}
         filtered._dropped_row_index = self._dropped_row_index.union(rows)
         counts = self._dropped_by_stage
         filtered._dropped_by_stage = replace(
@@ -492,8 +504,16 @@ class ModelMatrix:
         )
         return filtered
 
-    def _frame(self, columns: list[str] | None) -> pl.DataFrame | None:
-        return None if columns is None else self._data.select(columns)
+    def _frame(self, role: str) -> pl.DataFrame | None:
+        """Select the columns of one role once; later calls reuse the frame."""
+        if role not in self._frames:
+            columns = getattr(self, f"_{role}")
+            if columns is None:
+                self._frames[role] = None
+            else:
+                # An empty list would select rows, not columns.
+                self._frames[role] = self._data[columns] if columns else pl.DataFrame()
+        return self._frames[role]
 
     @property
     def rows(self) -> NDArray[np.intp]:
@@ -518,49 +538,57 @@ class ModelMatrix:
         # Column-major, as the demeaner reads it; copied only if Polars
         # returns a read-only view of its own buffer.
         return np.require(
-            self._data.select(columns).to_numpy(order="fortran"),
+            self._data[columns].to_numpy(order="fortran"),
             requirements=["F_CONTIGUOUS", "WRITEABLE"],
         )
 
     @property
     def dependent(self) -> pl.DataFrame:
         """The dependent variable."""
-        return self._data.select(self._dependent)
+        frame = self._frame("dependent")
+        assert frame is not None
+        return frame
 
     @property
     def independent(self) -> pl.DataFrame:
         """The regressors of the main equation, endogenous regressor included."""
-        return self._data.select(self._independent)
+        frame = self._frame("independent")
+        assert frame is not None
+        return frame
 
     @property
     def endogenous(self) -> pl.DataFrame | None:
         """The endogenous regressor, or None without an IV block."""
-        return self._frame(self._endogenous)
+        return self._frame("endogenous")
 
     @property
     def instruments(self) -> pl.DataFrame | None:
         """Included and excluded instruments, or None without an IV block."""
-        return self._frame(self._instruments)
+        return self._frame("instruments")
 
     @property
     def weights(self) -> pl.DataFrame | None:
         """The observation weights, or None."""
-        return self._frame(self._weights)
+        return self._frame("weights")
 
     @property
     def offset(self) -> pl.DataFrame | None:
         """The evaluated GLM offset, or None."""
-        return self._frame(self._offset)
+        return self._frame("offset")
 
     @property
     def fixed_effects(self) -> pl.DataFrame | None:
         """Integer group codes, one column per absorbed term, or None."""
         if not self._fixed_effect_specifications:
             return None
-        return self._data.select(
-            pl.col(spec.column).alias(spec.name)
-            for spec in self._fixed_effect_specifications
-        )
+        if "fixed_effects" not in self._frames:
+            self._frames["fixed_effects"] = pl.DataFrame(
+                [
+                    self._data.get_column(spec.column).alias(spec.name)
+                    for spec in self._fixed_effect_specifications
+                ]
+            )
+        return self._frames["fixed_effects"]
 
     @property
     def fixed_effect_specifications(self) -> tuple[FixedEffectSpecification, ...]:
