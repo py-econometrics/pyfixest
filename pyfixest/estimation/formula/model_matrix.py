@@ -725,9 +725,7 @@ _UNDEFINED_FUNCTION_HINTS: Final[Mapping[str, str]] = MappingProxyType(
             "Use `C(x)` to treat `x` as categorical, or `i(x)` for dummies "
             "with an optional reference level."
         ),
-        "c": (
-            "If using `c()` inside an argument, use a Python list such as `[1, 2]`."
-        ),
+        "c": ("If using `c()` inside an argument, use a Python list such as `[1, 2]`."),
         **dict.fromkeys(
             ("l", "f", "d"),
             "pyfixest formulas have no panel lag, lead or difference helpers. "
