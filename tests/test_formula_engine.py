@@ -202,7 +202,7 @@ def test_formula_nulls_mark_invalid_rows():
                 "C(g, reference='a')[T.b]": [False, True, False, True],
                 "C(g)[a]:x": [False, True, True, True],
                 "C(g)[b]:x": [False, True, True, True],
-                "f": [False, False, False, True],
+                "G(f, intercept=true)[group]": [False, False, False, True],
             }
         ),
     )
@@ -220,9 +220,10 @@ def test_formula_fixed_effect_codes_and_term_state_are_stable():
         }
     )
     model = formula.parse("y ~ poly(x, degree=2) | f").fit(data)[0]
-    reordered = model.transform(data.reverse()).frame()
+    reordered = model.transform(data.reverse())
     np.testing.assert_array_equal(
-        reordered["f"].to_numpy(), model.frame()["f"].to_numpy()[::-1]
+        reordered.fixed_effect("f").codes.to_numpy(),
+        model.fixed_effect("f").codes.to_numpy()[::-1],
     )
     column = "poly(x, degree=2, raw=false)[1]"
     other = formula.parse("x ~ 1 + poly(x, degree=2)").fit(data)[0].frame()
@@ -283,9 +284,7 @@ def test_quoted_columns_and_missing_numeric_categories(data):
     assert len(fit.predict(data.iloc[1:4])) == 3
 
 
-@pytest.mark.parametrize(
-    "source", ["y ~ i(group)", "y ~ x | group[x]", "y ~ x | group[[x]]"]
-)
+@pytest.mark.parametrize("source", ["y ~ i(group)"])
 def test_unsupported_syntax_is_explicit(data, source):
     with pytest.raises(NotImplementedError, match="not supported"):
         pf.feols(source, data)
@@ -295,3 +294,129 @@ def test_unsupported_syntax_is_explicit(data, source):
 def test_context_is_rejected(data, context):
     with pytest.raises(NotImplementedError, match="does not support context"):
         pf.feols("y ~ x", data, context=context)
+
+
+@pytest.mark.parametrize(
+    "source",
+    ["y ~ x + [d ~ z] + [x ~ z]", "y ~ x + [d ~ [x ~ z]]", "y ~ x + [d ~ z | group]"],
+)
+def test_unsupported_iv_shapes_are_rejected(data, source):
+    from pyfixest.errors import FormulaSyntaxError
+
+    with pytest.raises(FormulaSyntaxError, match=r"not supported|Only one"):
+        pf.feols(source, data)
+
+
+def test_formula_child_terms_match_parent_terms():
+    """Engine contract behind sharing included instruments with the main equation."""
+    data = pl.DataFrame(
+        {
+            "y": [1.0, 2.0, 3.0, 4.0, 6.0],
+            "x": [1.0, 2.0, 4.0, 3.0, 5.0],
+            "d": [2.0, 1.0, 3.0, 5.0, 4.0],
+            "z": [1.0, 3.0, 2.0, 5.0, 4.0],
+        }
+    )
+    model = formula.parse("y ~ poly(x, degree=2) + [d ~ poly(x, degree=2) + z]").fit(
+        data
+    )[0]
+    child = model.children(formula.Role.Independent)[0]
+    parent = model.select(formula.Role.Independent).frame()
+    instruments = child.select(formula.Role.Independent).frame()
+    for column in (
+        "poly(x, degree=2, raw=false)[1]",
+        "poly(x, degree=2, raw=false)[2]",
+    ):
+        np.testing.assert_array_equal(instruments[column], parent[column])
+    # Provenance, not the label, identifies the child's intercept.
+    assert [
+        column.data.name
+        for column in child.columns(formula.Role.Independent)
+        if not column.term
+    ] == ["Intercept"]
+
+
+@pytest.mark.parametrize("intercept", [True, False])
+@pytest.mark.parametrize("weighted", [False, True])
+def test_native_varying_slopes_match_dense_design(data, intercept, weighted):
+    groups = pd.get_dummies(data.group).to_numpy(dtype=float)
+    design = np.column_stack(
+        [np.ones(len(data)), data.x, groups * data.d.to_numpy()[:, None]]
+    )
+    if intercept:
+        design = np.column_stack([design, groups])
+    weights = data.w.to_numpy() if weighted else np.ones(len(data))
+    expected = np.linalg.lstsq(
+        design * np.sqrt(weights[:, None]), data.y * np.sqrt(weights), rcond=None
+    )[0]
+    effect = "group[d]" if intercept else "group[[d]]"
+    fit = pf.feols(f"y ~ x | {effect}", data, weights="w" if weighted else None)
+    np.testing.assert_allclose(fit.coef().loc["x"], expected[1], atol=1e-9)
+    np.testing.assert_allclose(fit.resid(), data.y - design @ expected, atol=1e-8)
+    assert ("Intercept" in fit.coef().index) is not intercept
+    replay = pf.feols(fit.model.formula, data, weights="w" if weighted else None)
+    np.testing.assert_allclose(replay.coef(), fit.coef(), atol=1e-10)
+
+
+def test_native_encoding_survives_sample_filtering(data):
+    # One group disappears with missing responses; another is a singleton.
+    data["group"] = data.group.astype(str)
+    data.loc[data.group == "0", "y"] = np.nan
+    data.loc[1, "group"] = "singleton"
+    data["second"] = (np.arange(len(data)) % 3).astype(str)
+    fit = pf.feols("y ~ x | group:second", data)
+    retained = data.drop(index=list(fit.model_matrix.dropped_row_index))
+    groups = pd.get_dummies(retained.group + ":" + retained.second).to_numpy(
+        dtype=float
+    )
+    design = np.column_stack([retained.x, groups])
+    expected = design @ np.linalg.lstsq(design, retained.y, rcond=None)[0]
+    np.testing.assert_allclose(
+        fit.predict(retained, atol=1e-12, btol=1e-12), expected, atol=1e-8
+    )
+    recovered = fit.fixef()
+    assert not recovered.empty
+    new = retained.iloc[:3].copy()
+    new.iloc[1, new.columns.get_loc("group")] = "unseen"
+    assert np.isnan(fit.predict(new)[1])
+
+
+def test_native_multiverse_matches_explicit_models(data):
+    fits = pf.feols("y ~ mvsw(x, d)", data).to_list()
+    assert len(fits) == 4
+    for fit in fits:
+        np.testing.assert_allclose(
+            fit.coef(), pf.feols(fit.model.formula, data).coef(), atol=1e-10
+        )
+
+
+@pytest.mark.parametrize(
+    "effect", ["group[d]", "group[[d]]", "group[d, z]", "group + group[[d]]"]
+)
+@pytest.mark.parametrize("weights_type", ["aweights", "fweights"])
+@pytest.mark.parametrize("iv", [False, True])
+def test_native_slopes_preserve_inference_and_sample(data, effect, weights_type, iv):
+    from pyfixest.estimation.api.feols import _feols_formulaic
+
+    data["w"] = np.arange(len(data)) % 3 + 1
+    data.loc[3, "d"] = np.nan
+    data["z2"] = np.random.default_rng(427).normal(size=len(data))
+    source = ("y ~ [x ~ z2]" if iv else "y ~ x") + f" | {effect}"
+    options = dict(weights="w", weights_type=weights_type, vcov={"CRV1": "group"})
+    fit = pf.feols(source, data, **options)
+    reference = _feols_formulaic(source, data, **options)
+    np.testing.assert_allclose(fit.coef(), reference.coef(), atol=1e-8)
+    np.testing.assert_allclose(fit.se(), reference.se(), atol=1e-7)
+    assert (
+        fit.model_matrix.dropped_row_index == reference.model_matrix.dropped_row_index
+    )
+    with pytest.raises(NotImplementedError, match="varying slopes"):
+        fit.predict()
+
+
+def test_native_stepwise_slopes_keep_separate_demeaning_caches(data):
+    fits = pf.feols("y ~ x | sw(group, group[d], group[[d]], group[z])", data)
+    for fit in fits.to_list():
+        single = pf.feols(fit.model.formula, data)
+        np.testing.assert_allclose(fit.coef(), single.coef(), atol=1e-10)
+        np.testing.assert_allclose(fit.se(), single.se(), atol=1e-10)

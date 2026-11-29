@@ -5,7 +5,6 @@ counts, degrees of freedom, and fit statistics of models with `f[z]` and
 `f[[z]]` fixed effects.
 """
 
-# Public feols rejects this syntax; these checks cover the retained Formulaic path.
 from __future__ import annotations
 
 import numpy as np
@@ -84,8 +83,13 @@ def _assert_matches_fixest(fit, fit_r) -> None:
 @pytest.mark.parametrize("weights", [None, "weights"])
 @pytest.mark.parametrize("vcov", VCOVS, ids=str)
 @pytest.mark.parametrize(("fml", "fml_r"), OLS_FORMULAS + IV_FORMULAS)
-def test_varying_slopes_against_fixest(data, fml, fml_r, vcov, weights):
-    fit = formulaic_feols(fml, data=data, vcov=vcov, weights=weights, demeaner=DEMEANER)
+@pytest.mark.parametrize(
+    "estimator", [formulaic_feols, pf.feols], ids=["formulaic", "native"]
+)
+def test_varying_slopes_against_fixest(data, fml, fml_r, vcov, weights, estimator):
+    if estimator is pf.feols:
+        fml = fml.replace("X2**2", "mul(X2, X2)")
+    fit = estimator(fml, data=data, vcov=vcov, weights=weights, demeaner=DEMEANER)
     r_kwargs = {} if weights is None else {"weights": ro.Formula(f"~{weights}")}
     fit_r = fixest.feols(
         ro.Formula(fml_r),

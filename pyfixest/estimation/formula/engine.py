@@ -1,5 +1,10 @@
 """Materialize regression roles with the Rust formula engine.
 
+One native fit materializes the whole model: the IV block is a child formula
+whose dependent role holds the endogenous regressors and whose independent
+role holds the excluded instruments. Column provenance, not column labels,
+identifies intercepts, fixed-effect groupings, and bare input columns.
+
 The adapter relies on behavior of the pinned ``formula`` revision that its
 public API does not document. ``tests/test_formula_engine.py`` checks each
 assumption, so a revision that changes one fails there first:
@@ -10,16 +15,19 @@ assumption, so a revision that changes one fails there first:
   every term emits a column.
 - ``transform`` reuses the fixed-effect codes assigned by ``fit``.
 - A term's fitted state depends only on its own input columns, so equal labels
-  fitted on equal input data hold equal values across specifications.
-- ``Model.formula`` renders a canonical formula: top-level ``+`` separates
-  terms, quoted names keep their backticks, and categorical columns are
-  labelled ``<canonical C() call>[<level>]``.
+  fitted on equal input data hold equal values across specifications, and a
+  child formula's term shares its label and values with the parent's.
+- ``str(Formula)`` renders a canonical formula: top-level ``+`` separates
+  terms, the intercept is the term ``1`` or a trailing ``- 1``, quoted names
+  keep their backticks, and categorical columns are labelled
+  ``<canonical C() call>[<level>]``.
 """
 
 from __future__ import annotations
 
-import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import Any
 
 import formula
@@ -28,13 +36,7 @@ import pandas as pd
 import polars as pl
 
 from pyfixest.errors import IVIdentificationError
-from pyfixest.estimation.formula.linear import (
-    LinearFormula,
-    bare_name,
-    categorical_calls,
-    rhs_terms,
-    split_top_level,
-)
+from pyfixest.estimation.formula.linear import LinearFormula, categorical_calls
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import FixedEffectSpecification
 from pyfixest.estimation.formula.transforms.fixed_effects_encoding import (
@@ -62,64 +64,89 @@ def to_polars(data: pd.DataFrame) -> pl.DataFrame:
     return pl.from_pandas(converted, include_index=False)
 
 
-def _numeric_frame(model: formula.Model) -> pd.DataFrame:
+def _numeric_frame(fit: formula.FittedFormula) -> pd.DataFrame:
     """Preserve missing indicator values as numeric NaNs when crossing to pandas."""
-    frame = model.frame()
+    frame = fit.frame()
     indicators = [name for name, dtype in frame.schema.items() if dtype == pl.Boolean]
     return frame.with_columns(pl.col(indicators).cast(pl.Float64)).to_pandas()
 
 
-def _normalized_specification(
-    main: formula.Model, first: formula.Model | None
-) -> LinearFormula:
-    """Use native canonical terms for model labels and duplicate-step detection."""
-    parts = split_top_level(main.formula, "|")
-    dependent, rhs = split_top_level(parts[0], "~")
-    fixed_effects = parts[1] if len(parts) == 2 else None
-    no_intercept = bool(re.search(r"\s*-\s*1$", rhs))
-    terms = split_top_level(re.sub(r"\s*-\s*1$", "", rhs), "+")
-    endogenous = instruments = None
-    if first is not None:
-        endogenous, first_rhs = split_top_level(
-            split_top_level(first.formula, "|")[0], "~"
-        )
-        terms = [term for term in terms if term != endogenous]
-        instrument_terms = split_top_level(re.sub(r"\s*-\s*1$", "", first_rhs), "+")
-        instruments = (
-            " + ".join(
-                term for term in instrument_terms if term not in terms and term != "1"
-            )
-            or "1"
-        )
-        first_no_intercept = bool(re.search(r"\s*-\s*1$", first_rhs))
-        if fixed_effects is None and first_no_intercept != no_intercept:
-            instruments = (
-                f"{instruments} - 1" if first_no_intercept else f"1 + {instruments}"
-            )
-    exogenous = " + ".join(term for term in terms if term != "1")
-    if "1" in terms and fixed_effects is None:
-        exogenous = f"1 + {exogenous}" if exogenous else "1"
-    if no_intercept and fixed_effects is None:
-        exogenous = f"{exogenous} - 1" if exogenous else "-1"
-    return LinearFormula(
-        dependent, exogenous or "1", fixed_effects, endogenous, instruments
+def _input_names(factor: formula.Factor) -> set[str]:
+    """Name the input columns a factor reads, through nested transforms."""
+    if factor.name is not None:
+        return {factor.name}
+    if factor.transform is None:
+        return set()
+    return set().union(*(_input_names(item) for item in factor.transform.inputs))
+
+
+def _is_bare(column: formula.FormulaColumn) -> bool:
+    """Whether a column passes one input column through unchanged."""
+    if len(column.contributions) != 1:
+        return False
+    contribution = column.contributions[0]
+    factor = contribution.factor
+    return (
+        factor.name is not None
+        and factor.transform is None
+        and contribution.key is None
     )
 
 
 @dataclass(frozen=True)
 class FittedRole:
-    """Retain one native role so prediction reuses its fitted transforms."""
+    """Retain native roles so prediction reuses their fitted transforms.
 
-    model: formula.Model | None
+    Each part is a fitted formula selected to one role. The parts' frames are
+    joined and restricted to ``column_names`` in that order; a column several
+    parts emit is taken once.
+    """
+
+    parts: tuple[tuple[formula.FittedFormula, formula.Role], ...]
     column_names: tuple[str, ...]
     factor_contrasts: dict[str, Any] = field(default_factory=dict)
     transform_state: dict[str, Any] = field(default_factory=dict)
     renames: dict[str, str] = field(default_factory=dict)
-    bare_columns: frozenset[str] = frozenset()
 
     def __deepcopy__(self, memo):
-        """Share read-only fitted state; native transforms return new models."""
+        """Share read-only fitted state; native transforms return new fits."""
         return self
+
+    def formula_columns(self) -> list[formula.FormulaColumn]:
+        """Return the provenance of each retained column, in column order."""
+        by_name = {}
+        for fit, role in self.parts:
+            for column in fit.columns(role):
+                name = self.renames.get(column.data.name, column.data.name)
+                by_name.setdefault(name, column)
+        return [by_name[name] for name in self.column_names]
+
+    @cached_property
+    def bare_columns(self) -> frozenset[str]:
+        """Columns that pass an input column through unchanged."""
+        return frozenset(
+            name
+            for name, column in zip(
+                self.column_names, self.formula_columns(), strict=True
+            )
+            if _is_bare(column)
+        )
+
+    def _frame(
+        self, fits: list[formula.FittedFormula], index: pd.Index
+    ) -> pd.DataFrame:
+        frames = [_numeric_frame(fit) for fit in fits]
+        result = pd.concat(frames, axis=1) if frames else pd.DataFrame()
+        result = result.loc[:, ~result.columns.duplicated()].rename(
+            columns=self.renames
+        )
+        result = result.reindex(columns=list(self.column_names))
+        result.index = index
+        return result
+
+    def fitted_frame(self, index: pd.Index) -> pd.DataFrame:
+        """Return the training-sample columns on the given row index."""
+        return self._frame([fit for fit, _ in self.parts], index)
 
     def get_model_matrix(
         self,
@@ -129,18 +156,17 @@ class FittedRole:
         context: Any = None,
         output: str = "pandas",
     ) -> pd.DataFrame:
-        """Transform new rows with the training model and preserve row positions."""
+        """Transform new rows with the training fit and preserve row positions."""
         if context:
             raise NotImplementedError("The formula engine does not support context.")
         if output != "pandas":
             raise ValueError("Fitted formula roles produce pandas frames.")
-        result = (
-            pd.DataFrame(index=data.index)
-            if self.model is None
-            else _numeric_frame(self.model.transform(to_polars(data)))
+        if not self.parts:
+            return pd.DataFrame(index=data.index)
+        native = to_polars(data)
+        result = self._frame(
+            [fit.transform(native) for fit, _ in self.parts], data.index
         )
-        result.index = data.index
-        result = result.rename(columns=self.renames)
         return result.dropna() if na_action == "drop" else result
 
 
@@ -174,46 +200,84 @@ class FixedEffectLevels:
 
 
 def _role(
-    model: formula.Model, role: formula.Role, data: pd.DataFrame
-) -> tuple[FittedRole, pd.DataFrame]:
+    fit: formula.FittedFormula,
+    role: formula.Role,
+    *,
+    drop: frozenset[str] = frozenset(),
+) -> FittedRole:
+    """Select one native role, leaving out the columns named in ``drop``."""
     try:
-        selected = model.select(role)
+        selected = fit.select(role)
     except KeyError:
-        return FittedRole(None, ()), pd.DataFrame(index=data.index)
-    frame = _numeric_frame(selected)
-    frame.index = data.index
-    bare_columns: frozenset[str] = frozenset()
-    if role != formula.Role.FixedEffect:
-        equation = split_top_level(model.formula, "|")[0]
-        side = split_top_level(equation, "~")[
-            0 if role == formula.Role.Dependent else 1
-        ]
-        calls = categorical_calls(side)
-        if role == formula.Role.Dependent and calls:
-            raise TypeError("The dependent and endogenous variables must be numeric.")
-        for call in calls:
-            # Nulls mark invalid rows only in emitted columns. A C() term with
-            # no column could not mark missing or unseen categories.
-            if not any(f"{call}[" in column for column in frame.columns):
-                raise ValueError(
-                    f"`{call}` encodes no columns: the estimation data contain no "
-                    "level other than its reference. Remove the term or choose "
-                    "another reference."
-                )
-        bare_columns = frozenset(
-            name for term in rhs_terms(side) if (name := bare_name(term)) is not None
-        )
-    if role != formula.Role.FixedEffect:
-        for column in frame:
-            if not pd.api.types.is_numeric_dtype(frame[column]):
+        return FittedRole((), ())
+    names = tuple(
+        column.data.name
+        for column in selected.columns(role)
+        if column.data.name not in drop
+    )
+    return FittedRole(((selected, role),), names)
+
+
+def _join(*roles: FittedRole) -> FittedRole:
+    """Combine roles, taking each column once in first-appearance order."""
+    names = tuple(dict.fromkeys(name for role in roles for name in role.column_names))
+    return FittedRole(tuple(part for role in roles for part in role.parts), names)
+
+
+def _validate(
+    role: FittedRole, frame: pd.DataFrame, data: pd.DataFrame, source: str | None
+) -> None:
+    """Reject non-numeric designs and categorical terms that mark no rows."""
+    for column in frame:
+        if not pd.api.types.is_numeric_dtype(frame[column]):
+            raise TypeError(
+                f"Formula column `{column}` must be numeric; use C() to encode categories."
+            )
+        if column in data and isinstance(data[column].dtype, pd.CategoricalDtype):
+            raise TypeError(f"Use C({column}) explicitly for a categorical regressor.")
+    for call in categorical_calls(source or ""):
+        # Nulls mark invalid rows only in emitted columns. A C() term with
+        # no column could not mark missing or unseen categories.
+        if not any(f"{call}[" in column for column in role.column_names):
+            raise ValueError(
+                f"`{call}` encodes no columns: the estimation data contain no "
+                "level other than its reference. Remove the term or choose "
+                "another reference."
+            )
+
+
+def _reject_categorical_response(role: FittedRole) -> None:
+    for column in role.formula_columns():
+        for contribution in column.contributions:
+            transform = contribution.factor.transform
+            if transform is not None and transform.name == "C":
                 raise TypeError(
-                    f"Formula column `{column}` must be numeric; use C() to encode categories."
+                    "The dependent and endogenous variables must be numeric."
                 )
-            if column in data and isinstance(data[column].dtype, pd.CategoricalDtype):
-                raise TypeError(
-                    f"Use C({column}) explicitly for a categorical regressor."
-                )
-    return FittedRole(selected, tuple(frame.columns), bare_columns=bare_columns), frame
+
+
+def requires_refit_after_permutation(
+    model_spec: Mapping[str, Any], variable: str
+) -> bool:
+    """Whether permuting ``variable`` changes more than its own regressor column.
+
+    The fast randomization-inference solver replaces only a bare main-equation
+    regressor. Any other column built from the variable, such as an
+    interaction, a transform, the response, a fixed effect, or an IV stage,
+    must be rebuilt by refitting.
+    """
+    regressors = model_spec["second_stage"].rhs
+    roles = [
+        role
+        for spec in model_spec.values()
+        for role in ((spec.lhs, spec.rhs) if isinstance(spec, FittedStage) else (spec,))
+    ]
+    for role in roles:
+        for column in role.formula_columns():
+            reads = set().union(*(_input_names(c.factor) for c in column.contributions))
+            if variable in reads and not (role is regressors and _is_bare(column)):
+                return True
+    return False
 
 
 class LinearModelMatrix(ModelMatrix):
@@ -244,16 +308,74 @@ class LinearModelMatrix(ModelMatrix):
                 or not pd.api.types.is_numeric_dtype(data[name])
             ):
                 raise TypeError(f"The {role_name} variable must be numeric.")
-        native_data = to_polars(data)
-        models = formula.parse(specification.second_stage).fit(native_data)
-        if len(models) != 1:
+        fits = formula.parse(specification.source).fit(to_polars(data))
+        if len(fits) != 1:
             raise NotImplementedError(
                 "Expand stepwise specifications before constructing a model matrix."
             )
-        main = models[0]
-        lhs, dependent = _role(main, formula.Role.Dependent, data)
-        rhs, independent = _role(main, formula.Role.Independent, data)
-        fe_spec, fixed_effects = _role(main, formula.Role.FixedEffect, data)
+        main = fits[0]
+        lhs = _role(main, formula.Role.Dependent)
+        exogenous = _role(main, formula.Role.Independent)
+        fe_spec = _role(main, formula.Role.FixedEffect)
+        _reject_categorical_response(lhs)
+        dependent = lhs.fitted_frame(data.index)
+        independent = exogenous.fitted_frame(data.index)
+        _validate(exogenous, independent, data, specification.exogenous)
+
+        rhs = exogenous
+        first_stage = None
+        if specification.is_instrumental_variable:
+            child = main.children(formula.Role.Independent)[0]
+            endog_spec = _role(child, formula.Role.Dependent)
+            _reject_categorical_response(endog_spec)
+            # The main formula sets the intercept of both stages.
+            intercepts = frozenset(
+                column.data.name
+                for column in child.columns(formula.Role.Independent)
+                if not column.term
+            )
+            excluded = _role(child, formula.Role.Independent, drop=intercepts)
+            rhs = _join(exogenous, endog_spec)
+            included = FittedRole(
+                exogenous.parts,
+                tuple(
+                    name
+                    for name in exogenous.column_names
+                    if name not in endog_spec.column_names
+                ),
+            )
+            instrument_spec = _join(included, excluded)
+            first_stage = FittedStage(endog_spec, instrument_spec)
+            independent = rhs.fitted_frame(data.index)
+            instruments = instrument_spec.fitted_frame(data.index)
+            _validate(
+                excluded,
+                instruments[list(excluded.column_names)],
+                data,
+                specification.instruments,
+            )
+            if not set(excluded.column_names) - set(included.column_names):
+                raise IVIdentificationError(
+                    "The instruments add no explanatory power: all instruments are covariates."
+                )
+
+        effects = main.fixed_effects
+        fixed_effects = pd.DataFrame(
+            {effect.codes.name: effect.codes.to_numpy() for effect in effects},
+            index=data.index,
+        )
+        self._model_spec: dict[str, FittedStage | FittedRole] = {
+            "second_stage": FittedStage(lhs, rhs)
+        }
+        frames = [dependent, independent]
+        self._dependent_column_names = list(dependent.columns)
+        self._independent_column_names = list(independent.columns)
+        self._endogenous_column_names = self._instruments_column_names = None
+        self._weights_column_names = self._offset_column_names = None
+        self._fixed_effects_column_names = None
+        self._fixed_effect_specification_by_column = {}
+        self._slope_column_by_term = {}
+        self._drop_intercept = drop_intercept
         if len(fixed_effects.columns):
             renames = {}
             for index, column in enumerate(fixed_effects):
@@ -263,70 +385,63 @@ class LinearModelMatrix(ModelMatrix):
                 renames[column] = name
             fixed_effects = fixed_effects.rename(columns=renames)
             fe_spec = FittedRole(
-                fe_spec.model, tuple(fixed_effects.columns), renames=renames
+                fe_spec.parts, tuple(fixed_effects.columns), renames=renames
             )
-        self._model_spec: dict[str, FittedStage | FittedRole] = {
-            "second_stage": FittedStage(lhs, rhs)
-        }
-        frames = [dependent, independent]
-        self._dependent_column_names = list(dependent.columns)
-        self._independent_column_names = list(independent.columns)
-        self._endogenous_column_names = self._instruments_column_names = None
-        self._weights_column_names = self._offset_column_names = None
-        self._fixed_effects_column_names = list(fixed_effects.columns) or None
-        self._fixed_effect_specification_by_column = {}
-        self._slope_column_by_term = {}
-        self._drop_intercept = drop_intercept
-        if len(fixed_effects.columns):
-            # The normalized native formula preserves quoted lookup names.
-            fe_source = split_top_level(main.formula, "|")[-1]
-            terms = split_top_level(fe_source, "+")
-            for column, term in zip(fixed_effects.columns, terms, strict=True):
-                names = [
-                    part.strip().strip("`").replace("``", "`")
-                    for part in split_top_level(term, ":")
-                ]
+            for column, effect, fitted_term in zip(
+                fixed_effects.columns,
+                effects,
+                main.terms(formula.Role.FixedEffect),
+                strict=True,
+            ):
+                encoding = effect.encoding
+                levels = encoding.levels.to_pandas()
+                levels.index = encoding.codes.to_series().to_numpy()
+                slope_terms = []
+                grouped = fitted_term.factors[0].transform
+                assert grouped is not None
+                for loading, factor in zip(
+                    effect.loadings, grouped.inputs[1:], strict=True
+                ):
+                    term = Term(
+                        [Factor(str(factor), eval_method=Factor.EvalMethod.PYTHON)]
+                    )
+                    slope_terms.append(term)
+                    if term not in self._slope_column_by_term:
+                        name = f"__formula_slope_{len(self._slope_column_by_term)}"
+                        while name in data or name in independent or name in dependent:
+                            name += "_"
+                        self._slope_column_by_term[term] = name
+                        frames.append(
+                            pd.DataFrame({name: loading.to_numpy()}, index=data.index)
+                        )
                 description = FixedEffectSpecification(
                     levels=Term(
                         [
                             Factor(name, eval_method=Factor.EvalMethod.LOOKUP)
-                            for name in names
+                            for name in levels.columns
                         ]
                     ),
-                    intercept=True,
+                    intercept=effect.intercept,
+                    slopes=tuple(slope_terms),
                 )
                 self._fixed_effect_specification_by_column[column] = description
-                codes = fixed_effects[column]
-                first_level = codes.notna() & ~codes.duplicated()
-                levels = data.loc[first_level, names].copy()
-                levels.index = codes.loc[first_level].astype("int64")
                 fe_spec.transform_state[column] = {
                     FIXED_EFFECT_ENCODING_STATE_KEY: FixedEffectLevels(
                         description.name, levels
                     )
                 }
+            self._fixed_effects_column_names = list(fixed_effects.columns)
             self._model_spec["fe"] = fe_spec
             frames.append(fixed_effects)
         self._fixed_effect_specifications = tuple(
             self._fixed_effect_specification_by_column.values()
         )
-        first = None
-        if specification.is_instrumental_variable:
-            first = formula.parse(specification.as_first_stage().second_stage).fit(
-                native_data
-            )[0]
-            endog_spec, endogenous = _role(first, formula.Role.Dependent, data)
-            instrument_spec, instruments = _role(first, formula.Role.Independent, data)
-            self._model_spec["first_stage"] = FittedStage(endog_spec, instrument_spec)
-            self._endogenous_column_names = list(endogenous.columns)
+        if first_stage is not None:
+            self._model_spec["first_stage"] = first_stage
+            self._endogenous_column_names = list(first_stage.lhs.column_names)
             self._instruments_column_names = list(instruments.columns)
-            exogenous_columns = set(independent.columns) - set(endogenous.columns)
-            if not set(instruments.columns) - exogenous_columns:
-                raise IVIdentificationError(
-                    "The instruments add no explanatory power: all instruments are covariates."
-                )
-            frames.extend([endogenous, instruments])
-        self.specification = _normalized_specification(main, first)
+            frames.append(instruments)
+        self.specification = specification
         if weights is not None:
             weight_frame = _get_weights(data, weights).to_frame()
             self._weights_column_names = [weights]

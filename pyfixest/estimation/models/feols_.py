@@ -19,19 +19,18 @@ from pyfixest.core.demean import Preconditioner
 from pyfixest.demeaners import LsmrDemeaner
 from pyfixest.errors import VcovTypeNotSupportedError
 from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
-from pyfixest.estimation.formula.engine import FittedRole, LinearModelMatrix
+from pyfixest.estimation.formula.engine import (
+    FittedRole,
+    LinearModelMatrix,
+    requires_refit_after_permutation,
+)
 from pyfixest.estimation.formula.formulaic_compat import (
     formula_required_variables,
     get_fixed_effect_encoding,
     i_term_columns,
     materialize_model_spec_with_unseen_mask,
 )
-from pyfixest.estimation.formula.linear import (
-    LinearFormula,
-    bare_name,
-    required_variables,
-    rhs_terms,
-)
+from pyfixest.estimation.formula.linear import LinearFormula
 from pyfixest.estimation.formula.model_matrix import (
     ModelMatrix,
     _ModelMatrixKey,
@@ -2306,23 +2305,9 @@ class Feols(ResultAccessorMixin):
         # depends on the assignment.
         parsed_formula = self.model.parsed_formula
         if isinstance(parsed_formula, LinearFormula):
-            sources = [
-                term
-                for term in rhs_terms(parsed_formula.exogenous)
-                if bare_name(term) != resampvar_
-            ]
-            sources += [
-                source
-                for source in (
-                    parsed_formula.dependent,
-                    parsed_formula.fixed_effects_key,
-                    parsed_formula.endogenous,
-                    parsed_formula.instruments,
-                )
-                if source is not None
-            ]
-            requires_refit = any(
-                resampvar_ in required_variables(source) for source in sources
+            assert self.model.model_spec is not None
+            requires_refit = requires_refit_after_permutation(
+                self.model.model_spec, resampvar_
             )
         else:
             other_terms = formulaic.formula.SimpleFormula(

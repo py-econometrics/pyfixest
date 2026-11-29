@@ -69,7 +69,7 @@ def feols(
         block on the right-hand side. Special syntax includes stepwise regressions,
         cumulative stepwise regression, multiple dependent variables via sw(),
         interactions (X1:X2), and interacted fixed effects (fe1:fe2).
-        The formula engine does not yet support i() or varying slopes.
+        The formula engine does not yet support i().
 
     data : DataFrameType
         A pandas or polars dataframe containing the variables in the formula.
@@ -402,7 +402,7 @@ def feols(
     OLS and IV use the Rust `formula` engine. Its built-in transforms include
     `log`, `sqrt`, `exp`, `add`, `sub`, `mul`, `div`, `C`, and `poly`.
     Use `C(group, reference=0)` to choose a categorical reference explicitly.
-    Python expressions, custom context, `i()`, and varying slopes are not
+    Python expressions, custom context, and `i()` are not
     supported on this path. Precompute other transformations in `data`.
 
     After fitting a model via `feols()`, you can use the `predict()` method to
