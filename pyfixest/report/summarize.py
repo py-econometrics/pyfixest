@@ -219,9 +219,6 @@ def etable(
         when `coef_fmt` has no format specifiers), `model_stats`, or `caption`.
         A keyword that `maketables.ETable` does not accept raises a TypeError.
 
-    **kwargs
-        Further keyword arguments are forwarded to `maketables.ETable`.
-
     Returns
     -------
     pandas.DataFrame, great_tables.GT, docx.document.Document, str, or None
