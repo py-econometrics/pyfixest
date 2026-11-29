@@ -34,7 +34,7 @@ The tables below map common Stata (`reg`, `reghdfe`, `ivreghdfe`, `logit`, `ppml
 | Simple OLS | `pf.feols("wage ~ educ + age", data=dat)` | `reg wage educ age` |
 | Categorical regressor | `pf.feols("wage ~ educ + i(treat)", data=dat)` (or `C(treat)`) | `reg wage educ i.treat` |
 | Categorical regressor (reference level) | `pf.feols("wage ~ educ + i(treat, ref=1)", data=dat)` | `reg wage educ ib1.treat` |
-| Fixed effects (iid SEs) | `pf.feols("wage ~ educ | countyfips", data=dat)` | `reghdfe wage educ, absorb(countyfips)` |
+| Fixed effects (iid SEs) | `pf.feols("wage ~ educ | countyfips", data=dat, vcov="iid")` | `reghdfe wage educ, absorb(countyfips) vce(unadjusted)` |
 | Fixed effects (clustered SEs) | `pf.feols("wage ~ educ | countyfips", data=dat, vcov={"CRV1": "countyfips"})` | `reghdfe wage educ, absorb(countyfips) vce(cluster countyfips)` |
 | Observation weights | `pf.feols("wage ~ educ + i(treat)", data=dat, weights="w")` | `reg wage educ i.treat [aw = w]` |
 | Instrumental variables (2SLS) | `pf.feols("wage ~ marr + [educ ~ age] | countyfips", data=dat)` | `ivreghdfe wage marr (educ = age), absorb(countyfips)` |
@@ -60,7 +60,7 @@ Pass `weights_type="fweights"` for Stata frequency weights (`[fw = w]`); analyti
 | Continuous × continuous (full) | `pf.feols("wage ~ educ*age", data=dat)` | `reg wage c.educ##c.age` |
 | Polynomial (single term) | `pf.feols("wage ~ I(age**2)", data=dat)` | `reg wage c.age#c.age` |
 | Polynomial (full) | `pf.feols("wage ~ age + I(age**2)", data=dat)` (or `poly(age, degree=2, raw=True)`) | `reg wage c.age##c.age` |
-| Categorical × categorical (cells) | `pf.feols("wage ~ i(treat, C(hisp))", data=dat)` | `reg wage i.treat#i.hisp` |
+| Categorical × categorical (all level combinations) | `pf.feols("wage ~ i(treat, C(hisp))", data=dat)` | `reg wage i.treat#i.hisp` |
 | Categorical × categorical (nested) | `pf.feols("wage ~ C(treat)/C(hisp)", data=dat)` | `reg wage i.treat i.treat#i.hisp` |
 | Categorical × categorical (full) | `pf.feols("wage ~ C(treat)*C(hisp)", data=dat)` | `reg wage i.treat##i.hisp` |
 | Categorical × continuous (slopes only) | `pf.feols("wage ~ i(treat, age)", data=dat)` (or `C(treat):age`) | `reg wage i.treat#c.age` |
@@ -80,14 +80,14 @@ Pass `weights_type="fweights"` for Stata frequency weights (`[fw = w]`); analyti
 | HAC (Newey-West) | `pf.feols("wage ~ educ", data=dat, vcov="NW", vcov_kwargs={"time_id": "year", "panel_id": "unit", "lag": 2})` | `newey wage educ, lag(2)` (after `xtset unit year`) |
 | HAC (Driscoll-Kraay) | `pf.feols("wage ~ educ", data=dat, vcov="DK", vcov_kwargs={"time_id": "year", "panel_id": "unit", "lag": 2})` | `xtscc wage educ, lag(2)` (after `xtset unit year`) |
 | One-way clustered | `pf.feols("wage ~ educ | countyfips", data=dat, vcov={"CRV1": "countyfips"})` | `reghdfe wage educ, absorb(countyfips) vce(cluster countyfips)` |
-| Two-way clustered | `pf.feols("wage ~ educ | countyfips + year", data=dat, vcov={"CRV1": "countyfips + year"}, ssc=pf.ssc(G_df="conventional"))` | `reghdfe wage educ, absorb(countyfips year) vce(cluster countyfips year)` |
+| Two-way clustered | `pf.feols("wage ~ educ | countyfips + year", data=dat, vcov={"CRV1": "countyfips + year"})` | `reghdfe wage educ, absorb(countyfips year) vce(cluster countyfips year)` |
 | Interacted clustering (emulated) | `pf.feols("wage ~ educ | countyfips:year", data=dat.assign(cy=dat["countyfips"].astype(str) + "_" + dat["year"].astype(str)), vcov={"CRV1": "cy"})` | `reghdfe wage educ, absorb(countyfips#year) vce(cluster countyfips#year)` |
 
-See the sections below for worked examples of `ssc=pf.ssc(k_adj=False)` (HC3) and `ssc=pf.ssc(G_df="conventional")` (two-way clustering).
+See the sections below for worked examples of `ssc=pf.ssc(k_adj=False)` (HC3) and of `ssc=pf.ssc(G_df="conventional")`, which matches two-way clustering in Stata's `reg ..., vce(cluster f1 f2)`.
 
 ## Panel
 
-`pyfixest` does not yet provide built-in formula panel operators (`L.`, `F.`, `D.`). Instead, sort the DataFrame by unit and period (`dat = dat.sort_values(["unit", "year"])`) and construct lagged, lead, or differenced columns before estimation (assuming `xtset unit year` in Stata):
+`pyfixest` does not provide built-in formula panel operators (`L.`, `F.`, `D.`). Instead, sort the DataFrame by unit and period (`dat = dat.sort_values(["unit", "year"])`) and construct lagged, lead, or differenced columns before estimation (assuming `xtset unit year` in Stata):
 
 | Task | `pyfixest` (emulated via pandas) | Stata |
 |---|---|---|
