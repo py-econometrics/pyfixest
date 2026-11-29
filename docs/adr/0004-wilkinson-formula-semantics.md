@@ -20,7 +20,7 @@ the formula.
 - Where a difference changes the fitted model rather than its
   parameterization, the user guide explains it.
 - Python expressions such as `I(...)`, `{...}`, and function calls keep
-  Python's meaning. pyfixest intervenes where an R habit would silently fit
-  a different model: `^` in `I(x^2)` raises, because Python reads it as
-  bitwise XOR. R spellings that already raise an error, such as
+  Python's meaning. R spellings that already raise an error, such as
   `as.factor(x)`, keep their existing error.
+- To prevent an R habit from silently fitting a different model, `^` in
+  Python expressions such as `I(x^2)` raises: Python reads it as bitwise XOR.
