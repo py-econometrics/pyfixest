@@ -68,18 +68,18 @@ def _require_fixed_effect_codes(
 def _validate_unit_interval_float(value: float, name: str) -> None:
 
     if isinstance(value, bool) or not isinstance(value, Real):
-        raise TypeError(f"`{name}` must be a real number.")
+        raise TypeError(f"`{name}` must be a real number; got {value!r}.")
     if value <= 0:
-        raise ValueError(f"`{name}` must be strictly positive.")
+        raise ValueError(f"`{name}` must be strictly positive; got {value!r}.")
     if value >= 1:
-        raise ValueError(f"`{name}` must be less than one.")
+        raise ValueError(f"`{name}` must be less than one; got {value!r}.")
 
 
 def _validate_positive_int(value: int, name: str) -> None:
     if isinstance(value, bool) or not isinstance(value, Integral):
-        raise TypeError(f"`{name}` must be an int.")
+        raise TypeError(f"`{name}` must be an int; got {value!r}.")
     if value <= 0:
-        raise ValueError(f"`{name}` must be strictly positive.")
+        raise ValueError(f"`{name}` must be strictly positive; got {value!r}.")
 
 
 def _get_numba_demean() -> Callable[..., tuple[np.ndarray, bool]]:
@@ -165,9 +165,13 @@ class MapDemeaner(BaseDemeaner):
         BaseDemeaner.__post_init__(self)
         _validate_unit_interval_float(self.fixef_tol, "fixef_tol")
         if not isinstance(self.backend, str):
-            raise TypeError("`backend` must be a string.")
+            raise TypeError(
+                f"MapDemeaner backend must be a string; got {self.backend!r}."
+            )
         if self.backend not in get_args(MapBackend):
-            raise ValueError(f"`backend` must be one of {get_args(MapBackend)}.")
+            raise ValueError(
+                f"`backend` must be one of {get_args(MapBackend)}; got {self.backend!r}."
+            )
 
     def with_tol(self, tol: float | None) -> MapDemeaner:
         """Override the `fixef_tol`, used for IWLS acceleration."""
@@ -300,35 +304,52 @@ class LsmrDemeaner(BaseDemeaner):
     def __post_init__(self) -> None:
         BaseDemeaner.__post_init__(self)
         if not isinstance(self.backend, str):
-            raise TypeError("`backend` must be a string.")
+            raise TypeError(
+                f"LsmrDemeaner backend must be a string; got {self.backend!r}."
+            )
         if self.backend not in get_args(LsmrBackend):
-            raise ValueError(f"`backend` must be one of {get_args(LsmrBackend)}.")
+            raise ValueError(
+                f"`backend` must be one of {get_args(LsmrBackend)}; got {self.backend!r}."
+            )
 
         if not isinstance(self.precision, str):
-            raise TypeError("`precision` must be a string.")
+            raise TypeError(
+                f"LsmrDemeaner precision must be a string; got {self.precision!r}."
+            )
         if self.precision not in get_args(LsmrPrecision):
-            raise ValueError(f"`precision` must be one of {get_args(LsmrPrecision)}.")
+            raise ValueError(
+                f"`precision` must be one of {get_args(LsmrPrecision)}; got {self.precision!r}."
+            )
 
         if not isinstance(self.device, str):
-            raise TypeError("`device` must be a string.")
+            raise TypeError(
+                f"LsmrDemeaner device must be a string; got {self.device!r}."
+            )
         if self.device not in get_args(TorchDevice):
-            raise ValueError(f"`device` must be one of {get_args(TorchDevice)}.")
+            raise ValueError(
+                f"`device` must be one of {get_args(TorchDevice)}; got {self.device!r}."
+            )
         _validate_unit_interval_float(self.fixef_atol, "fixef_atol")
         _validate_unit_interval_float(self.fixef_btol, "fixef_btol")
 
         if not isinstance(self.warn_on_cpu_fallback, bool):
-            raise TypeError("`warn_on_cpu_fallback` must be a bool.")
+            raise TypeError(
+                "`warn_on_cpu_fallback` must be a bool; "
+                f"got {self.warn_on_cpu_fallback!r}."
+            )
         if isinstance(self.preconditioner, Preconditioner):
             if self.backend != "within":
                 raise ValueError(
                     "A Preconditioner can only be reused with `backend='within'`."
                 )
         elif not isinstance(self.preconditioner, str):
-            raise TypeError("`preconditioner` must be a string or a Preconditioner.")
+            raise TypeError(
+                f"preconditioner must be a string or a Preconditioner; got {type(self.preconditioner).__name__}."
+            )
         elif self.preconditioner not in get_args(LsmrPreconditioner):
             raise ValueError(
                 f"`preconditioner` must be one of {get_args(LsmrPreconditioner)} "
-                "or a Preconditioner."
+                f"or a Preconditioner; got {self.preconditioner!r}."
             )
 
         if self.local_size is not None:
@@ -360,7 +381,7 @@ class LsmrDemeaner(BaseDemeaner):
         ----------
         flist : np.ndarray or list[within.Effect]
             Encoded group identifiers, or complete effects containing group
-            codes, intercept flags, and slope covariates. Only the ``within``
+            codes, intercept flags, and varying-slope variables. Only the ``within``
             backend accepts explicit effects; ``torch`` raises ``TypeError``.
         cached_preconditioner : Preconditioner or None, optional
             A preconditioner saved by the caller from an earlier within solve

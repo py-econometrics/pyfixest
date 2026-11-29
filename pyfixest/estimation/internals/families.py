@@ -41,8 +41,9 @@ class GlmFamily:
     Bundles the link function, inverse link, derivative of the link, variance function,
     deviance, initial mu, and dependent-variable validation into a single object.
     `method` names the estimation function in `fit.model.method`.
-    `outcome_bounds` lists the outcome values the inverse link attains only as
-    the linear predictor diverges; outcomes stuck at such a bound are separated.
+    `outcome_bounds` lists the dependent-variable bounds that the inverse link
+    reaches only as the linear predictor diverges. Observations at such a
+    bound can be separated.
     """
 
     name: str
@@ -60,10 +61,26 @@ class GlmFamily:
 
 def _check_y_binary(Y: np.ndarray) -> None:
     Y_unique = np.unique(Y)
-    if len(Y_unique) != 2:
-        raise ValueError("The dependent variable must have two unique values.")
+    if len(Y_unique) < 2:
+        raise ValueError(
+            "The dependent variable must have two unique values. "
+            "Logit and probit need both 0 and 1 in the estimation sample; "
+            f"found only {Y_unique.tolist()!r}. Rows with missing values, rows "
+            "removed by `subset`, and observations dropped for separation are "
+            "excluded before this check. Confirm that the dependent variable contains "
+            "both 0 and 1 after filtering."
+        )
+    if len(Y_unique) > 2:
+        raise ValueError(
+            "The dependent variable must have two unique values. "
+            f"Found {len(Y_unique)} distinct values ({Y_unique[:5].tolist()!r}). "
+            "Logit and probit need a dependent variable coded 0/1."
+        )
     if np.any(~np.isin(Y_unique, [0, 1])):
-        raise ValueError("The dependent variable must be binary (0 or 1).")
+        raise ValueError(
+            "The dependent variable must be binary (0 or 1). "
+            f"Found {Y_unique.tolist()!r}; use a correctly coded 0/1 indicator."
+        )
 
 
 def _check_y_noop(Y: np.ndarray) -> None:
@@ -134,8 +151,13 @@ def _pois_deviance(y: np.ndarray, mu: np.ndarray, weights: np.ndarray | None) ->
 
 
 def _check_y_nonneg(Y: np.ndarray) -> None:
-    if np.any(Y < 0):
-        raise ValueError("The dependent variable must be weakly positive.")
+    negative = int(np.count_nonzero(Y < 0))
+    if negative:
+        raise ValueError(
+            "The dependent variable of a Poisson model must be non-negative; "
+            f"found {negative} negative values on the estimation sample. "
+            "Check the dependent variable before refitting."
+        )
 
 
 def _mu_start_pois(Y: np.ndarray, weights: np.ndarray | None) -> np.ndarray:

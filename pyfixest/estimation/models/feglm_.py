@@ -105,7 +105,6 @@ class Feglm(Feols):
         )
 
         _glm_input_checks(
-            drop_singletons=options.drop_singletons,
             tol=options.tol,
             maxiter=options.maxiter,
         )
@@ -122,14 +121,13 @@ class Feglm(Feols):
         "Prepare model inputs for estimation."
         model_matrix = super().prepare_model_matrix()
 
-        # check for separation
         na_separation: list[int] = []
         if (
             # Families without outcome bounds, such as Gaussian, cannot separate.
             self._family.outcome_bounds
             and model_matrix.fixed_effects is not None
             and self.options.separation_check is not None
-            and self.options.separation_check  # not an empty list
+            and self.options.separation_check
         ):
             na_separation = check_for_separation(
                 Y=model_matrix.dependent,
@@ -149,11 +147,10 @@ class Feglm(Feols):
             )
 
         if na_separation:
-            self._data.drop(na_separation, axis=0, inplace=True)
+            self._data = self._data.drop(na_separation, axis=0)
             model_matrix = model_matrix.without_rows(na_separation, stage="separation")
             self._publish_model_matrix(model_matrix)
 
-            # possible to have dropped fixed effects level due to separation
             counts = self.fixef_counts
             self._n_fe_after_separation = sum(
                 n_levels > 1 and has_intercept
@@ -172,7 +169,7 @@ class Feglm(Feols):
         return replace(counts, n_fe=self._n_fe_after_separation)
 
     def get_fit(self) -> None:
-        "Fit the GLM via IRLS and write results onto self.* attributes."
+        "Fit the GLM via IWLS and write results onto self.* attributes."
         model_matrix = self.model_matrix
         response = model_matrix.dependent.to_numpy()
         design = model_matrix.independent.to_numpy()
@@ -216,8 +213,6 @@ class Feglm(Feols):
         self._coefnames = list(fit.collinearity.coefnames)
         working_state = fit.working_state
         self.working_state = working_state
-        # The prediction view of the same arrays: eta is the linear predictor
-        # (fixed effects and offset included), mu its inverse-link mean.
         self.fitted_values = FittedValues(
             link=working_state.eta, response=working_state.mu
         )
@@ -230,7 +225,7 @@ class Feglm(Feols):
         self.convergence = fit.converged
 
     def _fit_statistics(self) -> FitStatistics:
-        """Compute the deviance of the final IRLS iteration.
+        """Compute the deviance of the final IWLS iteration.
 
         Families with further measures extend this in their subclass.
         """
@@ -242,7 +237,7 @@ class Feglm(Feols):
         return FitStatistics(deviance=deviance)
 
     def _prediction_design(self) -> np.ndarray:
-        """Supply the final IRLS design to the inherited predict() method.
+        """Supply the final IWLS design to the inherited predict() method.
 
         Unlike linear models, GLMs store this coefficient-ordered design in
         working_state. It is not multiplied by square-root working weights.
@@ -319,7 +314,7 @@ class Feglm(Feols):
         weights: np.ndarray,
         tol: float,
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Residualize v and X with current working weights and a reused preconditioner."""
+        """Demean v and X with current working weights and a reused preconditioner."""
         if flist is None:
             return v, X
 
@@ -369,7 +364,7 @@ class Feglm(Feols):
             Can be either "response" (default) or "link".
             If type="response", the output is at the level of the response variable,
             i.e., it is the expected predictor E(Y|X).
-            If "link", the output is at the level of the explanatory variables,
+            If "link", the output is on the scale of the linear predictor,
             i.e., the linear predictor X @ beta.
         atol : Float, default 1e-6
             Stopping tolerance for scipy.sparse.linalg.lsqr().
@@ -410,20 +405,24 @@ class Feglm(Feols):
 
     def _validate_response(self) -> None:
         """Validate the prepared response against the family's constraints."""
-        self._family.check_y(self.model_matrix.dependent.to_numpy())
+        try:
+            self._family.check_y(self.model_matrix.dependent.to_numpy())
+        except ValueError as exc:
+            exc.add_note(f"Dependent variable {self.model.depvar!r}.")
+            raise
 
     def _finalize_fit(self) -> None:
         """Skip the OLS Wald test; GLMs run no Wald test at fit time."""
 
 
-def _glm_input_checks(drop_singletons: bool, tol: float, maxiter: int) -> None:
-    if not isinstance(drop_singletons, bool):
-        raise TypeError("drop_singletons must be logical.")
+def _glm_input_checks(tol: float, maxiter: int) -> None:
     if not isinstance(tol, (int, float)):
-        raise TypeError("tol must be numeric.")
-    if tol <= 0 or tol >= 1:
-        raise AssertionError("tol must be between 0 and 1.")
-    if not isinstance(maxiter, int):
-        raise TypeError("maxiter must be integer.")
+        raise TypeError(f"iwls_tol must be numeric; got {tol!r}.")
+    if not 0 < tol < 1:
+        raise ValueError(
+            f"iwls_tol must be greater than 0 and less than 1; got {tol!r}."
+        )
+    if isinstance(maxiter, bool) or not isinstance(maxiter, int):
+        raise TypeError(f"iwls_maxiter must be an integer; got {maxiter!r}.")
     if maxiter <= 0:
-        raise AssertionError("maxiter must be greater than 0.")
+        raise ValueError(f"iwls_maxiter must be greater than 0; got {maxiter!r}.")

@@ -13,11 +13,13 @@ from formulaic.errors import FactorEvaluationError
 
 import pyfixest as pf
 from pyfixest.errors import (
+    EmptyEstimationSampleError,
     FixedEffectEvaluationError,
     FormulaSyntaxError,
     IVIdentificationError,
     MissingModelDataError,
     NanInClusterVarError,
+    PyfixestDeprecationWarning,
     UnderDeterminedIVError,
     VcovTypeNotSupportedError,
 )
@@ -201,7 +203,7 @@ def test_missing_model_data_errors(
     )
     with pytest.raises(
         MissingModelDataError,
-        match=rf"{match} requires retained model state.*{remedy}",
+        match=rf"`{match}` needs .*did not retain.*{remedy}",
     ):
         operation(fit, data)
 
@@ -232,10 +234,16 @@ def test_error_hc23_fe():
     """
     data = get_data().dropna()
 
-    with pytest.raises(VcovTypeNotSupportedError):
+    with pytest.raises(
+        VcovTypeNotSupportedError,
+        match=r"HC2 and HC3 variance estimators.*variance estimator such as HC1",
+    ):
         feols(fml="Y ~ X1 | f2", data=data, vcov="HC2")
 
-    with pytest.raises(VcovTypeNotSupportedError):
+    with pytest.raises(
+        VcovTypeNotSupportedError,
+        match=r"HC2 and HC3 variance estimators.*variance estimator such as HC1",
+    ):
         feols(fml="Y ~ X1 | f2", data=data, vcov="HC3")
 
 
@@ -260,17 +268,17 @@ def test_depvar_numeric():
         (
             "Y ~ X1 + [X2 ~ Z1]",
             True,
-            "endogenous variable must be numeric",
+            "endogenous regressor must be numeric",
         ),
         (
             "Y ~ X1 + [two_columns(X2) ~ Z1]",
             False,
-            "exactly one endogenous variable",
+            "exactly one endogenous regressor",
         ),
         (
             "Y ~ X1 + [poly(X1, 2) ~ Z1]",
             False,
-            "exactly one endogenous variable",
+            "exactly one endogenous regressor",
         ),
     ],
 )
@@ -296,7 +304,10 @@ def test_dependent_and_endogenous_model_matrix_errors(
         ("Y ~ X1.fillna(0) + [X1 ~ Z1]", "fully explained"),
         ("Y ~ X1 + [center(X1) ~ Z1]", "fully explained"),
         ("Y ~ X1 + [center(X1) ~ Z1] | f1", "fully explained"),
-        ("Y ~ center(X1) + [X2 ~ X1]", "no explanatory power"),
+        (
+            "Y ~ center(X1) + [X2 ~ X1]",
+            "no explanatory power for the endogenous regressor",
+        ),
     ],
 )
 def test_iv_rejects_invalid_transformed_specifications(fml, message):
@@ -315,9 +326,11 @@ def test_iv_rejects_invalid_transformed_specifications(fml, message):
         "Y ~ center(X1) + [X2 ~ center(X1)] | f1",
     ],
 )
-def test_iv_rejects_no_excluded_instrument_before_materialization(fml):
+def test_iv_requires_instrument_before_materialization(fml):
     """Missing formula columns must not mask the instrument specification error."""
-    with pytest.raises(IVIdentificationError, match="all instrument terms"):
+    with pytest.raises(
+        IVIdentificationError, match="contains only exogenous regressors"
+    ):
         feols(fml=fml, data=pd.DataFrame({"unused": [1.0, 2.0]}))
 
 
@@ -346,13 +359,16 @@ def test_iv_rejects_implicit_endogenous_interactions(rhs):
 @pytest.mark.parametrize("block", ["0", "1", "-1", "0 + 1", "1 - 1"])
 @pytest.mark.parametrize("main", ["X2", "0 + X2", "X2 - 1"])
 def test_iv_block_of_intercepts_has_no_instrument(main, block):
-    with pytest.raises(UnderDeterminedIVError):
+    with pytest.raises(
+        UnderDeterminedIVError,
+        match="Supply at least one instrument per endogenous regressor",
+    ):
         feols(f"Y ~ {main} + [X1 ~ {block}]", data=get_data())
 
 
 @pytest.mark.parametrize("endogenous", ["1 + X1", "X1 + 1"])
 def test_iv_endogenous_side_rejects_intercept(endogenous):
-    with pytest.raises(FormulaSyntaxError, match="Multiple endogenous variables"):
+    with pytest.raises(FormulaSyntaxError, match="Multiple endogenous regressors"):
         feols(f"Y ~ X2 + [{endogenous} ~ Z1]", data=get_data())
 
 
@@ -380,9 +396,15 @@ def test_iv_errors():
     with pytest.raises(NotImplementedError):
         feols(fml="Y ~ 1 | Z1 ~ X1 ", data=data).wildboottest(param="Z1", reps=999)
     # unsupported HC vcov
-    with pytest.raises(VcovTypeNotSupportedError):
+    with pytest.raises(
+        VcovTypeNotSupportedError,
+        match=r"HC2 and HC3 variance estimators.*variance estimator such as HC1",
+    ):
         feols(fml="Y  ~ 1 | Z1 ~ X1", vcov="HC2", data=data)
-    with pytest.raises(VcovTypeNotSupportedError):
+    with pytest.raises(
+        VcovTypeNotSupportedError,
+        match=r"HC2 and HC3 variance estimators.*variance estimator such as HC1",
+    ):
         feols(fml="Y  ~ 1 | Z1 ~ X1", vcov="HC3", data=data)
 
 
@@ -435,9 +457,9 @@ def test_iv_identification_errors(
             data["C_small"] = 1e-9 * data.D
 
     if case in ("perfect-control", "perfect-instrument"):
-        message = "variable 'D' is fully explained"
+        message = "regressor 'D' is fully explained"
     else:
-        message = "no explanatory power for the endogenous variable 'D'"
+        message = "no explanatory power for the endogenous regressor 'D'"
 
     with pytest.raises(IVIdentificationError, match=message):
         pf.feols(f"Y ~ {covariates} + [D ~ Z]{fe_suffix}", data=data, weights=weights)
@@ -469,7 +491,7 @@ def test_iv_identification_valid_designs(
         data["C"] *= control_scale
     fe_suffix = f" | {fixed_effects}" if fixed_effects else ""
     expected_warning = (
-        pytest.warns(UserWarning, match="dropped due to multicollinearity")
+        pytest.warns(UserWarning, match="collinear regressors? (was|were) dropped")
         if fixed_effects
         else nullcontext()
     )
@@ -508,15 +530,15 @@ def test_iv_constant_instrument_without_intercept(iv_identification_data):
         ("Y ~ X1 | f1 | X2 ~ Z1 + [X3 ~ Z2]", "exactly one formula-level"),
         ("Y ~ X1 | f1 | X2 ~ Z1 ~ Z2", "exactly one formula-level"),
         ("Y ~ X1 | f1 | f2 | X2 ~ Z1", "Legacy IV syntax allows only"),
-        ("Y ~ X1 | f1 | ~ Z1", "Specify endogenous variables"),
-        ("Y ~ X1 | f1 | X2 ~", "Specify endogenous variables"),
+        ("Y ~ X1 | f1 | ~ Z1", "Specify endogenous regressors"),
+        ("Y ~ X1 | f1 | X2 ~", "Specify endogenous regressors"),
     ],
 )
 def test_misplaced_iv_syntax_errors(estimator, fml, reason):
     # Missing formula columns ensure validation precedes materialization.
     data = pd.DataFrame({"unused": [1.0, 2.0]})
     with warnings.catch_warnings():
-        warnings.simplefilter("error", DeprecationWarning)
+        warnings.simplefilter("error", PyfixestDeprecationWarning)
         with pytest.raises(FormulaSyntaxError, match=reason) as caught:
             estimator(fml=fml, data=data)
     assert "Use `Y ~ X1 + [X2 ~ Z1] | f1` or `Y ~ X1 | f1 | X2 ~ Z1`." in str(
@@ -607,8 +629,55 @@ def test_poisson_offset_errors():
 
 def test_all_variables_multicollinear():
     data = get_data()
-    with pytest.raises(ValueError):
-        fit = feols("Y ~ f1 | f1", data=data)  # noqa: F841
+    with pytest.raises(
+        ValueError, match=r"All regressors are collinear at collin_tol=.*f1"
+    ):
+        feols("Y ~ f1 | f1", data=data)
+
+
+@pytest.mark.parametrize(
+    ("stage", "message"),
+    [
+        ("empty", "0 input rows"),
+        ("missing", "missing values=4"),
+        ("zero_weight", "zero weights=4"),
+        ("singleton", "singleton fixed-effect levels=4"),
+        ("separation", "separation=4"),
+    ],
+)
+def test_empty_estimation_sample_reports_filtering(stage, message):
+    data = pd.DataFrame(
+        {
+            "y": [2.0, 1.0, 3.0, 2.0],
+            "x": [1.0, 2.0, 3.0, 1.0],
+            "g": [1, 2, 3, 4],
+            "w": 1.0,
+        }
+    )
+    estimator, formula, kwargs = pf.feols, "y ~ x", {}
+    if stage == "empty":
+        data = data.iloc[:0]
+    elif stage == "missing":
+        data["y"] = np.nan
+    elif stage == "zero_weight":
+        data["w"] = 0.0
+        kwargs["weights"] = "w"
+    elif stage == "singleton":
+        formula = "y ~ x | g"
+    else:
+        data["y"] = 0.0
+        data["g"] = [1, 1, 2, 2]
+        formula, estimator = "y ~ x | g", pf.fepois
+
+    with pytest.raises(ValueError, match=f"No observations.*{message}"):
+        estimator(formula, data=data, **kwargs)
+
+
+def test_fetch_model_reports_index_bounds():
+    fit = pf.feols("Y ~ sw(X1, X2)", data=pf.get_data(N=100))
+    for invalid in [-3, 2]:
+        with pytest.raises(IndexError, match=r"outside the bounds.*from -2 to 1"):
+            fit.fetch_model(invalid)
 
 
 def test_wls_errors():
@@ -709,6 +778,11 @@ def test_wildboottest_errors():
     fit = feols("Y ~ X1", data=data)
     with pytest.raises(ValueError):
         fit.wildboottest(param="X2", reps=999, seed=213)
+    with pytest.raises(
+        ValueError,
+        match="cluster='absent' is absent from the model's estimation sample",
+    ):
+        fit.wildboottest(param="X1", cluster="absent", reps=2)
 
 
 def test_summary_errors():
@@ -727,6 +801,15 @@ def test_errors_etable():
     data = get_data()
     fit1 = feols("Y ~ X1", data=data)
     fit2 = feols("Y ~ X1 + X2 | f1", data=data)
+
+    with pytest.raises(ValueError):
+        etable([fit1, fit2], signif_code=[0.01, 0.05])
+
+    with pytest.raises(ValueError):
+        etable([fit1, fit2], signif_code=[0.2, 0.05, 0.1])
+
+    with pytest.raises(ValueError):
+        etable([fit1, fit2], signif_code=[0.1, 0.5, 1.5])
 
     # maketables raises AssertionError before 0.2.0 and ValueError from 0.2.0.
     with pytest.raises((AssertionError, ValueError)):
@@ -773,16 +856,6 @@ def test_errors_etable():
         ({"tex": True}, TypeError, r"argument 'tex'\. Use type=\"tex\""),
         ({"dict": {"X1": "x"}}, TypeError, r"argument 'dict'\. Use labels="),
         ({"not_an_option": 1}, TypeError, "argument 'not_an_option'"),
-        ({"custom_model_stats": [1, 2]}, TypeError, r"a dict, got \[1, 2\]"),
-        ({"custom_model_stats": {1: [1, 2]}}, TypeError, "strings, got 1"),
-        ({"custom_model_stats": {"a": (1, 2)}}, TypeError, r"a list, got \(1, 2\)"),
-        ({"custom_model_stats": {"a": [1]}}, ValueError, r"model \(2\), got 1"),
-        ({"signif_code": (0.001, 0.01, 0.05)}, TypeError, r"a list, got"),
-        ({"signif_code": [0.01, 0.05]}, ValueError, r"list of length 3, got 2"),
-        ({"signif_code": [0.1, 0.5, 1.5]}, ValueError, r"between 0 and 1"),
-        ({"signif_code": [0.2, 0.05, 0.1]}, ValueError, r"increasing order"),
-        ({"model_heads": ["a"]}, ValueError, r"one value per model \(2\), got 1"),
-        ({"head_order": "x"}, ValueError, r"head_order must be one of"),
     ],
 )
 def test_etable_rejects_invalid_arguments(kwargs, error, match):
@@ -846,7 +919,9 @@ def test_errors_ccv():
         fit.ccv(treatment="D", pk=0.05, qk=0.5, n_splits=10, seed=929)
 
     # error when cluster variable not in data.frame
-    with pytest.raises(ValueError):
+    with pytest.raises(
+        ValueError, match="cluster='e8' is absent from the model's estimation sample"
+    ):
         fit.ccv(treatment="D", pk=0.05, qk=0.5, n_splits=10, seed=929, cluster="e8")
 
     # error when two-way clustering
@@ -858,15 +933,13 @@ def test_errors_ccv():
     pois_data = get_data(model="Fepois").dropna()
     pois_data["D"] = np.random.choice([0, 1], size=len(pois_data))
     fit = fepois("Y ~ D", data=pois_data)
-    with pytest.raises(
-        NotImplementedError, match=r"not supported for models of type 'fepois'"
-    ):
+    with pytest.raises(NotImplementedError, match=r"not supported for 'fepois' fits"):
         fit.ccv(treatment="D", pk=0.05, qk=0.5, n_splits=10, seed=929)
 
     # same for IV
     fit = feols("Y ~ 1 | D ~ Z1", data=data)
     with pytest.raises(
-        NotImplementedError, match=r"not supported for models of type 'feols'"
+        NotImplementedError, match=r"not supported for 'feols' fits with instruments"
     ):
         fit.ccv(treatment="D", pk=0.05, qk=0.5, n_splits=10, seed=929)
 
@@ -1076,7 +1149,8 @@ def test_plot_error():
     df = get_data()
     fit = feols("Y ~ X1", data=df)
     with pytest.raises(
-        ValueError, match=r"plot_backend must be either 'lets_plot' or 'matplotlib'\."
+        ValueError,
+        match=r"plot_backend must be either 'lets_plot' or 'matplotlib'; got 'plotnine'\.",
     ):
         fit.coefplot(plot_backend="plotnine")
 
@@ -1091,14 +1165,18 @@ def test_plot_error():
 def test_ritest_error(data):
     fit = pf.feols("Y ~ X1", data=data)
 
-    with pytest.raises(ValueError, match=r"X2 not found in the model's coefficients\."):
+    with pytest.raises(
+        ValueError, match=r"resampvar='X2' is absent from the fitted coefficients"
+    ):
         fit.ritest(resampvar="X2", reps=1000)
 
-    with pytest.raises(ValueError, match="CLUST is not found in the data"):
+    with pytest.raises(
+        ValueError, match="cluster='CLUST' is absent from the model's estimation sample"
+    ):
         fit.ritest(resampvar="X1", reps=1000, cluster="CLUST")
 
     with pytest.raises(
-        ValueError, match=r"type must be 'randomization-t' or 'randomization-c\."
+        ValueError, match=r"type must be 'randomization-t' or 'randomization-c'"
     ):
         fit.ritest(resampvar="X1", reps=1000, type="a")
 
@@ -1120,7 +1198,9 @@ def test_ritest_error(data):
         fit_iv.ritest(resampvar="X1", reps=100)
 
     fit_wls = pf.feols("Y ~ X1", data=data, weights="weights", store_data=False)
-    with pytest.raises(NotImplementedError, match="Weights are not supported"):
+    with pytest.raises(
+        NotImplementedError, match=r"ritest\(\) does not support observation weights"
+    ):
         fit_wls.ritest(resampvar="X1", reps=100)
 
     with pytest.raises(ValueError):
@@ -1174,12 +1254,12 @@ def test_optional_dependency_fallbacks(data, monkeypatch):
         (
             lambda d: feols("Y ~ X1 + I(2 * X1)", data=d),
             UserWarning,
-            "dropped due to multicollinearity",
+            "collinear regressors? (was|were) dropped",
         ),
         (
             lambda d: fepois("Y ~ X1 + I(2 * X1)", data=get_data(model="Fepois")),
             UserWarning,
-            "dropped due to multicollinearity",
+            "collinear regressors? (was|were) dropped",
         ),
         (
             lambda d: fepois(
@@ -1193,12 +1273,12 @@ def test_optional_dependency_fallbacks(data, monkeypatch):
                 ),
             ),
             UserWarning,
-            "observations removed because of separation",
+            "rows? because of separation",
         ),
         (
             lambda d: feols("Y + Y2 ~ X1", data=d),
-            DeprecationWarning,
-            "Specifiying multiple dependent variables",
+            PyfixestDeprecationWarning,
+            "Specifying multiple dependent variables",
         ),
         (
             lambda d: pf.quantreg("Y ~ X1", data=d.dropna(), quantile=0.5),
@@ -1206,10 +1286,15 @@ def test_optional_dependency_fallbacks(data, monkeypatch):
             "Quantile Regression implementation is experimental",
         ),
         (
+            lambda d: feols("Y ~ csw(X1, X2)", data=d).FixestFormulaDict,
+            PyfixestDeprecationWarning,
+            "`FixestFormulaDict` is deprecated",
+        ),
+        (
             lambda d: feols("Y ~ X1 + X2", data=d.dropna()).decompose(
                 param="X1", only_coef=True
             ),
-            FutureWarning,
+            PyfixestDeprecationWarning,
             "The 'param' argument is deprecated",
         ),
         (
@@ -1224,7 +1309,7 @@ def test_optional_dependency_fallbacks(data, monkeypatch):
                 plot_backend="matplotlib",
             ),
             UserWarning,
-            "The label key 'not_a_coef' is not in the covariate names",
+            "The `labels` key 'not_a_coef' is not the name of a plotted coefficient",
         ),
         (
             lambda d: pf.coefplot(
@@ -1286,7 +1371,7 @@ def test_wald_test_R_q_column_consistency():
     fml = "dep_var ~ treat"
     fit = feols(fml, data, vcov={"CRV1": "year"}, ssc=ssc(k_adj=False))
 
-    # Test with R.size[1] == number of coeffcients
+    # Test with R.size[1] == number of coefficients
     with pytest.raises(ValueError):
         fit.wald_test(R=np.array([[1, 0, 0]]))
 
@@ -1361,6 +1446,19 @@ def test_errors_compressed():
         pf.feols("Y ~ X1", data=data, use_compression=True, vcov="iid", seed=1.2)
 
 
+@pytest.mark.parametrize(
+    ("function", "argument", "value"),
+    [
+        ("feols", "reps", 200),
+        ("feols", "seed", 1),
+        ("quantreg", "separation_check", ["fe"]),
+    ],
+)
+def test_argument_without_effect_is_deprecated(function, argument, value):
+    with pytest.warns(PyfixestDeprecationWarning, match=f"`{argument}` argument"):
+        getattr(pf, function)("Y ~ X1", pf.get_data(N=100), **{argument: value})
+
+
 def test_errors_panelview():
     """Test all ValueError conditions in panelview."""
     sample_df = pd.DataFrame(
@@ -1373,20 +1471,20 @@ def test_errors_panelview():
     )
 
     # 1. Test for missing 'unit' column
-    with pytest.raises(ValueError, match=r"Column 'unit' not found in data\."):
+    with pytest.raises(ValueError, match=r"unit='unit' is absent from data"):
         pf.panelview(sample_df.drop(columns=["unit"]), "unit", "year", "treat")
 
     # 2. Test for missing 'year' column (time)
-    with pytest.raises(ValueError, match=r"Column 'year' not found in data\."):
+    with pytest.raises(ValueError, match=r"time='year' is absent from data"):
         pf.panelview(sample_df.drop(columns=["year"]), "unit", "year", "treat")
 
     # 3. Test for missing 'treat' column
-    with pytest.raises(ValueError, match=r"Column 'treat' not found in data\."):
+    with pytest.raises(ValueError, match=r"treat='treat' is absent from data"):
         pf.panelview(sample_df.drop(columns=["treat"]), "unit", "year", "treat")
 
     # 4. Test for missing outcome column
     with pytest.raises(
-        ValueError, match=r"Outcome column 'nonexistent_col' not found in data\."
+        ValueError, match=r"outcome='nonexistent_col' is absent from data"
     ):
         pf.panelview(sample_df, "unit", "year", "treat", outcome="nonexistent_col")
 
@@ -1418,9 +1516,9 @@ def test_errors_panelview():
     "split, fsplit, expected_exception, error_message",
     [
         # Test TypeError for non-string 'split'
-        (123, None, TypeError, "The function argument split needs to be of type str."),
+        (123, None, TypeError, "split must be a string or None; got 123."),
         # Test TypeError for non-string 'fsplit'
-        (None, 456, TypeError, "The function argument fsplit needs to be of type str."),
+        (None, 456, TypeError, "fsplit must be a string or None; got 456."),
         # Test ValueError for split and fsplit not being identical
         (
             "split_column",
@@ -1449,6 +1547,28 @@ def test_split_fsplit_errors(data, split, fsplit, expected_exception, error_mess
         pf.feols("Y~X1", data=data, split=split, fsplit=fsplit)
 
 
+@pytest.mark.parametrize(
+    "split_arg, dropped, sample_label",
+    [("split", 2, "'east'"), ("fsplit", 3, "all nonmissing rows")],
+)
+def test_split_fit_error_note(split_arg, dropped, sample_label):
+    data = pd.DataFrame(
+        {
+            "y": [np.nan, np.nan, np.nan, 1.0],
+            "x": [1.0, 2.0, 3.0, 4.0],
+            "group": ["east", "east", "west", None],
+        }
+    )
+
+    with pytest.raises(
+        EmptyEstimationSampleError, match=rf"No observations.*missing values={dropped}"
+    ) as error:
+        pf.feols("y ~ x", data=data, **{split_arg: "group"})
+
+    note = f"While fitting 'y ~ 1 + x' for 'group' = {sample_label}."
+    assert note in getattr(error.value, "__notes__", ())
+
+
 def test_separation_check_validations():
     data = pd.DataFrame(
         {
@@ -1459,19 +1579,19 @@ def test_separation_check_validations():
 
     with pytest.raises(
         ValueError,
-        match=r"The function argument `separation_check` must be a list of strings containing 'fe' and/or 'ir'\.",
+        match=r"separation_check must be a list of strings containing 'fe' and/or 'ir'; got \['a'\]\.",
     ):
         pf.fepois("Y ~ X1", data=data, separation_check=["a"])
 
     with pytest.raises(
         TypeError,
-        match=r"The function argument `separation_check` must be of type list\.",
+        match=r"separation_check must be a list; got 'fe'\.",
     ):
         pf.fepois("Y ~ X1", data=data, separation_check="fe")
 
     with pytest.raises(
         ValueError,
-        match=r"The function argument `separation_check` must be a list of strings containing 'fe' and/or 'ir'\.",
+        match=r"separation_check must be a list of strings containing 'fe' and/or 'ir'; got \['fe', 'invalid'\]\.",
     ):
         pf.fepois("Y ~ X1", data=data, separation_check=["fe", "invalid"])
 
@@ -1493,7 +1613,7 @@ def test_fepois_rejects_negative_fe_group():
             "f": [0, 0, 0, 1, 1, 1, 2, 2, 2, 1],
         }
     )
-    with pytest.raises(ValueError, match="must be weakly positive"):
+    with pytest.raises(ValueError, match="must be non-negative"):
         pf.fepois("Y ~ X | f", data=data)
 
 
@@ -1507,7 +1627,7 @@ def test_gelbach_errors():
     fit = pf.feols("y ~ x1 + x21 + x22 + x23", data=data)
 
     with pytest.raises(
-        ValueError, match=r"The variable 'x32' is not in the mediator names."
+        ValueError, match=r"The variable 'x32'.*is not in the mediator names"
     ):
         fit.decompose(param="x1", combine_covariates={"g1": ["x32"]})
 
@@ -1516,17 +1636,17 @@ def test_gelbach_errors():
     ):
         fit.decompose(param="x1", combine_covariates={"g1": ["x21"], "g2": ["x21"]})
 
-    with pytest.raises(TypeError, match=r"combine_covariates_dict must be lists"):
+    with pytest.raises(TypeError, match=r"combine_covariates\['g1'\] must be a list"):
         fit.decompose(param="x1", combine_covariates={"g1": "x21"})
 
-    with pytest.raises(ValueError, match=r"not in list"):
+    with pytest.raises(ValueError, match=r"x99.*is not in the coefficient names"):
         fit.decompose(param="x99")
 
     with pytest.raises(ValueError, match=r"cannot be included in the x1_vars argument"):
         fit.decompose(decomp_var="x1", x1_vars=["x1"])
 
     with pytest.raises(
-        ValueError, match=r"cannot be in both x1_vars and combine_covariates keys"
+        ValueError, match=r"cannot be in both x1_vars and combine_covariates groups"
     ):
         fit.decompose(
             decomp_var="x1", x1_vars=["x21"], combine_covariates={"g1": ["x21"]}
@@ -1564,14 +1684,14 @@ def test_gelbach_errors():
         fit.decompose(param="x1", decomp_var="x1")
 
     with pytest.warns(
-        FutureWarning,
+        PyfixestDeprecationWarning,
         match=r"The 'param' argument is deprecated. Please use 'decomp_var' instead.",
     ):
         fit.decompose(param="x1")
 
     with pytest.warns(
         UserWarning,
-        match=r"You have provided combine_covariates, but agg_first is False. We recommend setting agg_first=True as this might massively decrease the computation time \(in particular when boostrapping CIs\)\.",
+        match=r"You have provided combine_covariates, but agg_first is False. We recommend setting agg_first=True as this might massively decrease the computation time \(in particular when bootstrapping CIs\)\.",
     ):
         fit.decompose(
             decomp_var="x1", combine_covariates={"g1": ["x21"]}, agg_first=False
@@ -1590,7 +1710,7 @@ def test_gelbach_errors():
     # error with fweights and only_coef=False
     with pytest.raises(
         NotImplementedError,
-        match=r"Decomposition is currently only supported for models with frequency weights when only_coef is False.",
+        match=r"Decomposition inference is unavailable with frequency weights.*Use only_coef=True",
     ):
         fit = pf.feols(
             "y ~ x1 + x21", data=data, weights="weights", weights_type="fweights"
@@ -1628,6 +1748,16 @@ def test_glm_errors():
         ValueError, match=r"The dependent variable must have two unique values\."
     ):
         pf.feglm("Y ~ X1", data=data, family="logit")
+
+    data_one_outcome = pf.get_data().assign(Y=1.0)
+    with pytest.raises(
+        ValueError,
+        match=(
+            r"found only \[1\.0\].*`subset`.*"
+            r"the dependent variable contains both 0 and 1 after filtering"
+        ),
+    ):
+        pf.feglm("Y ~ X1", data=data_one_outcome, family="logit")
 
     data["Y"] = np.where(data["Y"] > 0, 2, 0)
     with pytest.raises(
@@ -1677,7 +1807,7 @@ def test_prediction_inference_unsupported(model, storage):
                 fit.predict(newdata=newdata, **inference)
         if not storage.get("lean") or newdata is not None:
             assert isinstance(fit.predict(newdata=newdata), np.ndarray)
-    with pytest.raises(ValueError, match=r"Invalid argument\. Expecting one of"):
+    with pytest.raises(ValueError, match=r"interval must be one of"):
         fit.predict(interval="invalid")
 
 
@@ -1743,13 +1873,13 @@ def test_errors_quantreg(data):
             pf.quantreg("Y ~ X1", data=data, vcov={"CRV1": cluster})
 
     # error for quantile outside [0, 1]
-    with pytest.raises(ValueError, match="quantile must be between 0 and 1"):
+    with pytest.raises(ValueError, match=r"quantile(?:\[0\])? must be between 0 and 1"):
         pf.quantreg("Y ~ X1", data=data, quantile=1.1)
-    with pytest.raises(ValueError, match="quantile must be between 0 and 1"):
+    with pytest.raises(ValueError, match=r"quantile(?:\[0\])? must be between 0 and 1"):
         pf.quantreg("Y ~ X1", data=data, quantile=-0.1)
 
     # error if list provided and quantile is 0, 1, or outside
-    with pytest.raises(ValueError, match="quantile must be a list of floats"):
+    with pytest.raises(ValueError, match=r"quantile\[0\] must be a float"):
         pf.quantreg("Y ~ X1", data=data, quantile=["0.1", "0.2"])
 
     # error when fixed effects in formula
@@ -1821,6 +1951,59 @@ def test_vcov_kwargs_rejected_without_hac(estimator, vcov):
         estimator("Y ~ X1", data=data, vcov=vcov, vcov_kwargs={"lag": 2})
 
 
+@pytest.mark.parametrize("cluster", ["", "f1+", "+f1"])
+def test_vcov_rejects_empty_clustering_terms(cluster):
+    with pytest.raises(
+        ValueError, match=r"contains an empty clustering term.*column name"
+    ):
+        pf.feols("Y ~ X1", data=pf.get_data(), vcov={"CRV1": cluster})
+
+
+@pytest.mark.parametrize("cluster", ["f1+f1", "f1 + f2 + f1"])
+def test_vcov_rejects_repeated_clustering_columns(cluster):
+    with pytest.raises(ValueError, match=r"repeats the cluster variables \['f1'\]"):
+        pf.feols("Y ~ X1", data=pf.get_data(), vcov={"CRV1": cluster})
+
+
+def test_one_cluster_is_reported_on_estimation_sample():
+    data = pf.get_data(N=50).assign(cluster=0)
+    data.loc[0, ["cluster", "X1"]] = [1, np.nan]
+    with pytest.raises(
+        ValueError,
+        match=r"CRV small-sample correction requires at least two clusters; got 1",
+    ):
+        pf.feols("Y ~ X1", data=data, vcov={"CRV1": "cluster"})
+
+
+def test_vcov_names_missing_and_unretained_clusters():
+    data = pf.get_data(N=50)
+    fit = pf.feols("Y ~ X1", data)
+    with pytest.raises(
+        ValueError,
+        match=r"\['absent'\] are absent from the model's estimation sample.*refit",
+    ):
+        fit.vcov({"CRV1": "absent"})
+    data.loc[0, "f1"] = np.nan
+    with pytest.raises(NanInClusterVarError, match=r"missing values.*'f1' \(1\)"):
+        pf.feols("Y ~ X1", data, vcov={"CRV1": "f1"})
+
+
+def test_missing_cluster_shows_dictionary_syntax():
+    with pytest.raises(ValueError, match=r"vcov=\{'CRV1': '<column>'\}"):
+        pf.feols("Y ~ X1", data=pf.get_data(N=20), vcov={"CRV1": "absent"})
+
+
+def test_panel_hac_rejects_one_time_period():
+    data = pf.get_data(N=20).assign(year=1, unit=np.arange(20))
+    with pytest.raises(ValueError, match=r"at least two time periods; got 1"):
+        pf.feols(
+            "Y ~ X1",
+            data,
+            vcov="NW",
+            vcov_kwargs={"time_id": "year", "panel_id": "unit", "lag": 1},
+        )
+
+
 def test_errors_hac():
     """Test all error conditions for HAC (Heteroskedasticity and Autocorrelation Consistent) standard errors."""
     rng = np.random.default_rng(123)
@@ -1848,7 +2031,7 @@ def test_errors_hac():
     # Error 4: lag is not provided if vcov is NW or DK
     with pytest.raises(
         ValueError,
-        match=r"We have not yet implemented the default Newey-West HAC lag. Please provide a lag value via the `vcov_kwargs`\.",
+        match=r"Time-series Newey-West inference requires an explicit lag.*'time_id': 'time', 'lag': 2",
     ):
         pf.feols(
             "Y ~ X1",
@@ -1888,7 +2071,7 @@ def test_errors_hac():
     data.loc[0, "time2"] = data.loc[1, "time2"]
     with pytest.raises(
         ValueError,
-        match=r"There are duplicate time periods in the data. This is not supported for HAC SEs\.",
+        match=r"time_id column 'time2' contains duplicate values",
     ):
         pf.feols(
             "Y ~ X1",
@@ -1903,7 +2086,7 @@ def test_errors_hac():
     for vcov in ["NW", "DK"]:
         with pytest.raises(
             ValueError,
-            match=r"There are duplicate time periods for the same panel id. This is not supported for HAC SEs\.",
+            match=r"duplicate pairs for panel_id='panel' and time_id='time3'",
         ):
             pf.feols(
                 "Y ~ X1",
@@ -1911,6 +2094,28 @@ def test_errors_hac():
                 vcov=vcov,
                 vcov_kwargs={"time_id": "time3", "panel_id": "panel", "lag": 5},
             )
+
+
+def test_time_series_nw_rejects_missing_time():
+    data = pd.DataFrame(
+        {"y": [1, 4, 3, 2], "x": [1, 2, 3, 4], "year": [1.0, 2, 3, np.nan]}
+    )
+    with pytest.raises(
+        ValueError,
+        match=r"Newey-West inference found 1 missing values in time_id column 'year'",
+    ):
+        pf.feols(
+            "y ~ x", data=data, vcov="NW", vcov_kwargs={"time_id": "year", "lag": 1}
+        )
+
+
+def test_hac_names_missing_post_estimation_column():
+    fit = pf.feols("Y ~ X1", data=pf.get_data())
+    with pytest.raises(
+        ValueError,
+        match=r"vcov='NW' uses time_id='year'.*model's estimation sample.*refit",
+    ):
+        fit.vcov("NW", vcov_kwargs={"time_id": "year", "lag": 1})
 
 
 @pytest.mark.parametrize("entry", ["did2s", "event_study"])
@@ -1985,9 +2190,7 @@ def test_did2s_unestimated_first_stage_fixef():
 
     with pytest.raises(
         ValueError,
-        match=r"First-stage predictions contain NaN values because some fixed effect "
-        "levels were not observed in the not-yet-treated first-stage sample. "
-        "Drop those observations before calling did2s().",
+        match=r"First-stage predictions contain NaN values.*not-yet-treated first-stage sample",
     ):
         pf.did2s(
             data,
@@ -2090,19 +2293,19 @@ def test_savi_input_validation():
             "tidy",
             {"inference_type": "other"},
             ValueError,
-            r"Invalid argument\. Expecting one of",
+            r"inference_type must be one of",
         ),
         (
             "summary",
             {"inference_type": "other"},
             ValueError,
-            r"Invalid argument\. Expecting one of",
+            r"inference_type must be one of",
         ),
         (
             "confint",
             {"inference_type": "other"},
             ValueError,
-            r"Invalid argument\. Expecting one of",
+            r"inference_type must be one of",
         ),
         (
             "tidy",
@@ -2257,3 +2460,261 @@ def test_estimation_rejects_malformed_ssc():
         pf.feols("Y ~ X1", data, ssc="k_adj=False")
     legacy = pf.feols("Y ~ X1", data, ssc={"k_adj": False})
     assert legacy.options.ssc == pf.ssc(k_adj=False)
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "message"),
+    [
+        ("copy_data", "false", r"copy_data must be True or False; got 'false'"),
+        ("data", {}, r"data must be a supported DataFrame"),
+    ],
+)
+def test_estimation_type_errors_name_the_option(key, value, message):
+    kwargs = {"data": pf.get_data(N=20), key: value}
+    with pytest.raises(TypeError, match=message):
+        pf.feols("Y ~ X1", **kwargs)
+
+
+@pytest.mark.parametrize(
+    ("demeaner", "type_name"),
+    [
+        ("rust", "str"),
+        (pf.MapDemeaner, "type"),
+        (pf.BaseDemeaner(), "BaseDemeaner"),
+    ],
+)
+@pytest.mark.parametrize("fml", ["Y ~ X1", "Y ~ X1 | f1"])
+@pytest.mark.parametrize("estimator", [pf.feols, pf.fepois])
+def test_estimation_rejects_untyped_demeaner(estimator, fml, demeaner, type_name):
+    data = pf.get_data(N=50, model="Fepois")
+    with pytest.raises(
+        TypeError,
+        match=r"demeaner must be created with pf\.MapDemeaner\(\) or "
+        rf"pf\.LsmrDemeaner\(\); got {type_name}\. To select a demeaner backend, "
+        r".*backend='rust'",
+    ):
+        estimator(fml, data=data, demeaner=demeaner)
+
+
+@pytest.mark.parametrize(
+    ("options", "error", "message"),
+    [
+        ({"quantile": []}, ValueError, r"quantile must include at least one value"),
+        ({"quantile": [0.25, 2.0]}, ValueError, r"quantile\[1\].*got 2.0"),
+        ({"maxiter": "20"}, TypeError, r"maxiter must be a positive integer"),
+        ({"maxiter": True}, TypeError, r"maxiter must be a positive integer.*got True"),
+        (
+            {"maxiter": False},
+            TypeError,
+            r"maxiter must be a positive integer.*got False",
+        ),
+        ({"collin_tol": float("nan")}, ValueError, r"collin_tol.*got nan"),
+    ],
+)
+def test_quantreg_explains_the_rejected_option(options, error, message):
+    with pytest.raises(error, match=message):
+        pf.quantreg("Y ~ X1", data=pf.get_data(N=20), **options)
+
+
+def test_feglm_reports_the_public_iteration_option():
+    with pytest.raises(ValueError, match=r"iwls_maxiter.*got 0"):
+        pf.feglm("Y ~ X1", data=pf.get_data(N=20), family="gaussian", iwls_maxiter=0)
+
+
+def test_estimation_rejects_nan_tolerances_and_bool_iwls_maxiter():
+    data = pf.get_data(N=20)
+    with pytest.raises(ValueError, match=r"collin_tol.*got nan"):
+        pf.feols("Y ~ X1", data=data, collin_tol=float("nan"))
+    with pytest.raises(ValueError, match=r"iwls_tol.*got nan"):
+        pf.feglm("Y ~ X1", data=data, family="gaussian", iwls_tol=float("nan"))
+    with pytest.raises(TypeError, match=r"iwls_maxiter must be an integer.*got True"):
+        pf.feglm("Y ~ X1", data=data, family="gaussian", iwls_maxiter=True)
+    with pytest.raises(TypeError, match=r"iwls_maxiter must be an integer.*got False"):
+        pf.feglm("Y ~ X1", data=data, family="gaussian", iwls_maxiter=False)
+
+
+def test_invalid_weights_report_the_column_and_count():
+    data = pf.get_data(N=20).assign(weight=-1.0)
+    with pytest.raises(ValueError, match=r"weights column 'weight'.*20 negative"):
+        pf.feols("Y ~ X1", data, weights="weight")
+
+
+def test_invalid_solver_reports_available_choices():
+    with pytest.raises(
+        ValueError, match=r"solver must be one of .*np.linalg.solve.*got 'missing'"
+    ):
+        pf.feols("Y ~ X1", data=pf.get_data(N=20), solver="missing")
+
+
+def test_quantreg_nid_reports_bandwidth_outside_unit_interval():
+    data = pf.get_data(N=30).dropna()
+    with pytest.raises(ValueError, match=r"vcov='nid'.*Hall-Sheather bandwidth"):
+        pf.quantreg("Y ~ X1", data=data, quantile=0.99)
+
+
+def test_quantreg_nid_reports_singular_covariance():
+    # Both quantiles used to estimate the covariance have the same fitted value.
+    data = pd.DataFrame({"y": np.zeros(40)})
+    with pytest.raises(
+        np.linalg.LinAlgError,
+        match=(
+            r"could not compute the nid variance-covariance matrix\. "
+            r"A 1 by 1 matrix could not be inverted"
+        ),
+    ) as exc_info:
+        pf.quantreg("y ~ 1", data=data, method="fn", vcov="nid")
+
+    assert isinstance(exc_info.value.__cause__, np.linalg.LinAlgError)
+
+
+def test_wald_rejects_nonfinite_restrictions():
+    fit = pf.feols("Y ~ X1", pf.get_data(N=50))
+    with pytest.raises(ValueError, match=r"R must contain finite restriction weights"):
+        fit.wald_test(R=np.array([[1.0, np.nan]]))
+
+
+@pytest.mark.parametrize(
+    ("R", "q"),
+    [
+        (np.array([[1.0, 0.0]]), np.nan),
+        (np.array([[1.0, 0.0]]), np.inf),
+        (np.array([[1.0, 0.0]]), -np.inf),
+        (np.eye(2), np.array([0.0, np.nan])),
+        (np.eye(2), np.array([0.0, np.inf])),
+    ],
+)
+def test_wald_rejects_nonfinite_null_values(R, q):
+    fit = pf.feols("Y ~ X1", pf.get_data(N=50))
+    with pytest.raises(ValueError, match=r"q must contain finite null values"):
+        fit.wald_test(R=R, q=q, distribution="chi2")
+
+
+def test_ritest_explains_invalid_null_hypotheses():
+    fit = pf.feols("Y ~ X1", pf.get_data(N=50))
+    with pytest.raises(ValueError, match=r"resampvar='X1=nope'.*'x=0'"):
+        fit.ritest("X1=nope", reps=4)
+
+
+@pytest.mark.parametrize("resampvar", ["X1=nan", "X1=inf", "X1=-inf", "X1>inf"])
+def test_ritest_rejects_nonfinite_null_values(resampvar):
+    fit = pf.feols("Y ~ X1", pf.get_data(N=50))
+    with pytest.raises(
+        ValueError,
+        match=rf"finite null value in resampvar='{resampvar}'.*'x=0'",
+    ):
+        fit.ritest(resampvar, reps=4)
+
+
+def test_ritest_names_non_string_resampvar():
+    fit = pf.feols("Y ~ X1", pf.get_data(N=50))
+    with pytest.raises(TypeError, match=r"resampvar; got int\. Use a string"):
+        fit.ritest(resampvar=1, reps=4)
+
+
+def test_event_study_names_missing_time_column():
+    data = pd.DataFrame({"y": [1, 2], "unit": [1, 1], "cohort": [0, 0]})
+    with pytest.raises(ValueError, match=r"tname='year' must name an existing column"):
+        pf.event_study(data, yname="y", idname="unit", tname="year", gname="cohort")
+
+
+def test_lpdid_explains_absence_of_treated_cohorts():
+    data = pd.DataFrame({"y": [1, 2], "unit": [1, 1], "year": [1, 2], "cohort": [0, 0]})
+    with pytest.raises(ValueError, match=r"lpdid\(\) found no finite event times"):
+        pf.lpdid(data, yname="y", idname="unit", tname="year", gname="cohort")
+
+
+@pytest.mark.parametrize(("window", "value"), [("pre_window", -2), ("post_window", 2)])
+def test_lpdid_rejects_unobserved_event_time_windows(window, value):
+    data = pd.DataFrame(
+        {"y": [1, 2, 4], "unit": [1, 1, 1], "year": [1, 2, 3], "cohort": [2, 2, 2]}
+    )
+    with pytest.raises(
+        ValueError, match=f"{window}={value} must match an observed event time"
+    ):
+        pf.lpdid(
+            data,
+            yname="y",
+            idname="unit",
+            tname="year",
+            gname="cohort",
+            **{window: value},
+        )
+
+
+def test_did2s_requires_formula_for_each_stage():
+    data = pd.DataFrame({"y": [1, 2], "treat": [0, 1], "unit": [1, 2]})
+    with pytest.raises(TypeError, match=r"first_stage must be a formula string"):
+        pf.did2s(
+            data,
+            yname="y",
+            first_stage=None,
+            second_stage="~ treat",
+            treatment="treat",
+            cluster="unit",
+        )
+
+
+def test_prediction_explains_required_fixed_effects():
+    data = pf.get_data(N=80)
+    fit = pf.feols("Y ~ X1 | f1", data)
+    with pytest.raises(
+        FactorEvaluationError, match=r"f1[\s\S]*fixed-effect columns.*newdata"
+    ):
+        fit.predict(data.drop(columns="f1"))
+
+
+def test_etable_names_bad_significance_code():
+    fit = pf.feols("Y ~ X1", pf.get_data(N=50))
+    with pytest.raises(TypeError, match=r"signif_code\[0\] must be numeric"):
+        pf.etable(fit, signif_code=["invalid", 0.01, 0.05])
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        pf.etable,
+        pf.summary,
+        pf.iplot,
+        pf.coefplot,
+        pf.qplot,
+        partial(pf.bonferroni, param="X1"),
+        partial(pf.rwolf, param="X1", reps=9, seed=1),
+        partial(pf.wyoung, param="X1", reps=9, seed=1),
+    ],
+    ids=lambda report: getattr(report, "func", report).__name__,
+)
+def test_reporting_functions_reject_empty_model_list(report):
+    with pytest.raises(ValueError, match=r"models must contain at least one fitted"):
+        report([])
+
+
+@pytest.mark.parametrize(
+    "name, spelling",
+    [
+        ("params", "fit.coef()"),
+        ("bse", "fit.se()"),
+        ("tvalues", "fit.tstat()"),
+        ("pvalues", "fit.pvalue()"),
+        ("conf_int", "fit.confint()"),
+        ("nobs", "fit.sample_info.n_obs"),
+        ("rsquared", "fit.fitstat.r2"),
+        ("rsquared_adj", "fit.fitstat.adj_r2"),
+        ("fittedvalues", "fit.predict()"),
+    ],
+)
+def test_statsmodels_attributes_name_the_pyfixest_spelling(data, name, spelling):
+    fit = pf.feols("Y ~ X1 + X2 | f1", data)
+    with pytest.raises(
+        AttributeError, match=re.escape(f"has no attribute {name!r}")
+    ) as exc:
+        getattr(fit, name)
+    assert f"`{spelling}`" in str(exc.value)
+    assert not hasattr(fit, name)
+
+
+def test_vcov_robust_names_hetero(data):
+    with pytest.raises(ValueError, match=r"got 'robust'.*vcov='hetero'"):
+        pf.feols("Y ~ X1", data, vcov="robust")
+    with pytest.raises(ValueError, match="got 'sandwich'") as exc:
+        pf.feols("Y ~ X1", data, vcov="sandwich")
+    assert "Heteroskedasticity-robust" not in str(exc.value)

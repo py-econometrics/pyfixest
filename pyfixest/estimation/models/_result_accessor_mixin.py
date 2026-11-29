@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
-from pyfixest.errors import EmptyVcovError
+from pyfixest.errors import EmptyVcovError, PyfixestDeprecationWarning
 from pyfixest.estimation.internals.model_state import CoefficientTable
 from pyfixest.estimation.internals.retention import require_retained
 
@@ -130,7 +130,6 @@ class TidyColumnAccessors:
 class ResultAccessorMixin(TidyColumnAccessors):
     """Mixin providing result-accessor methods for fitted models."""
 
-    # Type declarations for attributes provided by the host class (Feols).
     variance_covariance: "VarianceCovariance"
     coeftable: CoefficientTable
     _beta_hat: np.ndarray
@@ -166,7 +165,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
         Notes
         -----
         SAVI currently supports unweighted, non-IV `feols` models without
-        absorbed fixed effects. The covariance estimator must be iid or
+        absorbed fixed effects. The variance estimator must be iid or
         heteroskedasticity robust (`hetero`, `HC1`, `HC2`, or `HC3`). Note that
         for `HC2`/`HC3`, pyfixest's default small-sample correction scales the
         variance by `n / (n - k)` while the R implementation in `avlm` does not.
@@ -197,7 +196,14 @@ class ResultAccessorMixin(TidyColumnAccessors):
         """Compute coefficient-wise SAVI sequential p-values.
 
         The sequential-p-value analogue of `evalue`. See `evalue` for the
-        `mixture_precision` argument and the supported-model restrictions.
+        supported-model restrictions.
+
+        Parameters
+        ----------
+        mixture_precision : float, optional
+            Positive mixture precision fixed before sequential monitoring.
+            Defaults to 1. Use `pyfixest.optimal_mixture_precision()` to
+            minimize confidence-sequence width at a target sample size.
 
         Returns
         -------
@@ -224,7 +230,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
 
     def get_inference(self, alpha: float = 0.05) -> None:
         """
-        Publish `coeftable`, the coefficient table of the current covariance.
+        Publish `coeftable`, the coefficient table under the current variance estimator.
 
         Parameters
         ----------
@@ -252,7 +258,6 @@ class ResultAccessorMixin(TidyColumnAccessors):
         se = np.sqrt(np.diagonal(covariance.vcov))
         tstat = beta_hat / se
         pvalue = dist.pvalue(tstat, covariance.df_t)
-        # fixest_CI_factor: beta +- q(1 - alpha / 2) * se at df_t degrees of freedom
         z_se = dist.crit_val(alpha, covariance.df_t) * se
         self.coeftable = CoefficientTable(
             estimate=beta_hat,
@@ -313,7 +318,8 @@ class ResultAccessorMixin(TidyColumnAccessors):
             )
         if inference_type == "savi":
             raise NotImplementedError(
-                "inference_type='savi' is not available in tidy() yet."
+                "inference_type='savi' is not available in tidy(). "
+                "Use confint(inference_type='savi') for confidence sequences."
             )
 
         ub, lb = 1 - alpha / 2, alpha / 2
@@ -324,7 +330,8 @@ class ResultAccessorMixin(TidyColumnAccessors):
             conf_int = table.conf_int
         except EmptyVcovError:
             warnings.warn(
-                "Empty variance-covariance matrix detected",
+                "Empty variance-covariance matrix detected. This fit estimated no coefficients, "
+                "so tidy() has no coefficient inference to report.",
                 UserWarning,
                 stacklevel=_find_stack_level(),
             )
@@ -350,18 +357,18 @@ class ResultAccessorMixin(TidyColumnAccessors):
         self, inference_type: InferenceType, joint: bool = False
     ) -> InferenceType:
         """Validate `inference_type` and fold the deprecated `joint` flag into it."""
-        _validate_literal_argument(inference_type, InferenceType)
+        _validate_literal_argument(inference_type, InferenceType, name="inference_type")
 
         if joint:
             warnings.warn(
                 "joint=True is deprecated. Use inference_type='simult' instead.",
-                FutureWarning,
+                PyfixestDeprecationWarning,
                 stacklevel=3,
             )
             if inference_type not in ("regular", "simult"):
                 raise ValueError(
                     "joint=True cannot be combined with "
-                    f"inference_type={inference_type!r}."
+                    f"inference_type={inference_type!r}. Remove joint or use inference_type='simult'."
                 )
             inference_type = "simult"
 
@@ -439,7 +446,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
         Notes
         -----
         SAVI currently supports unweighted, non-IV `feols` models without
-        absorbed fixed effects. The covariance estimator must be iid or
+        absorbed fixed effects. The variance estimator must be iid or
         heteroskedasticity robust (`hetero`, `HC1`, `HC2`, or `HC3`). With
         `HC2`/`HC3`, pyfixest's default small-sample correction scales the
         variance by `n / (n - k)`. You need to pass `ssc(k_adj=False)` to reproduce `avlm`,
@@ -506,7 +513,6 @@ class ResultAccessorMixin(TidyColumnAccessors):
                 f"{(1 - alpha / 2) * 100:.1f}%": ub,
             }
         )
-        # df = pd.DataFrame({f"{alpha / 2}%": lb, f"{1-alpha / 2}%": ub})
         df.index = coefnames
 
         return df

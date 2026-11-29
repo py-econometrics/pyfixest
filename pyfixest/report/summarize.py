@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import inspect
+from numbers import Real
 from typing import TYPE_CHECKING
 
 import maketables
@@ -42,12 +43,11 @@ def _get_estimation_method_name(fxst: Feols) -> str:
         return f"quantreg: q = {fxst.options.quantile}"  # type: ignore
     if method in _METHOD_DISPLAY_NAMES:
         return _METHOD_DISPLAY_NAMES[method]
-    raise ValueError(f"Unknown estimation method: {method}")
+    raise ValueError(
+        f"summary() does not support {method!r} fits yet; please report this "
+        "pyfixest bug."
+    )
 
-
-_ETABLE_TYPES = ("df", "md", "html", "gt", "tex", "typst", "docx")
-
-_ETABLE_HEAD_ORDERS = ("dh", "hd", "d", "h", "")
 
 # Pointers for keyword arguments of R's `etable()` that pyfixest spells differently.
 _ETABLE_ARGUMENT_HINTS = {
@@ -123,7 +123,7 @@ def etable(
     Parameters
     ----------
     models : Feols, Fepois, Feiv, FixestMulti, or list
-        A fitted model object, or a list of Feols, Fepois, and Feiv models.
+        A fitted model, or a list of Feols, Fepois, and Feiv models.
         The models to be summarized in the table.
     type : str, optional
         Type of output. Either "df" for pandas DataFrame, "md" for markdown,
@@ -142,7 +142,7 @@ def etable(
         For further available formatting rules, see `maketables.ETable`.
     custom_stats: dict, optional
         A dictionary of custom statistics that can be used in the coef_fmt string to be displayed
-        in the coefficuent cells analogously to "b", "se" etc. The keys are the names of the custom
+        in the coefficient cells analogously to "b", "se" etc. The keys are the names of the custom
         statistics, and the values are lists of lists, where each inner list contains the custom
         statistic values for all coefficients each model.
         Note that "b", "se", "t", or "p" are reserved and cannot be used as keys.
@@ -183,7 +183,7 @@ def etable(
         Whether to show the rows with fixed effects markers. Default is True.
     felabels: dict, optional
         A dictionary to relabel the fixed effects. Only needed if you want to relabel
-        the FE lines with a different label than the one specied for the respective
+        the FE lines with a different label than the one specified for the respective
         variable in the labels dictionary.
         The command is applied after the `keep` and `drop` commands.
     fe_present: str, optional
@@ -254,72 +254,71 @@ def etable(
     """
     _check_etable_kwargs(kwargs)
 
-    if not isinstance(type, str):
-        hint = (
-            " To put several models in one table, pass them as one list: "
-            "pf.etable([fit1, fit2])."
-            if isinstance(type, Feols | FixestMulti)
-            else ""
-        )
-        raise TypeError(
-            f"type must be a string, got a {type.__class__.__name__} object.{hint}"
-        )
-    if type not in _ETABLE_TYPES:
-        valid = ", ".join(repr(t) for t in _ETABLE_TYPES)
-        raise ValueError(f"type must be one of {valid}; got {type!r}.")
+    _check_positional_model_argument("etable", "type", type)
 
     # Apply pyfixest default for signif_code (different from maketables default)
     if signif_code is None:
         signif_code = [0.001, 0.01, 0.05]
 
     if not isinstance(signif_code, list):
-        raise TypeError(f"signif_code must be a list, got {signif_code!r}.")
+        raise TypeError(
+            f"signif_code must be a list of length 3; got {signif_code!r}. "
+            "For example, pass [0.001, 0.01, 0.05]."
+        )
     if len(signif_code) != 3:
         raise ValueError(
-            f"signif_code must be a list of length 3, got {len(signif_code)}: "
-            f"{signif_code!r}."
+            f"signif_code must be a list of length 3; got {len(signif_code)} entries. "
+            "For example, pass [0.001, 0.01, 0.05]."
         )
-    if signif_code:
-        if not all([0 < i < 1 for i in signif_code]):
+    for index, threshold in enumerate(signif_code):
+        if not isinstance(threshold, Real):
+            raise TypeError(f"signif_code[{index}] must be numeric; got {threshold!r}.")
+        if not 0 < threshold < 1:
             raise ValueError(
-                f"All values of signif_code must be between 0 and 1, got "
-                f"{signif_code!r}."
+                f"All values of signif_code must be between 0 and 1, exclusive; "
+                f"got signif_code[{index}]={threshold!r}."
             )
-        if not signif_code[0] < signif_code[1] < signif_code[2]:
-            raise ValueError(
-                f"signif_code must be in increasing order, got {signif_code!r}."
-            )
+    if not signif_code[0] < signif_code[1] < signif_code[2]:
+        raise ValueError(
+            f"signif_code must be in increasing order; got {signif_code!r}. "
+            "For example, pass [0.001, 0.01, 0.05]."
+        )
+
+    formats = ("df", "md", "html", "gt", "tex", "typst", "docx")
+    if type not in formats:
+        raise ValueError(f"etable() type must be one of {formats!r}; got {type!r}.")
 
     models_list = _post_processing_input_checks(models)
+    n_models = len(models_list)
 
-    if model_heads is not None and len(model_heads) != len(models_list):
+    if model_heads is not None and len(model_heads) != n_models:
         raise ValueError(
-            f"model_heads must have one value per model ({len(models_list)}), "
-            f"got {len(model_heads)}: {model_heads!r}."
+            f"model_heads must have the same length as models. Got {len(model_heads)} "
+            f"headings for {n_models} fitted models. Pass one heading per fitted model."
         )
 
-    if head_order not in _ETABLE_HEAD_ORDERS:
-        valid = ", ".join(repr(value) for value in _ETABLE_HEAD_ORDERS)
-        raise ValueError(f"head_order must be one of {valid}; got {head_order!r}.")
+    if head_order not in ("dh", "hd", "d", "h", ""):
+        raise ValueError(
+            f"head_order must be one of 'd', 'h', 'dh', 'hd', ''; got {head_order!r}. "
+            "See https://pyfixest.org/tutorials/regression-tables.html#custom-model-headlines"
+        )
 
     if custom_model_stats is not None:
         if not isinstance(custom_model_stats, dict):
-            raise TypeError(
-                f"custom_model_stats must be a dict, got {custom_model_stats!r}."
-            )
+            raise TypeError("custom_model_stats must map statistic names to lists.")
         for stat, values in custom_model_stats.items():
             if not isinstance(stat, str):
                 raise TypeError(
-                    f"custom_model_stats keys must be strings, got {stat!r}."
+                    f"custom_model_stats keys must be strings; got {stat!r}."
                 )
             if not isinstance(values, list):
                 raise TypeError(
-                    f"custom_model_stats[{stat!r}] must be a list, got {values!r}."
+                    f"custom_model_stats[{stat!r}] must be a list with one value per model."
                 )
-            if len(values) != len(models_list):
+            if len(values) != n_models:
                 raise ValueError(
-                    f"custom_model_stats[{stat!r}] must have one value per model "
-                    f"({len(models_list)}), got {len(values)}: {values!r}."
+                    f"custom_model_stats[{stat!r}] has {len(values)} values for "
+                    f"{n_models} fitted models. Pass one value per fitted model."
                 )
 
     table = maketables.ETable(
@@ -384,7 +383,7 @@ def summary(
     inference_type: InferenceType = "regular",
 ) -> None:
     """
-    Print a summary of estimation results for each estimated model.
+    Print a summary for each fitted model.
 
     For each model, this method prints a header indicating the fixed-effects and the
     dependent variable, followed by a table of coefficient estimates with standard
@@ -393,7 +392,7 @@ def summary(
     Parameters
     ----------
     models : Feols, Fepois, Feiv, FixestMulti, or list
-        A fitted model object, or a list of Feols, Fepois, and Feiv models.
+        A fitted model, or a list of Feols, Fepois, and Feiv models.
     digits : int, optional
         The number of decimal places to round the summary statistics to. Default is 3.
     inference_type : {"regular"}, optional

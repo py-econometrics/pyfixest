@@ -24,12 +24,12 @@ from pyfixest.utils.utils import DegreesOfFreedomCounts, Ssc, get_ssc
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class VcovTerm:
-    """One unadjusted covariance term and, for sandwich estimators, its meat.
+    """One unadjusted variance-covariance contribution and, for sandwich estimators, its meat.
 
     Attributes
     ----------
     vcov : np.ndarray
-        Unadjusted covariance, shape (k, k). Equals ``bread @ meat @ bread``
+        Unadjusted variance-covariance contribution, shape (k, k). Equals ``bread @ meat @ bread``
         when ``meat`` is present.
     meat : np.ndarray or None
         Unadjusted meat, shape (k, k); ``None`` for estimators without a
@@ -63,9 +63,9 @@ class ClusterPrep:
     "Precomputed cluster state shared across the CRV per-cluster loop."
 
     cluster_df: pd.DataFrame
-    cluster_arr_int: np.ndarray  # (N, n_cluster_cols), int-factorized
-    G: list[int]  # cluster counts per column, post ssc["G_df"] adjustment
-    vcov_signs: list[int]  # inclusion-exclusion sign per column
+    cluster_arr_int: np.ndarray
+    G: list[int]
+    vcov_signs: list[int]
     k_fe_nested: int
     n_fe_fully_nested: int
 
@@ -92,7 +92,7 @@ def prepare_cluster_state(
 ) -> ClusterPrep:
     """Build cluster_df, int-factorized cluster array, G, and nested-FE counts."""
     cluster_df = _get_cluster_df(data=data, clustervar=clustervar)
-    _check_cluster_df(cluster_df=cluster_df, data=data)
+    _check_cluster_df(cluster_df=cluster_df)
 
     cluster_df, vcov_signs = _prepare_multiway_clustering(cluster_df=cluster_df)
 
@@ -106,7 +106,12 @@ def prepare_cluster_state(
     n_fe_fully_nested = 0
     if fixef and ssc.k_fixef == "nonnested":
         if fe is None:
-            raise ValueError("`fe` must not be None when `fixef` is specified.")
+            raise ValueError(
+                "ssc(k_fixef='nonnested') needs the fixed-effect values for "
+                f"{list(fixef)!r} to find which fixed effects are nested in the "
+                "clusters, but this fit did not keep them. "
+                "Use ssc(k_fixef='full') or refit the model."
+            )
         k_fe_nested_flag, n_fe_fully_nested = count_fixef_fully_nested_all(
             all_fixef_array=np.array(fixef, dtype=str),
             cluster_colnames=np.array(cluster_df.columns, dtype=str),
@@ -178,32 +183,26 @@ def get_ssc_cluster(
 
 
 def _get_cluster_df(data: pd.DataFrame, clustervar: list[str]):
-    if not data.empty:
-        data_pandas = _narwhals_to_pandas(data)
-        cluster_df = data_pandas[clustervar].copy()
-    else:
-        raise AttributeError(
-            """The input data set needs to be stored in the model object if
-            you call `vcov()` post estimation with a novel cluster variable.
-            Please set the function argument `store_data=True` when calling
-            the regression.
-            """
-        )
-
-    return cluster_df
-
-
-def _check_cluster_df(cluster_df: pd.DataFrame, data: pd.DataFrame):
-    if np.any(cluster_df.isna().any()):
-        raise NanInClusterVarError(
-            "CRV inference not supported with missing values in the cluster variable."
-            "Please drop missing values before running the regression."
-        )
-
-    N = data.shape[0]
-    if cluster_df.shape[0] != N:
+    data_pandas = _narwhals_to_pandas(data)
+    missing = [column for column in clustervar if column not in data_pandas.columns]
+    if missing:
         raise ValueError(
-            "The cluster variable must have the same length as the data set."
+            f"Clustering columns {missing!r} are absent from the model's estimation sample. "
+            "Pass existing columns to vcov() or refit with those columns included."
+        )
+    return data_pandas[clustervar].copy()
+
+
+def _check_cluster_df(cluster_df: pd.DataFrame):
+    missing = cluster_df.isna().sum()
+    missing = missing[missing > 0]
+    if not missing.empty:
+        columns = ", ".join(
+            f"{column!r} ({count})" for column, count in missing.items()
+        )
+        raise NanInClusterVarError(
+            f"Cluster-robust inference found missing values on the estimation sample "
+            f"in {columns}. Check the cluster identifiers and refit with valid values."
         )
 
 
@@ -230,7 +229,10 @@ def _nw_meat_time(scores: np.ndarray, time_arr: np.ndarray, lag: int):
 
 
 def _get_panel_idx(
-    panel_arr: np.ndarray, time_arr: np.ndarray
+    panel_arr: np.ndarray,
+    time_arr: np.ndarray,
+    *,
+    identifier_columns: tuple[str | None, str | None] = (None, None),
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """
     Get indices for each unit. I.e. the first value ("starts") and how many
@@ -252,15 +254,18 @@ def _get_panel_idx(
       panel_arr_sorted : panel variable in sorted order
       time_arr_sorted : time variable in sorted order
     """
-    order = np.lexsort((time_arr, panel_arr))  # sort by panel, then time
+    order = np.lexsort((time_arr, panel_arr))
     p_sorted = panel_arr[order]
     units, starts, counts = np.unique(p_sorted, return_index=True, return_counts=True)
     panel_arr_sorted = panel_arr[order]
     time_arr_sorted = time_arr[order]
     duplicate_mask = (np.diff(panel_arr_sorted) == 0) & (np.diff(time_arr_sorted) == 0)
     if np.any(duplicate_mask):
+        panel_id, time_id = identifier_columns
         raise ValueError(
-            "There are duplicate time periods for the same panel id. This is not supported for HAC SEs."
+            "Panel HAC inference requires one row per panel and time pair. "
+            f"Found duplicate pairs for panel_id={panel_id!r} and time_id={time_id!r} "
+            "on the estimation sample. Check for duplicate rows or verify the identifiers."
         )
     return order, units, starts, counts, panel_arr_sorted, time_arr_sorted
 

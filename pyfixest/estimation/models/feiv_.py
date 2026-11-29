@@ -89,7 +89,7 @@ class Feiv(Feols):
     first_stage : FirstStage
         First-stage regression fitted after second-stage inference: the
         coefficients pi_hat, the fitted values X_hat, the residuals v_hat, the
-        fitted first-stage model, the excluded instruments, and the
+        fitted first-stage model, the instruments, and the
         instrument-strength `diagnostics`.
     _data: pd.DataFrame
         The data frame used in the estimation. None if arguments `lean = True` or
@@ -99,8 +99,8 @@ class Feiv(Feols):
     Raises
     ------
     IVIdentificationError
-        If the exogenous variables and instruments fully explain an
-        endogenous variable, or the instruments add no explanatory power for
+        If the exogenous regressors and instruments fully explain an
+        endogenous regressor, or the instruments add no explanatory power for
         it.
 
     Examples
@@ -127,9 +127,7 @@ class Feiv(Feols):
     details.
     """
 
-    # Set in _fit_first_stage().
     first_stage: FirstStage
-    # Set in get_fit().
     collinearity_instruments: CollinearityCheck
     # Two-stage fit: no single least-squares solve to shortcut.
     _closed_form_ols = False
@@ -150,7 +148,6 @@ class Feiv(Feols):
         anytime_valid_inference=False,
     )
 
-    # Constructor and methods implementation...
     def __init__(
         self,
         FixestFormula: FixestFormula,
@@ -214,7 +211,7 @@ class Feiv(Feols):
         projected_design: NDArray[np.float64],
         sqrt_weights: NDArray[np.float64] | None,
     ) -> None:
-        """Check each endogenous variable's first-stage SSRs.
+        """Check each endogenous regressor's first-stage SSRs.
 
         Runs before structural column selection, which could otherwise drop an
         endogenous regressor.
@@ -230,7 +227,9 @@ class Feiv(Feols):
         if np.any(endogenous_positions < 0):
             raise RuntimeError(
                 "Endogenous variables are missing from the second-stage design: "
-                f"{list(endogenous_names[endogenous_positions < 0])}."
+                f"{list(endogenous_names[endogenous_positions < 0])}. "
+                f"The first-stage terms did not match the main equation for "
+                f"{self.model.model_name!r}. Report this with a minimal formula and data example."
             )
         exogenous_mask = np.ones(projected_design.shape[1], dtype=bool)
         exogenous_mask[endogenous_positions] = False
@@ -273,28 +272,31 @@ class Feiv(Feols):
         ):
             if ssr_i < 1e-10:
                 raise IVIdentificationError(
-                    f"The endogenous variable '{name}' is fully explained by the "
-                    "exogenous variables and instruments."
+                    f"The endogenous regressor '{name}' is fully explained by the "
+                    "exogenous regressors and instruments in the first stage. "
+                    "Check for a duplicate or transformation of the endogenous regressor "
+                    "among those terms. See https://pyfixest.org/tutorials/instrumental-variables.html"
                 )
             if abs(ssr_without_instruments_i - ssr_i) < 1e-10:
                 raise IVIdentificationError(
                     "The instruments add no explanatory power for the endogenous "
-                    f"variable '{name}'."
+                    f"regressor '{name}' in the first stage. Check that the instruments "
+                    "predict this regressor after accounting for exogenous regressors and "
+                    "any fixed effects. See https://pyfixest.org/tutorials/instrumental-variables.html"
                 )
 
     def get_fit(self) -> None:
         """Fit a IV model using a 2SLS estimator."""
         within_data = self._demean()
-        # Drop collinear columns from instruments
         instruments, instrument_collinearity = drop_multicollinear_variables(
             X=within_data.instruments,
             names=self._coefnames_z,
             collin_tol=self.options.collin_tol,
+            matrix="instrument",
         )
         self.collinearity_instruments = instrument_collinearity
         self._coefnames_z = list(instrument_collinearity.coefnames)
 
-        # Project second-stage regressors onto the retained instruments.
         weights = self.observation_weights.values
         sqrt_weights = (
             None if weights is None else np.sqrt(weights.reshape(-1))[:, None]
@@ -314,13 +316,11 @@ class Feiv(Feols):
             sqrt_weights=sqrt_weights,
         )
 
-        # Drop collinear variables in the second stage and update within data
         structural_data = self._drop_multicollinear_within_data(within_data)
         assert isinstance(structural_data, WithinIvData)
         within_data = replace(structural_data, instruments=instruments)
         self._set_within_data(within_data)
 
-        # Fit the second stage
         fit = fit_iv(
             X=within_data.design,
             X_hat=self.collinearity.select(projected_design),
@@ -352,7 +352,7 @@ class Feiv(Feols):
             str(name) for name in self._coefnames_z if name not in exogenous
         )
 
-        # As in fixest, the first stage uses the second stage's rows and options.
+        # The first stage uses the second stage's rows and options.
         model1 = refit(
             self,
             formula=self.model.parsed_formula.as_first_stage(),
@@ -412,30 +412,30 @@ class Feiv(Feols):
             import pandas as pd
             from pyfixest.estimation import feols
 
-            # Set random seed for reproducibility
-            np.random.seed(1)
+            # Seeded generator for reproducibility
+            rng = np.random.default_rng(1)
 
             # Number of observations
             n = 1000
 
             # Simulate the data
             # Instrumental variable
-            z = np.random.binomial(1, 0.5, size=n)
-            z2 = np.random.binomial(1, 0.5, size=n)
+            z = rng.binomial(1, 0.5, size=n)
+            z2 = rng.binomial(1, 0.5, size=n)
 
             # Endogenous variable
-            d = 0.5 * z + 1.5 * z2 + np.random.normal(size=n)
+            d = 0.5 * z + 1.5 * z2 + rng.normal(size=n)
 
             # Control variables
-            c1 = np.random.normal(size=n)
-            c2 = np.random.normal(size=n)
+            c1 = rng.normal(size=n)
+            c2 = rng.normal(size=n)
 
             # Outcome variable
-            y = 1.0 + 1.5 * d + 0.8 * c1 + 0.5 * c2 + np.random.normal(size=n)
+            y = 1.0 + 1.5 * d + 0.8 * c1 + 0.5 * c2 + rng.normal(size=n)
 
             # Cluster variable
-            cluster = np.random.randint(1, 50, size=n)
-            weights = np.random.uniform(1, 3, size=n)
+            cluster = rng.integers(1, 50, size=n)
+            weights = rng.uniform(1, 3, size=n)
 
             # Create a DataFrame
             data = pd.DataFrame({
@@ -467,13 +467,10 @@ class Feiv(Feols):
 
             ```
         """
-        # Set default statistics
         iv_diag_stat = ["f_stat", "effective_f"]
 
-        # Set statistics allowed in the current version
         iv_diag_stat_allowed = ["f_stat", "effective_f"]
 
-        # Check whether there is unsupported statistics.
         if statistics:
             invalid_stats = [
                 stat for stat in statistics if stat not in iv_diag_stat_allowed
@@ -481,8 +478,8 @@ class Feiv(Feols):
 
             if invalid_stats:
                 raise ValueError(
-                    f"Statistics not supported: {invalid_stats}."
-                    f"You should specify from the following list of statistics {iv_diag_stat_allowed}"
+                    f"IV_Diag() received unsupported statistics {invalid_stats!r}. "
+                    f"Pass statistics from {iv_diag_stat_allowed!r}."
                 )
 
             iv_diag_stat += statistics
@@ -573,7 +570,7 @@ class Feiv(Feols):
 
 
 def _instrument_positions(*, model: Feols, instruments: tuple[str, ...]) -> list[int]:
-    """Locate the excluded instruments among the first-stage coefficients."""
+    """Locate the instruments among the first-stage coefficients."""
     coefnames = list(model._coefnames)
     return [coefnames.index(instrument) for instrument in instruments]
 
@@ -581,15 +578,15 @@ def _instrument_positions(*, model: Feols, instruments: tuple[str, ...]) -> list
 def first_stage_f_test(
     *, model: Feols, instrument_positions: list[int]
 ) -> FirstStageDiagnostics:
-    r"""Test that the excluded instruments are jointly irrelevant.
+    r"""Test that the instruments are jointly irrelevant.
 
     Wald test of
 
     H0 : \beta_{z_1} = 0 & ... & \beta_{z_{p_iv}} = 0
-         where z_1, ..., z_{p_iv} are the excluded instruments
+         where z_1, ..., z_{p_iv} are the instruments
     H1 : H0 does not hold
 
-    under the first stage's own covariance estimator, so the statistic is
+    under the first stage's own variance estimator, so the statistic is
     heteroskedasticity- or cluster-robust whenever that estimator is.
 
     Parameters
@@ -597,7 +594,7 @@ def first_stage_f_test(
     model : Feols
         The fitted first-stage model.
     instrument_positions : list[int]
-        Positions of the excluded instruments among `model`'s coefficients.
+        Positions of the instruments among `model`'s coefficients.
 
     Returns
     -------
@@ -627,8 +624,8 @@ def effective_f_statistic(
 ) -> float:
     """Compute the effective F statistic of Olea and Pflueger (2013).
 
-    With the excluded instruments Z on within scale, the first-stage
-    coefficients pi on those instruments, and their covariance Sigma,
+    Given demeaned instruments Z, their first-stage coefficients pi,
+    and the variance-covariance matrix Sigma of those coefficients,
 
         F_eff = pi' Q_zz pi / trace(Sigma Q_zz),   Q_zz = Z' W Z.
 
@@ -638,11 +635,11 @@ def effective_f_statistic(
     Parameters
     ----------
     pi_hat : NDArray[np.float64]
-        First-stage coefficients on the excluded instruments, shape (p_iv,).
+        First-stage coefficients on the instruments, shape (p_iv,).
     instruments_within : NDArray[np.float64]
-        Within-scale excluded instruments, shape (n_rows, p_iv).
+        Within-scale instruments, shape (n_rows, p_iv).
     instrument_vcov : NDArray[np.float64]
-        Heteroskedasticity-robust covariance of `pi_hat`, shape (p_iv, p_iv).
+        Heteroskedasticity-robust variance-covariance matrix of `pi_hat`, shape (p_iv, p_iv).
     weights : NDArray[np.float64] or None
         Observation weights, or `None` for an unweighted fit.
 

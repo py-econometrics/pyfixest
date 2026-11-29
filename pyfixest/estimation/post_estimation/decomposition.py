@@ -15,7 +15,6 @@ from pyfixest.utils.dev_utils import _find_stack_level
 
 _GELBACH_TASK = "The Gelbach decomposition"
 
-# Panel name mappings for consistent API
 PANEL_ALIASES = {
     "levels": "Levels (units)",
     "share_full": "Share of Full Effect",
@@ -94,7 +93,7 @@ class GelbachResults:
             return self.relative_to_direct
         else:
             raise ValueError(
-                f"relative_to must be None, 'explained', or 'direct'. Got {relative_to}"
+                f"relative_to must be None, 'explained', or 'direct'; got {relative_to!r}."
             )
 
 
@@ -105,8 +104,8 @@ class GelbachDecomposition:
 
     Implements the Gelbach (2016) decomposition method to decompose the effect of a
     focal variable into explained and unexplained components. The method
-    compares coefficients from a "short" regression (outcome on treatment) with a
-    "long" regression (outcome on focal variable plus covariates).
+    compares the treatment coefficient across two models. The short model
+    uses treatment alone, and the long model adds the other regressors.
 
     Initial implementation by Apoorva Lal at
     https://gist.github.com/apoorvalal/e7dc9f3e52dcd9d51854b28b3e8a7ba4.
@@ -153,7 +152,6 @@ class GelbachDecomposition:
 
     """
 
-    # Core parameters
     decomp_var: str
     coefnames: list[str]
     depvarname: str
@@ -166,7 +164,6 @@ class GelbachDecomposition:
     atol: float = 1e-6
     btol: float = 1e-6
 
-    # Define attributes initialized post-creation
     cluster_dict: dict[Any, Any] | None = field(init=False, default=None)
     unique_clusters: np.ndarray | None = field(init=False, default=None)
     mask: np.ndarray = field(init=False)
@@ -184,7 +181,7 @@ class GelbachDecomposition:
             else [self.decomp_var, *self.x1_vars]
         )
 
-        # build index for all variables in X1: decomp_var, x1_vars
+        self._check_covariates()
         self.x1_indices = [self.coefnames.index(var) for var in x1_variables]
         self.mask = np.ones(len(self.coefnames), dtype=bool)
         self.mask[self.x1_indices] = False
@@ -193,7 +190,6 @@ class GelbachDecomposition:
             name for name in self.coefnames if self.mask[self.coefnames.index(name)]
         ]
 
-        # Handle clustering setup if cluster_df is provided
         if self.cluster_df is not None and not self.only_coef:
             self.unique_clusters = cast(np.ndarray, self.cluster_df.unique())
             self.cluster_dict = {
@@ -213,12 +209,11 @@ class GelbachDecomposition:
 
         if self.combine_covariates is not None and not self.agg_first:
             warnings.warn(
-                "You have provided combine_covariates, but agg_first is False. We recommend setting agg_first=True as this might massively decrease the computation time (in particular when boostrapping CIs).",
+                "You have provided combine_covariates, but agg_first is False. We recommend setting agg_first=True as this might massively decrease the computation time (in particular when bootstrapping CIs).",
                 UserWarning,
                 stacklevel=_find_stack_level(),
             )
 
-        self._check_covariates()
         self._check_combine_covariates()
         self.combine_covariates_dict = {
             name: list(covariates)
@@ -239,20 +234,22 @@ class GelbachDecomposition:
     def _check_covariates(self):
         if self.decomp_var not in self.coefnames:
             raise ValueError(
-                f"The decomposition variable '{self.decomp_var}' is not in the coefficient names."
+                f"The decomposition variable '{self.decomp_var}' is not in the coefficient names. "
+                "Choose decomp_var from fit.coef().index."
             )
         if self.x1_vars is not None:
             for var in self.x1_vars:
                 if var not in self.coefnames:
                     raise ValueError(
-                        f"The variable '{var}' is not in the coefficient names."
+                        f"The variable '{var}' in x1_vars is not in the coefficient names. "
+                        "Use estimated coefficient names from fit.coef().index."
                     )
         if self.x1_vars is not None and self.decomp_var in self.x1_vars:
             raise ValueError(
-                f"The decomposition variable '{self.decomp_var}' cannot be included in the x1_vars argument."
+                f"The decomposition variable '{self.decomp_var}' cannot be included in the "
+                "x1_vars argument. Pass it only as decomp_var."
             )
 
-        # Check x1_vars don't overlap with combine_covariates keys
         if self.x1_vars is not None and self.combine_covariates is not None:
             combine_values = set(
                 list(itertools.chain.from_iterable(self.combine_covariates.values()))
@@ -261,21 +258,24 @@ class GelbachDecomposition:
             overlap = x1_set & combine_values
             if overlap:
                 raise ValueError(
-                    f"Variables {sorted(overlap)} cannot be in both x1_vars and combine_covariates keys."
+                    f"Variables {sorted(overlap)} cannot be in both x1_vars and combine_covariates "
+                    "groups. Assign each term to the baseline or to a mediator group."
                 )
 
     def _check_combine_covariates(self):
-        # Check that each value in self.combine_covariates_dict is in self.mediator_names
-        for _, values in self.combine_covariates_dict.items():
+        for group, values in self.combine_covariates_dict.items():
             if not isinstance(values, list):
-                raise TypeError("Values in combine_covariates_dict must be lists.")
+                raise TypeError(
+                    f"combine_covariates[{group!r}] must be a list of coefficient names. "
+                    "For example, pass combine_covariates={'group': ['x1', 'x2']}."
+                )
             for v in values:
                 if v not in self.mediator_names:
                     raise ValueError(
-                        f"The variable '{v}' is not in the mediator names."
+                        f"The variable '{v}' in combine_covariates[{group!r}] is not in the mediator "
+                        "names. Choose a coefficient outside decomp_var and x1_vars."
                     )
 
-        # Check for overlap in values between different keys
         all_values = {
             k: set([v] if isinstance(v, str) else v)
             for k, v in self.combine_covariates_dict.items()
@@ -285,7 +285,8 @@ class GelbachDecomposition:
                 if key1 != key2 and values1 & values2:
                     overlap = values1 & values2
                     raise ValueError(
-                        f"Variables {overlap} are in both '{key1}' and '{key2}' groups."
+                        f"Variables {overlap} are in both '{key1}' and '{key2}' groups. "
+                        "Assign each mediator to one group."
                     )
 
     def fit(
@@ -318,7 +319,8 @@ class GelbachDecomposition:
                     self.N = int(N)
                 else:
                     raise ValueError(
-                        "The sum of weights is not an integer, which is not supported with frequency weights."
+                        f"The sum of weights is not an integer (got {N:g}), which is not supported "
+                        "with frequency weights. Check the counts in the weights column."
                     )
             else:
                 self.N = X.shape[0]
@@ -345,7 +347,6 @@ class GelbachDecomposition:
                 self.results,
             ) = results
 
-            # Prepare cluster bootstrap if relevant
             self.X_dict = {}
             self.Y_dict = {}
 
@@ -358,8 +359,6 @@ class GelbachDecomposition:
             return self.results
 
         else:
-            # need to compute X1, X2 in bootstrap sample
-
             X1 = hstack([np.ones((X.shape[0], 1)), X[:, self.x1_indices]])
             X2 = X[:, self.mask]
 
@@ -392,7 +391,6 @@ class GelbachDecomposition:
             delayed(self._bootstrap)(rng=child_rng) for child_rng in tqdm(rng.spawn(B))
         )
 
-        # unpack
         (
             self._bootstrap_absolute_df,
             self._bootstrap_relative_explained_df,
@@ -480,13 +478,11 @@ class GelbachDecomposition:
         "Run the Gelbach decomposition."
         N = X1.shape[0]
 
-        # Compute direct effect
         direct_effect = solve_lsqr(
             A=X1, b=Y, atol=self.atol, btol=self.btol, task=_GELBACH_TASK
         )
         direct_effect_array = np.array([direct_effect[self.decomp_var_in_X1_idx]])
 
-        # Compute beta_full and beta2
         beta_full = solve_lsqr(
             A=X, b=Y, atol=self.atol, btol=self.btol, task=_GELBACH_TASK
         )
@@ -495,7 +491,6 @@ class GelbachDecomposition:
         mediator_effects = {}
 
         if agg_first:
-            # Compute H and Hg
             H = X2.multiply(beta2).tocsc()  # csc better for slicing columns than csr
             Hg = np.zeros((N, len(self.combine_covariates_dict)))
 
@@ -503,7 +498,6 @@ class GelbachDecomposition:
                 variable_idx = [self.mediator_names.index(cov) for cov in covariates]
                 Hg[:, i] = np.sum(H[:, variable_idx], axis=1).flatten()
 
-            # Compute delta
             delta = np.array(
                 [
                     solve_lsqr(A=X1, b=Hg[:, j], task=_GELBACH_TASK)[
@@ -591,7 +585,7 @@ class GelbachDecomposition:
 
         if not self.only_coef:
             if not 0 < alpha < 1:
-                raise ValueError(f"alpha must be in (0, 1). Got {alpha}.")
+                raise ValueError(f"alpha must be in (0, 1); got {alpha!r}.")
             absolute_df = pd.concat(
                 [absolute_df, self._compute_ci(self._bootstrap_absolute_df, alpha)],
                 axis=1,
@@ -738,7 +732,6 @@ class GelbachDecomposition:
         elif panel_name == "Share of Explained Effect":
             summary_data[self.decomp_var]["direct_effect"] = "-"
             summary_data[self.decomp_var]["full_effect"] = "-"
-            # Remove CIs entirely
             if not self.only_coef:
                 summary_data.pop(f"{self.decomp_var}_ci", None)
 
@@ -749,7 +742,6 @@ class GelbachDecomposition:
         df = pd.DataFrame(summary_data).T
         df.columns = ["direct_effect", "full_effect", "explained_effect"]
 
-        # Clean up CI row names
         df.index = pd.Index(["" if name.endswith("_ci") else name for name in df.index])
 
         return df
@@ -795,7 +787,9 @@ class GelbachDecomposition:
         --------
         ```{python}
         import pyfixest as pf
-        data = pf.gelbach_data(nobs=500)
+        from pyfixest.utils.dgps import gelbach_data
+
+        data = gelbach_data(nobs=500)
         fit = pf.feols("y ~ x1 + x21 + x22 + x23", data=data)
         gb = fit.decompose(decomp_var = "x1", x1_vars = ["x21"],reps = 10, nthreads = 1)
         gb.etable()
@@ -805,11 +799,14 @@ class GelbachDecomposition:
 
         ```{python}
         gb.etable(column_heads = ["Full Difference", "Unexplained Difference", "Explained Difference"])
+        ```
         """
         from maketables import MTable
 
         if column_heads is not None and len(column_heads) != 3:
-            raise ValueError("The 'column_heads' parameter must be a list of length 3.")
+            raise ValueError(
+                f"column_heads must be a list of length 3; got {column_heads!r}."
+            )
 
         panels_arg_to_label = PANEL_ALIASES
 
@@ -838,11 +835,10 @@ class GelbachDecomposition:
 
         if panel_heads is not None and len(panel_heads) != len(panel_list):
             raise ValueError(
-                f"The 'panel_heads' parameter must have length {len(panel_list)} to match the number of panels panels. Got {len(panel_heads)}."
+                f"panel_heads must have length {len(panel_list)} to match the number of panels; got {panel_heads!r}."
             )
 
-        # Build formatted DataFrame directly
-        digits = kwargs.get("digits", 3)  # Default to 3 if not specified
+        digits = kwargs.get("digits", 3)
         df = self.tidy(panels="all").round(digits)
         panels_to_include = df["panels"].unique()
 
@@ -950,7 +946,6 @@ class GelbachDecomposition:
             **kwargs,
         )
 
-        # Return based on type parameter
         if output_type == "gt":
             return table.make(type="gt")
         elif output_type == "tex":
@@ -1015,8 +1010,9 @@ class GelbachDecomposition:
         --------
         ```python
         import pyfixest as pf
+        from pyfixest.utils.dgps import gelbach_data
 
-        data = pf.gelbach_data(nobs=500)
+        data = gelbach_data(nobs=500)
         fit = pf.feols("y ~ x1 + x21 + x22 + x23", data=data)
         gb = fit.decompose(decomp_var="x1", only_coef=True)
         # Basic waterfall chart
@@ -1037,10 +1033,8 @@ class GelbachDecomposition:
         """
         from pyfixest.report.visualize_decomposition import create_decomposition_plot
 
-        # Get the decomposition data
         df = self.tidy()
 
-        # Call the standalone plotting function
         create_decomposition_plot(
             decomposition_data=df,
             depvarname=self.depvarname,
@@ -1074,11 +1068,14 @@ def _decompose_arg_check(
 
     if has_weights and weights_type != "fweights":
         raise NotImplementedError(
-            "Decomposition is currently only supported for models with frequency weights."
+            "Decomposition is currently only supported for models with frequency weights "
+            "when weights are supplied. Choose weights_type='fweights' only if your "
+            "weights represent observation counts."
         )
     if has_weights and not only_coef:
         raise NotImplementedError(
-            "Decomposition is currently only supported for models with frequency weights when only_coef is False."
+            "Decomposition inference is unavailable with frequency weights. "
+            "Use only_coef=True to compute the decomposition without inference."
         )
 
     if is_iv:

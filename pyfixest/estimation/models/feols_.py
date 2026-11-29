@@ -11,13 +11,18 @@ from typing import ClassVar, Literal, cast, overload
 import formulaic
 import numpy as np
 import pandas as pd
+from formulaic.errors import FactorEvaluationError
 from scipy.sparse import csc_matrix, diags
 from scipy.stats import t
 from within import Effect
 
 from pyfixest.core.demean import Preconditioner
 from pyfixest.demeaners import LsmrDemeaner
-from pyfixest.errors import VcovTypeNotSupportedError
+from pyfixest.errors import (
+    EmptyEstimationSampleError,
+    PyfixestDeprecationWarning,
+    VcovTypeNotSupportedError,
+)
 from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
 from pyfixest.estimation.formula.formulaic_compat import (
     formula_required_variables,
@@ -50,6 +55,7 @@ from pyfixest.estimation.internals.literals import (
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
     CollinearityCheck,
+    DroppedRowCounts,
     EstimationOptions,
     EstimationSample,
     FittedValues,
@@ -175,9 +181,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         absorbed fixed effects, the `i()` interaction coefficients, and the
         formulaic model specification.
     model_matrix : ModelMatrix
-        Model frames containing the response, regressors, and other model inputs.
+        Model matrix with the dependent variable, regressors, and other model inputs.
     within_data : WithinLinearData
-        Response and regressors after demeaning by fixed effects and removing
+        Dependent variable and regressors after demeaning and removing
         collinear regressor columns, without multiplication by square-root weights.
     _X_is_empty : bool
         Indicates whether the X array is empty.
@@ -199,10 +205,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Level counts of the fixed effects in the estimation sample and the
         counts derived from them for inference.
     sandwich : SandwichComponents
-        Weighted scores, Hessian, and bread of the sandwich covariance, set in
+        Weighted scores, Hessian, and bread of the sandwich variance-covariance matrix, set in
         get_fit().
     _k : int
-        Number of independent variables (or features).
+        Number of regressors.
     capabilities : Capabilities
         Inference and post-estimation features this model class supports.
     _beta_hat : np.ndarray
@@ -213,9 +219,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     _u_hat : np.ndarray
         Residuals of the regression model.
     variance_covariance : VarianceCovariance
-        Covariance estimate published by `vcov()`: the adjusted matrix, the
-        meat where a sandwich exists, small-sample factors, degrees of
-        freedom, and the requested estimator with its cluster variables.
+        The adjusted variance-covariance matrix, sandwich meat when available,
+        adjustment factors, degrees of freedom, variance estimator, and cluster
+        variables published by `vcov()`.
     wald : WaldTest
         Wald test published by `wald_test()`: the statistic of the reference
         distribution used, its p-value, both scalings of the quadratic form,
@@ -251,19 +257,13 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     [Migrating Fitted-Model Attributes](/how-to/migrate-fit-attributes.qmd).
     """
 
-    # Set in get_fit().
     collinearity: CollinearityCheck
     sandwich: SandwichComponents
     fitted_values: FittedValues
-    # Set in _publish_fit_statistics() right after get_fit().
     fitstat: FitStatistics
-    # Set in vcov().
     variance_covariance: VarianceCovariance
-    # Set in wald_test().
     wald: WaldTest
-    # Set in ritest() when store_ritest_statistics is True.
     ritest_statistics: RitestStatistics
-    # Set in fixef().
     fixef_estimates: FixedEffectEstimates
 
     # The fit is a single least-squares solve, so the fast CRV3 jackknife and
@@ -374,6 +374,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
     def prepare_model_matrix(self):
         """Build and retain the canonical formula-derived estimator inputs."""
+        if len(self._data) == 0:
+            self._raise_empty_sample(dropped=DroppedRowCounts())
         model_matrix = create_model_matrix(
             formula=self.model.parsed_formula,
             data=self._data,
@@ -387,14 +389,14 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         # an empty drop still rebuilds the whole frame, so guard it
         if model_matrix.dropped_row_index:
-            self._data.drop(index=list(model_matrix.dropped_row_index), inplace=True)
+            self._data = self._data.drop(index=list(model_matrix.dropped_row_index))
 
         return model_matrix
 
-    # Deliberately untyped: an annotation makes mypy check this body, whose published
-    # attribute types are still transitional or loose; see the typing follow-up.
     def _publish_model_matrix(self, model_matrix):
         """Publish structurally immutable formula, sample, and weight state."""
+        if model_matrix.n_rows == 0:
+            self._raise_empty_sample(dropped=model_matrix.dropped_by_stage)
         self.model_matrix = model_matrix
         independent = model_matrix.independent
         self.model = replace(
@@ -428,6 +430,30 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             dropped_by_stage=model_matrix.dropped_by_stage,
         )
 
+    def _raise_empty_sample(self, *, dropped: DroppedRowCounts) -> None:
+        if dropped.total:
+            stages = {
+                "missing values": dropped.missing,
+                "infinite values": dropped.infinite,
+                "zero weights": dropped.zero_weight,
+                "singleton fixed-effect levels": dropped.singleton,
+                "separation": dropped.separation,
+            }
+            reasons = ", ".join(
+                f"{reason}={count}" for reason, count in stages.items() if count
+            )
+            explanation = (
+                f"Filtering removed all {dropped.total} input rows ({reasons})."
+            )
+            remedy = "Check these inputs before refitting."
+        else:
+            explanation = "The model received 0 input rows."
+            remedy = "Pass data with observations for this model."
+        raise EmptyEstimationSampleError(
+            f"No observations are available for {self.model.model_name!r}. "
+            f"{explanation} {remedy}"
+        )
+
     def _validate_response(self) -> None:
         """Validate estimator-specific response constraints, if any."""
 
@@ -437,7 +463,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         if weights is None:
             return ObservationWeights.unweighted()
 
-        # `weights_type` is validated at the API boundary (estimation/api/utils.py).
         weights_type = cast(WeightsTypeOptions, self.options.weights_type)
         return ObservationWeights.from_values(
             weights.to_numpy().reshape(-1),
@@ -459,7 +484,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         return fixed_effects.to_numpy()
 
     def _demean(self) -> WithinLinearData:
-        """Convert model frames to arrays and residualize them on the fixed effects.
+        """Convert the dependent variable and regressors to arrays and demean them.
 
         The returned arrays are in the units of the data; they are not
         multiplied by square-root weights.
@@ -502,7 +527,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def _drop_multicollinear_within_data(
         self, within_data: WithinLinearData
     ) -> WithinLinearData:
-        """Return within data after the established unweighted rank check."""
+        """Return demeaned data after the established unweighted rank check."""
         design = within_data.design
         if design.shape[1] == 0:
             # Fixed-effects-only model: nothing to check, but the attribute is
@@ -525,7 +550,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         return replace(within_data, design=design)
 
     def _set_within_data(self, within_data: WithinLinearData) -> None:
-        """Publish canonical within data after column selection."""
+        """Publish canonical demeaned data after column selection."""
         self.within_data = within_data
         self._X_is_empty = within_data.design.shape[1] == 0
         self._k = within_data.design.shape[1]
@@ -534,7 +559,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """Return the coefficient-ordered design for the shared predict() method.
 
         Linear and quantile models retain it in within_data. The GLM override
-        reads the corresponding final IRLS design from working_state.
+        reads the corresponding final IWLS design from working_state.
         """
         require_retained(self, "predict", "within_data")
         return self.within_data.design
@@ -614,7 +639,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         self.wald_test()
 
     def _iter_fitted_models(self) -> tuple[Feols, ...]:
-        """Yield this fitted result to the result container."""
+        """Yield this fitted model to the result container."""
         return (self,)
 
     def vcov(
@@ -624,23 +649,22 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         data: DataFrameType | None = None,
     ) -> Feols:
         """
-        Compute covariance matrices for an estimated regression model.
+        Update the variance-covariance matrix of a fitted model.
 
         Parameters
         ----------
         vcov : Union[str, dict[str, str]]
-            A string or dictionary specifying the type of variance-covariance matrix
-            to use for inference.
+            A string or dictionary specifying the variance estimator.
             If a string, it can be one of "iid", "hetero", "HC1", "HC2", "HC3", "NW", "DK".
             If a dictionary, it should have the format {"CRV1": "clustervar"} for
             CRV1 inference or {"CRV3": "clustervar"}
             for CRV3 inference. Note that CRV3 inference is currently not supported
             for IV estimation.
         vcov_kwargs : Optional[dict[str, any]]
-             Additional keyword arguments for the variance-covariance matrix.
+             Additional options for the variance estimator.
         data : Optional[DataFrameType], optional
             No longer supported; passing a frame raises `ValueError`. The
-            covariance matrix uses the estimation sample stored on the model.
+            variance-covariance matrix uses the estimation sample retained by the fitted model.
             This argument will be removed in a future release.
 
         Notes
@@ -658,7 +682,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Examples
         --------
         Updates the variance estimator of a fitted model without refitting it.
-        The model is modified in place and returned.
+        The fitted model is modified in place and returned.
 
         ```{python}
         import pyfixest as pf
@@ -672,7 +696,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         fit.vcov({"CRV1": "f1"}).tidy()
         ```
 
-        See [On Small Sample Corrections](/explanation/ssc.qmd) for how the
+        See [Small-sample corrections](/explanation/ssc.qmd) for how the
         `ssc` adjustments interact with each estimator.
         """
         if data is not None:
@@ -688,11 +712,15 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             exception_type=VcovTypeNotSupportedError,
         )
         spec = VcovSpec.from_user_input(vcov, vcov_kwargs)
+        if self._X_is_empty:
+            # Fixed-effects-only model: no coefficients, so there is no
+            # covariance to compute; estimation skips this step as well.
+            return self
         self._check_vcov_support(spec)
         return self._vcov_from_spec(spec)
 
     def _check_vcov_support(self, spec: VcovSpec) -> None:
-        """Reject a covariance estimator this model cannot compute.
+        """Reject a variance estimator this model cannot compute.
 
         Reads only the model description, options, and capabilities, so the
         estimation pipeline runs it before fitting.
@@ -700,37 +728,48 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         if spec.vcov_type_detail in ("HC2", "HC3"):
             if self.model.has_fixef:
                 raise VcovTypeNotSupportedError(
-                    "HC2 and HC3 inference types are not supported for regressions with fixed effects."
+                    "The HC2 and HC3 variance estimators are not supported for models with fixed effects. "
+                    f"Got vcov={spec.vcov_type_detail!r}. Use an available variance estimator "
+                    "such as HC1 if appropriate."
                 )
             if self.model.is_iv:
                 raise VcovTypeNotSupportedError(
-                    "HC2 and HC3 inference types are not supported for IV regressions."
+                    "The HC2 and HC3 variance estimators are not supported for IV models. "
+                    f"Got vcov={spec.vcov_type_detail!r}. Use an available variance estimator "
+                    "such as HC1 if appropriate."
                 )
         if spec.vcov_type == "CRV":
             if len(spec.clustervar) > 1 and not self.capabilities.multiway_clustering:
                 raise NotImplementedError(
-                    f"Multiway clustering is not (yet) supported for {type(self).__name__} models."
+                    f"Multiway clustering is not supported for {type(self).__name__} models. "
+                    f"Got vcov={spec.vcov_type_detail!r} with columns {spec.clustervar!r}."
                 )
             if spec.vcov_type_detail == "CRV3" and not self.capabilities.crv3_inference:
                 raise VcovTypeNotSupportedError(
-                    f"CRV3 inference is not supported for {self._describe_fits()}."
+                    f"CRV3 inference is not supported for {self._describe_fits()}. "
+                    "Use CRV1 if it is appropriate for the sampling design."
                 )
         if spec.vcov_type == "HAC":
             if not self.capabilities.hac_inference:
                 raise NotImplementedError(
-                    f"HAC inference is not supported for {self._describe_fits()}."
+                    f"HAC inference is not supported for {self._describe_fits()}. "
+                    f"Got vcov={spec.vcov_type_detail!r}. "
+                    "See https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.html"
                 )
             if self.options.has_weights and self.options.weights_type == "fweights":
                 raise NotImplementedError(
-                    "HAC inference (NW, DK) is not supported with `weights_type='fweights'`."
+                    "HAC inference (NW, DK) is not supported with `weights_type='fweights'`. "
+                    f"Got vcov={spec.vcov_type_detail!r}."
                 )
         if spec.vcov_type == "nid":
             raise NotImplementedError(
-                "Only models of type Quantreg support a variance-covariance matrix of type 'nid'."
+                "Only models of type Quantreg support a variance-covariance matrix of type 'nid'. "
+                "Choose a covariance type supported by the fitted estimator. "
+                "See https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.html"
             )
 
     def _vcov_from_spec(self, spec: VcovSpec) -> Feols:
-        """Compute and publish the covariance of a parsed, supported `spec`.
+        """Compute and publish the variance-covariance matrix for `spec`.
 
         `vcov()` parses and checks the user's input first; the estimation
         pipeline passes the spec it parsed before fitting.
@@ -745,8 +784,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         df_t: int | float
         correction: SmallSampleCorrection | ClusterSmallSampleCorrection
         if vcov_type == "CRV":
-            # Only level intercepts can be nested in clusters; fixest counts
-            # every varying-slope coefficient.
+            # Only level intercepts can be nested in clusters; every
+            # varying-slope coefficient counts.
             has_intercept = self.fixef_counts.has_intercept_by_fe
             fixed_effects = self.model_matrix.fixed_effects
             prep = prepare_cluster_state(
@@ -780,14 +819,13 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 ssc_vcov_type, ssc_G = "iid", 1
                 term = self._vcov_iid()
             elif vcov_type == "hetero":
-                # fixest:::vcov_hetero_internal: adj = ifelse(ssc$cluster.adj, n/(n - 1), 1)
                 ssc_vcov_type, ssc_G = "hetero", self.sample_info.n_obs
                 term = self._vcov_hetero(vcov_type_detail=spec.vcov_type_detail)
             elif vcov_type == "HAC":
                 # G is the number of unique time periods T used
                 ssc_vcov_type = "HAC"
-                ssc_G = np.unique(self._data[spec.time_id]).shape[0]
                 term = self._vcov_hac(spec)
+                ssc_G = np.unique(self._data[spec.time_id]).shape[0]
             elif vcov_type == "nid":
                 ssc_vcov_type, ssc_G = "hetero", self.sample_info.n_obs
                 term = self._vcov_nid()
@@ -810,7 +848,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             spec=spec,
             G=G,
         )
-        # update p-value, t-stat, standard error, confint
         self.get_inference()
 
         return self
@@ -876,34 +913,58 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
 
     def _vcov_hac(self, spec: VcovSpec) -> VcovTerm:
-        _data = self._data
+        data = self._data
         time_id, panel_id = spec.time_id, spec.panel_id
-
-        # some data checks on input pandas df
-        # time needs to be numeric or date else we cannot sort by time
-        if not np.issubdtype(_data[time_id], np.number) and not np.issubdtype(
-            _data[time_id], np.datetime64
-        ):
+        detail = cast(HacVcovTypeOptions, spec.vcov_type_detail)
+        for option, column in (("time_id", time_id), ("panel_id", panel_id)):
+            if column is not None and column not in data.columns:
+                raise ValueError(
+                    f"vcov={detail!r} uses {option}={column!r}, which is absent from "
+                    "the model's estimation sample. Pass an existing column or refit with it included."
+                )
+        time = data[time_id]
+        try:
+            sortable = np.issubdtype(time, np.number) or np.issubdtype(
+                time, np.datetime64
+            )
+        except (TypeError, ValueError):
+            sortable = False
+        if not sortable:
             raise ValueError(
-                "The time variable must be numeric or date, else we cannot sort by time."
+                f"vcov={detail!r} needs a numeric or datetime time_id column. "
+                f"Column {time_id!r} has dtype {time.dtype}. Convert it to a "
+                "chronologically ordered numeric or datetime column."
             )
 
-        _time_arr = _data[time_id].to_numpy()
-        _panel_arr = _data[panel_id].to_numpy() if panel_id is not None else None
+        time_arr = time.to_numpy()
+        panel_arr = data[panel_id].to_numpy() if panel_id is not None else None
+        if panel_arr is None and detail == "NW":
+            missing_time = int(pd.isna(time_arr).sum())
+            if missing_time:
+                raise ValueError(
+                    f"Time-series Newey-West inference found {missing_time} missing "
+                    f"values in time_id column {time_id!r} on the estimation sample. "
+                    "Supply a time value for every observation before refitting. "
+                    "See https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.html"
+                )
 
         meat = meat_hac(
             scores=self.sandwich.scores,
-            time_arr=_time_arr,
-            panel_arr=_panel_arr,
+            time_arr=time_arr,
+            panel_arr=panel_arr,
             lag=spec.lag,
-            vcov_type_detail=cast(HacVcovTypeOptions, spec.vcov_type_detail),
+            vcov_type_detail=detail,
+            time_id=time_id,
+            panel_id=panel_id,
         )
         bread = self.sandwich.bread
         return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
 
     def _vcov_nid(self) -> VcovTerm:
         raise NotImplementedError(
-            "Only models of type Quantreg support a variance-covariance matrix of type 'nid'."
+            "Only models of type Quantreg support a variance-covariance matrix of type 'nid'. "
+            "Choose a covariance type supported by the fitted estimator. "
+            "See https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.html"
         )
 
     def _vcov_crv1(self, clustid: np.ndarray, cluster_col: np.ndarray) -> VcovTerm:
@@ -929,7 +990,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         beta_jack = np.zeros((len(clustid), self._k))
 
         for ixg, g in enumerate(clustid):
-            # direct leave one cluster out implementation
             data = self._data[~np.equal(g, cluster_col)]
             fit = refit(
                 self,
@@ -939,12 +999,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             )
             beta_jack[ixg, :] = fit.coef().to_numpy()
 
-        # optional: beta_bar in MNW (2022)
-        # center = "estimate"
-        # if center == 'estimate':
-        #    beta_center = beta_hat
-        # else:
-        #    beta_center = np.mean(beta_jack, axis = 0)
         beta_center = self._beta_hat
 
         vcov_mat = np.zeros((self._k, self._k))
@@ -1018,9 +1072,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         print(f"Python p-value: {wald.pvalue}")
         ```
         """
-        _validate_literal_argument(distribution, WaldDistributionOptions)
+        _validate_literal_argument(
+            distribution, WaldDistributionOptions, name="distribution"
+        )
 
-        # If R is None, default to the identity matrix
         R = np.eye(self._k) if R is None else np.atleast_2d(np.asarray(R, dtype=float))
         q = _normalize_q(q=q, n_restrictions=R.shape[0])
 
@@ -1037,11 +1092,16 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         # The F distribution is only used for the joint test that all
         # coefficients are zero (R identity, q zero).
-        if distribution == "F" and (
-            not np.array_equal(R, np.eye(self._k)) or np.any(q)
-        ):
+        R_is_identity = np.array_equal(R, np.eye(self._k))
+        q_is_zero = not np.any(q)
+        if distribution == "F" and not (R_is_identity and q_is_zero):
+            reasons = []
+            if not R_is_identity:
+                reasons.append("R is not an identity matrix")
+            if not q_is_zero:
+                reasons.append("q is not a zero vector")
             warnings.warn(
-                "Distribution changed to chi2, as R is not an identity matrix and q is not a zero vector.",
+                f"Distribution changed to chi2, as {' and '.join(reasons)}.",
                 UserWarning,
                 stacklevel=_find_stack_level(),
             )
@@ -1100,10 +1160,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         seed : Union[int, None], optional
             An option to provide a random seed. Defaults to None.
         k_adj : bool, optional
-            Indicates whether to apply a small sample adjustment for the number
-            of observations and covariates. Defaults to True.
+            Indicates whether to apply a small-sample correction for the number
+            of observations and regressors. Defaults to True.
         G_adj : bool, optional
-            Indicates whether to apply a small sample adjustment for the number
+            Indicates whether to apply a small-sample correction for the number
             of clusters. Defaults to True.
         parallel : bool, optional
             Indicates whether to run the bootstrap in parallel. Defaults to False.
@@ -1152,22 +1212,25 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """
         if param is not None and param not in self._coefnames:
             raise ValueError(
-                f"Parameter {param} not found in the model's coefficients."
+                f"wildboottest() param={param!r} is absent from the model's coefficients. "
+                "Choose a name from fit.coef().index."
             )
 
         if not self.capabilities.wildboottest:
             if self.options.has_weights:
                 raise NotImplementedError(
-                    "Wild cluster bootstrap is not supported for WLS estimation."
+                    "Wild cluster bootstrap is not supported for WLS estimation. "
+                    "See https://pyfixest.org/reference/estimation.models.feols_.Feols.wildboottest.html"
                 )
             if self.model.parsed_formula.has_varying_slopes:
                 raise NotImplementedError(
-                    "Wild cluster bootstrap is not supported for models with "
-                    "varying slopes."
+                    "Wild cluster bootstrap is not supported for models with varying slopes. "
+                    "See https://pyfixest.org/reference/estimation.models.feols_.Feols.wildboottest.html"
                 )
             raise NotImplementedError(
                 "Wild cluster bootstrap is only supported for unweighted OLS models; "
-                "it is not available for IV, GLM, quantile regression, or DID2S fits."
+                "it is not available for IV, GLM, quantile regression, or DID2S fits. "
+                "See https://pyfixest.org/reference/estimation.models.feols_.Feols.wildboottest.html"
             )
 
         if param is None:
@@ -1200,7 +1263,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         if not run_heteroskedastic and cluster_list[0] not in self._data.columns:
             raise ValueError(
-                f"Cluster variable {cluster_list[0]} not found in the data."
+                f"wildboottest() cluster={cluster_list[0]!r} is absent from the model's "
+                "estimation sample. Pass an existing cluster column or refit with it included."
             )
 
         try:
@@ -1213,7 +1277,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         _Y, _X, _xnames = self._model_matrix_one_hot()
 
-        # later: allow r <> 0 and custom R
         R = np.zeros(len(_xnames))
         R[_xnames.index(param)] = 1
         r = 0
@@ -1332,7 +1395,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         import numpy as np
 
         data = pf.get_data()
-        data["D"] = np.random.choice([0, 1], size=data.shape[0])
+        rng = np.random.default_rng(1)
+        data["D"] = rng.choice([0, 1], size=data.shape[0])
 
         fit = pf.feols("Y ~ D", data=data, vcov={"CRV1": "group_id"})
         fit.ccv(treatment="D", pk=0.05, qk=0.5, n_splits=8, seed=123).head()
@@ -1340,24 +1404,30 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """
         if not self.capabilities.cluster_causal_variance:
             raise NotImplementedError(
-                "The causal cluster variance estimator is not supported for models "
-                f"of type '{self.model.method}'."
+                "The causal cluster variance estimator is not supported for "
+                f"{self._describe_fits()}. ccv() requires an unweighted OLS fit "
+                "without fixed effects. "
+                "See https://pyfixest.org/reference/estimation.models.feols_.Feols.ccv.html"
             )
         if not isinstance(treatment, str):
-            raise TypeError("treatment must be a string.")
+            raise TypeError(f"ccv() treatment must be a string; got {treatment!r}.")
         if not (isinstance(cluster, str) or cluster is None):
-            raise TypeError("cluster must be a string or None.")
+            raise TypeError(f"ccv() cluster must be a string or None; got {cluster!r}.")
         if not (isinstance(seed, int) or seed is None):
-            raise TypeError("seed must be an integer or None.")
+            raise TypeError(f"ccv() seed must be an integer or None; got {seed!r}.")
         if not isinstance(n_splits, int):
-            raise TypeError("n_splits must be an integer.")
+            raise TypeError(f"ccv() n_splits must be an integer; got {n_splits!r}.")
         if n_splits < 1:
-            raise ValueError(f"n_splits must be a positive integer, got {n_splits}.")
+            raise ValueError(
+                f"ccv() n_splits must be a positive integer; got {n_splits!r}."
+            )
         for name, share in (("pk", pk), ("qk", qk)):
             if not isinstance(share, (int, float)):
-                raise TypeError(f"{name} must be a number.")
+                raise TypeError(f"ccv() {name} must be a number; got {share!r}.")
             if not 0 <= share <= 1:
-                raise ValueError(f"{name} must be between 0 and 1, got {share}.")
+                raise ValueError(
+                    f"ccv() {name} must be between 0 and 1; got {share!r}."
+                )
 
         if self.model.has_fixef:
             raise NotImplementedError(
@@ -1370,25 +1440,30 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         if treatment not in self._coefnames:
             raise ValueError(
-                f"Variable {treatment} not found in the model's coefficients."
+                f"ccv() treatment={treatment!r} is absent from the fitted coefficients. "
+                "Choose a treatment coefficient from fit.coef().index."
             )
 
         if cluster is None:
             clustervar = self.variance_covariance.spec.clustervar
             if not clustervar:
-                raise ValueError("No cluster variable found in the model fit.")
+                raise ValueError(
+                    "No cluster variable found in the model fit. Pass a column name, "
+                    "for example fit.ccv(treatment='treated', cluster='group')."
+                )
             elif len(clustervar) > 1:
                 raise ValueError(
-                    "Multiway clustering is currently not supported with the causal cluster variance estimator."
+                    "Multiway clustering is currently not supported with the causal cluster variance "
+                    "estimator."
                 )
             else:
                 cluster = clustervar[0]
 
-        # check that cluster is in data
         require_retained(self, "ccv", "_data", "within_data")
         if cluster not in self._data.columns:
             raise ValueError(
-                f"Cluster variable {cluster} not found in the data used for the model fit."
+                f"ccv() cluster={cluster!r} is absent from the model's estimation sample. "
+                "Pass an existing cluster column or refit with it included."
             )
 
         # Abadie et al. (2023): the cluster component in the CCV mixture and
@@ -1408,7 +1483,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         W = data[treatment].to_numpy()
         if not np.all(np.isin(W, [0, 1])):
             raise ValueError(
-                f"Treatment variable '{treatment}' must be binary with values 0 and 1."
+                f"Treatment variable '{treatment}' must be binary with values 0 and 1. "
+                f"Observed values include {np.unique(W)[:5].tolist()!r}. Check the coding."
             )
         X = self.within_data.design
         cluster_vec = data[cluster].to_numpy()
@@ -1511,9 +1587,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             fixef_vars_C = [f"C({x})" for x in fixef_vars]
             fixef_fml = "+".join(fixef_vars_C)
             fml_dummies = f"{fml_linear} + {fixef_fml}"
-            # output = "pandas" as Y, X need to be np.arrays for parallel processing
-            # if output = "numpy", type of Y, X is not np.ndarray but a formulaic object
-            # which cannot be pickled by joblib
 
             Y, X = formulaic.Formula(fml_dummies).get_model_matrix(
                 self._data,
@@ -1524,7 +1597,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             Y = Y.toarray().flatten() if output == "sparse" else Y.flatten()
             X = csc_matrix(X) if output == "sparse" else X
 
-            # drop the covariates the fit removed as collinear
             collinear = set(self.collinearity.dropped_coef_names)
             if collinear:
                 keep = [i for i, name in enumerate(xnames) if name not in collinear]
@@ -1546,13 +1618,14 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         capability: str,
         method: str,
         exception_type: type[Exception] = NotImplementedError,
+        remedy: str = "See https://pyfixest.org/reference/ for supported fitted-model operations.",
     ) -> None:
         """Reject a post-estimation method the model class does not support."""
         if getattr(self.capabilities, capability):
             return
         raise exception_type(
             f"{method}() is not supported for {self._describe_fits()}: "
-            f"fit.capabilities.{capability} is False."
+            f"fit.capabilities.{capability} is False. {remedy}"
         )
 
     def _describe_fits(self) -> str:
@@ -1583,8 +1656,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """
         Implement the Gelbach (2016) decomposition method for mediation analysis.
 
-        Compares a short model `depvar on param` with the long model
-        specified in the original feols() call.
+        Compare the coefficient on `param` in a model with just that regressor
+        and in the full model from the original `feols()` call.
 
         For details, take a look at
         "When do covariates matter?" by Gelbach (2016, JoLe). You can find
@@ -1597,13 +1670,13 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Parameters
         ----------
         param : str
-            The name of the focal covariate whose effect is to be decomposed into direct
+            The name of the focal regressor whose effect is to be decomposed into direct
             and indirect components with respect to the rest of the right-hand side.
         x1_vars : list[str]
-            A list of covariates that are included in both the baseline and the full
+            A list of regressors that are included in both the baseline and the full
             regressions.
         decomp_var : str
-            The name of the focal covariate whose effect is to be decomposed into direct
+            The name of the focal regressor whose effect is to be decomposed into direct
             and indirect components with respect to the rest of the right-hand side.
         type : str, optional
             The type of decomposition method to use. Defaults to "gelbach", which
@@ -1614,7 +1687,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             supported; a fit with multiway clustering raises ``ValueError`` unless
             a single cluster variable is passed here. Defaults to None.
         combine_covariates: Optional.
-            A dictionary that specifies which covariates to combine into groups.
+            A dictionary that specifies which regressors to combine into groups.
             See the example for how to use this argument. Defaults to None.
         reps : int, optional
             The number of bootstrap iterations to run. Defaults to 1000.
@@ -1627,7 +1700,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             If True, use the 'aggregate first' algorithm described in Gelbach (2016).
             False by default, unless combine_covariates is provided.
             Recommended to set to True if combine_covariates is argument is provided.
-            As a rule of thumb, the more covariates are combined, the larger the performance
+            As a rule of thumb, the more regressors are combined, the larger the performance
             improvement.
         only_coef : bool, optional
             Indicates whether to compute inference for the decomposition. Defaults to False.
@@ -1639,7 +1712,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         -------
         GelbachDecomposition
             A GelbachDecomposition object with the decomposition results.
-            Use `tidy()` and `etable()` to access the estimation results.
+            Use `tidy()` and `etable()` to access the decomposition results.
 
         Examples
         --------
@@ -1659,7 +1732,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         gb = fit.decompose(decomp_var = "x1", reps = 10, nthreads = 1, x1_vars = ["x21"])
         # combine covariates
         gb = fit.decompose(decomp_var = "x1", reps = 10, nthreads = 1, combine_covariates = {"g1": ["x21", "x22"], "g2": ["x23"]})
-        # supress inference
+        # suppress inference
         gb = fit.decompose(decomp_var = "x1", reps = 10, nthreads = 1, combine_covariates = {"g1": ["x21", "x22"], "g2": ["x23"]}, only_coef = True)
         # print results
         gb.etable()
@@ -1674,17 +1747,21 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         has_decomp = decomp_var is not None
 
         if not has_param and not has_decomp:
-            raise ValueError("Either 'param' or 'decomp_var' must be provided.")
+            raise ValueError(
+                "Either 'param' or 'decomp_var' must be provided. "
+                "Pass decomp_var with a name from fit.coef().index."
+            )
 
         if has_param and has_decomp:
             raise ValueError(
-                "The 'param' and 'decomp_var' arguments cannot be provided at the same time."
+                "The 'param' and 'decomp_var' arguments cannot be provided at the same time. "
+                "Pass only decomp_var."
             )
 
         if has_param:
             warnings.warn(
                 "The 'param' argument is deprecated. Please use 'decomp_var' instead.",
-                FutureWarning,
+                PyfixestDeprecationWarning,
                 stacklevel=_find_stack_level(),
             )
             decomp_var = param
@@ -1741,7 +1818,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 if isinstance(value, re.Pattern):
                     matched = [x for x in xnames if value.search(x)]
                     if len(matched) == 0:
-                        raise ValueError(f"No covariates match the regex {value}.")
+                        raise ValueError(
+                            f"No regressors match combine_covariates pattern {value.pattern!r}. "
+                            "Check the pattern against fit.coef().index."
+                        )
                     combine_covariates[key] = matched
 
         med = GelbachDecomposition(
@@ -1842,7 +1922,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         ```
         """
         if not self.model.has_fixef:
-            raise ValueError("The regression model does not have fixed effects.")
+            raise ValueError(
+                "The regression model does not have fixed effects. Call fixef() on "
+                "a fit with a fixed-effect term, such as 'y ~ x | group'."
+            )
 
         self._require_capability(capability="fixed_effect_recovery", method="fixef")
 
@@ -1869,7 +1952,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         D_w = D
         observation_weights = self.observation_weights.values
         if observation_weights is not None:
-            # Weighted least squares: min || sqrt(w) (uhat - D alpha) ||.
             weights_sqrt = np.sqrt(observation_weights)
             uhat *= weights_sqrt
             D_w = diags(weights_sqrt, 0).dot(D)
@@ -1885,7 +1967,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 transform_state=fe_spec.transform_state,
             ),
             alpha=alpha,
-            # Fixed-effect contribution per observation, in the units of Y.
             sumFE=D.dot(alpha),
         )
 
@@ -1969,21 +2050,30 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         if interval == "prediction" or se_fit:
             self._require_capability(
-                capability="prediction_inference", method="predict"
+                capability="prediction_inference",
+                method="predict",
+                remedy=(
+                    "For point predictions, call predict() with se_fit=False and interval=None. "
+                    "See https://pyfixest.org/reference/estimation.models.feols_.Feols.predict.html"
+                ),
             )
             if self.model.has_fixef:
                 raise NotImplementedError(
-                    "Prediction errors are currently not supported for models with fixed effects."
+                    "Prediction errors are currently not supported for models with fixed effects. "
+                    "For point predictions, call predict() with se_fit=False and interval=None."
                 )
 
             if self.options.has_weights:
                 raise NotImplementedError(
-                    "Prediction errors are currently not supported for models with weights."
+                    "Prediction errors are currently not supported for models with weights. "
+                    "For point predictions, call predict() with se_fit=False and interval=None."
                 )
 
-        _validate_literal_argument(type, PredictionType)
+        _validate_literal_argument(type, PredictionType, name="type")
         if interval is not None:
-            _validate_literal_argument(interval, PredictionErrorOptions)
+            _validate_literal_argument(
+                interval, PredictionErrorOptions, name="interval"
+            )
 
         if newdata is None:
             # note: no need to worry about fixed effects, as not supported with
@@ -1992,7 +2082,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             y_hat = getattr(self.fitted_values, type)
             n_observations = self.sample_info.n_rows
         else:
-            newdata = _narwhals_to_pandas(newdata).reset_index(drop=True)
+            newdata = _narwhals_to_pandas(newdata, argument="newdata").reset_index(
+                drop=True
+            )
             n_observations = newdata.shape[0]
             context = FORMULAIC_TRANSFORMS | {**self.options.context}
             # Use na_action="drop" on each sub-spec separately because dependent variable
@@ -2014,11 +2106,17 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             if self.model.has_fixef:
                 fe_spec = model_spec[_ModelMatrixKey.fixed_effects]
                 # na_action="ignore" keeps unseen-level rows as NaN codes
-                fe_mm = fe_spec.get_model_matrix(
-                    newdata,
-                    context=context,
-                    na_action="ignore",
-                )
+                try:
+                    fe_mm = fe_spec.get_model_matrix(
+                        newdata,
+                        context=context,
+                        na_action="ignore",
+                    )
+                except FactorEvaluationError as exc:
+                    raise exc.__class__(
+                        f"{exc} While predicting from {self.model.model_name!r}, "
+                        "include the fixed-effect columns used during fitting in newdata."
+                    ) from (exc.__cause__ or exc)
                 valid_fixed_effects = fe_mm.notna().all(axis="columns").to_numpy()
                 valid_idx = valid_idx[valid_fixed_effects[valid_idx]]
                 if not hasattr(self, "fixef_estimates"):
@@ -2038,16 +2136,23 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             X = np.full((n_observations, X_coef.shape[1]), np.nan)
             X[valid_idx] = X_coef
             if self.options.offset is not None:
-                offset_mm = model_spec[_ModelMatrixKey.offset].get_model_matrix(
-                    newdata,
-                    context=context,
-                    na_action="drop",
-                    output="pandas",
-                )
+                try:
+                    offset_mm = model_spec[_ModelMatrixKey.offset].get_model_matrix(
+                        newdata,
+                        context=context,
+                        na_action="drop",
+                        output="pandas",
+                    )
+                except FactorEvaluationError as exc:
+                    raise exc.__class__(
+                        f"{exc} predict() could not evaluate offset={self.options.offset!r}. "
+                        "Include the columns needed to calculate this offset in newdata."
+                    ) from (exc.__cause__ or exc)
                 if not offset_mm.index.equals(newdata.index):
                     raise ValueError(
                         f"Offset expression '{self.options.offset}' evaluates to missing "
-                        "values in `newdata`."
+                        f"values for {len(newdata) - len(offset_mm)} of {len(newdata)} "
+                        "rows in `newdata`."
                     )
 
                 y_hat += offset_mm.iloc[:, 0].to_numpy()
@@ -2110,13 +2215,12 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             the optional `numba` extra (install via `pip install pyfixest[numba]`);
             without it, the fast path raises an `ImportError`. The slow path
             does not require numba.
-        include_plot: bool, optional
-            Whether to include a plot of the distribution p-values. Defaults to False.
         store_ritest_statistics: bool, optional
             Whether to store the simulated statistics of the RI procedure.
             Defaults to False. If True, publishes the draws, the centered
             sample statistic, and the p-value as a `RitestStatistics` value
-            in the model's `ritest_statistics` attribute.
+            in the model's `ritest_statistics` attribute, which `plot_ritest()`
+            plots.
         level: float, optional
             The level for the confidence interval of the randomization inference
             p-value. Defaults to 0.95.
@@ -2157,37 +2261,45 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             _get_ritest_stats_slow,
         )
 
+        if not isinstance(resampvar, str):
+            raise TypeError(
+                f"ritest() needs a coefficient name or hypothesis in resampvar; "
+                f"got {resampvar.__class__.__name__}. Use a string such as 'x=0'."
+            )
         resampvar = resampvar.replace(" ", "")
         resampvar_, h0_value, hypothesis, test_type = _decode_resampvar(resampvar)
 
         self._require_capability(capability="randomization_inference", method="ritest")
 
-        # check that resampvar in _coefnames
         if resampvar_ not in self._coefnames:
-            raise ValueError(f"{resampvar_} not found in the model's coefficients.")
+            raise ValueError(
+                f"ritest() resampvar={resampvar_!r} is absent from the fitted "
+                "coefficients. Choose a name from fit.coef().index."
+            )
 
         if self.options.has_weights:
             raise NotImplementedError(
-                """
-                Regression Weights are not supported with Randomization Inference.
-                """
+                "ritest() does not support observation weights, and this fitted "
+                "model was estimated with them. Refit without `weights`."
             )
 
         require_retained(self, "ritest", "_data")
 
         if cluster is not None and cluster not in self._data:
-            raise ValueError(f"The variable {cluster} is not found in the data.")
+            raise ValueError(
+                f"ritest() cluster={cluster!r} is absent from the model's estimation sample. "
+                "Pass the name of the column that identifies assignment clusters."
+            )
 
         clustervar_arr = (
             self._data[cluster].to_numpy().reshape(-1, 1) if cluster else None
         )
 
         if clustervar_arr is not None and np.any(np.isnan(clustervar_arr)):
+            count = int(np.isnan(clustervar_arr).sum())
             raise ValueError(
-                """
-            The cluster variable contains missing values. This is not allowed
-            for randomization inference via `ritest()`.
-            """
+                f"The cluster variable {cluster!r} contains {count} missing values. "
+                "Supply an assignment cluster for each estimation row before running ritest()."
             )
 
         if (
@@ -2201,12 +2313,14 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             )
 
         if type not in ["randomization-t", "randomization-c"]:
-            raise ValueError("type must be 'randomization-t' or 'randomization-c.")
+            raise ValueError(
+                f"ritest() type must be 'randomization-t' or 'randomization-c'; got {type!r}."
+            )
 
         if isinstance(reps, bool) or not isinstance(reps, int):
-            raise TypeError("reps must be an integer.")
+            raise TypeError(f"ritest() reps must be an integer; got {reps!r}.")
         if reps < 1:
-            raise ValueError(f"reps must be a positive integer, got {reps}.")
+            raise ValueError(f"ritest() reps must be a positive integer; got {reps!r}.")
 
         # An assignment-cluster override belongs to this test. Use a local
         # refit with the fit's SSC instead of replacing its stored inference.
@@ -2258,7 +2372,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 else VcovSpec.from_user_input({"CRV1": cluster})
             )
 
-            # for performance reasons
             if type == "randomization-c":
                 vcov_input = VcovSpec.from_user_input("iid")
 
@@ -2379,10 +2492,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Parameters
         ----------
         X_new : np.ndarray
-            Covariates for new data points. Users expected to ensure conformability
-            with existing data.
+            Regressor values for new observations, in the fitted design matrix's
+            column order.
         y_new : np.ndarray
-            Outcome values for new data points.
+            Dependent-variable values for new observations.
         inplace : bool, optional
             Must be `False`. In-place updates are unsupported because appending
             design rows cannot reconstruct the complete fitted-result state.
@@ -2421,12 +2534,14 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """
         if self.model.has_fixef:
             raise NotImplementedError(
-                "The update() method is currently not supported for models with fixed effects."
+                "The update() method is currently not supported for models with fixed effects. "
+                "Refit the original formula on the combined data."
             )
         self._require_capability(capability="sherman_morrison_update", method="update")
         if self.options.has_weights:
             raise NotImplementedError(
-                "The update() method is currently not supported for models with weights."
+                "The update() method is currently not supported for models with weights. "
+                "Refit the original formula with weights on the combined data."
             )
         if inplace:
             raise NotImplementedError(
