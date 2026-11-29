@@ -433,9 +433,8 @@ def qplot(
     figsize : tuple or None, optional
         The size of the figure. If `None`, the default size is `(10, 6)`.
     rename_models : dict, optional
-        Mapping of original model names to display names. Currently does not
-        change the panels: the plot pools coefficients by coefficient name.
-        Pass quantiles from a single specification to obtain one curve per panel.
+        Mapping of original model names to display names. Has no effect on
+        the plot.
     ncol : int, optional
         Number of columns of subplots. Default is `None`. Note: cannot be set jointly with nrow argument.
     nrow : int, optional
