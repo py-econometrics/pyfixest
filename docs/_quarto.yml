@@ -367,8 +367,8 @@ quartodoc:
       - predict
   - title: Fitted state
     desc: Detailed components exposed by supported fits. Most types are importable from
-      `pyfixest.estimation.state`; each page states its import path, including the DiD,
-      configuration, and small-sample correction types from other modules. Prefer accessing
+      `pyfixest.estimation.state`; each page states its import path, including the DiD and
+      small-sample correction types from other modules. Prefer accessing
       components through the fitted result. See [state availability](/reference-guide/model-storage.qmd#know-when-state-appears).
     contents:
     - estimation.state.EstimationOptions
@@ -399,9 +399,6 @@ quartodoc:
     - estimation.state.CoefficientTable
     - estimation.state.Capabilities
     - did.saturated_twfe.EventStudyDesign
-    - estimation.internals.model_state.SampleSplit
-    - estimation.internals.families.InferenceDist
-    - estimation.internals.retention.RetentionPolicy
     - utils.utils.DegreesOfFreedomCounts
     - utils.utils.SmallSampleCorrection
   - title: Advanced formula and numerical APIs
