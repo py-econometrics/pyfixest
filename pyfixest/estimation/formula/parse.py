@@ -20,6 +20,7 @@ from pyfixest.errors import (
 from pyfixest.estimation.formula import FORMULAIC_FEATURE_FLAG
 from pyfixest.estimation.formula.formulaic_compat import (
     PyfixestOperatorResolver,
+    bitwise_xor_expressions,
     count_multistage_blocks,
     get_first_multistage_lhs,
     get_first_multistage_rhs,
@@ -381,6 +382,13 @@ class Formula:
                 f"Formula can have at most {self._max_parts} parts separated by '|'; "
                 f"got {len(self._formula.rhs)}. Put all fixed effects in one part, "
                 "as in 'y ~ x | f1 + f2'."
+            )
+        for expression in bitwise_xor_expressions(self._formula):
+            raise FormulaSyntaxError(
+                f"Invalid term `{expression}`: in a Python expression such as "
+                "`I(...)`, `^` is bitwise XOR, not a power. Use `**` for powers, "
+                "for example `I(x**2)`. For an exclusive or, use "
+                "`np.logical_xor(a, b)`."
             )
         # Count terms, not source variables: `I(Y + Y2)` is one dependent
         # expression evaluated from two columns.

@@ -15,7 +15,7 @@ import pandas as pd
 from formulaic.parser import DefaultOperatorResolver
 from formulaic.parser.types import Factor, Operator, OrderedSet, Term, Token
 from formulaic.utils import variables as formulaic_variables
-from formulaic.utils.code import format_expr
+from formulaic.utils.code import format_expr, sanitize_variable_names
 from formulaic.utils.stateful_transforms import _is_stateful_transform
 from formulaic.utils.structured import Structured
 from formulaic.utils.variables import Variable
@@ -407,3 +407,20 @@ def _unpack_encoder_state(value: Any) -> tuple[Factor.Kind, dict[str, Any]]:
 def is_python_expression(factor: Factor) -> bool:
     """Return whether Formulaic represents the factor as Python syntax."""
     return factor.eval_method is Factor.EvalMethod.PYTHON
+
+
+def bitwise_xor_expressions(
+    formula: formulaic.formula.StructuredFormula,
+) -> Iterator[str]:
+    """Yield the Python expressions in any part of `formula` that use `^`."""
+    # formulaic internal: `_flatten()` is private; it yields every formula
+    # part, including both stages of an IV block.
+    for part in formula._flatten():
+        for factor in (factor for term in part for factor in term.factors):
+            if not is_python_expression(factor):
+                continue
+            # Backtick-quoted names such as `a^b` are not code.
+            expression = sanitize_variable_names(factor.expr, env={}, aliases={})
+            tree = ast.parse(expression, mode="eval")
+            if any(isinstance(node, ast.BitXor) for node in ast.walk(tree)):
+                yield factor.expr

@@ -18,6 +18,13 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ## Unreleased
 
+### Breaking Changes
+
+- `^` inside a Python expression, such as `I(x^2)`, now raises
+  `FormulaSyntaxError`. There `^` is bitwise XOR, so on integer columns
+  `I(x^2)` silently fitted `x` XOR 2. Write `I(x**2)`
+  ([#2043](https://github.com/py-econometrics/pyfixest/pull/2043)).
+
 ### Deprecations
 
 - `feols(reps=, seed=)` and `quantreg(separation_check=)` have no effect and are

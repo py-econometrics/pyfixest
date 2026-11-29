@@ -585,10 +585,11 @@ class TestFixedEffectInteractions:
     def test_nested_fe_and_iv_power_expressions_are_untouched(self):
         with warnings.catch_warnings():
             warnings.simplefilter("error", PyfixestDeprecationWarning)
-            nested_fe = Formula.parse("Y ~ X1 | I(f1^2)")[0]
+            # Not rewritten to `I(f1:2)`: the error quotes the original term.
+            with pytest.raises(FormulaSyntaxError, match=r"`I\(f1 \^ 2\)`"):
+                Formula.parse("Y ~ X1 | I(f1^2)")
             iv_power = Formula.parse("Y ~ X1 + [X2 ~ (Z1 + Z2)^2] | f1:f2")[0]
 
-        assert str(nested_fe.fixed_effects) == "I(f1 ^ 2)"
         assert str(iv_power.instruments) == "Z1 + Z2 + Z1:Z2"
 
 
@@ -868,6 +869,20 @@ class TestValidation:
     def test_multiple_estimation_mixing_iv_and_non_iv(self, fml):
         """One multiple estimation call cannot mix IV and non-IV models."""
         with pytest.raises(FormulaSyntaxError, match="cannot mix IV and non-IV"):
+            Formula.parse(fml)
+
+    @pytest.mark.parametrize(
+        "fml, term",
+        [
+            ("Y ~ X1 + I(X2^2)", "I(X2 ^ 2)"),
+            ("I(Y^2) ~ X1", "I(Y ^ 2)"),
+            ("Y ~ {X1^2}", "X1 ^ 2"),
+            ("Y ~ X1 + [I(X2^2) ~ Z1]", "I(X2 ^ 2)"),
+        ],
+    )
+    def test_bitwise_xor_in_python_expression(self, fml, term):
+        """`^` inside a Python expression is XOR, so it is rejected."""
+        with pytest.raises(FormulaSyntaxError, match=re.escape(f"`{term}`")):
             Formula.parse(fml)
 
     def test_three_parts_without_iv(self):

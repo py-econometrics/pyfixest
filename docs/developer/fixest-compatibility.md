@@ -173,10 +173,11 @@ with R's `i.k`.
 **pyfixest:** Follows Formulaic: outside Python expressions such as `I(...)`,
 `^` and `**` expand interactions. `X1 + X1^2` reduces to `X1`; `(X1 + X2)^2`
 expands to `X1 + X2 + X1:X2`. Use `I(X1**2)` for arithmetic squares, including
-in models with fixed effects.
+in models with fixed effects. `^` inside a Python expression, as in `I(X1^2)`,
+raises `FormulaSyntaxError`, because Python would read it as bitwise XOR.
 
 **`fixest`:** `fixest` 0.14.0 rewrites covariate `X1^2` to `I(X1^2)` and `(X1 +
-X2)^2` to `I((X1 + X2)^2)`.
+X2)^2` to `I((X1 + X2)^2)`, and `I(X1^2)` is an arithmetic square.
 
 **Rationale:** Prioritizes Formulaic's Wilkinson formula conventions over
 fixest's arithmetic-power convention; see
@@ -186,10 +187,10 @@ explanation](../explanation/compare-fixest-pyfixest.qmd#covariate-powers). See
 [ADR 0004](../adr/0004-wilkinson-formula-semantics.md).
 
 **Tests:**
-`tests/test_formula_parse.py::TestFixedEffectInteractions::test_formulaic_power_operators_match_outside_fixed_effects`;
-Formulaic 1.2.1 and `fixest` 0.14.0 observations recorded in #1765
+`tests/test_formula_parse.py::TestFixedEffectInteractions::test_formulaic_power_operators_match_outside_fixed_effects`,
+`TestValidation::test_bitwise_xor_in_python_expression`; Formulaic 1.2.1 and `fixest` 0.14.0 observations recorded in #1765
 
-**Status:** Intentional; documented for 0.70.0
+**Status:** Intentional
 
 ### Stepwise grouping
 
