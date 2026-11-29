@@ -11,7 +11,8 @@ the formula.
 ## Consequences
 
 - To prevent an R habit from silently fitting a different model, `^` in
-  Python expressions such as `I(x^2)` raises: Python reads it as bitwise XOR.
+  Python expressions such as `I(x^2)` raises `FormulaSyntaxError` because
+  Python reads it as bitwise XOR.
 - Each such difference that changes the fitted model or its parameterization
   is still a ledger entry in
   [fixest-compatibility.md](../developer/fixest-compatibility.md) that cites this

@@ -190,7 +190,7 @@ explanation](../explanation/compare-fixest-pyfixest.qmd#covariate-powers). See
 `tests/test_formula_parse.py::TestFixedEffectInteractions::test_formulaic_power_operators_match_outside_fixed_effects`,
 `TestValidation::test_bitwise_xor_in_python_expression`; Formulaic 1.2.1 and `fixest` 0.14.0 observations recorded in #1765
 
-**Status:** Intentional; documented for 0.70.0
+**Status:** Intentional
 
 ### Stepwise grouping
 
