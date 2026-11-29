@@ -18,6 +18,15 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ## Unreleased
 
+### Breaking Changes
+
+- Left-hand sides such as `Y - 1`, `Y**2`, `Y^2`, `Y:Y2` and `1 ~ X1`, and
+  `sw0()`, `csw()`, `csw0()`, `mvsw()` and `c()` on the left-hand side, now
+  raise `FormulaSyntaxError`. Before, `Y - 1`, `Y**2` and `Y^2` fitted `Y`, and
+  `sw0(Y, Y2)` added a model of a constant. Use `sw(Y, Y2)` for multiple
+  dependent variables and `I(...)` for arithmetic, such as `I(Y - 1)`
+  ([#1858](https://github.com/py-econometrics/pyfixest/pull/1858)).
+
 ### Deprecations
 
 - `feols(reps=, seed=)` and `quantreg(separation_check=)` have no effect and are
@@ -50,11 +59,6 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
-- Dependent-variable syntax now requires `sw()` for multiple dependent variables
-  and `I(...)` for arithmetic, rejecting LHS `sw0()`, `csw()`, `csw0()`,
-  `mvsw()`, `c()`, and bare operators such as `Y - 1` with `FormulaSyntaxError`.
-  Legacy `Y + Y2` retains its deprecation warning
-  ([#1795](https://github.com/py-econometrics/pyfixest/issues/1795)).
 - Reading a statsmodels result attribute on a fitted model, such as `fit.params`,
   `fit.bse` or `fit.nobs`, still raises an `AttributeError`, and the message now
   names the pyfixest spelling, such as `fit.coef()`, `fit.se()` or

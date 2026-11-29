@@ -58,12 +58,10 @@ dependent-variable arithmetic ([#1795](https://github.com/py-econometrics/pyfixe
 | Shifted dependent variable | `I(Y - 1) ~ X1` | `Y - 1 ~ X1` |
 | Summed dependent variable | `I(Y + Y2) ~ X1` | `Y + Y2 ~ X1` |
 
-LHS `sw0()`, `csw()`, `csw0()`, `mvsw()`, `c()`, and bare formula operators
-(such as `Y - 1`, `Y + 0`, or `Y**2`) raise `FormulaSyntaxError`, while
-transforms like `log(Y)` remain supported. Legacy `Y + Y2 ~ X1` still fits
-separate models with a `PyfixestDeprecationWarning` (unlike `fixest`, which
-fits one summed dependent variable). Stepwise operators remain supported for
-regressors and fixed effects.
+Stepwise operators other than `sw()` and bare formula operators on the
+left-hand side raise `FormulaSyntaxError`. Legacy `Y + Y2 ~ X1` still fits separate models
+with a `PyfixestDeprecationWarning`, where `fixest` fits one summed dependent
+variable.
 
 ## Setup
 

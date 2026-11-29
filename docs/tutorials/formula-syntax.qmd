@@ -208,11 +208,8 @@ fit_multi_dep = pf.feols("sw(Y, Y2) ~ X1 + X2", data=data)
 pf.etable(fit_multi_dep)
 ```
 
-Use `sw()` as the only stepwise operator on the left-hand side, and wrap
-dependent-variable arithmetic in `I(...)`, such as `I(Y - 1)` or
-`sw(Y, I(Y2 - 1))`. Legacy `Y + Y2 ~ X1` is deprecated and still fits separate
-models; see the [fixest comparison](../explanation/compare-fixest-pyfixest.qmd#dependent-variables)
-for rejected spellings.
+Wrap dependent-variable arithmetic in `I(...)`, such as `I(Y - 1)` or
+`sw(Y, I(Y2 - 1))`.
 
 ### `sw()`: stepwise alternatives
 
