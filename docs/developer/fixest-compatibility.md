@@ -2,9 +2,17 @@
 
 R `fixest` is the default behavioral reference for overlapping pyfixest
 features. Match its user-facing names, defaults, formula behavior, estimates,
-and inference unless there is a documented reason not to.
+and inference unless there is a documented reason not to. Formula semantics
+follow Formulaic instead; see [ADR 0004](../adr/0004-wilkinson-formula-semantics.md).
 
-A new or changed intentional difference requires:
+An entry records a **decided difference**: for the same input, pyfixest and
+`fixest` give different results, names, or errors, and a maintainer chose the
+pyfixest behavior. Behavior that matches `fixest` gets no entry. A newly
+observed discrepancy is not automatically intentional: open or link an issue
+and investigate it instead of adding an entry.
+
+A PR that introduces or changes a decided difference adds or updates its entry
+with:
 
 - a precise statement of both behaviors;
 - a user or architectural rationale;
@@ -12,13 +20,9 @@ A new or changed intentional difference requires:
 - permanent tests for the chosen pyfixest behavior and the observed difference;
 - human-maintainer review.
 
-Documenting an unchanged, previously accepted difference can reuse existing
-tests or a versioned reproduction; it does not require a duplicate test merely
-for the ledger. State any missing regression coverage explicitly. This does
-not waive numerical evidence for behavior changes.
-
-Newly observed discrepancies are not automatically intentional. Open or link an
-issue and investigate them before adding them to this ledger.
+A PR that only documents an existing difference cites the existing tests or a
+versioned reproduction, such as the one in its issue, and adds no test. This
+does not waive numerical evidence for behavior changes.
 
 ## Compatibility ledger
 
@@ -449,7 +453,7 @@ and full inference for the `0 +` models. Observed with R 4.5.3 and `fixest`
 
 ## Adding an entry
 
-Add an entry in the same PR that introduces or formalizes the difference: a
+Add an entry in the same PR that introduces or changes the difference: a
 `###` heading naming the area, followed by the pyfixest, `fixest`, rationale,
 tests, and status fields. Name the exact external package version in the test
 or its reference artifact. Link the issue for a long rationale, and cite the
