@@ -1019,7 +1019,7 @@ As can be seen, we by default now return normalized (and not just absolute) effe
 
 We are now also supporting frequency weights for the decomposition (currently without inference).
 
-Additionally, some house keeping and internal refactoring of the `GelbachDecomposition` class.
+Additionally, some housekeeping and internal refactoring of the `GelbachDecomposition` class.
 
 ## PyFixest 0.30.0
 
