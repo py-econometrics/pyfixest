@@ -166,10 +166,26 @@ SECTIONS = {
         ),
     ],
     "Reference guides": [
-        ("reference-guide/fitted-results", "Fitted results", "Choose an estimator and work with fitted results."),
-        ("reference-guide/model-support", "Model support", "Check which operations each estimator supports."),
-        ("reference-guide/model-storage", "Model storage", "Choose retained data and understand fitted state."),
-        ("reference-guide/example-data", "Example data", "Find data generators for examples."),
+        (
+            "reference-guide/fitted-results",
+            "Fitted results",
+            "Choose an estimator and work with fitted results.",
+        ),
+        (
+            "reference-guide/model-support",
+            "Model support",
+            "Check which operations each estimator supports.",
+        ),
+        (
+            "reference-guide/model-storage",
+            "Model storage",
+            "Choose retained data and understand fitted state.",
+        ),
+        (
+            "reference-guide/example-data",
+            "Example data",
+            "Find data generators for examples.",
+        ),
         ("reference-guide/errors", "Errors", "Find guidance for common errors."),
     ],
     "API reference: estimation": [
