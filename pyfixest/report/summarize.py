@@ -79,8 +79,7 @@ def etable(
     ----------
     models : Feols, Fepois, Feiv, Feglm, Quantreg, FixestMulti, or list
         A fitted model, a list of fitted models, or the `FixestMulti`
-        result of multiple estimation. GLM and quantile results use the
-        same interface through their fitted-model classes.
+        result of multiple estimation.
         The models to be summarized in the table.
     type : str, optional
         Type of output. Either `df` for pandas `DataFrame`, `md` for markdown,
@@ -134,9 +133,8 @@ def etable(
         Template to relabel categorical variables. `None` by default, which uses
         the maketables default "{variable}={value}" (e.g. `job[T.Admin]` is
         shown as `job=Admin`). Other options include combinations of
-        `{variable}` and `{value}`, e.g. `{variable}::{value}` to mimic fixest
-        encoding. But `{variable}--{value}` or `{variable}{value}` or just
-        `{value}` are also possible.
+        `{variable}` and `{value}`, e.g. `{variable}::{value}`,
+        `{variable}--{value}`, `{variable}{value}` or just `{value}`.
     show_fe: bool, optional
         Whether to show the rows with fixed effects markers. Default is `True`.
     felabels: dict, optional
@@ -364,8 +362,7 @@ def summary(
     ----------
     models : Feols, Fepois, Feiv, Feglm, Quantreg, FixestMulti, or list
         A fitted model, a list of fitted models, or the `FixestMulti`
-        result of multiple estimation. GLM and quantile results use the
-        same interface through their fitted-model classes.
+        result of multiple estimation.
     digits : int, optional
         The number of decimal places to round the summary statistics to. Default is 3.
     inference_type : {"regular"}, optional
@@ -395,7 +392,7 @@ def summary(
     --------
     [etable()](/reference/report.etable.qmd) : Return or export a formatted regression table.
     [fit.tidy()](/reference/estimation.models.feols_.Feols.tidy.qmd) : Return the coefficient table as a `DataFrame`.
-    [Fitted results](/reference-guide/fitted-results.qmd) : Find the next operation on a fit.
+    [Fitted models](/reference-guide/fitted-models.qmd) : Find the next operation on a fit.
     """
     models = _post_processing_input_checks(models)
 
