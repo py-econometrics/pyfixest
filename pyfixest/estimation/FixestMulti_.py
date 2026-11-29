@@ -81,11 +81,6 @@ class FixestMulti(TidyColumnAccessors):
         -------
         Mapping[str | None, list[Formula]]
             Parsed formulas keyed by fixed-effect specification.
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
         """
         warnings.warn(
             "`FixestFormulaDict` is deprecated and will be removed in a future "
@@ -111,8 +106,7 @@ class FixestMulti(TidyColumnAccessors):
 
         See Also
         --------
-        [summary()](/reference/report.summary.qmd),
-        [fitted-result overview](/reference-guide/fitted-results.qmd).
+        [summary()](/reference/report.summary.qmd).
         """
         from pyfixest.report import summary
 
@@ -135,8 +129,7 @@ class FixestMulti(TidyColumnAccessors):
 
         See Also
         --------
-        [etable()](/reference/report.etable.qmd),
-        [fitted-result overview](/reference-guide/fitted-results.qmd).
+        [etable()](/reference/report.etable.qmd).
         """
         from pyfixest.report import etable
 
@@ -158,8 +151,7 @@ class FixestMulti(TidyColumnAccessors):
 
         See Also
         --------
-        [coefplot()](/reference/report.coefplot.qmd),
-        [fitted-result overview](/reference-guide/fitted-results.qmd).
+        [coefplot()](/reference/report.coefplot.qmd).
         """
         from pyfixest.report import coefplot
 
@@ -181,8 +173,7 @@ class FixestMulti(TidyColumnAccessors):
 
         See Also
         --------
-        [iplot()](/reference/report.iplot.qmd),
-        [fitted-result overview](/reference-guide/fitted-results.qmd).
+        [iplot()](/reference/report.iplot.qmd).
         """
         from pyfixest.report import iplot
 
@@ -196,11 +187,6 @@ class FixestMulti(TidyColumnAccessors):
         list
             A list in the insertion order of ``all_fitted_models``: `Feols` objects or one of its
             subclasses (`Feiv`, `Feglm`, `Fepois`, `Quantreg`).
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
         """
         return list(self.all_fitted_models.values())
 
@@ -237,14 +223,6 @@ class FixestMulti(TidyColumnAccessors):
         -----
         Mutates every child model in order. If a later model rejects the
         requested estimator, earlier models may already have updated inference.
-        All child models must satisfy the support and storage requirements of
-        ``fit.vcov()``.
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd),
-        [model storage](/reference-guide/model-storage.qmd).
         """
         for fxst in self.all_fitted_models.values():
             fxst.vcov(vcov=vcov, vcov_kwargs=vcov_kwargs)
@@ -260,11 +238,6 @@ class FixestMulti(TidyColumnAccessors):
             `Coefficient`, with the columns `Estimate`, `Std. Error`,
             `t value`, `Pr(>|t|)`, `2.5%` and `97.5%` (the bounds of the 95%
             confidence interval). Split fits add a `Sample` column.
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
         """
         res = []
         for x in list(self.all_fitted_models.keys()):
@@ -286,11 +259,6 @@ class FixestMulti(TidyColumnAccessors):
         pandas.DataFrame
             A data frame with the columns `2.5%` and `97.5%`, indexed by the
             levels `fml` and `Coefficient`.
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
         """
         return self.tidy()[["2.5%", "97.5%"]]
 
@@ -308,7 +276,7 @@ class FixestMulti(TidyColumnAccessors):
     ) -> pd.DataFrame:
         """Run a wild (cluster) bootstrap test for all fitted models.
 
-        See [Feols.wildboottest()](/reference/estimation.models.feols_.Feols.qmd)
+        See [Feols.wildboottest()](/reference/estimation.models.feols_.Feols.wildboottest.qmd)
         for the options and the supported models.
 
         Parameters
@@ -324,19 +292,19 @@ class FixestMulti(TidyColumnAccessors):
             the default `None`, the test is not meaningful.
         weights_type : str, optional
             The type of bootstrap weights: `rademacher`, `mammen`, `webb` or
-            'norm'. The heteroskedastic bootstrap supports only `rademacher`
-            and 'norm'. Default is `rademacher`.
+            `norm`. The heteroskedastic bootstrap supports only `rademacher`
+            and `norm`. Default is `rademacher`.
         impose_null : bool, optional
             Should the null hypothesis be imposed on the bootstrap dgp, or not?
             Default is `True`.
         bootstrap_type : str, optional
             The bootstrap type: `'11'` or `'31'`; the heteroskedastic bootstrap
-            also accepts '21'. Default is `'11'`.
+            also accepts `'21'`. Default is `'11'`.
         seed : int, optional
             Option to provide a random seed. Default is `None`.
         k_adj : bool, optional
             Whether to apply the small sample adjustment for the number of
-            observations and covariates. Only used by the cluster bootstrap.
+            observations and regressors. Only used by the cluster bootstrap.
             Default is `True`.
         G_adj : bool, optional
             Whether to apply the small sample adjustment for the number of
@@ -347,17 +315,6 @@ class FixestMulti(TidyColumnAccessors):
         pandas.DataFrame
             A data frame with the bootstrapped t-statistic and p-value per
             model, indexed by the model formula.
-
-        Notes
-        -----
-        This method currently raises a `ValueError` when it assembles the
-        results. Until that is fixed, call `wildboottest()` on the individual
-        models from `to_list()`.
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
         """
         res_df = pd.DataFrame()
         for x in list(self.all_fitted_models.keys()):
@@ -410,11 +367,6 @@ class FixestMulti(TidyColumnAccessors):
         -------
         Feols
             The fitted model: a `Feols` object or one of its subclasses.
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
         """
         keys = list(self.all_fitted_models.keys())
         if isinstance(i, str):
