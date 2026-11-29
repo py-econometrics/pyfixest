@@ -9,9 +9,8 @@ from scipy.sparse.linalg import spsolve
 
 from pyfixest.did.did import DID
 from pyfixest.errors import NanInClusterVarError
-from pyfixest.estimation.api.feols import _feols_formulaic as feols
-from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
-from pyfixest.estimation.formula.parse import Formula
+from pyfixest.estimation import feols
+from pyfixest.estimation.formula.parse import Formula, split_top_level
 from pyfixest.estimation.internals.model_state import VarianceCovariance, VcovSpec
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.post_estimation.fixed_effects import build_fixed_effect_dummies
@@ -203,7 +202,7 @@ def _did2s_estimate(
         ("first_stage", first_formulas),
         ("second_stage", second_formulas),
     ):
-        if len(formulas) != 1 or len(formulas[0].dependent) != 1:
+        if len(formulas) != 1:
             raise ValueError(f"{name} must specify a single model.")
         if formulas[0].is_instrumental_variable:
             raise ValueError(f"{name} must not contain instrumental variables.")
@@ -217,7 +216,8 @@ def _did2s_estimate(
         )
     if second_formulas[0].is_fixed_effects:
         raise ValueError("Second stage formula must not contain fixed effects.")
-    if not any(term == "1" for term in second_formulas[0].exogenous):
+    second_stage_regressors = split_top_level(str(second_formulas[0]), "~")[1]
+    if "1" not in split_top_level(second_stage_regressors, "+"):
         raise ValueError(
             "The second stage formula must not remove the intercept with '0' or '-1'. "
             "The intercept is dropped automatically after categorical encoding."
@@ -279,6 +279,13 @@ def _did2s_estimate(
             weights=weights,
         ),
     )
+    if fit2.model_matrix.dropped_row_index:
+        raise ValueError(
+            f"The second stage drops {len(fit2.model_matrix.dropped_row_index)} "
+            "rows with missing or non-finite values (a non-finite level of a "
+            "categorical regressor counts as missing). did2s() needs every "
+            "observation in the second stage; recode or drop those rows first."
+        )
     vcov, G = _did2s_vcov(
         data=data,
         first_stage=fit1,
@@ -341,20 +348,13 @@ def _did2s_vcov(
     else:
         weights_array = np.sqrt(observation_weights)
 
-    # Replay fitted encodings on the full sample: raw FE expressions must never
-    # be evaluated as Python (in particular, `a^b` is not a bitwise XOR).
+    # Replay the fitted first-stage design on the full sample.
     model_spec = first_stage.model.model_spec
     assert model_spec is not None
-    context = FORMULAIC_TRANSFORMS | dict(first_stage.options.context)
-    fe_codes = model_spec["fe"].get_model_matrix(
-        data, context=context, na_action="ignore"
-    )
-    dummies = build_fixed_effect_dummies(
-        codes=fe_codes, formulaic_columns=fe_codes.columns
-    )
-    covariates = model_spec["second_stage"].rhs.get_model_matrix(data, context=context)[
-        first_stage._coefnames
-    ]
+    design = model_spec.transform(data)
+    fe_codes = design[[effect.column for effect in model_spec.fixed_effects]]
+    dummies = build_fixed_effect_dummies(codes=fe_codes, columns=fe_codes.columns)
+    covariates = design[first_stage._coefnames]
     X1 = (
         hstack([csr_matrix(covariates.to_numpy()), dummies.matrix], format="csr")
         .multiply(weights_array[:, None])

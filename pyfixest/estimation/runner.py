@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import warnings
 from typing import Any
 
 import pandas as pd
@@ -8,7 +7,9 @@ import pandas as pd
 from pyfixest.core.demean import Preconditioner
 from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
+from pyfixest.estimation.formula.model_matrix import fit_formulas
 from pyfixest.estimation.internals.demean_ import DemeanedData
+from pyfixest.estimation.internals.model_state import select_sample
 from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
@@ -18,14 +19,14 @@ from pyfixest.estimation.plan_ import (
     expand_specs,
     fit_one,
 )
-from pyfixest.utils.dev_utils import _find_stack_level, _narwhals_to_pandas
+from pyfixest.utils.dev_utils import _narwhals_to_pandas
 
 
 def _prepare_data(config: EstimationConfig) -> pd.DataFrame:
     """Convert input data to pandas with a clean RangeIndex.
 
-    Reindexing is required because formulaic's model matrix starts from 0:N
-    and downstream `dropna()` calls would otherwise produce mis-aligned indices.
+    The model matrix identifies rows by position, so the data get a
+    0..N-1 index that positions and labels agree on.
     """
     data = _narwhals_to_pandas(config.data)
     if config.options.copy_data:
@@ -87,9 +88,21 @@ def run_estimation(
     prev_cache_key: Any = _NO_CACHE_KEY
     lookup_demeaned_data: dict[frozenset[int], DemeanedData] = {}
     lookup_preconditioner: dict[frozenset[int], Preconditioner] = {}
-    duplicate_model_names: list[str] = []
 
+    prev_split: Any = _NO_CACHE_KEY
+    fitted: dict[Any, Any] = {}
     for spec in specs:
+        if spec.sample_split != prev_split:
+            # One engine pass materializes every model of this sample, so
+            # terms that several models share are built once.
+            # An unsplit sample is `data` itself, which is only read here.
+            sample = (
+                data
+                if spec.sample_split is None
+                else select_sample(data, spec.sample_split)
+            )
+            fitted = fit_formulas(config.formulas, sample)
+            prev_split = spec.sample_split
         if spec.cache_key != prev_cache_key:
             lookup_demeaned_data = {}
             lookup_preconditioner = {}
@@ -100,26 +113,13 @@ def run_estimation(
             lookup_demeaned_data=lookup_demeaned_data,
             lookup_preconditioner=lookup_preconditioner,
             vcov=config.vcov,
+            fitted=fitted[spec.formula],
         )
 
         for fitted_result in FIT._iter_fitted_models():
             if apply_retention:
                 fitted_result._clear_attributes()
-            model_name = fitted_result.model.model_name
-            if model_name in fixest.all_fitted_models:
-                duplicate_model_names.append(model_name)
-            fixest.all_fitted_models[model_name] = fitted_result
-
-    if duplicate_model_names:
-        # Formulaic drops repeated terms, so steps such as `csw(X1, X1)` or a
-        # step repeating the endogenous variable render to the same model.
-        warnings.warn(
-            "Several multiple estimation steps parse to the same model after "
-            "repeated terms are dropped; only one model is returned for each of: "
-            f"{sorted(set(duplicate_model_names))}.",
-            UserWarning,
-            stacklevel=_find_stack_level(),
-        )
+            fixest.all_fitted_models[fitted_result.model.model_name] = fitted_result
 
     if parsed.is_multiple_estimation:
         return fixest

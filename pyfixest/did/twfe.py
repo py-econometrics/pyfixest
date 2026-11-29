@@ -3,7 +3,7 @@ from typing import cast
 import pandas as pd
 
 from pyfixest.did.did import DID
-from pyfixest.estimation.api.feols import _feols_formulaic as feols
+from pyfixest.estimation import feols
 from pyfixest.estimation.models.feols_ import Feols
 
 
@@ -64,10 +64,13 @@ class TWFE(DID):
 
         self._estimator = "twfe"
 
+        # With fixed effects the engine keeps both levels of the boolean
+        # treatment; omit the untreated level to estimate the treated effect.
+        treatment = "i(is_treated, omit=False)"
         if self._xfml is not None:
-            self._fml = f"{yname} ~ is_treated + {xfml} | {idname} + {tname}"
+            self._fml = f"{yname} ~ {treatment} + {xfml} | {idname} + {tname}"
         else:
-            self._fml = f"{yname} ~ is_treated | {idname} + {tname}"
+            self._fml = f"{yname} ~ {treatment} | {idname} + {tname}"
 
     def estimate(self):
         """Estimate the TWFE model."""

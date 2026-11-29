@@ -8,7 +8,6 @@ import pandas as pd
 
 from pyfixest.core.demean import Preconditioner
 from pyfixest.estimation.config import EstimationConfig, QuantileProcess
-from pyfixest.estimation.formula.linear import LinearFormula
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.literals import EstimationMethod
@@ -117,7 +116,7 @@ class ParsedFormula:
     `is_multiple_estimation` if multiple estimation syntax is used.
     """
 
-    formula_dict: dict[str | None, list[Formula | LinearFormula]]
+    formula_dict: dict[str | None, list[Formula]]
     is_iv: bool
     is_multiple_estimation: bool
 
@@ -125,7 +124,7 @@ class ParsedFormula:
 def plan_formulas(config: EstimationConfig) -> ParsedFormula:
     """Group parsed formulas and account for sample and quantile fan-out."""
     run_split = config.split is not None or config.fsplit is not None
-    formula_dictionary: dict[str | None, list[Formula | LinearFormula]] = {}
+    formula_dictionary: dict[str | None, list[Formula]] = {}
     for formula in config.formulas:
         key = formula.fixed_effects_key
         formula_dictionary.setdefault(key, []).append(formula)
@@ -161,7 +160,7 @@ class ModelSpec:
 
     method: EstimationMethod
     model_cls: ModelFactory
-    formula: Formula | LinearFormula
+    formula: Formula
     fixef_key: str | None
     data: pd.DataFrame
     options: EstimationOptions
@@ -204,7 +203,7 @@ def build_all_splits(
 def expand_specs(
     *,
     config: EstimationConfig,
-    formula_dict: Mapping[str | None, list[Formula | LinearFormula]],
+    formula_dict: Mapping[str | None, list[Formula]],
     data: pd.DataFrame,
     splits: list[SampleSplit | None],
     is_iv: bool,
@@ -253,6 +252,7 @@ def fit_one(
     lookup_demeaned_data: dict[frozenset[int], DemeanedData],
     lookup_preconditioner: dict[frozenset[int], Preconditioner],
     vcov: VcovSpec,
+    fitted: Any = None,
 ) -> FittedModel:
     """Run the full fit pipeline for one model spec.
 
@@ -263,7 +263,8 @@ def fit_one(
     `vcov` was parsed at the API boundary; the model rejects an estimator it
     does not support before fitting.
     The two per-cache-block dicts are injected here so they're shared
-    across every spec in the block.
+    across every spec in the block. `fitted` is the spec's formula as the
+    runner materialized it together with the other models of its sample.
 
     Returns the fitted model.
     """
@@ -284,7 +285,7 @@ def fit_one(
 
     FIT: FittedModel = spec.model_cls(**model_kwargs)
 
-    FIT.prepare_model_matrix()
+    FIT.prepare_model_matrix(fitted)
     FIT._validate_response()
     # if X is empty: no inference (empty X only as shorthand for demeaning)
     if not FIT._X_is_empty:

@@ -7,9 +7,8 @@ import pytest
 
 import pyfixest as pf
 from pyfixest.demeaners import MapDemeaner
-from pyfixest.estimation.api.feols import _feols_formulaic as formulaic_feols
 from pyfixest.estimation.config import EstimationConfig, QuantileProcess
-from pyfixest.estimation.formula.parse import Formula
+from pyfixest.estimation.formula.parse import Formula, split_top_level
 from pyfixest.estimation.internals.literals import EstimationMethod
 from pyfixest.estimation.internals.model_state import (
     EstimationOptions,
@@ -49,7 +48,6 @@ _SHARED_OPTIONS = dict(
     store_data=True,
     copy_data=True,
     lean=False,
-    context={},
 )
 
 
@@ -160,7 +158,7 @@ def test_build_all_splits_full_plus_split_puts_full_first():
             "Y ~ X1 | csw0(f1, f2)",
             {None: ["Y"], "f1": ["Y"], "f1 + f2": ["Y"]},
         ),
-        ("Y + Y2 ~ X1 | sw(f1, f2)", {"f1": ["Y", "Y2"], "f2": ["Y", "Y2"]}),
+        ("sw(Y, Y2) ~ X1 | sw(f1, f2)", {"f1": ["Y", "Y2"], "f2": ["Y", "Y2"]}),
     ],
 )
 def test_plan_formulas_groups_by_fixed_effects(fml, expected_groups):
@@ -170,7 +168,7 @@ def test_plan_formulas_groups_by_fixed_effects(fml, expected_groups):
 
     assert list(formula_dict) == list(expected_groups)
     assert {
-        key: [str(formula.dependent) for formula in formulas]
+        key: [split_top_level(str(formula), "~")[0] for formula in formulas]
         for key, formulas in formula_dict.items()
     } == expected_groups
     for key, formulas in formula_dict.items():
@@ -223,7 +221,7 @@ def test_cache_keys_are_contiguous_blocks():
     preconditioner cache without re-allocating per spec.
     """
     data = pf.get_data()
-    cfg = _config("feols", "Y + Y2 ~ X1 | csw(f1, f2)", data)
+    cfg = _config("feols", "sw(Y, Y2) ~ X1 | csw(f1, f2)", data)
     fd = plan_formulas(cfg).formula_dict
     specs = expand_specs(
         config=cfg,
@@ -265,7 +263,7 @@ def test_split_expansion_walks_full_then_each_split_value():
 
 def test_iv_formula_resolves_each_spec_to_feiv():
     data = pf.get_data()
-    cfg = _config("feols", "Y ~ X2 | f1 | X1 ~ Z1", data)
+    cfg = _config("feols", "Y ~ X2 + [X1 ~ Z1] | f1", data)
     fd = plan_formulas(cfg).formula_dict
     is_iv = _is_iv(fd)
     assert is_iv
@@ -403,7 +401,7 @@ def test_options_object_is_shared_across_multiple_estimation():
     values silently drift between the estimations it fans out.
     """
     data = pf.get_data()
-    cfg = _config("feols", "Y + Y2 ~ csw(X1, X2) | f1", data)
+    cfg = _config("feols", "sw(Y, Y2) ~ csw(X1, X2) | f1", data)
     fd = plan_formulas(cfg).formula_dict
     specs = expand_specs(
         config=cfg,
@@ -492,7 +490,7 @@ def test_fit_one_uses_the_structural_lifecycle_contract():
         def __init__(self, **kwargs):
             self.events = events
 
-        def prepare_model_matrix(self):
+        def prepare_model_matrix(self, fitted=None):
             self.events.append("prepare")
 
         def _validate_response(self):
@@ -560,7 +558,7 @@ def test_quantreg_multi_prepares_children_in_lifecycle_hook():
     events: list[str] = []
 
     class StubQuantreg:
-        def prepare_model_matrix(self):
+        def prepare_model_matrix(self, fitted=None):
             events.append("prepare")
 
         def to_array(self):
@@ -617,8 +615,10 @@ def test_distinct_structures_with_same_display_survive(weights):
     "first_term, second_term",
     [
         pytest.param("`mul(X1, X1)`", "mul(X1, X1)", id="literal_vs_expression"),
-        pytest.param("i(f3, X2)", "i(f3, np.exp(X2 / 5))", id="transformed_i"),
-        pytest.param("i(f3, log(X2 + 10))", "i(f3, log(X2 + 20))", id="shifted_log_i"),
+        pytest.param("i(f3, X2)", "i(f3, exp(div(X2, 5)))", id="transformed_i"),
+        pytest.param(
+            "i(f3, log(add(X2, 10)))", "i(f3, log(add(X2, 20)))", id="shifted_log_i"
+        ),
     ],
 )
 @pytest.mark.parametrize("reverse_order", [False, True], ids=["forward", "reversed"])
@@ -638,7 +638,7 @@ def test_demean_cache_distinguishes_colliding_columns(
     if reverse_order:
         first_term, second_term = second_term, first_term
 
-    estimator = formulaic_feols if first_term.startswith("i(") else pf.feols
+    estimator = pf.feols
 
     # Separate calls cannot reuse each other's demeaned columns.
     first_alone = estimator(f"Y ~ {first_term} | f1", data=data, fixef_rm="none")
@@ -713,7 +713,7 @@ def test_quantile_models_support_name_lookup():
 
 def test_expanded_models_have_unambiguous_string_keys():
     data = pf.get_data(N=200, seed=17).dropna()
-    names = ["Y ~ add(X1, X2) | f1", "Y ~ X1 + X2 | f1"]
+    names = ["Y ~ add(X1, X2) - 1 | f1", "Y ~ X1 + X2 - 1 | f1"]
     multi = pf.feols("Y ~ sw(add(X1, X2), X1 + X2) | f1", data=data, fixef_rm="none")
     assert list(multi.all_fitted_models) == names
     for fit, name in zip(multi.to_list(), names, strict=True):
@@ -725,13 +725,13 @@ def test_expanded_models_have_unambiguous_string_keys():
     "estimator, fml, preserved",
     [
         (pf.feols, "Y ~ X1 - 1", "X1 - 1"),
-        (pf.fepois, "Y ~ X1 - 1", "0 + X1"),
-        (pf.feglm, "Y ~ X1 - 1", "0 + X1"),
-        (pf.quantreg, "Y ~ X1 - 1", "0 + X1"),
+        (pf.fepois, "Y ~ X1 - 1", "X1 - 1"),
+        (pf.feglm, "Y ~ X1 - 1", "X1 - 1"),
+        (pf.quantreg, "Y ~ X1 - 1", "X1 - 1"),
         (pf.feols, "Y ~ add(X1, X2)", "add(X1, X2)"),
         (pf.feols, "`out come` ~ `X1 + X2`", "`out come` ~ 1 + `X1 + X2`"),
-        (pf.feols, "Y ~ X1 - 1 | X2 ~ Z1 - 1", "X1 - 1 + [X2 ~ Z1]"),
-        (pf.feols, "Y ~ add(X1, mul(X1, X1)) | f1 | X2 ~ add(Z1, Z2)", "add(Z1, Z2)"),
+        (pf.feols, "Y ~ X1 - 1 + [X2 ~ Z1 - 1]", "X1 + [X2 ~ Z1 - 1] - 1"),
+        (pf.feols, "Y ~ add(X1, mul(X1, X1)) + [X2 ~ add(Z1, Z2)] | f1", "add(Z1, Z2)"),
     ],
 )
 def test_public_formula_roundtrip_preserves_estimation(estimator, fml, preserved):

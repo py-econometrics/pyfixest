@@ -76,26 +76,23 @@ def demean(
     --------
     ```{python}
     import numpy as np
+    import pandas as pd
     import pyfixest as pf
     from pyfixest.utils.dgps import get_blw
     from pyfixest.estimation import demean
-    from formulaic import model_matrix
 
     fml = "y ~ treat | state + year"
 
     data = get_blw()
+    # a numeric treatment; a boolean column would be encoded as a categorical
+    data["treat"] = data["treat"].astype(float)
     data.head()
 
-    Y, rhs = model_matrix(fml, data)
-    X = rhs[0].drop(columns="Intercept")
-    fe = rhs[1].drop(columns="Intercept")
-    YX = np.concatenate([Y, X], axis=1)
-
-    # to numpy
-    Y = Y.to_numpy()
-    X = X.to_numpy()
-    YX = np.concatenate([Y, X], axis=1)
-    fe = fe.to_numpy().astype(int)  # demean requires fixed effects as ints!
+    YX = data[["y", "treat"]].to_numpy()
+    # demean requires fixed effects as integer codes
+    fe = np.column_stack(
+        [pd.factorize(data[column])[0] for column in ["state", "year"]]
+    )
 
     YX_demeaned, success = demean(YX, fe, weights = np.ones(YX.shape[0]))
     Y_demeaned = YX_demeaned[:, 0]

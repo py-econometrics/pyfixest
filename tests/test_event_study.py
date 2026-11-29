@@ -25,8 +25,13 @@ def test_event_study_twfe(data):
     )
 
     twfe_feols = pf.feols(
-        fml="dep_var ~ treat | state + year", data=data, vcov={"CRV1": "state"}
+        fml="dep_var ~ i(treat, omit=False) | state + year",
+        data=data,
+        vcov={"CRV1": "state"},
     )
+
+    assert twfe.coef().index.tolist() == ["C(is_treated, omit=False)[`True`]"]
+    assert twfe.coef().iloc[0] > 0
 
     assert np.allclose(twfe.coef().values, twfe_feols.coef().values), (
         "TWFE coefficients are not the same."
@@ -89,8 +94,8 @@ def test_event_study_did2s(data, xfml):
             assert [
                 name for name in fit.coef().index if name.startswith("C(band)")
             ] == [
-                "C(band)[T.1]",
-                "C(band)[T.2]",
+                "C(band)[`1`]",
+                "C(band)[`2`]",
             ]
         covariance = fit.variance_covariance
         inference = fit.tidy().copy()
@@ -117,14 +122,14 @@ def test_did2s_quoted_reference(data):
         data=data,
         yname="dep_var",
         first_stage="~ 0 | unit + year",
-        second_stage="~ treat + i(group, ref='Group 3')",
+        second_stage="~ treat + i(group, omit='Group 3')",
         treatment="treat",
         cluster="state",
     )
     assert fit.coef().index.tolist() == [
-        "treat",
-        "group::Group 1",
-        "group::Group 2",
+        "C(treat)[`True`]",
+        "C(group, omit='Group 3')[`Group 1`]",
+        "C(group, omit='Group 3')[`Group 2`]",
     ]
 
 

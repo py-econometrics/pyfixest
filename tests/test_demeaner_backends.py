@@ -283,8 +283,6 @@ def test_feols_demeaner_backends_match_reference(
     f3_type,
 ):
     fml = native_linear_formula(fml)
-    if fml is None:
-        pytest.skip("i() is outside the native OLS/IV port.")
     data = backend_data[(dropna, f3_type)]
     fit_kwargs = {
         "fml": fml,

@@ -2,9 +2,7 @@ from __future__ import annotations
 
 import duckdb
 import numpy as np
-import pandas as pd
 import pytest
-from formulaic.errors import FactorEvaluationError
 
 import pyfixest as pf
 from pyfixest.estimation.internals.retention import RetentionPolicy
@@ -19,7 +17,7 @@ def test_api():
     fit2 = pf.estimation.fepois(
         "Y ~ X1 + X2 + f2 | f1", data=df2, vcov={"CRV1": "f1+f2"}
     )
-    fit_multi = pf.feols("Y + Y2 ~ X1", data=df2)
+    fit_multi = pf.feols("sw(Y, Y2) ~ X1", data=df2)
 
     pf.summary(fit1)
     pf.report.summary(fit2)
@@ -278,7 +276,7 @@ def test_preconditioner_rejected_on_non_within_backend(backend):
 def test_feiv_first_stage_reuses_within_preconditioner():
     data = pf.get_data()
     fit = pf.feols(
-        "Y ~ 1 | f1 + f2 | X1 ~ Z1",
+        "Y ~ 1 + [X1 ~ Z1] | f1 + f2",
         data=data,
         demeaner=pf.LsmrDemeaner(backend="within"),
     )
@@ -348,119 +346,3 @@ def test_duckdb_input():
     assert type(fit_pandas) is type(fit_duckdb)
     np.testing.assert_allclose(fit_pandas.coef(), fit_duckdb.coef(), rtol=1e-12)
     np.testing.assert_allclose(fit_pandas.se(), fit_duckdb.se(), rtol=1e-12)
-
-
-def _lspline(series: pd.Series, knots: list[float]) -> np.array:
-    """Generate a linear spline design matrix for the input series based on knots."""
-    vector = series.values
-    columns = []
-
-    for i, knot in enumerate(knots):
-        column = np.minimum(vector, knot if i == 0 else knot - knots[i - 1])
-        columns.append(column)
-        vector = vector - column
-
-    # Add the remainder as the last column
-    columns.append(vector)
-
-    # Combine columns into a design matrix
-    return np.column_stack(columns)
-
-
-@pytest.fixture
-def spline_data():
-    """Fixture to prepare data with spline splits."""
-    data = pf.get_data()
-    data["Y"] = np.where(data["Y"] > data["Y"].median(), 1, 0)
-    spline_split = _lspline(data["X2"], [0, 1])
-    data["X2_0"], data["0_X2_1"], data["1_X2"] = spline_split.T
-    return data
-
-
-@pytest.mark.parametrize(
-    "method,family,fixed_effects,separation_check",
-    [
-        *[
-            (method, family, fixed_effects, None)
-            for method, family in [
-                ("feglm", "logit"),
-                ("feglm", "probit"),
-                ("feglm", "gaussian"),
-                ("fepois", None),
-            ]
-            for fixed_effects in ["", " | f1 + f2"]
-        ],
-        # quantreg rejects fixed effects
-        ("quantreg", None, "", None),
-        pytest.param("fepois", None, " | f1 + f2", ["ir"], id="fepois-ir"),
-        pytest.param("feglm", "poisson", " | f1 + f2", ["ir"], id="feglm-poisson-ir"),
-    ],
-)
-def test_context_capture(spline_data, method, family, fixed_effects, separation_check):
-    method_kwargs = {"data": spline_data}
-    if family:
-        method_kwargs["family"] = family
-    if separation_check is not None:
-        method_kwargs["separation_check"] = separation_check
-
-    explicit_fit = getattr(pf, method)(
-        f"Y ~ X2_0 + 0_X2_1 + 1_X2{fixed_effects}", **method_kwargs
-    )
-    context_captured_fit = getattr(pf, method)(
-        f"Y ~ _lspline(X2,[0,1]){fixed_effects}", context=0, **method_kwargs
-    )
-    context_captured_fit_map = getattr(pf, method)(
-        f"Y ~ _lspline(X2,[0,1]){fixed_effects}",
-        context={"_lspline": _lspline},
-        **method_kwargs,
-    )
-
-    for context_fit in [context_captured_fit, context_captured_fit_map]:
-        np.testing.assert_allclose(context_fit.coef(), explicit_fit.coef(), rtol=1e-12)
-        np.testing.assert_allclose(context_fit.se(), explicit_fit.se(), rtol=1e-12)
-        assert context_fit.sample_info.n_obs == explicit_fit.sample_info.n_obs
-        np.testing.assert_array_equal(
-            context_fit.sample_info.dropped_row_index,
-            explicit_fit.sample_info.dropped_row_index,
-        )
-
-
-def test_fepois_context_excludes_wrapper_scope(spline_data):
-    # `fepois` delegates to `feglm`; `context=0` must capture the caller's
-    # scope, not `fepois`'s own arguments.
-    with pytest.raises(FactorEvaluationError, match="name 'iwls_tol' is not defined"):
-        pf.fepois("Y ~ I(X1 * iwls_tol)", data=spline_data, context=0)
-
-
-def test_fepois_context_matches_feglm_poisson(spline_data):
-    # A transform local to the caller resolves through `fepois` as through
-    # `feglm(family="poisson")`, for `context=0` and for a positive offset.
-    def _local_double(x):
-        return 2 * x
-
-    def _fit_one_frame_down(estimator, **kwargs):
-        return estimator(
-            "Y ~ _local_double(X1) | f1", data=spline_data, context=1, **kwargs
-        )
-
-    reference = pf.feglm(
-        "Y ~ _local_double(X1) | f1", data=spline_data, family="poisson", context=0
-    )
-    fits = [
-        pf.fepois("Y ~ _local_double(X1) | f1", data=spline_data, context=0),
-        _fit_one_frame_down(pf.fepois),
-        _fit_one_frame_down(pf.feglm, family="poisson"),
-    ]
-    for fit in fits:
-        np.testing.assert_allclose(fit.coef(), reference.coef(), rtol=1e-12)
-        np.testing.assert_allclose(fit.se(), reference.se(), rtol=1e-12)
-
-
-@pytest.mark.parametrize("context", [0, {"_lspline": _lspline}])
-def test_context_capture_iv_first_stage(spline_data, context):
-    with pytest.raises(NotImplementedError, match="does not support context"):
-        pf.feols(
-            "Y ~ 1 + [X1 ~ _lspline(X2,[0,1])] | f1",
-            data=spline_data,
-            context=context,
-        )

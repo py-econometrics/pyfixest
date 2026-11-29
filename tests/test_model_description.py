@@ -14,15 +14,16 @@ from pyfixest.estimation.internals.families import NORMAL_DIST, T_DIST
 )
 def test_matrix_time_fields_survive_retention(retention):
     data = pf.get_data().rename(columns={"X1": "a::b"})
-    fit = pf.feglm(
-        "Y ~ Q('a::b') + i(f2) | f1 + f3", data, family="gaussian", **retention
-    )
+    fit = pf.feglm("Y ~ `a::b` + i(f2) | f1 + f3", data, family="gaussian", **retention)
 
     assert fit.model.depvar == "Y"
     assert fit.model.fixed_effects == ("f1", "f3")
     assert fit.model.fixef == "f1+f3"
+    # With fixed effects every level of i(f2) is encoded; the collinearity
+    # check then drops the last one, which stays an interacted covariate.
+    encoded = [*fit._coefnames, *fit.collinearity.dropped_coef_names]
     assert fit.model.interacted_covariates == tuple(
-        name for name in fit._coefnames if name.startswith("f2::")
+        name for name in encoded if name.startswith("C(f2)[")
     )
     assert fit.model.model_spec is not None
 

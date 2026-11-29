@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from typing import TYPE_CHECKING, Protocol, TypeAlias
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias
 
 if TYPE_CHECKING:
     from pyfixest.estimation.internals.model_state import VcovSpec
@@ -13,7 +13,7 @@ class FittedModel(Protocol):
 
     _X_is_empty: bool
 
-    def prepare_model_matrix(self) -> object:
+    def prepare_model_matrix(self, fitted: Any = None) -> object:
         """Prepare and retain estimator inputs derived from the formula."""
         ...
 

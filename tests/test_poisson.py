@@ -136,7 +136,7 @@ def test_against_fixest(fml):
     )
 
 
-@pytest.mark.parametrize("lhs", ["`my outcome`", "{Y * 2}"])
+@pytest.mark.parametrize("lhs", ["`my outcome`", "mul(Y, 2)"])
 def test_separation_preserves_response_and_auxiliary_columns(lhs):
     data = pd.DataFrame(
         {
@@ -154,8 +154,8 @@ def test_separation_preserves_response_and_auxiliary_columns(lhs):
     expected = pf.fepois("Y ~ X - 1 | fe", data=data, separation_check=["ir"])
     fit = pf.fepois(f"{lhs} ~ X - 1 | fe", data=data, separation_check=["ir"])
     retained_rows = [2, 3, 4, 5, 6, 7]
-    assert fit.model_matrix.dependent.index.tolist() == retained_rows
-    assert expected.model_matrix.dependent.index.tolist() == retained_rows
+    assert fit.model_matrix.rows.tolist() == retained_rows
+    assert expected.model_matrix.rows.tolist() == retained_rows
     # Scaling a Poisson response shifts the FE intercepts, leaving its slope.
     np.testing.assert_allclose(fit.coef(), expected.coef(), rtol=1e-6, atol=1e-8)
     pd.testing.assert_frame_equal(data, original)
@@ -172,7 +172,7 @@ def test_separation_preserves_fitted_transform_state():
         }
     )
     data["g"] = np.floor(data.c - data.c.mean())
-    data["transformed_x"] = np.sin(data.x - data.x.mean())
+    data["transformed_x"] = (data.x - data.x.mean()) ** 3
     expected = pf.fepois(
         "y ~ transformed_x | g",
         data=data,
@@ -180,7 +180,7 @@ def test_separation_preserves_fitted_transform_state():
         separation_check=["ir"],
     )
     fit = pf.fepois(
-        "y ~ np.sin(center(x)) | g",
+        "y ~ pow(center(x), 3) | g",
         data=data,
         fixef_rm="none",
         separation_check=["ir"],
@@ -206,42 +206,4 @@ def test_separation_preserves_fitted_transform_state():
         rtol=1e-8,
         atol=1e-10,
         err_msg="IR changed retained-row predictions",
-    )
-
-
-def test_separation_preserves_context_predictor():
-    """A context predictor gives the same fit as the corresponding data column."""
-    rng = np.random.default_rng(415)
-    data = pd.DataFrame(
-        {"y": rng.poisson(1, 100), "x": rng.normal(size=100), "f": np.arange(100) % 5}
-    )
-    expected = pf.fepois("y ~ x | f", data=data, separation_check=["ir"])
-    fit = pf.fepois(
-        "y ~ omega | f",
-        data=data,
-        context={"omega": data.x},
-        separation_check=["ir"],
-    )
-    assert fit.sample_info.n_obs == expected.sample_info.n_obs == 100
-    np.testing.assert_allclose(
-        fit.coef(),
-        expected.coef(),
-        rtol=1e-8,
-        atol=1e-10,
-        err_msg="IR changed a context-supplied predictor",
-    )
-    np.testing.assert_allclose(
-        fit.se(),
-        expected.se(),
-        rtol=1e-8,
-        atol=1e-10,
-        err_msg="IR changed standard errors for a context-supplied predictor",
-    )
-    rows = [0, 33, 66, 99]
-    np.testing.assert_allclose(
-        fit.predict()[rows],
-        expected.predict()[rows],
-        rtol=1e-8,
-        atol=1e-10,
-        err_msg="IR changed predictions for a context-supplied predictor",
     )

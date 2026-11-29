@@ -1,7 +1,6 @@
-import re
-
 import numpy as np
 import pandas as pd
+import polars as pl
 import pytest
 from scipy.stats import norm
 
@@ -77,9 +76,9 @@ def test_glm_keeps_formula_observation_and_working_domains_distinct(family):
         iwls_tol=1e-10,
     )
 
-    assert isinstance(fit.model_matrix.dependent, pd.DataFrame)
-    assert isinstance(fit.model_matrix.independent, pd.DataFrame)
-    assert isinstance(fit.model_matrix.fixed_effects, pd.DataFrame)
+    assert isinstance(fit.model_matrix.dependent, pl.DataFrame)
+    assert isinstance(fit.model_matrix.independent, pl.DataFrame)
+    assert isinstance(fit.model_matrix.fixed_effects, pl.DataFrame)
     np.testing.assert_allclose(fit.observation_weights.values, observation_weights)
 
     working = fit.working_state
@@ -133,8 +132,7 @@ def test_ols_vs_gaussian_glm(fml, inference, dropna, weights):
     data.loc[data.f1 == groups[0], "Y"] = 0
     data.loc[data.f1 == groups[1], "Y"] = -1
 
-    native_fml = fml.replace("C(f1)", f"C(f1, reference={data.f1.min()})")
-    fit_ols = pf.feols(fml=native_fml, data=data, vcov=inference, weights=weights)
+    fit_ols = pf.feols(fml=fml, data=data, vcov=inference, weights=weights)
     fit_gaussian = pf.feglm(
         fml=fml,
         data=data,
@@ -144,14 +142,8 @@ def test_ols_vs_gaussian_glm(fml, inference, dropna, weights):
     )
 
     assert fit_gaussian.sample_info.n_obs == fit_ols.sample_info.n_obs
-    # Native indicators retain first-observed order. Align the same explicitly
-    # chosen reference basis before comparing score vectors and covariance blocks.
-    native_names = [
-        re.sub(r"C\(f1, reference=[^)]+\)", "C(f1)", name)
-        for name in fit_ols._coefnames
-    ]
-    positions = [native_names.index(name) for name in fit_gaussian._coefnames]
-    native_vcov = fit_ols.variance_covariance.vcov[np.ix_(positions, positions)]
+    assert fit_gaussian._coefnames == fit_ols._coefnames
+    native_vcov = fit_ols.variance_covariance.vcov
 
     check_absolute_diff(
         fit_ols.coef().xs("X1"), fit_gaussian.coef().xs("X1"), tol=1e-10
@@ -171,7 +163,7 @@ def test_ols_vs_gaussian_glm(fml, inference, dropna, weights):
         tol=1e-10,
     )
     check_absolute_diff(
-        fit_ols.sandwich.scores[0, positions],
+        fit_ols.sandwich.scores[0, :],
         fit_gaussian.sandwich.scores[0, :],
         tol=1e-10,
     )

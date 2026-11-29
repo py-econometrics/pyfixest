@@ -7,8 +7,6 @@ from typing import TYPE_CHECKING, Any, get_args
 
 import numpy as np
 import pandas as pd
-from formulaic import Formula
-from formulaic.utils.context import capture_context as _capture_context
 
 from pyfixest.utils.dev_utils import _create_rng
 
@@ -410,8 +408,9 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
     X["f2"] = X["f2"].astype("category")
     X["f3"] = X["f3"].astype("category")
 
-    formula = Formula("~ X1 + X2 + f1 + f2 + f3")
-    mm = formula.get_model_matrix(data=X, output="pandas")
+    # Intercept, covariates, then treatment-coded dummies of each factor.
+    mm = pd.get_dummies(X, columns=["f1", "f2", "f3"], drop_first=True, dtype=float)
+    mm.insert(0, "Intercept", 1.0)
 
     k = mm.shape[1]
 
@@ -520,38 +519,3 @@ def simultaneous_crit_val(
     p = C.shape[0]
     tmaxs = np.max(np.abs(msqrt(C) @ rng.normal(size=(p, S))), axis=0)
     return np.quantile(tmaxs, 1 - alpha)
-
-
-def capture_context(context: int | Mapping[str, Any]) -> Mapping[str, Any]:
-    """
-    Explicitly capture the context to be used by subsequent formula
-    materialisations.
-
-    Parameters
-    ----------
-    context: Union[int, Mapping[str, Any]]
-        The context from which variables (and custom transforms/etc)
-        should be inherited.
-
-        When specified as an integer, it is interpreted as a frame offset
-        from the caller's frame. Since we use this function in the context
-        of a library, we need to account for the extra frames, hence
-        we add 2 to the context (one for this and one for the frame the
-        function is being called in).
-
-        Otherwise, a mapping from variable name to value is expected.
-
-        When nesting in a library, and attempting to capture user-context,
-        make sure you account for the extra frames introduced by your wrappers.
-
-    Returns
-    -------
-    Mapping[str, Any]
-        The context that should be later passed to the Formulaic materialization
-        procedure like: `.get_model_matrix(..., context=<this object>)`.
-    """
-    # formulaic's `_capture_context` returns `None` when frame introspection
-    # fails; callers rely on an empty mapping (not None) for "no context".
-    return (
-        (_capture_context(context + 2) or {}) if isinstance(context, int) else context
-    )

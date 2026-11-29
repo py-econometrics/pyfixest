@@ -15,7 +15,7 @@ from pyfixest.estimation.internals.literals import (
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
 from pyfixest.utils.dev_utils import DataFrameType
-from pyfixest.utils.utils import Ssc, capture_context
+from pyfixest.utils.utils import Ssc
 
 
 def fepois(
@@ -38,7 +38,6 @@ def fepois(
     copy_data: bool = True,
     store_data: bool = True,
     lean: bool = False,
-    context: int | Mapping[str, Any] | None = None,
     split: str | None = None,
     fsplit: str | None = None,
     accelerate: bool = True,
@@ -55,11 +54,10 @@ def fepois(
         Special syntax includes:
         - Stepwise regressions (sw, sw0)
         - Cumulative stepwise regression (csw, csw0)
-        - Multiple dependent variables (Y1 + Y2 ~ X)
-        - Interaction of variables (i(X1,X2))
+        - Multiple dependent variables (sw(Y1, Y2) ~ X)
+        - Interaction of variables (i(f1, X1), X1:X2)
         - Interacted fixed effects (fe1:fe2)
         - Varying slopes (fe1[x], fe1[[x]])
-        Compatible with formula parsing via the formulaic module.
 
     data : DataFrameType
         A pandas or polars dataframe containing the variables in the formula.
@@ -91,10 +89,10 @@ def fepois(
         For details see this blog post: https://notstatschat.rbind.io/2020/08/04/weights-in-statistics/.
 
     offset : str | None, optional
-        Default is None. Formulaic expression that evaluates to one numeric
-        column in `data`. The offset is added to the linear predictor with its
-        coefficient fixed at 1. This is useful for modeling rates when exposure
-        differs across observations, e.g. `offset="log(population)"`.
+        Default is None. One-sided formula that evaluates to one numeric
+        column, e.g. a column name or `"log(population)"`. The offset is added
+        to the linear predictor with its coefficient fixed at 1. This is useful
+        for modeling rates when exposure differs across observations.
 
     ssc : str
         A ssc object specifying the small sample correction for inference.
@@ -160,12 +158,6 @@ def fepois(
         attributes were removed. It is recommended to use the argument vcov
         to obtain the appropriate standard-errors at estimation time,
         since obtaining different SEs won't be possible afterwards.
-
-    context : int or Mapping[str, Any]
-        A dictionary containing additional context variables to be used by
-        formulaic during the creation of the model matrix. This can include
-        custom factorization functions, transformations, or any other
-        variables that need to be available in the formula environment.
 
     split: Optional[str]
         A character string, i.e. 'split = var'. If provided, the sample is split according to the
@@ -247,13 +239,10 @@ def fepois(
     pf.etable(fits)
     ```
 
-    Shared arguments such as `vcov`, `ssc`, `split`, `fsplit`, `context`, and typed demeaners
+    Shared arguments such as `vcov`, `ssc`, `split`, `fsplit`, and typed demeaners
     are documented in the [feols() reference](/reference/estimation.api.feols.feols.html).
     """
-    # Thin wrapper: fepois is exactly feglm(family="poisson"). Capture the
-    # context here, as an integer frame offset passed on to feglm would resolve
-    # relative to this frame rather than the user's.
-    context = {} if context is None else capture_context(context)
+    # Thin wrapper: fepois is exactly feglm(family="poisson").
     return feglm(
         fml=fml,
         data=data,
@@ -275,7 +264,6 @@ def fepois(
         copy_data=copy_data,
         store_data=store_data,
         lean=lean,
-        context=context,
         split=split,
         fsplit=fsplit,
         accelerate=accelerate,

@@ -1,21 +1,39 @@
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pandas as pd
 
 
-def native_linear_formula(fml: str) -> str | None:
-    """Spell shared reference cases for formula; i() remains legacy-only."""
-    if "i(" in fml:
-        return None
-    for old, new in (
-        ("I(X2 ** 2)", "mul(X2, X2)"),
-        ("I(X1 ** 2)", "mul(X1, X1)"),
-        ("I(X2**4)", "mul(mul(X2, X2), mul(X2, X2))"),
-        ("poly(X2, 2)", "poly(X2, degree=2)"),
-    ):
-        fml = fml.replace(old, new)
-    return fml
+def native_linear_formula(fml: str) -> str:
+    """Spell a shared reference case (fixest/formulaic syntax) for formula.
+
+    The shared cases keep the fixest spelling that R receives; this is the
+    Python-side translation (test plumbing only):
+
+    - `I(x ** k)` -> `pow(x, k)`;
+    - `i(f, ..., ref = v)` -> `i(f, ..., omit=v.0)`: formula level literals are
+      typed like the column, and f1/f2 are float columns;
+    - fixest IV pipes `Y ~ X | fe | D ~ Z` -> bracket blocks `Y ~ X + [D ~ Z] | fe`.
+    """
+    fml = re.sub(r"I\((\w+)\s*\*\*\s*(\d+)\)", r"pow(\1, \2)", fml)
+    fml = re.sub(
+        r"\bref\s*=\s*(-?\d+(?:\.\d+)?)",
+        lambda match: f"omit={float(match.group(1))!r}",
+        fml,
+    )
+    return fixest_iv_to_formula(fml)
+
+
+def fixest_iv_to_formula(fml: str) -> str:
+    """Translate a fixest IV pipe into formula's bracket block."""
+    parts = [part.strip() for part in fml.split("|")]
+    if len(parts) < 2 or "~" not in parts[-1]:
+        return fml
+    first_stage = parts.pop()
+    main = f"{parts[0]} + [{first_stage}]"
+    return " | ".join([main, *parts[1:]])
 
 
 ols_fmls = (

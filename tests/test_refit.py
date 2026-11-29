@@ -17,7 +17,6 @@ import pytest
 
 from pyfixest.demeaners import LsmrDemeaner, MapDemeaner
 from pyfixest.estimation import feols, fepois
-from pyfixest.estimation.formula.linear import LinearFormula
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.model_state import VcovSpec
 from pyfixest.estimation.post_estimation.ccv import _compute_CCV
@@ -46,7 +45,6 @@ CASES = {
         fepois,
         {
             **_COMMON_OPTIONS,
-            "context": {"log1p_abs": _log1p_abs},
             "offset": "off",
             "iwls_tol": 1e-10,
             "iwls_maxiter": 40,
@@ -97,7 +95,6 @@ def test_refit_replays_options(data, case, fml, monkeypatch):
         raise AssertionError("A refit must reuse the parsed formula.")
 
     monkeypatch.setattr(Formula, "parse", fail_on_reparse)
-    monkeypatch.setattr(LinearFormula, "parse", fail_on_reparse)
     monkeypatch.setattr(
         Formula, "render", lambda self: "descriptive text, not a formula"
     )
@@ -238,20 +235,6 @@ def test_refits_leave_data_untouched(data, case):
 
     pd.testing.assert_frame_equal(fit._data, sample_before)
     pd.testing.assert_frame_equal(data, data_before)
-
-
-def test_poisson_refit_retains_custom_context(data):
-    options = CASES["fepois-offset"][1]
-    fit = fepois("Y ~ log1p_abs(X1) + X2 | f3", data, **options)
-    subsample = data.iloc[10:]
-    actual = refit(fit, data=subsample, vcov=IID)
-    expected = fepois(FML, subsample, **options)
-    np.testing.assert_allclose(
-        actual.coef(),
-        expected.coef(),
-        rtol=1e-12,
-        err_msg="Formulaic context in Poisson refit",
-    )
 
 
 @pytest.mark.parametrize("variant", ["additive", "diagonal"])

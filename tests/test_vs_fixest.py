@@ -194,10 +194,6 @@ def test_single_fit_feols(
     G_adj,
 ):
     native_fml = native_linear_formula(fml)
-    if native_fml is None:
-        pytest.skip(
-            "i() is outside the native OLS/IV port; see retained Formulaic/R tests."
-        )
     ssc_ = ssc(k_adj=k_adj, G_adj=G_adj)
     data = data_feols_variants[(dropna, f3_type)]
 
@@ -479,7 +475,7 @@ def test_single_fit_fepois(
     r_inference = _get_r_inference(inference)
 
     mod = pf.fepois(
-        fml=fml,
+        fml=native_linear_formula(fml),
         data=data_fepois,
         vcov=inference,
         ssc=ssc_,
@@ -622,7 +618,7 @@ def test_frequency_weighted_linear_models_against_fixest(fml):
     r_ssc = fixest.ssc(True, "nonnested", False, True, "min", "min")
 
     py_fit = pf.feols(
-        fml=fml,
+        fml=native_linear_formula(fml),
         data=data,
         weights="fweights",
         weights_type="fweights",
@@ -938,7 +934,7 @@ def test_single_fit_feglm(data_fepois, inference, fml, weights, family):
     data_r = get_data_r(py_fml, data)
 
     mod = pf.feglm(
-        fml=py_fml,
+        fml=native_linear_formula(py_fml),
         data=data,
         family=family,
         vcov=inference,
@@ -950,7 +946,13 @@ def test_single_fit_feglm(data_fepois, inference, fml, weights, family):
 
     # Gaussian GLM with identity link == OLS; compare against pf.feols directly
     if family == "gaussian":
-        ref = pf.feols(fml=py_fml, data=data, vcov=inference, ssc=ssc_, weights=weights)
+        ref = pf.feols(
+            fml=native_linear_formula(py_fml),
+            data=data,
+            vcov=inference,
+            ssc=ssc_,
+            weights=weights,
+        )
         assert (
             mod.sample_info.n_obs,
             int(mod.variance_covariance.df_k),
@@ -1099,7 +1101,13 @@ def test_single_fit_iv(
     r_fml = _c_to_as_factor(fml)
     r_inference = _get_r_inference(inference)
 
-    mod = pf.feols(fml=fml, data=data, vcov=inference, ssc=ssc_, weights=weights)
+    mod = pf.feols(
+        fml=native_linear_formula(fml),
+        data=data,
+        vcov=inference,
+        ssc=ssc_,
+        weights=weights,
+    )
     if weights is not None:
         r_fixest = fixest.feols(
             ro.Formula(r_fml),
@@ -1435,6 +1443,7 @@ def test_multi_fit(N, seed, beta_type, error_type, dropna, fml_multi):
     fixest.setFixest_ssc(fixest.ssc(True, "nonnested", False, True, "min", "min"))
 
     r_fml = _py_fml_to_r_fml(fml_multi)
+    fml_multi = _multiple_outcomes_to_formula(fml_multi)
 
     try:
         pyfixest = feols(fml=fml_multi, data=data)
@@ -1455,6 +1464,12 @@ def test_multi_fit(N, seed, beta_type, error_type, dropna, fml_multi):
     )
 
     models = pyfixest.to_list() if isinstance(pyfixest, FixestMulti) else [pyfixest]
+    rhs = fml_multi.split("~", 1)[1].split("|")[0]
+    if "mvsw(" in rhs and not fml_multi.startswith("sw("):
+        # formula enumerates mvsw() subsets in binary-counting order
+        # (1, X1, X2, X1+X2, f1, ...); fixest orders them by size
+        # (1, X1, X2, f1, X1+X2, ...). The models are the same.
+        models = sorted(models, key=lambda model: len(model.coef()))
     r_models = (
         [r_fixest.rx2(x + 1) for x in range(len(r_fixest))]
         if "fixest_multi" in r_fixest.rclass
@@ -1510,6 +1525,7 @@ def test_split_fit(N, seed, beta_type, error_type, dropna, fml_multi, split, fsp
     # suppress correction for fixed effects
     fixest.setFixest_ssc(fixest.ssc(True, "nonnested", False, True, "min", "min"))
     r_fml = _py_fml_to_r_fml(fml_multi)
+    fml_multi = native_linear_formula(fml_multi)
 
     try:
         pyfixest = feols(fml=fml_multi, data=data, split=split, fsplit=fsplit)
@@ -1734,6 +1750,19 @@ def _py_fml_to_r_fml(py_fml):
         return f"{depvars}~{fml_split[1]}|{fml2[1]}"
     else:
         return f"{depvars}~fml_split{1} | {'|'.join(fml2[1:])}"
+
+
+def _multiple_outcomes_to_formula(fml):
+    """Spell fixest multiple outcomes `Y + Y2 ~ X` as formula's `sw(Y, Y2) ~ X`.
+
+    In formula `Y + Y2 ~ X` is one model with a two-column response.
+    """
+    fml = native_linear_formula(fml)
+    lhs, rhs = fml.split("~", 1)
+    outcomes = [outcome.strip() for outcome in lhs.split("+")]
+    if len(outcomes) > 1:
+        lhs = f"sw({', '.join(outcomes)}) "
+    return f"{lhs}~{rhs}"
 
 
 def _c_to_as_factor(py_fml):
@@ -2001,13 +2030,15 @@ def test_inf_dropping(fml, weights):
     data.loc[data.index[0], "Y"] = 0
 
     n_zeros = (data.Y == 0).sum()
-    with pytest.warns(
-        UserWarning,
-        match=f"{n_zeros} rows with infinite values dropped from the model.",
-    ):
-        fit_py = feols(fml=fml, data=data, weights=weights, fixef_rm="none")
+    # formula marks non-finite rows invalid like missing ones: they are counted
+    # as missing, and no "infinite values" warning is emitted.
+    fit_py = feols(
+        fml=native_linear_formula(fml), data=data, weights=weights, fixef_rm="none"
+    )
 
     assert int(data.shape[0] - n_zeros) == fit_py.sample_info.n_obs
+    assert fit_py.sample_info.dropped_by_stage.missing == n_zeros
+    assert fit_py.sample_info.dropped_by_stage.infinite == 0
 
 
 def _get_r_inference(inference):
@@ -2052,9 +2083,10 @@ def _skip_f3_checks(fml, f3_type):
 @pytest.mark.parametrize(
     "fml, fml_r, renamed_terms",
     [
-        ("Y ~ {X1 * X2}", "Y ~ I(X1 * X2)", {"I(X1 * X2)": "X1 * X2"}),
-        ("Y ~ X1 + {X1 ** 2}", "Y ~ X1 + I(X1^2)", {"I(I(X1^2))": "X1 ** 2"}),
-        ("Y ~ X2 + [X1 ~ {Z1 * Z2}]", "Y ~ X2 | X1 ~ I(Z1 * Z2)", {}),
+        # formula has no `{...}` arithmetic; its transforms spell the same terms.
+        ("Y ~ mul(X1, X2)", "Y ~ I(X1 * X2)", {"I(X1 * X2)": "mul(X1, X2)"}),
+        ("Y ~ X1 + pow(X1, 2)", "Y ~ X1 + I(X1^2)", {"I(I(X1^2))": "pow(X1, 2)"}),
+        ("Y ~ X2 + [X1 ~ mul(Z1, Z2)]", "Y ~ X2 | X1 ~ I(Z1 * Z2)", {}),
         (
             "Y ~ center(X1) + [X2 ~ Z1]",
             "Y ~ scale(X1, scale = FALSE) | X2 ~ Z1",
@@ -2068,7 +2100,8 @@ def _skip_f3_checks(fml, f3_type):
         (
             "Y ~ X2 + [`my endog` ~ `my instrument`] | f1",
             "Y ~ X2 | f1 | X1 ~ Z1",
-            {"X1": "my endog"},
+            # formula keeps the backticks of a quoted name in its label.
+            {"X1": "`my endog`"},
         ),
     ],
 )
@@ -2225,7 +2258,7 @@ def test_separation_arithmetic_against_fixest():
         }
     )
     fit = pf.fepois(
-        "{Y * 2} ~ {X ** 2} - 1 | fe",
+        "mul(Y, 2) ~ pow(X, 2) - 1 | fe",
         data=data,
         separation_check=["ir"],
         iwls_tol=1e-12,

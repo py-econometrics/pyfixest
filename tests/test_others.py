@@ -4,18 +4,17 @@ import polars as pl
 import pytest
 
 from pyfixest.estimation import feols, fepois
-from pyfixest.estimation.api.feols import _feols_formulaic as formulaic_feols
 from pyfixest.report.utils import (
     rename_categoricals,
     rename_event_study_coefs,
 )
-from pyfixest.utils.utils import capture_context, get_data, ssc
+from pyfixest.utils.utils import get_data, ssc
 
 
 def test_multicol_overdetermined_iv():
     data = get_data()
     fit = feols(
-        fml="Y ~ X2 +  f1| f1 | X1 ~ Z1 + Z2",
+        fml="Y ~ X2 +  f1 + [X1 ~ Z1 + Z2] | f1",
         data=data,
         ssc=ssc(k_adj=False),
         vcov={"CRV1": "f1"},
@@ -84,8 +83,8 @@ def test_log_nullable_dtype(dtype):
 
 @pytest.mark.filterwarnings("ignore::RuntimeWarning")
 def test_log_drop_stages():
-    # log() is np.log: zero and inf rows drop as infinite, negative and NaN
-    # rows as missing, and predict() returns -inf/NaN like fixest (#1806).
+    # Every row whose log() is not finite (zero, negative, NaN, inf input) is
+    # dropped as missing, and predict() returns NaN for it.
     data = get_data().dropna(subset=["Y", "X2"]).reset_index(drop=True)
     data["Xp"] = data["X2"].abs() + 1
     data.loc[[0, 1, 2], "Xp"] = 0.0
@@ -95,13 +94,13 @@ def test_log_drop_stages():
 
     fit = feols("Y ~ log(Xp)", data=data)
 
-    assert fit.sample_info.dropped_by_stage.missing == 3
-    assert fit.sample_info.dropped_by_stage.infinite == 4
+    assert fit.sample_info.dropped_by_stage.missing == 7
+    assert fit.sample_info.dropped_by_stage.infinite == 0
     assert fit.sample_info.n_obs == len(data) - 7
 
-    y_hat = fit.predict(newdata=data.head(7))
-    assert np.isinf(y_hat[[0, 1, 2, 6]]).all()
-    assert np.isnan(y_hat[[3, 4, 5]]).all()
+    y_hat = fit.predict(newdata=data.head(8))
+    assert np.isnan(y_hat[:7]).all()
+    assert np.isfinite(y_hat[7])
 
 
 def test_coef_update():
@@ -228,16 +227,11 @@ def test_rename_event_study_coefs():
     }
 
 
-def _foo():
-    "Simulate a callable for testing context capture behavior."
-    ...
-
-
 @pytest.mark.parametrize(
     "fml",
     [
         "Y ~ i(f1) | f2",
-        "Y ~ i(f1, ref=1.0) | f2",
+        "Y ~ i(f1, omit=1.0) | f2",
         "Y ~ i(f1, X1) | f2",
         "Y ~ i(f1, X1) + X2 | f2",
     ],
@@ -247,7 +241,7 @@ def test_predict_newdata_i_transform(fml):
     data = get_data(N=500, seed=42).dropna()
     newdata = data.iloc[:100]
 
-    fit = formulaic_feols(fml, data=data)
+    fit = feols(fml, data=data)
     pred_full = fit.predict()
     pred_new = fit.predict(newdata=newdata)
 
@@ -268,7 +262,7 @@ def test_predict_newdata_poly_transform(fml):
     data = get_data(N=500, seed=42).dropna()
     newdata = data.iloc[:100]
 
-    fit = formulaic_feols(fml, data=data)
+    fit = feols(fml, data=data)
     pred_full = fit.predict()
     pred_new = fit.predict(newdata=newdata)
 
@@ -288,7 +282,7 @@ def test_predict_newdata_fe_interaction(fml):
     data = get_data(N=500, seed=42).dropna()
     newdata = data.iloc[:100]
 
-    fit = formulaic_feols(fml, data=data)
+    fit = feols(fml, data=data)
     pred_full = fit.predict()
     pred_new = fit.predict(newdata=newdata)
 
@@ -309,14 +303,14 @@ def test_predict_newdata_unseen_category(fml):
     """
     Rows whose categorical level was not seen during fitting must predict NaN.
 
-    Otherwise formulaic/i() silently encode the unseen level as the reference
-    level, yielding a finite-but-wrong prediction.
+    Otherwise an unseen level could be encoded as the reference level,
+    yielding a finite-but-wrong prediction.
     """
     data = get_data(N=500, seed=42).dropna()
     newdata = data.iloc[:100].copy()
     newdata.iloc[0, newdata.columns.get_loc("f1")] = 999999.0  # unseen level
 
-    fit = formulaic_feols(fml, data=data)
+    fit = feols(fml, data=data)
     pred_new = fit.predict(newdata=newdata)
 
     assert np.isnan(pred_new[0]), "unseen categorical level should predict NaN"
@@ -333,7 +327,7 @@ def test_i_bin_bin2_separate_state():
     data["f1"] = data["f1"].astype(int).astype(str)
     data["f2"] = data["f2"].astype(int).astype(str)
 
-    fit = formulaic_feols(
+    fit = feols(
         "Y ~ i(f1, f2, bin={'low': ['0', '1']}, bin2={'hi': ['0', '1']})",
         data=data,
     )
@@ -355,8 +349,8 @@ def test_predict_decoy_column_not_flagged_unseen():
     contain the keyword argument for this test to pin the bug.
     """
     data = get_data(N=500, seed=42).dropna()
-    data["base"] = np.random.default_rng(99).normal(size=len(data))
-    fit = formulaic_feols("Y ~ X1 + C(f1, contr.treatment(base=1.0))", data=data)
+    data["omit"] = np.random.default_rng(99).normal(size=len(data))
+    fit = feols("Y ~ X1 + C(f1, omit=1.0)", data=data)
     pred = fit.predict(newdata=data.iloc[:100])
     assert np.all(np.isfinite(pred)), "decoy column should not cause NaN predictions"
 
@@ -374,7 +368,7 @@ def test_predict_binned_i_not_flagged_unseen():
             "f1": np.random.default_rng(2).choice(["a", "b", "c", "d"], size=200),
         }
     )
-    fit = formulaic_feols("Y ~ i(f1, bin={'low': ['a', 'b']})", data=data)
+    fit = feols("Y ~ i(f1, bin={'low': ['a', 'b']})", data=data)
     pred = fit.predict(newdata=data.iloc[:50])
     assert np.all(np.isfinite(pred)), "valid binned levels should not be NaN"
 
@@ -384,23 +378,6 @@ def test_predict_binned_i_not_flagged_unseen():
     pred_unseen = fit.predict(newdata=newdata)
     assert np.isnan(pred_unseen[0]), "truly unseen level should predict NaN"
     assert np.all(np.isfinite(pred_unseen[1:])), "seen rows should remain finite"
-
-
-def test_context_capture():
-    # `_foo` is in caller's stack frame, if should be captured
-    # call with -1 to account for adding one more frame inside the function
-    context = capture_context(-1)
-    assert "_foo" in context
-
-    # `_foo` is in caller's stack frame, but we ask for a deeper stack, `_foo` should not be captured
-    context = capture_context(1)
-    assert "_foo" not in context
-
-    context = capture_context({})
-    assert context == {}
-
-    context = capture_context({"_foo": _foo})
-    assert context == {"_foo": _foo}
 
 
 def _fixef_test_data(n=500, with_nan=False, seed=11):
@@ -480,7 +457,7 @@ def test_fixef_interacted_labels():
     fit = feols("Y ~ X1 | g:h", data=df)
     coefficients = fit.fixef(atol=1e-12, btol=1e-12)
 
-    assert fit.model.formula == "Y ~ X1 | g:h"
+    assert fit.model.formula == "Y ~ X1 - 1 | g:h"
     assert fit.model.fixef == "g:h"
     assert coefficients["variable"].unique().tolist() == ["g:h"]
     levels = set(coefficients["level"])

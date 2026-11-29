@@ -422,7 +422,7 @@ def test_categorical_covariate_predict():
 
     df_sub = df.query("x == 1 or x == 2 or x == 3").copy()
 
-    py_fit = pf.feols("y ~ C(x, reference=1)", df)
+    py_fit = pf.feols("y ~ C(x, omit=1)", df)
     py_predict = py_fit.predict(df_sub)
 
     r_predict = np.array(
@@ -476,54 +476,3 @@ def test_specific_categorical_prediction():
     prediction = test_model.predict(newdata=pd.DataFrame({"x": [1], "f": ["b"]}))
     expected_prediction = 3
     np.testing.assert_almost_equal(prediction[0], expected_prediction, decimal=3)
-
-
-def _lspline(series: pd.Series, knots: list[float]) -> np.array:
-    """Generate a linear spline design matrix for the input series based on knots."""
-    vector = series.values
-    columns = []
-
-    for i, knot in enumerate(knots):
-        column = np.minimum(vector, knot if i == 0 else knot - knots[i - 1])
-        columns.append(column)
-        vector = vector - column
-
-    # Add the remainder as the last column
-    columns.append(vector)
-
-    # Combine columns into a design matrix
-    return np.column_stack(columns)
-
-
-def test_context_capture_with_out_of_sample_predict():
-    data = pf.get_data(N=2000)
-
-    spline_split = _lspline(data["X2"], [0, 1])
-    data["X2_0"] = spline_split[:, 0]
-    data["X2_0_1"] = spline_split[:, 1]
-    data["X2_1"] = spline_split[:, 2]
-
-    # Split data to training and testing
-    data_train = data.iloc[:1000]
-    data_test = data.iloc[1000:]
-
-    explicit_fit = pf.feglm(
-        "Y ~ X2_0 + X2_0_1 + X2_1 | f1 + f2", data=data_train, family="gaussian"
-    )
-    context_captured_fit = pf.feglm(
-        "Y ~ _lspline(X2,[0,1]) | f1 + f2",
-        data=data_train,
-        context=0,
-        family="gaussian",
-    )
-    context_captured_fit_map = pf.feglm(
-        "Y ~ _lspline(X2,[0,1]) | f1 + f2",
-        data=data_train,
-        context={"_lspline": _lspline},
-        family="gaussian",
-    )
-
-    for context_fit in [context_captured_fit, context_captured_fit_map]:
-        np.testing.assert_almost_equal(
-            context_fit.predict(data_test), explicit_fit.predict(data_test), decimal=3
-        )

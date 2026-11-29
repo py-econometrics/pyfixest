@@ -244,6 +244,8 @@ def did2s(
 
     url = "https://raw.githubusercontent.com/py-econometrics/pyfixest/master/pyfixest/did/data/df_het.csv"
     df_het = pd.read_csv(url)
+    # a non-finite level counts as missing: code never-treated units finitely
+    df_het["rel_year"] = df_het["rel_year"].replace(-np.inf, -9999.0)
     df_het.head()
     ```
 
@@ -255,7 +257,7 @@ def did2s(
         df_het,
         yname="dep_var",
         first_stage="~ 0 | unit + year",
-        second_stage="~i(rel_year, ref=-1.0)",
+        second_stage="~i(rel_year, omit=-1.0)",
         treatment="treat",
         cluster="state",
     )

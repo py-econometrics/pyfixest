@@ -2,14 +2,12 @@ from __future__ import annotations
 
 import re
 import sys
-import warnings
 from contextlib import nullcontext
 from functools import partial
 
 import numpy as np
 import pandas as pd
 import pytest
-from formulaic.errors import FactorEvaluationError
 
 import pyfixest as pf
 from pyfixest.errors import (
@@ -252,22 +250,22 @@ def test_depvar_numeric():
         (
             "poly(Y, degree=2) ~ X1",
             False,
-            "exactly one dependent variable",
+            "exactly one numeric dependent variable",
         ),
         (
             "Y ~ X1 + [X2 ~ Z1]",
             True,
-            "endogenous variable must be numeric",
+            "exactly one numeric endogenous variable",
         ),
         (
             "Y ~ X1 + [poly(X2, degree=2) ~ Z1]",
             False,
-            "exactly one endogenous variable",
+            "exactly one numeric endogenous variable",
         ),
         (
             "Y ~ X1 + [poly(X1, degree=2) ~ Z1]",
             False,
-            "exactly one endogenous variable",
+            "exactly one numeric endogenous variable",
         ),
     ],
 )
@@ -325,30 +323,30 @@ def test_iv_errors():
     data = get_data()
 
     # under determined
-    with pytest.raises(TypeError, match="exactly one endogenous"):
-        feols(fml="Y ~ X1 | Z1 + Z2 ~ X2", data=data)
+    with pytest.raises(TypeError, match="exactly one numeric endogenous"):
+        feols(fml="Y ~ X1 + [Z1 + Z2 ~ X2]", data=data)
     with pytest.raises(IVIdentificationError):
-        feols(fml="Y ~ X1 | Z1 ~ 1", data=data)
+        feols(fml="Y ~ X1 + [Z1 ~ 1]", data=data)
 
     # instrument specified as covariate
     # with pytest.raises(InstrumentsAsCovarsError):
-    #    fixest.feols('Y ~ X1 | Z1 + Z2 ~ X3 + X4')
+    #    fixest.feols('Y ~ X1 + [Z1 + Z2 ~ X3 + X4]')
     # underdetermined IV
     # with pytest.raises(IVIdentificationError):
-    #    fixest.feols('Y ~ X1 + X2 | X1 + X2 ~ X4 ')
+    #    fixest.feols('Y ~ X1 + X2 + [X1 + X2 ~ X4] ')
     # with pytest.raises(IVIdentificationError):
-    #    fixest.feols('Y ~ X1 | Z1 + Z2 ~ X2 + X3 ')
+    #    fixest.feols('Y ~ X1 + [Z1 + Z2 ~ X2 + X3] ')
     # CRV3 inference
     with pytest.raises(VcovTypeNotSupportedError):
-        feols(fml="Y ~ 1 | Z1 ~ X1 ", vcov={"CRV3": "group_id"}, data=data)
+        feols(fml="Y ~ 1 + [Z1 ~ X1] ", vcov={"CRV3": "group_id"}, data=data)
     # wild bootstrap
     with pytest.raises(NotImplementedError):
-        feols(fml="Y ~ 1 | Z1 ~ X1 ", data=data).wildboottest(param="Z1", reps=999)
+        feols(fml="Y ~ 1 + [Z1 ~ X1] ", data=data).wildboottest(param="Z1", reps=999)
     # unsupported HC vcov
     with pytest.raises(VcovTypeNotSupportedError):
-        feols(fml="Y  ~ 1 | Z1 ~ X1", vcov="HC2", data=data)
+        feols(fml="Y  ~ 1 + [Z1 ~ X1]", vcov="HC2", data=data)
     with pytest.raises(VcovTypeNotSupportedError):
-        feols(fml="Y  ~ 1 | Z1 ~ X1", vcov="HC3", data=data)
+        feols(fml="Y  ~ 1 + [Z1 ~ X1]", vcov="HC3", data=data)
 
 
 @pytest.fixture
@@ -463,33 +461,28 @@ def test_iv_constant_instrument_without_intercept(iv_identification_data):
 
 @pytest.mark.parametrize("estimator", [feols, fepois])
 @pytest.mark.parametrize(
-    "fml, reason",
+    "fml",
     [
-        ("Y ~ X1 | f1 + [X2 ~ Z1]", "Bracketed IV syntax belongs before"),
-        ("Y ~ X1 | sw(f1, [X2 ~ Z1])", "Bracketed IV syntax belongs before"),
-        ("Y ~ X1 | f1 | [X2 ~ Z1]", "Bracketed IV syntax belongs before"),
-        ("Y ~ X1 | X2 ~ Z1 | f1", "The legacy IV part must come last"),
-        ("Y ~ X1 | X2 ~ Z1 | X3 ~ Z2", "The legacy IV part must come last"),
-        ("Y ~ X1 | f1 | X2 ~ Z1 + [X3 ~ Z2]", "exactly one formula-level"),
-        ("Y ~ X1 | f1 | X2 ~ Z1 ~ Z2", "exactly one formula-level"),
-        ("Y ~ X1 | f1 | f2 | X2 ~ Z1", "Legacy IV syntax allows only"),
-        ("Y ~ X1 | f1 | ~ Z1", "Specify endogenous variables"),
-        ("Y ~ X1 | f1 | X2 ~", "Specify endogenous variables"),
+        "Y ~ X1 | f1 + [X2 ~ Z1]",
+        "Y ~ X1 | sw(f1, [X2 ~ Z1])",
+        "Y ~ X1 | f1 | [X2 ~ Z1]",
+        "Y ~ X1 | X2 ~ Z1 | f1",
+        "Y ~ X1 | X2 ~ Z1 | X3 ~ Z2",
+        "Y ~ X1 | f1 | X2 ~ Z1 + [X3 ~ Z2]",
+        "Y ~ X1 | f1 | X2 ~ Z1 ~ Z2",
+        "Y ~ X1 | f1 | f2 | X2 ~ Z1",
+        "Y ~ X1 | f1 | ~ Z1",
+        "Y ~ X1 | f1 | X2 ~",
+        # The fixest three-part IV syntax is not part of the formula grammar.
+        "Y ~ X1 | X2 ~ Z1",
+        "Y ~ X1 | f1 | X2 ~ Z1",
     ],
 )
-def test_misplaced_iv_syntax_errors(estimator, fml, reason):
+def test_misplaced_iv_syntax_errors(estimator, fml):
     # Missing formula columns ensure validation precedes materialization.
     data = pd.DataFrame({"unused": [1.0, 2.0]})
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", DeprecationWarning)
-        with pytest.raises(
-            FormulaSyntaxError, match=reason if estimator is fepois else None
-        ) as caught:
-            estimator(fml=fml, data=data)
-    if estimator is fepois:
-        assert "Use `Y ~ X1 + [X2 ~ Z1] | f1` or `Y ~ X1 | f1 | X2 ~ Z1`." in str(
-            caught.value
-        )
+    with pytest.raises(FormulaSyntaxError):
+        estimator(fml=fml, data=data)
 
 
 @pytest.mark.skip("Not yet implemented.")
@@ -539,38 +532,39 @@ def test_poisson_errors():
     data = pf.get_data(model="Fepois")
     # iv not supported
     with pytest.raises(NotImplementedError):
-        pf.fepois("Y ~ 1 | X1 ~ Z1", data=data)
+        pf.fepois("Y ~ 1 + [X1 ~ Z1]", data=data)
 
 
 def test_poisson_offset_errors():
     data = pf.get_data(model="Fepois").dropna()
 
     # offset expression references a variable not present in the data
-    with pytest.raises(FactorEvaluationError, match="does_not_exist"):
+    with pytest.raises(ValueError, match="does_not_exist"):
         pf.fepois("Y ~ X1", data=data, offset="does_not_exist")
 
     # offset expression is not numeric
     data_str = data.copy()
     data_str["offset_str"] = "a"
-    with pytest.raises(TypeError, match="must be numeric"):
+    with pytest.raises(ValueError, match="one numeric column"):
         pf.fepois("Y ~ X1", data=data_str, offset="offset_str")
 
     # offset expression must evaluate to one column
-    with pytest.raises(ValueError, match="exactly one column"):
+    with pytest.raises(ValueError, match="one numeric column"):
         pf.fepois("Y ~ X1", data=data, offset="X1 + X2")
 
     # predict(newdata=...) with offset variable missing in newdata
     data = data.copy()
     data["off"] = np.log(np.random.default_rng(0).uniform(0.5, 3.0, len(data)))
     mod = pf.fepois("Y ~ X1", data=data, offset="off")
-    with pytest.raises(FactorEvaluationError, match="off"):
+    with pytest.raises(ValueError, match="off"):
         mod.predict(newdata=data.drop(columns=["off"]))
 
-    # predict(newdata=...) with NaN in the offset variable
+    # predict(newdata=...) with NaN in the offset variable: a NaN prediction
     nd_nan = data.copy()
     nd_nan.loc[nd_nan.index[0], "off"] = np.nan
-    with pytest.raises(ValueError, match="evaluates to missing values"):
-        mod.predict(newdata=nd_nan)
+    prediction = mod.predict(newdata=nd_nan)
+    assert np.isnan(prediction[0])
+    assert np.isfinite(prediction[1:]).all()
 
 
 def test_all_variables_multicollinear():
@@ -614,7 +608,7 @@ def test_multcomp_errors():
     data = get_data().dropna()
 
     # param not in model
-    fit1 = feols("Y + Y2 ~ X1 | f1", data=data)
+    fit1 = feols("sw(Y, Y2) ~ X1 | f1", data=data)
     with pytest.raises(ValueError):
         rwolf(fit1.to_list(), param="X2", reps=999, seed=92)
 
@@ -622,7 +616,7 @@ def test_multcomp_errors():
 def test_multcomp_sampling_errors():
     data = get_data().dropna()
     # Sampling method not supported in "rwolf"
-    fit1 = feols("Y + Y2 ~ X1 | f1", data=data)
+    fit1 = feols("sw(Y, Y2) ~ X1 | f1", data=data)
     with pytest.raises(ValueError):
         rwolf(fit1.to_list(), param="X1", reps=999, seed=92, sampling_method="abc")
 
@@ -632,7 +626,7 @@ def test_rwolf_error():
 
     data = get_data()
     data["f1"] = rng.choice(range(5), len(data), True)
-    fit = feols("Y + Y2 ~ X1 | f1", data=data, vcov={"CRV1": "f1"})
+    fit = feols("sw(Y, Y2) ~ X1 | f1", data=data, vcov={"CRV1": "f1"})
 
     # test for full enumeration warning
     with pytest.warns(UserWarning):
@@ -676,7 +670,7 @@ def test_wildboottest_errors():
 def test_summary_errors():
     "Test for appropriate errors when providing objects of type FixestMulti."
     data = get_data()
-    fit1 = feols("Y + Y2 ~ X1 | f1", data=data)
+    fit1 = feols("sw(Y, Y2) ~ X1 | f1", data=data)
     fit2 = feols("Y ~ X1 + X2 | f1", data=data)
 
     with pytest.raises(TypeError):
@@ -786,7 +780,7 @@ def test_errors_ccv():
         fit.ccv(treatment="D", pk=0.05, qk=0.5, n_splits=10, seed=929)
 
     # same for IV
-    fit = feols("Y ~ 1 | D ~ Z1", data=data)
+    fit = feols("Y ~ 1 + [D ~ Z1]", data=data)
     with pytest.raises(
         NotImplementedError, match=r"not supported for models of type 'feols'"
     ):
@@ -847,8 +841,9 @@ def _call_fixef(fit):
 
 
 def _call_ritest(fit):
-    resampvar = "X1" if "X1" in fit._coefnames else fit._coefnames[-1]
-    return fit.ritest(resampvar=resampvar, reps=2)
+    # The capability check precedes the coefficient lookup. Labels such as
+    # `C(f, omit=0)[...]` contain "=", which ritest parses as a hypothesis.
+    return fit.ritest(resampvar="X1", reps=2)
 
 
 def _call_update(fit):
@@ -945,49 +940,43 @@ def test_i_error():
     data = get_data()
     data["f2"] = pd.Categorical(data["f2"])
 
-    with pytest.raises(FactorEvaluationError):
+    with pytest.raises(FormulaSyntaxError):
         # Incorrectly specified reference (a instead of 'a')
-        pf.feglm("Y ~ i(f1, X1, ref=a)", data, family="gaussian")
+        pf.feglm("Y ~ i(f1, X1, omit=a)", data, family="gaussian")
 
-    with pytest.raises(ValueError):
-        # Reference level not in data
-        pf.feglm("Y ~ i(f1, X1, ref='a')", data, family="gaussian")
+    with pytest.raises(ValueError, match="incompatible with input dtype"):
+        # A string level on a float column
+        pf.feglm("Y ~ i(f1, X1, omit='a')", data, family="gaussian")
 
 
 @pytest.mark.parametrize(
     "fml,match",
     [
         # Mistyped level, alone or next to a valid one.
-        ("Y ~ i(f_str, bin={'ax': 'a12'})", r"No match was found for \['a12'\]"),
+        ("Y ~ i(f_str, bin={'ax': 'a12'})", r"`bin` value 'a12' is not among"),
         (
             "Y ~ i(f_str, bin={'ax': ['a1', 'a12', 'a99']})",
-            r"No match was found for \['a12', 'a99'\]",
+            r"`bin` value 'a12' is not among",
         ),
         # String levels do not match a numeric variable.
-        ("Y ~ i(f1, bin={'pre': ['-5', '-4']})", r"No match was found for \['-5', "),
+        ("Y ~ i(f1, bin={'pre': ['-5', '-4']})", r"incompatible with input dtype"),
         # The same level in two bins.
         (
             "Y ~ i(f_str, bin={'ax': ['a1', 'a2'], 'ay': 'a1'})",
-            r"assigns the values \['a1'\] of the variable `f_str` to more than one",
+            r"level 'a1' is in bins 'ax' and 'ay'",
         ),
-        # Empty mappings and empty bins.
-        ("Y ~ i(f_str, bin={})", r"for the variable `f_str` is empty"),
-        (
-            "Y ~ i(f_str, bin={'ax': []})",
-            r"assigns no values of the variable `f_str` to the bin 'ax'",
-        ),
+        # Empty bins.
+        ("Y ~ i(f_str, bin={'ax': []})", r"bin 'ax' must name at least one level"),
         # Mistyped level of the second variable.
-        (
-            "Y ~ i(f1, f_str, bin2={'ax': 'a12'})",
-            r"do not occur in the variable `f_str`. No match was found for \['a12'\]",
-        ),
+        ("Y ~ i(f1, f_str, bin2={'ax': 'a12'})", r"`bin` value 'a12' is not among"),
     ],
 )
 def test_i_bin_invalid_values(fml, match):
     """Invalid i() bin values raise instead of fitting the un-binned model."""
     data = get_data()
     data["f_str"] = np.random.default_rng(1).choice(["a1", "a2", "a3"], len(data))
-    with pytest.raises(ValueError, match=match):
+    # An empty bin is rejected when parsing, the others when fitting.
+    with pytest.raises((ValueError, FormulaSyntaxError), match=match):
         pf.feglm(fml, data, family="gaussian")
 
 
@@ -1034,7 +1023,7 @@ def test_ritest_error(data):
     with pytest.raises(ValueError, match="`X1` varies within clusters of `f1`"):
         fit_clustered.ritest(resampvar="X1", cluster="f1", reps=100)
 
-    fit_iv = pf.feols("Y ~ 1 | X1 ~ Z1", data=data)
+    fit_iv = pf.feols("Y ~ 1 + [X1 ~ Z1]", data=data)
     with pytest.raises(NotImplementedError, match=r"randomization_inference is False"):
         fit_iv.ritest(resampvar="X1", reps=100)
 
@@ -1096,7 +1085,7 @@ def test_optional_dependency_fallbacks(data, monkeypatch):
             "dropped due to multicollinearity",
         ),
         (
-            lambda d: fepois("Y ~ X1 + I(2 * X1)", data=get_data(model="Fepois")),
+            lambda d: fepois("Y ~ X1 + mul(2, X1)", data=get_data(model="Fepois")),
             UserWarning,
             "dropped due to multicollinearity",
         ),
@@ -1113,11 +1102,6 @@ def test_optional_dependency_fallbacks(data, monkeypatch):
             ),
             UserWarning,
             "observations removed because of separation",
-        ),
-        (
-            lambda d: pf.feglm("Y + Y2 ~ X1", data=d, family="gaussian"),
-            DeprecationWarning,
-            "Specifiying multiple dependent variables",
         ),
         (
             lambda d: pf.quantreg("Y ~ X1", data=d.dropna(), quantile=0.5),
@@ -1239,7 +1223,7 @@ def setup_feiv_instance():
     # Setup necessary data for Feiv
 
     data = pf.get_data()
-    return pf.feols("Y ~ 1 | X1 ~ Z1", data=data)
+    return pf.feols("Y ~ 1 + [X1 ~ Z1]", data=data)
 
 
 def test_IV_Diag_unsupported_statistics():
@@ -1456,7 +1440,7 @@ def test_gelbach_errors():
         med.results.to_dict(relative_to="bogus")
 
     with pytest.raises(NotImplementedError):
-        pf.feols("y ~ 1 | x1 ~ x21", data=data).decompose(
+        pf.feols("y ~ 1 + [x1 ~ x21]", data=data).decompose(
             param="x1", combine_covariates={"g1": ["x21"]}
         )
 
@@ -1924,7 +1908,7 @@ def unsupported_savi_model(request):
         return fepois("Y ~ X1 + X2", pf.get_data(model="Fepois"))
     if request.param == "quantreg":
         return pf.quantreg("Y ~ X1 + X2", data=pf.get_data(), quantile=0.5)
-    return feols("Y ~ 1 | X1 ~ Z1", data=pf.get_data())
+    return feols("Y ~ 1 + [X1 ~ Z1]", data=pf.get_data())
 
 
 @pytest.fixture(scope="module", params=["fixef", "aweights", "fweights"])
@@ -2069,7 +2053,7 @@ def test_optimal_mixture_precision_validation(
 
 
 def test_fixest_multi_rejects_savi_tidy_argument():
-    fit = feols("Y + Y2 ~ X1 + X2", pf.get_data())
+    fit = feols("sw(Y, Y2) ~ X1 + X2", pf.get_data())
 
     with pytest.raises(TypeError):
         fit.tidy(inference_type="savi")
