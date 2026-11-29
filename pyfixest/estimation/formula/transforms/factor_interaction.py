@@ -84,7 +84,6 @@ def factor_interaction(
         i(cyl, wt, ref=4) -> cyl::6:wt, cyl::8:wt
         i(cyl, C(gear))   -> cyl::4:gear::3, ..., cyl::8:gear::5
     """
-    # Try to get variable names from Series.name attribute
     factor_name = _get_series_name(data, default="factor")
     var2_name = _get_series_name(var2, default="var") if var2 is not None else None
 
@@ -164,7 +163,7 @@ def _encode_i(
     data = pd.Series(data)
     data.name = factor_name
     data = _observed_levels(data, bins=bin, encoder_state=encoder_state)
-    data.drop(index=data.index[drop_rows], inplace=True)
+    data = data.drop(index=data.index[drop_rows])
     var2_is_numeric = False
     if var2 is not None:
         var2_is_numeric = not _is_factor_interaction(var2=var2)
@@ -179,7 +178,7 @@ def _encode_i(
         var2.name = var2_name
         if not var2_is_numeric:
             var2 = _observed_levels(var2, bins=bin2, encoder_state=encoder_state)
-        var2.drop(index=var2.index[drop_rows], inplace=True)
+        var2 = var2.drop(index=var2.index[drop_rows])
     dummies = _encode_factor(
         data,
         ref=ref,
@@ -187,12 +186,9 @@ def _encode_i(
         encoder_state=encoder_state,
         model_spec=model_spec,
     )
-    # Three options: (i) no interaction, (ii) interaction with continuous variable, (ii) factor-factor interaction
     if var2 is None:
-        # (i) No interaction: return categorical encoding of single variable
-        dummies.rename(
-            columns={level: f"{factor_name}::{level}" for level in dummies.columns},
-            inplace=True,
+        dummies = dummies.rename(
+            columns={level: f"{factor_name}::{level}" for level in dummies.columns}
         )
         return FactorValues(
             dummies,
@@ -201,17 +197,15 @@ def _encode_i(
             # (i.e., ref is None and reduced_rank is False)
             spans_intercept=(ref is None and not reduced_rank),
             column_names=tuple(dummies.columns),
-            format="{field}",  # Use column names directly
+            format="{field}",
         )
     elif var2_is_numeric:
-        # (ii) interaction with continuous variable
         result = dummies.multiply(var2.to_numpy(dtype=np.float64), axis=0)
-        result.rename(
+        result = result.rename(
             columns={
                 level: f"{factor_name}::{level}:{var2_name}"
                 for level in dummies.columns
-            },
-            inplace=True,
+            }
         )
         return FactorValues(
             result,
@@ -221,7 +215,6 @@ def _encode_i(
             format="{field}",
         )
     else:
-        # (iii) factor-factor interaction
         assert var2_name is not None
         dummies2 = _encode_factor(
             data=var2,
@@ -249,10 +242,9 @@ def _encode_i(
         if spans_intercept and reduced_rank:
             first = get_contrast_levels(encoder_state, factor_name)[0]
             first2 = get_contrast_levels(encoder_state, var2_name)[0]
-            interacted.drop(
+            interacted = interacted.drop(
                 f"{factor_name}::{first}:{var2_name}::{first2}",
                 axis=1,
-                inplace=True,
                 errors="ignore",
             )
         return FactorValues(
@@ -260,7 +252,7 @@ def _encode_i(
             kind="categorical",
             spans_intercept=spans_intercept and not reduced_rank,
             column_names=tuple(interacted.columns),
-            format="{field}",  # Use column names directly
+            format="{field}",
         )
 
 
@@ -287,8 +279,6 @@ def _encode_factor(
     model_spec: ModelSpec,
 ) -> pd.DataFrame:
     contrasts_state = get_or_create_contrast_state(encoder_state, str(data.name))
-    # Drop a level if: (1) model has intercept (reduced_rank=True), OR (2) ref is explicitly specified
-    # This replicates the old monkey-patched behavior: drop=reduced_rank or ref is not None
     dummies = encode_contrasts_with_state(
         data,
         ref=ref,
@@ -308,11 +298,7 @@ def _encode_factor(
 
 
 def _interact_dummies(left: np.ndarray, right: np.ndarray) -> np.ndarray:
-    # Compute all pairwise products using broadcasting
-    # arr1[:, :, None] has shape (n_rows, n_levels1, 1)
-    # arr2[:, None, :] has shape (n_rows, 1, n_levels2)
     return np.reshape(
-        # Product has shape (n_rows, n_levels1, n_levels2)
         left[:, :, None] * right[:, None, :],
         (len(left), -1),
     )
@@ -367,7 +353,8 @@ def _apply_binning(series: pd.Series, bins: dict, state: dict) -> pd.Series:
             if not old_levels:
                 raise ValueError(
                     f"The binning of i() assigns no values of the variable "
-                    f"`{series.name}` to the bin {new_level!r}."
+                    f"`{series.name}` to the bin {new_level!r}. "
+                    "Supply at least one observed level for that bin."
                 )
             for old in old_levels:
                 if old in mapping and old not in duplicated:
@@ -384,7 +371,8 @@ def _apply_binning(series: pd.Series, bins: dict, state: dict) -> pd.Series:
         if unmatched:
             raise ValueError(
                 f"The binning of i() names values that do not occur in the "
-                f"variable `{series.name}`. No match was found for {unmatched!r}."
+                f"variable `{series.name}`. No match was found for {unmatched!r}. "
+                "Correct these entries or remove levels you do not wish to bin."
             )
         state[bin_key] = mapping
     return series.replace(state[bin_key])

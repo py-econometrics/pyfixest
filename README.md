@@ -18,7 +18,7 @@
 
 `PyFixest` is a Python package for fast high-dimensional fixed effects regression.
 
-The package aims to mimic the syntax and functionality of [Laurent Bergé's](https://sites.google.com/site/laurentrberge/) formidable [fixest](https://github.com/lrberge/fixest) package as closely as Python allows. If you know `fixest` well, the goal is that you won't have to read the docs to get started! In particular, this means that all of `fixest's` defaults are mirrored by `PyFixest`.
+The package aims to mimic the syntax and functionality of [Laurent Bergé's](https://sites.google.com/site/laurentrberge/) formidable [fixest](https://github.com/lrberge/fixest) package as closely as Python allows. If you know `fixest` well, the goal is that you won't have to read the docs to get started! In particular, `PyFixest` mirrors `fixest`'s defaults wherever possible.
 
 For questions on `PyFixest`, head over to our [GitHub discussions](https://github.com/py-econometrics/pyfixest/discussions), or join our [Discord server](https://discord.gg/gBAydeDMVK).
 
@@ -26,16 +26,16 @@ For questions on `PyFixest`, head over to our [GitHub discussions](https://githu
 
 - **Estimation**
   - **OLS**, **WLS**, **IV**, and **GLMs** (Poisson, logit, probit, gaussian) with high-dimensional fixed effects
-  - Different **demeaning backends** (MAP, [within](https://github.com/py-econometrics/within) LSMR, torch LSMR) on CPU and GPU
+  - Different **demeaners and their backends** (MAP, [within](https://github.com/py-econometrics/within) LSMR, torch LSMR) on CPU and GPU
   - Fast **quantile regression** via an interior-point solver
   - **Difference-in-differences** estimators, including TWFE, `Did2s`, local projections, and Sun-Abraham event studies
   - Regression **decomposition** following [Gelbach (2016)](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1425737)
   - **Varying slopes** for fixed effects with `f[x]` and `f[[x]]`
-  - Multiple estimation syntax
+  - **Multiple estimation** with stepwise operators
 - **Inference**
   - Several **robust**, **cluster-robust**, and **HAC variance-covariance** estimators
   - **Wild cluster bootstrap** inference via [wildboottest](https://github.com/py-econometrics/wildboottest)
-  - **Multiple hypothesis corrections** and simultaneous confidence intervals
+  - **Multiple testing** corrections and simultaneous confidence intervals
   - Fast **randomization inference**
   - The **causal cluster variance estimator (CCV)**
   - **Safe anytime-valid inference (SAVI)** for sequential monitoring, with
@@ -110,14 +110,14 @@ pf.feols("Y ~ X1 | f1 + f2", data=data).summary()
 
     Estimation:  OLS
     Dep. var.: Y, Fixed effects: f1+f2
-    Inference:  CRV1
+    Inference:  iid
     Observations:  997
 
     | Coefficient   |   Estimate |   Std. Error |   t value |   Pr(>|t|) |   2.5% |   97.5% |
     |:--------------|-----------:|-------------:|----------:|-----------:|-------:|--------:|
-    | X1            |     -0.919 |        0.065 |   -14.057 |      0.000 | -1.053 |  -0.786 |
+    | X1            |     -0.919 |        0.060 |   -15.322 |      0.000 | -1.037 |  -0.802 |
     ---
-    RMSE: 1.441   R2: 0.609   R2 Within: 0.2
+    RMSE: 1.441 R2: 0.609 R2 Within: 0.2
 
 Use `f1[X2]` to let the slope on `X2` vary across levels of `f1`:
 
@@ -125,7 +125,7 @@ Use `f1[X2]` to let the slope on `X2` vary across levels of `f1`:
 pf.feols("Y ~ X1 | f1[X2] + f2", data=data).summary()
 ```
 
-`PyFixest` also supports multiple estimation syntax:
+`PyFixest` also supports multiple estimation with stepwise operators:
 
 ```python
 fit = pf.feols("sw(Y, Y2) ~ X1 | csw0(f1, f2)", data=data, vcov={"CRV1": "group_id"})
@@ -136,11 +136,11 @@ For more examples, see the [quickstart](https://pyfixest.org/getting-started.htm
 
 ## Benchmarks
 
-The DGPs follow the "simple" and "difficult" designs from the [fixest benchmarks](https://github.com/kylebutts/fixest_benchmarks). The figure timings for regressions with `k=10` covariates and plots the median runtime across three runs for PyFixest MAP, PyFixest within, PyFixest torch on CUDA GPU, fixest, and FixedEffectModels.jl.
+The DGPs follow the "simple" and "difficult" designs from the [fixest benchmarks](https://github.com/kylebutts/fixest_benchmarks). The figure shows timings for regressions with `k=10` regressors and plots the median runtime across three runs for PyFixest MAP, PyFixest within, PyFixest torch on CUDA GPU, fixest, and FixedEffectModels.jl.
 
 <img src="docs/explanation/figures/base-benchmarks/bench_readme.png" width="100%" alt="Fixed-effects OLS benchmark for k=10 comparing PyFixest MAP, PyFixest within, PyFixest torch GPU, fixest, and FixedEffectModels.jl">
 
-Runtime comparisons are hardware-dependent, especially for GPU backends. For the full benchmark suite, see the [`benchmarks/`](https://github.com/py-econometrics/pyfixest/tree/master/benchmarks) directory and the note on [difficult fixed effects problems](https://github.com/py-econometrics/pyfixest/blob/master/docs/explanation/difficult-fixed-effects.md).
+Runtime comparisons are hardware-dependent, especially for GPU backends. For the full benchmark suite, see the [`benchmarks/`](https://github.com/py-econometrics/pyfixest/tree/master/benchmarks) directory and the note on [difficult fixed effects problems](https://pyfixest.org/explanation/difficult-fixed-effects.html).
 
 ## Learn More
 
@@ -150,6 +150,10 @@ Runtime comparisons are hardware-dependent, especially for GPU backends. For the
 - [Quantile Regression](https://pyfixest.org/tutorials/quantile-regression.html)
 - [Changelog](https://pyfixest.org/changelog.html)
 - [Contributing](https://pyfixest.org/contributing.html)
+
+## Using PyFixest with Coding Agents
+
+PyFixest ships an agent skill inside the installed package at `pyfixest/skills/pyfixest/SKILL.md`. It tells coding agents how to call the current API and which R `fixest`, Stata and statsmodels habits to avoid. The [Agent Skill page](https://pyfixest.org/skills.html) shows how to copy it into your project, and [llms.txt](https://pyfixest.org/llms.txt) indexes the documentation for LLMs.
 
 ## Acknowledgements
 
@@ -185,7 +189,7 @@ Thanks for showing interest in contributing to `pyfixest`! We appreciate all
 contributions and constructive feedback, whether that be reporting bugs, requesting
 new features, or suggesting improvements to documentation.
 
-If you'd like to get involved, but are not yet sure how, please feel free to send us an [email](alexander-fischer1801@t-online.de). Some familiarity with
+If you'd like to get involved, but are not yet sure how, please feel free to send us an [email](mailto:alexander-fischer1801@t-online.de). Some familiarity with
 either Python or econometrics will help, but you really don't need to be a `numpy` core developer or have published in [Econometrica](https://onlinelibrary.wiley.com/journal/14680262) =) We'd be more than happy to invest time to help you get started!
 
 ## Contributors ✨

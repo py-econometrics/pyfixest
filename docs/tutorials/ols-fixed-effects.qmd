@@ -1,6 +1,6 @@
 ---
 title: "OLS with Fixed Effects"
-description: "Twin studies and 'AKM' regressions in worker-firm panels: two cases studies in controlling for unobserved heterogeneity with fixed effects."
+description: "Twin studies and 'AKM' regressions in worker-firm panels: two case studies in controlling for unobserved heterogeneity with fixed effects."
 categories: [Core Estimation]
 format:
   html:
@@ -24,18 +24,18 @@ $$
 Y_{it} = \beta X_{it} + \alpha_i + \psi_t + \varepsilon_{it}
 $$
 
-where $\alpha_i$ is an individual fixed effect (constant across time) and $\psi_t$ is a time fixed effect (constant across individuals). Fixed effects are not limited to panel data - any categorical grouping variable can serve as a fixed effect (for example, wage regressions with worker and firm FE) - more on that topic later!).
+where $\alpha_i$ is an individual fixed effect (constant across time) and $\psi_t$ is a time fixed effect (constant across individuals). Fixed effects are not limited to panel data - any categorical grouping variable can serve as a fixed effect (for example, wage regressions with worker and firm fixed effects - more on that topic later!).
 
-`PyFixest` efficiently estimates fixed effects models by applying the [Frisch-Waugh-Lovell](https://mattblackwell.github.io/gov2002-book/least_squares.html#residual-regression) , which, among other things, avoids the need to create hundreds of dummy variables.
+`PyFixest` efficiently estimates fixed effects models by applying the [Frisch-Waugh-Lovell](https://mattblackwell.github.io/gov2002-book/least_squares.html#residual-regression) theorem, which, among other things, avoids the need to create hundreds of dummy variables.
 
-In the following section, we introduce two chanonical use cases of fixed effects regression.
+In the following section, we introduce two canonical use cases of fixed effects regression.
 
 ## Application 1: Twin Studies and the Returns to Education
 
 One of the most foundational question in the economics of education is "wow much does an extra year of education raise wages"?
-If we were to simply regress years of education on realized wages, we would likely overstates the return to education as there is a selection bias: *ability* drives both education and wages. Or, in other words, kids with high innate (but unobserved) ability end up with more years of education, but also higher wages! The relation between education and wages might be spurios, as both are driven by the same latent factor.
+If we were to simply regress wages on years of education, we would likely overstates the return to education as there is a selection bias: *ability* drives both education and wages. Or, in other words, kids with high innate (but unobserved) ability end up with more years of education, but also higher wages! The relation between education and wages might be spurios, as both are driven by the same latent factor.
 
- Twin studies aim to correct for this selection effect by comparing twins who share the same genetic endowment. If the latent innate ability is encoded in the genome, then twins with identical gene should have the same latent ability. Under this assumption, any difference in educational attainment between twins is not driven by innate ability. As a result any within‑twin difference in wages can be attributed to differences in schooling rather than unobserved ability.
+ Twin studies aim to correct for this selection effect by comparing twins who share the same genetic endowment. If the latent innate ability is encoded in the genome, then twins with identical genes should have the same latent ability. Under this assumption, any difference in educational attainment between twins is not driven by innate ability. As a result any within‑twin difference in wages can be attributed to differences in schooling rather than unobserved ability.
 
  In practice, twin fixed‑effects regressions compare each twin to their sibling, netting out shared genes and family background. The estimated coefficient on schooling then captures the causal return to education under the assumption that the only remaining differences between twins are not systematically related to both schooling and wages.
 
@@ -68,7 +68,7 @@ fit_fe.summary()
 
 ### Compare Side by Side
 
-The FE estimate (~0.08) is smaller than the "naive" OLS estimate. Indeed, part of the correlation between education and wages is that higher ability students obtain more years of education.
+The estimate with fixed effects (~0.08) is smaller than the "naive" OLS estimate. Indeed, part of the correlation between education and wages is that higher ability students obtain more years of education.
 
 ```{python}
 pf.etable(
@@ -94,35 +94,35 @@ panel = pf.get_worker_panel(N_workers=500, N_firms=50, N_years=11, seed=42)
 panel.head()
 ```
 
-### One-Way FE: Worker Fixed Effects Only
+### One-Way Fixed Effects: Worker Only
 
 ```{python}
-fit_worker = pf.feols("log_wage ~ experience + tenure + female | worker_id", data=panel)
+fit_worker = pf.feols("log_wage ~ experience + tenure | worker_id", data=panel)
 fit_worker.summary()
 ```
 
-### Two-Way FE: Worker + Firm Fixed Effects
+### Two-Way Fixed Effects: Worker + Firm
 
 ```{python}
-fit_twoway = pf.feols("log_wage ~ experience + tenure + female | worker_id + firm_id", data=panel)
+fit_twoway = pf.feols("log_wage ~ experience + tenure | worker_id + firm_id", data=panel)
 fit_twoway.summary()
 ```
 
 ### Adding Year Fixed Effects
 
 ```{python}
-fit_full = pf.feols("log_wage ~ experience + tenure + female | worker_id + firm_id + year", data=panel)
+fit_full = pf.feols("log_wage ~ experience + tenure | worker_id + firm_id + year", data=panel)
 fit_full.summary()
 ```
 
 Here is an interesting historical fact: the first paper (to our knowledge) that fitted a three-way high-dimensional fixed effects model in an unbalanced panel was published in 2013, only four years before the transformer was invented!. Before that, economists simply did not know how to fit 3-way fixed effects regression models on unbalanced panels efficiently. See Guimarães, Portugal, and Torres, ["The Sources of Wage Variation: A Three-Way High-Dimensional Fixed Effects Regression Model"](https://ideas.repec.org/p/ptu/wpaper/w201309.html), who more or less fit the model above on Portuguese data.
 
-### Compare All Specifications
+### Compare All Models
 
 ```{python}
 pf.etable(
     [fit_worker, fit_twoway, fit_full],
-    labels={"log_wage": "Log Wage", "experience": "Experience", "tenure": "Tenure", "female": "Female"},
+    labels={"log_wage": "Log Wage", "experience": "Experience", "tenure": "Tenure"},
     felabels={"worker_id": "Worker FE", "firm_id": "Firm FE", "year": "Year FE"},
     caption="Worker-Firm Panel: Adding Fixed Effects Progressively",
 )

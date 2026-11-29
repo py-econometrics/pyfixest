@@ -20,6 +20,7 @@ from formulaic.utils.stateful_transforms import _is_stateful_transform
 from formulaic.utils.structured import Structured
 from formulaic.utils.variables import Variable
 
+from pyfixest import __version__
 from pyfixest.errors import FormulaSyntaxError
 from pyfixest.estimation.formula.transforms.factor_interaction import (
     bin_mapping_state_key,
@@ -96,6 +97,12 @@ if formulaic.__version__ == "1.2.2":
 class FormulaicCompatibilityError(RuntimeError):
     """Raised when formulaic internals no longer match pyfixest expectations."""
 
+    def __init__(self, message: str) -> None:
+        super().__init__(
+            f"{message} If this persists, report a minimal formula and data example "
+            f"with PyFixest {__version__} and Formulaic {formulaic.__version__}."
+        )
+
 
 def _iv_block(
     lhs: OrderedSet[Term], rhs: OrderedSet[Term]
@@ -116,7 +123,7 @@ def _interaction_without_iv(
     operator: Operator,
     context: Mapping[str, Any],
 ) -> OrderedSet[Term] | Structured[OrderedSet[Term]]:
-    """Reject implicit exogenous interactions with an endogenous IV block."""
+    """Reject implicit exogenous interactions with an instrument block."""
     has_iv = any(
         isinstance(terms, Structured) and count_multistage_blocks(terms)
         for terms in (lhs, rhs)
@@ -143,7 +150,7 @@ def _interaction_without_iv(
 
 
 class PyfixestOperatorResolver(DefaultOperatorResolver):
-    """Keep IV terms in dependencies without generating placeholder covariates.
+    """Keep IV terms in dependencies without generating placeholder regressors.
 
     The root contains the original endogenous terms, allowing ordinary formula
     deduplication and validation of the resulting second-stage specification.
@@ -154,17 +161,14 @@ class PyfixestOperatorResolver(DefaultOperatorResolver):
         """Identify the `~` operator used inside `[endogenous ~ instruments]`."""
         return (
             operator.symbol == "~"
-            # A multistage `~` takes two arguments (endogenous ~ exogenous)
             and operator.arity == 2
-            # A multistage `~` only accepts brackets as context
             and operator.accepts_context([Token("[", kind=Token.Kind.CONTEXT)])
-            # A top-level `~` only accepts an empty context `[]`
             and not operator.accepts_context([])
         )
 
     @property
     def operators(self) -> list[Operator]:
-        """Preserve IV terms and reject implicit interactions around IV blocks."""
+        """Preserve IV terms and reject implicit interactions around instrument blocks."""
         operators = super().operators
         multistage_operator_positions = [
             position
@@ -233,7 +237,7 @@ def formula_required_variables(formula: formulaic.formula.SimpleFormula) -> set[
         for term in formula
         for factor in term.factors
         for variable in factor.required_variables
-        if Variable.Role.CALLABLE not in variable.roles  # ignore transforms
+        if Variable.Role.CALLABLE not in variable.roles
     }
 
 

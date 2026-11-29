@@ -16,7 +16,7 @@ ModelInputType = FixestMulti | list[Feols | Fepois | Feiv]
 
 def bonferroni(models: ModelInputType, param: str) -> pd.DataFrame:
     """
-    Compute Bonferroni adjusted p-values for multiple hypothesis testing.
+    Compute Bonferroni adjusted p-values for multiple testing.
 
     For each model, it is assumed that tests to adjust are of the form
     "param = 0".
@@ -24,7 +24,7 @@ def bonferroni(models: ModelInputType, param: str) -> pd.DataFrame:
     Parameters
     ----------
     models : Feols, Fepois, Feiv, FixestMulti, or list
-        A fitted model object, or a list of Feols, Fepois, and Feiv models.
+        A fitted model, or a list of Feols, Fepois, and Feiv models.
     param : str
         The parameter for which the p-values should be adjusted.
 
@@ -54,7 +54,8 @@ def bonferroni(models: ModelInputType, param: str) -> pd.DataFrame:
     for i, model in enumerate(models):
         if param not in model._coefnames:
             raise ValueError(
-                f"Parameter '{param}' not found in the model {model.model.formula}."
+                f"Parameter '{param}' not found in the model {model.model.formula}. "
+                "Choose a coefficient that appears in fit.coef().index for every fit."
             )
         pvalues[i] = model.pvalue().xs(param)
         all_model_stats = pd.concat([all_model_stats, model.tidy().xs(param)], axis=1)
@@ -75,7 +76,7 @@ def rwolf(
     sampling_method: str = "wild-bootstrap",
 ) -> pd.DataFrame:
     """
-    Compute Romano-Wolf adjusted p-values for multiple hypothesis testing.
+    Compute Romano-Wolf adjusted p-values for multiple testing.
 
     For each model, it is assumed that tests to adjust are of the form
     "param = 0". This function uses the `wildboottest()` method for running the
@@ -174,7 +175,6 @@ def _get_rwolf_pval(t_stats, boot_t_stats):
         else:
             corr_padj[j] = max(pinit[j], corr_padj[j - 1])
 
-    # Collect the results
     pval = corr_padj[ro]
 
     return pval
@@ -188,7 +188,7 @@ def wyoung(
     sampling_method: str = "wild-bootstrap",
 ) -> pd.DataFrame:
     """
-    Compute the Westfall-Young adjusted p-values for multiple hypothesis testing.
+    Compute the Westfall-Young adjusted p-values for multiple testing.
 
     For each model, it is assumed that tests to adjust are of the form
     "param = 0". This function uses the `wildboottest()` method for running the
@@ -287,10 +287,10 @@ def _multcomp_resample(
 
     models = _post_processing_input_checks(models)
     if type not in ["rwolf", "wyoung"]:
-        raise ValueError("Type should be one of 'rwolf' and 'wyoung'")
+        raise ValueError(f"type must be 'rwolf' or 'wyoung'; got {type!r}.")
     if sampling_method not in ["wild-bootstrap", "ri"]:
         raise ValueError(
-            "Adjustment procedure should be one of 'wild-bootstrap' and 'ri'"
+            f"sampling_method must be 'wild-bootstrap' or 'ri'; got {sampling_method!r}."
         )
 
     all_model_stats = pd.DataFrame()
@@ -300,7 +300,8 @@ def _multcomp_resample(
     for model in models:
         if param not in model._coefnames:
             raise ValueError(
-                f"Parameter '{param}' not found in the model {model.model.formula}."
+                f"Parameter '{param}' not found in the model {model.model.formula}. "
+                "Choose a coefficient that appears in fit.coef().index for every fit."
             )
 
         if model.variance_covariance.spec.is_clustered:
