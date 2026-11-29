@@ -851,41 +851,51 @@ def test_errors_etable():
 
 
 @pytest.mark.parametrize(
-    ("kwargs", "error", "match"),
+    ("kwargs", "match"),
     [
-        ({"tex": True}, TypeError, r"argument 'tex'\. Use type=\"tex\""),
-        ({"dict": {"X1": "x"}}, TypeError, r"argument 'dict'\. Use labels="),
-        ({"not_an_option": 1}, TypeError, "argument 'not_an_option'"),
+        ({"tex": True}, r"argument 'tex'\. Use type=\"tex\""),
+        ({"not_an_option": 1}, r"argument 'not_an_option'\. Accepted .*caption"),
+        ({"df": None}, "unexpected keyword argument 'df'"),
     ],
 )
-def test_etable_rejects_invalid_arguments(kwargs, error, match):
+def test_etable_rejects_invalid_arguments(kwargs, match):
     data = get_data()
     fits = [feols("Y ~ X1", data=data), feols("Y ~ X1 + X2", data=data)]
-    with pytest.raises(error, match=match):
+    with pytest.raises(TypeError, match=match):
         etable(fits, **kwargs)
 
 
-def test_etable_models_passed_positionally():
-    data = get_data()
-    fit1 = feols("Y ~ X1", data=data)
-    fit2 = feols("Y ~ X1 + X2", data=data)
-    with pytest.raises(TypeError, match=r"pf\.etable\(\[fit1, fit2\]\)"):
-        etable(fit1, fit2)
+@pytest.mark.parametrize(
+    "argument",
+    ["thousands_sep", "scientific_notation", "scientific_notation_threshold"],
+)
+def test_etable_argument_without_effect_is_deprecated(argument):
+    fit = feols("Y ~ X1", data=get_data())
+    with pytest.warns(PyfixestDeprecationWarning, match=f"`{argument}` argument"):
+        etable(fit, type="df", **{argument: True})
 
 
-def test_models_passed_positionally():
+@pytest.mark.parametrize(
+    "function", [etable, summary, coefplot, qplot, iplot], ids=lambda f: f.__name__
+)
+def test_models_passed_positionally(function):
     """A second model passed positionally fails in the next argument slot."""
     data = get_data()
     fit1 = feols("Y ~ X1", data=data)
     fit2 = feols("Y ~ X1 + X2", data=data)
-    with pytest.raises(TypeError, match=r"pf\.summary\(\[fit1, fit2\]\)"):
-        summary(fit1, fit2)
-    with pytest.raises(TypeError, match=r"pf\.coefplot\(\[fit1, fit2\]\)"):
-        coefplot(fit1, fit2)
-    with pytest.raises(TypeError, match=r"pf\.qplot\(\[fit1, fit2\]\)"):
-        qplot(fit1, fit2)
-    with pytest.raises(TypeError, match=r"pf\.iplot\(\[fit1, fit2\]\)"):
-        iplot(fit1, fit2)
+    name = function.__name__
+    with pytest.raises(TypeError, match=rf"pf\.{name}\(\[fit1, fit2\]\)"):
+        function(fit1, fit2)
+
+
+def test_fixest_multi_passed_positionally():
+    data = get_data()
+    fit1 = feols("Y ~ X1", data=data)
+    multi = feols("Y ~ csw(X1, X2)", data=data)
+    with pytest.raises(
+        TypeError, match=r"pf\.etable\(\[fit1, \*multi\.to_list\(\)\]\)"
+    ):
+        etable(fit1, multi)
 
 
 def test_errors_ccv():

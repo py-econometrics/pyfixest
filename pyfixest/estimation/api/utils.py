@@ -48,7 +48,7 @@ def _resolve_vcov(
 
 
 def _warn_argument_without_effect(*, function: str, argument: str) -> None:
-    """Warn that a deprecated argument of an estimation function is ignored."""
+    """Warn that a deprecated argument of a pyfixest function is ignored."""
     warnings.warn(
         f"The `{argument}` argument of `{function}()` is deprecated, has no "
         "effect, and will be removed in a future release. Remove it from the call.",

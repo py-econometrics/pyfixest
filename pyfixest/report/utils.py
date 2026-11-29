@@ -238,10 +238,13 @@ def _check_positional_model_argument(
         If the value is a fitted model object.
     """
     if isinstance(value, (Feols, Fepois, Feiv, FixestMulti)):
+        models = (
+            "fit1, *multi.to_list()" if isinstance(value, FixestMulti) else "fit1, fit2"
+        )
         raise TypeError(
             f"{func_name}() got a fitted model for `{arg_name}`. "
             "To put several models in one call, pass them as one list: "
-            f"pf.{func_name}([fit1, fit2])."
+            f"pf.{func_name}([{models}])."
         )
 
 
