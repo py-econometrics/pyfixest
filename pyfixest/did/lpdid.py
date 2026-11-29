@@ -12,21 +12,22 @@ from pyfixest.report.visualize import _HAS_LETS_PLOT, _coefplot
 
 class LPDID(DID):
     r"""
-    Fitted local-projections difference-in-differences results.
+    Fitted local-projections difference-in-differences model.
 
     Returned by [lpdid()](/reference/did.estimation.lpdid.qmd); use that
-    function to estimate a model. This result has its own small interface:
-    `fit.tidy()` returns the coefficient table, `fit.summary()` returns the
-    same table, and `fit.iplot()` plots it. It is not a `Feols` result.
+    function to estimate a model. This fitted model has its own small
+    interface: `fit.tidy()` returns the coefficient table, `fit.summary()`
+    returns the same table, and `fit.iplot()` plots it. It is not a `Feols`
+    fit.
 
     Notes
     -----
     The coefficient table contains Estimate, Std. Error, t value, Pr(>|t|),
     2.5%, 97.5%, and N (the observations used for each regression). For a
     dynamic model its index names event times as `time_to_treatment::<h>`;
-    relative period -1 is the omitted reference. A pooled ATT has one row.
+    event time -1 is the omitted reference. A pooled ATT has one row.
 
-    This result does not expose fitted-data attributes, predictions, covariance
+    It does not expose fitted-data attributes, predictions, covariance
     updates, or the general `Feols` post-estimation interface. Its `vcov()`
     estimator hook is not an operation for retrieving or changing inference.
 
@@ -162,10 +163,8 @@ class LPDID(DID):
         Parameters
         ----------
         alpha : float, optional
-            Only 0.05 (the default) is currently supported. The stored coefficient
-            table contains fixed 95% limits named `2.5%` and `97.5%`; this method
-            does not recompute intervals. Other values request missing columns
-            and can raise KeyError.
+            Must be 0.05 (the default); the plot uses the stored 95% limits
+            `2.5%` and `97.5%`.
         figsize : tuple[int, int], optional
             Size of the plot (width, height): in pixels for lets-plot, in
             inches for matplotlib. Defaults to `None`, which uses (500, 300) for
@@ -195,7 +194,7 @@ class LPDID(DID):
         See Also
         --------
         [LPDID](/reference/did.lpdid.LPDID.qmd) : Fitted coefficient table and example.
-        [iplot()](/reference/report.iplot.qmd) : Plot `i()` terms from `Feols` results.
+        [iplot()](/reference/report.iplot.qmd) : Plot `i()` terms from `Feols` fits.
         """
         df = self._coeftable.copy().reset_index()
         df["fml"] = "lpdid"
@@ -220,7 +219,7 @@ class LPDID(DID):
         -------
         pandas.DataFrame
             Estimates, standard errors, t statistics, p values, 95% confidence
-            limits, and N; dynamic rows are indexed by relative period.
+            limits, and N; dynamic rows are indexed by event time.
             The stored table itself is returned, so copy it before changing it.
 
         See Also
@@ -271,28 +270,23 @@ def _lpdid_estimate(
         The name of the id variable.
     tname: str
         Variable name for calendar period.
-    gname:  str
-        unit-specific time of initial treatment.
+    pre_window: int
+        The number of periods before the treatment to include in the
+        estimation. Default is `None`, which means that the `pre_window` is set to
+        the minimum event time in the data.
+    post_window: int
+        The number of periods after the treatment to include in the
+        estimation. Default is `None`, which means that the `post_window` is set to
+        the maximum event time in the data.
+    att: bool
+        Whether to estimate the average treatment effect on the treated (ATT)
+        or a canonical event study design with all leads and lags.
+        Default is `True`.
     vcov: VcovTypeOptions, dict[str, str], None
         The name of the cluster variable. If `None`, then defaults to `{"CRV1": idname}`.
         Either `iid`, `hetero`, or a dictionary, e.g. `{"CRV1": idname}` or
         {`CRV3`: "idname"}. You can pass anything that is accepted by the vcov
         argument of feols.
-    pre_window: int
-        The number of periods before the treatment to include in the
-        estimation. Default is `None`, which means that the `pre_window` is set to
-        the minimum relative year in the data.
-    post_window: int
-        The number of periods after the treatment to include in the
-        estimation. Default is `None`, which means that the `post_window` is set to
-        the maximum relative year in the data.
-    never_treated: int
-        Value in gname that indicates that a unit was never treated.
-        By default, never treated units are assumed to have value gname = 0.
-    att: bool
-        Whether to estimate the average treatment effect on the treated (ATT)
-        or a canonical event study design with all leads and lags.
-        Default is `True`.
     xfml: str
         Optional formula for the regressors, e.g. "X1 + X2 + X3". Added to
         every local projection regression.
