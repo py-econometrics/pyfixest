@@ -112,8 +112,8 @@ def get_bartik_data(N=300, seed=1234):
     -------
     pandas.DataFrame
         N region-level rows: continuous outcome `wages`, endogenous
-        `immigration`, control `log_population`, and continuous instrument
-        `bartik_instrument`. The structural effect of immigration is -0.3.
+        `immigration`, pre-treatment regressor `log_population`, and
+        continuous instrument `bartik_instrument`. The structural effect of immigration is -0.3.
 
     Notes
     -----
@@ -602,8 +602,9 @@ def get_twin_data(N_pairs=500, seed=42):
     pd.DataFrame
         2 * `N_pairs` rows: `twin_pair_id` groups each pair; `twin_id` is 1 or 2.
         `log_wage` is the outcome, `educ` the regressor of interest, and
-        `experience` and `age` are controls. `ability` is shared within pairs
-        and included for inspecting the simulation; its omission confounds OLS.
+        `experience` and `age` are additional regressors. `ability` is shared
+        within pairs and included for inspecting the simulation; its omission
+        confounds OLS.
 
     Examples
     --------
@@ -612,8 +613,8 @@ def get_twin_data(N_pairs=500, seed=42):
 
     data = pf.get_twin_data()
 
-    # OLS is biased upward by ability; twin-pair FE remove the shared ability,
-    # and controlling for experience brings the estimate close to the true 0.08
+    # OLS is biased upward by ability; twin-pair FE remove the shared ability.
+    # The third model adds experience as a regressor (true effect: 0.08).
     pf.etable(
         [
             pf.feols("log_wage ~ educ", data),
