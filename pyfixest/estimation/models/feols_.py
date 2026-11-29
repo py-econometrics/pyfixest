@@ -18,7 +18,11 @@ from within import Effect
 
 from pyfixest.core.demean import Preconditioner
 from pyfixest.demeaners import LsmrDemeaner
-from pyfixest.errors import EmptyEstimationSampleError, VcovTypeNotSupportedError
+from pyfixest.errors import (
+    EmptyEstimationSampleError,
+    PyfixestDeprecationWarning,
+    VcovTypeNotSupportedError,
+)
 from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
 from pyfixest.estimation.formula.formulaic_compat import (
     formula_required_variables,
@@ -1406,20 +1410,24 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 "See https://pyfixest.org/reference/estimation.models.feols_.Feols.ccv.html"
             )
         if not isinstance(treatment, str):
-            raise TypeError("treatment must be a string.")
+            raise TypeError(f"ccv() treatment must be a string; got {treatment!r}.")
         if not (isinstance(cluster, str) or cluster is None):
-            raise TypeError("cluster must be a string or None.")
+            raise TypeError(f"ccv() cluster must be a string or None; got {cluster!r}.")
         if not (isinstance(seed, int) or seed is None):
-            raise TypeError("seed must be an integer or None.")
+            raise TypeError(f"ccv() seed must be an integer or None; got {seed!r}.")
         if not isinstance(n_splits, int):
-            raise TypeError("n_splits must be an integer.")
+            raise TypeError(f"ccv() n_splits must be an integer; got {n_splits!r}.")
         if n_splits < 1:
-            raise ValueError(f"n_splits must be a positive integer, got {n_splits}.")
+            raise ValueError(
+                f"ccv() n_splits must be a positive integer; got {n_splits!r}."
+            )
         for name, share in (("pk", pk), ("qk", qk)):
             if not isinstance(share, (int, float)):
-                raise TypeError(f"{name} must be a number.")
+                raise TypeError(f"ccv() {name} must be a number; got {share!r}.")
             if not 0 <= share <= 1:
-                raise ValueError(f"{name} must be between 0 and 1, got {share}.")
+                raise ValueError(
+                    f"ccv() {name} must be between 0 and 1; got {share!r}."
+                )
 
         if self.model.has_fixef:
             raise NotImplementedError(
@@ -1724,7 +1732,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         gb = fit.decompose(decomp_var = "x1", reps = 10, nthreads = 1, x1_vars = ["x21"])
         # combine covariates
         gb = fit.decompose(decomp_var = "x1", reps = 10, nthreads = 1, combine_covariates = {"g1": ["x21", "x22"], "g2": ["x23"]})
-        # supress inference
+        # suppress inference
         gb = fit.decompose(decomp_var = "x1", reps = 10, nthreads = 1, combine_covariates = {"g1": ["x21", "x22"], "g2": ["x23"]}, only_coef = True)
         # print results
         gb.etable()
@@ -1753,7 +1761,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         if has_param:
             warnings.warn(
                 "The 'param' argument is deprecated. Please use 'decomp_var' instead.",
-                FutureWarning,
+                PyfixestDeprecationWarning,
                 stacklevel=_find_stack_level(),
             )
             decomp_var = param
@@ -2207,13 +2215,12 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             the optional `numba` extra (install via `pip install pyfixest[numba]`);
             without it, the fast path raises an `ImportError`. The slow path
             does not require numba.
-        include_plot: bool, optional
-            Whether to include a plot of the distribution p-values. Defaults to False.
         store_ritest_statistics: bool, optional
             Whether to store the simulated statistics of the RI procedure.
             Defaults to False. If True, publishes the draws, the centered
             sample statistic, and the p-value as a `RitestStatistics` value
-            in the model's `ritest_statistics` attribute.
+            in the model's `ritest_statistics` attribute, which `plot_ritest()`
+            plots.
         level: float, optional
             The level for the confidence interval of the randomization inference
             p-value. Defaults to 0.95.
@@ -2272,9 +2279,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         if self.options.has_weights:
             raise NotImplementedError(
-                """
-                Regression Weights are not supported with Randomization Inference.
-                """
+                "ritest() does not support observation weights, and this fitted "
+                "model was estimated with them. Refit without `weights`."
             )
 
         require_retained(self, "ritest", "_data")
@@ -2312,9 +2318,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             )
 
         if isinstance(reps, bool) or not isinstance(reps, int):
-            raise TypeError("reps must be an integer.")
+            raise TypeError(f"ritest() reps must be an integer; got {reps!r}.")
         if reps < 1:
-            raise ValueError(f"reps must be a positive integer, got {reps}.")
+            raise ValueError(f"ritest() reps must be a positive integer; got {reps!r}.")
 
         # An assignment-cluster override belongs to this test. Use a local
         # refit with the fit's SSC instead of replacing its stored inference.

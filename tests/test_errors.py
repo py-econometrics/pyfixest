@@ -19,6 +19,7 @@ from pyfixest.errors import (
     IVIdentificationError,
     MissingModelDataError,
     NanInClusterVarError,
+    PyfixestDeprecationWarning,
     UnderDeterminedIVError,
     VcovTypeNotSupportedError,
 )
@@ -201,7 +202,7 @@ def test_missing_model_data_errors(
     )
     with pytest.raises(
         MissingModelDataError,
-        match=rf"{match} requires retained model state.*{remedy}",
+        match=rf"`{match}` needs .*did not retain.*{remedy}",
     ):
         operation(fit, data)
 
@@ -489,7 +490,7 @@ def test_iv_identification_valid_designs(
         data["C"] *= control_scale
     fe_suffix = f" | {fixed_effects}" if fixed_effects else ""
     expected_warning = (
-        pytest.warns(UserWarning, match="dropped due to multicollinearity")
+        pytest.warns(UserWarning, match="collinear regressors? (was|were) dropped")
         if fixed_effects
         else nullcontext()
     )
@@ -536,7 +537,7 @@ def test_misplaced_iv_syntax_errors(estimator, fml, reason):
     # Missing formula columns ensure validation precedes materialization.
     data = pd.DataFrame({"unused": [1.0, 2.0]})
     with warnings.catch_warnings():
-        warnings.simplefilter("error", DeprecationWarning)
+        warnings.simplefilter("error", PyfixestDeprecationWarning)
         with pytest.raises(FormulaSyntaxError, match=reason) as caught:
             estimator(fml=fml, data=data)
     assert "Use `Y ~ X1 + [X2 ~ Z1] | f1` or `Y ~ X1 | f1 | X2 ~ Z1`." in str(
@@ -1109,7 +1110,8 @@ def test_plot_error():
     df = get_data()
     fit = feols("Y ~ X1", data=df)
     with pytest.raises(
-        ValueError, match=r"plot_backend must be either 'lets_plot' or 'matplotlib'\."
+        ValueError,
+        match=r"plot_backend must be either 'lets_plot' or 'matplotlib'; got 'plotnine'\.",
     ):
         fit.coefplot(plot_backend="plotnine")
 
@@ -1157,7 +1159,9 @@ def test_ritest_error(data):
         fit_iv.ritest(resampvar="X1", reps=100)
 
     fit_wls = pf.feols("Y ~ X1", data=data, weights="weights", store_data=False)
-    with pytest.raises(NotImplementedError, match="Weights are not supported"):
+    with pytest.raises(
+        NotImplementedError, match=r"ritest\(\) does not support observation weights"
+    ):
         fit_wls.ritest(resampvar="X1", reps=100)
 
     with pytest.raises(ValueError):
@@ -1211,12 +1215,12 @@ def test_optional_dependency_fallbacks(data, monkeypatch):
         (
             lambda d: feols("Y ~ X1 + I(2 * X1)", data=d),
             UserWarning,
-            "dropped due to multicollinearity",
+            "collinear regressors? (was|were) dropped",
         ),
         (
             lambda d: fepois("Y ~ X1 + I(2 * X1)", data=get_data(model="Fepois")),
             UserWarning,
-            "dropped due to multicollinearity",
+            "collinear regressors? (was|were) dropped",
         ),
         (
             lambda d: fepois(
@@ -1230,11 +1234,11 @@ def test_optional_dependency_fallbacks(data, monkeypatch):
                 ),
             ),
             UserWarning,
-            "observations removed because of separation",
+            "rows? because of separation",
         ),
         (
             lambda d: feols("Y + Y2 ~ X1", data=d),
-            DeprecationWarning,
+            PyfixestDeprecationWarning,
             "Specifiying multiple dependent variables",
         ),
         (
@@ -1243,10 +1247,15 @@ def test_optional_dependency_fallbacks(data, monkeypatch):
             "Quantile Regression implementation is experimental",
         ),
         (
+            lambda d: feols("Y ~ csw(X1, X2)", data=d).FixestFormulaDict,
+            PyfixestDeprecationWarning,
+            "`FixestFormulaDict` is deprecated",
+        ),
+        (
             lambda d: feols("Y ~ X1 + X2", data=d.dropna()).decompose(
                 param="X1", only_coef=True
             ),
-            FutureWarning,
+            PyfixestDeprecationWarning,
             "The 'param' argument is deprecated",
         ),
         (
@@ -1261,7 +1270,7 @@ def test_optional_dependency_fallbacks(data, monkeypatch):
                 plot_backend="matplotlib",
             ),
             UserWarning,
-            "The label key 'not_a_coef' is not in the covariate names",
+            "The `labels` key 'not_a_coef' is not the name of a plotted coefficient",
         ),
         (
             lambda d: pf.coefplot(
@@ -1323,7 +1332,7 @@ def test_wald_test_R_q_column_consistency():
     fml = "dep_var ~ treat"
     fit = feols(fml, data, vcov={"CRV1": "year"}, ssc=ssc(k_adj=False))
 
-    # Test with R.size[1] == number of coeffcients
+    # Test with R.size[1] == number of coefficients
     with pytest.raises(ValueError):
         fit.wald_test(R=np.array([[1, 0, 0]]))
 
@@ -1455,9 +1464,9 @@ def test_errors_panelview():
     "split, fsplit, expected_exception, error_message",
     [
         # Test TypeError for non-string 'split'
-        (123, None, TypeError, "The function argument split needs to be of type str."),
+        (123, None, TypeError, "split must be a string or None; got 123."),
         # Test TypeError for non-string 'fsplit'
-        (None, 456, TypeError, "The function argument fsplit needs to be of type str."),
+        (None, 456, TypeError, "fsplit must be a string or None; got 456."),
         # Test ValueError for split and fsplit not being identical
         (
             "split_column",
@@ -1518,19 +1527,19 @@ def test_separation_check_validations():
 
     with pytest.raises(
         ValueError,
-        match=r"The function argument `separation_check` must be a list of strings containing 'fe' and/or 'ir'\.",
+        match=r"separation_check must be a list of strings containing 'fe' and/or 'ir'; got \['a'\]\.",
     ):
         pf.fepois("Y ~ X1", data=data, separation_check=["a"])
 
     with pytest.raises(
         TypeError,
-        match=r"The function argument `separation_check` must be of type list\.",
+        match=r"separation_check must be a list; got 'fe'\.",
     ):
         pf.fepois("Y ~ X1", data=data, separation_check="fe")
 
     with pytest.raises(
         ValueError,
-        match=r"The function argument `separation_check` must be a list of strings containing 'fe' and/or 'ir'\.",
+        match=r"separation_check must be a list of strings containing 'fe' and/or 'ir'; got \['fe', 'invalid'\]\.",
     ):
         pf.fepois("Y ~ X1", data=data, separation_check=["fe", "invalid"])
 
@@ -1552,7 +1561,7 @@ def test_fepois_rejects_negative_fe_group():
             "f": [0, 0, 0, 1, 1, 1, 2, 2, 2, 1],
         }
     )
-    with pytest.raises(ValueError, match="must be weakly positive"):
+    with pytest.raises(ValueError, match="must be non-negative"):
         pf.fepois("Y ~ X | f", data=data)
 
 
@@ -1623,14 +1632,14 @@ def test_gelbach_errors():
         fit.decompose(param="x1", decomp_var="x1")
 
     with pytest.warns(
-        FutureWarning,
+        PyfixestDeprecationWarning,
         match=r"The 'param' argument is deprecated. Please use 'decomp_var' instead.",
     ):
         fit.decompose(param="x1")
 
     with pytest.warns(
         UserWarning,
-        match=r"You have provided combine_covariates, but agg_first is False. We recommend setting agg_first=True as this might massively decrease the computation time \(in particular when boostrapping CIs\)\.",
+        match=r"You have provided combine_covariates, but agg_first is False. We recommend setting agg_first=True as this might massively decrease the computation time \(in particular when bootstrapping CIs\)\.",
     ):
         fit.decompose(
             decomp_var="x1", combine_covariates={"g1": ["x21"]}, agg_first=False
@@ -1900,7 +1909,7 @@ def test_vcov_rejects_empty_clustering_terms(cluster):
 
 @pytest.mark.parametrize("cluster", ["f1+f1", "f1 + f2 + f1"])
 def test_vcov_rejects_repeated_clustering_columns(cluster):
-    with pytest.raises(ValueError, match=r"repeats the clustering columns \['f1'\]"):
+    with pytest.raises(ValueError, match=r"repeats the cluster variables \['f1'\]"):
         pf.feols("Y ~ X1", data=pf.get_data(), vcov={"CRV1": cluster})
 
 
@@ -2625,3 +2634,35 @@ def test_etable_names_bad_significance_code():
 def test_reporting_functions_reject_empty_model_list(report):
     with pytest.raises(ValueError, match=r"models must contain at least one fitted"):
         report([])
+
+
+@pytest.mark.parametrize(
+    "name, spelling",
+    [
+        ("params", "fit.coef()"),
+        ("bse", "fit.se()"),
+        ("tvalues", "fit.tstat()"),
+        ("pvalues", "fit.pvalue()"),
+        ("conf_int", "fit.confint()"),
+        ("nobs", "fit.sample_info.n_obs"),
+        ("rsquared", "fit.fitstat.r2"),
+        ("rsquared_adj", "fit.fitstat.adj_r2"),
+        ("fittedvalues", "fit.predict()"),
+    ],
+)
+def test_statsmodels_attributes_name_the_pyfixest_spelling(data, name, spelling):
+    fit = pf.feols("Y ~ X1 + X2 | f1", data)
+    with pytest.raises(
+        AttributeError, match=re.escape(f"has no attribute {name!r}")
+    ) as exc:
+        getattr(fit, name)
+    assert f"`{spelling}`" in str(exc.value)
+    assert not hasattr(fit, name)
+
+
+def test_vcov_robust_names_hetero(data):
+    with pytest.raises(ValueError, match=r"got 'robust'.*vcov='hetero'"):
+        pf.feols("Y ~ X1", data, vcov="robust")
+    with pytest.raises(ValueError, match="got 'sandwich'") as exc:
+        pf.feols("Y ~ X1", data, vcov="sandwich")
+    assert "Heteroskedasticity-robust" not in str(exc.value)
