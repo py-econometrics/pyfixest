@@ -27,6 +27,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Documentation
 
+- The function reference now groups functions and methods by task, adds an
+  alphabetical index, links shared methods to one canonical page, and adds
+  guides to fitted results, model support, data retention, example data and
+  errors ([#2156](https://github.com/py-econometrics/pyfixest/issues/2156)).
 - PyFixest now ships an agent skill for coding agents in
   `pyfixest/skills/pyfixest/SKILL.md`, rewritten for the current API. The
   [Agent Skill](/skills.md) page shows where to find it and its content
