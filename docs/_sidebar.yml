@@ -116,9 +116,6 @@ website:
       - reference/estimation.state.CoefficientTable.qmd
       - reference/estimation.state.Capabilities.qmd
       - reference/did.saturated_twfe.EventStudyDesign.qmd
-      - reference/estimation.internals.model_state.SampleSplit.qmd
-      - reference/estimation.internals.families.InferenceDist.qmd
-      - reference/estimation.internals.retention.RetentionPolicy.qmd
       - reference/utils.utils.DegreesOfFreedomCounts.qmd
       - reference/utils.utils.SmallSampleCorrection.qmd
       section: Fitted state
