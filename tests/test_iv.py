@@ -338,8 +338,7 @@ def _assert_iv_stages_match_fixest(fit, fit_r):
             matches = [
                 column
                 for column in columns
-                if column.startswith("C(category")
-                and column.endswith(f"[`{level}`]")
+                if column.startswith("C(category") and column.endswith(f"[`{level}`]")
             ]
             assert len(matches) == 1, f"Cannot align category coefficient {name}"
             return matches[0]

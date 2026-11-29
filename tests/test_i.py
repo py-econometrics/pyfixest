@@ -253,7 +253,7 @@ def test_i_reference_exclusion(df_het_finite, formula):
 
 @pytest.mark.against_r_core
 def test_non_finite_level_drops_rows(df_het):
-    """formula drops rows whose i() level is -inf; fixest keeps -inf as a level."""
+    """Formula drops rows whose i() level is -inf; fixest keeps -inf as a level."""
     fit_py, fit_r = fit_with_r("dep_var ~ i(rel_year, ref=1.0)", df_het)
     n_inf = int(np.isinf(df_het["rel_year"]).sum())
     assert n_inf > 0
@@ -658,7 +658,7 @@ def test_unused_categories_with_fe(df_unused_categories):
 
 @pytest.mark.against_r_core
 def test_categorical_order_is_ignored(df_unused_categories):
-    """formula sorts the levels of a pandas categorical lexically.
+    """Formula sorts the levels of a pandas categorical lexically.
 
     With categories ordered cherry, apple, banana, fixest's reference is
     `cherry`; formula's is `apple`.
@@ -793,7 +793,7 @@ def test_split_reference_validity(df_split_levels, split_arg):
     ],
 )
 def test_duplicate_terms_are_deduplicated(df_test, fml):
-    """formula canonicalizes terms, so a repeated term yields its columns once.
+    """Formula canonicalizes terms, so a repeated term yields its columns once.
 
     The old engine raised "duplicate column names" for
     `i(f_str, X1) + i(f_str, var2=X1)`; formula has no `var2=` keyword and
