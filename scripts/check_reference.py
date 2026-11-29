@@ -43,8 +43,11 @@ def _anchors(text: str) -> set[str]:
             continue
         heading = re.sub(r"\{[^}]*\}\s*$", "", heading)
         heading = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", heading)
-        slug = re.sub(r"[^\w\s-]", "", heading.lower()).strip()
-        anchors.add(re.sub(r"\s+", "-", slug))
+        # Pandoc's auto identifiers: keep word characters, hyphens and
+        # periods, and drop everything before the first letter.
+        slug = re.sub(r"[^\w\s.-]", "", heading.lower()).strip()
+        slug = re.sub(r"^[\W\d_]+", "", re.sub(r"\s+", "-", slug))
+        anchors.add(slug or "section")
     return anchors
 
 
