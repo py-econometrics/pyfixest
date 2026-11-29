@@ -61,7 +61,12 @@ overrides and callers; fewer functions alone do not prove a better design.
 Check the [supported paths](../../../CODING_STANDARDS.md#results-and-numerical-boundaries),
 independent [numerical evidence](../../../docs/developer/testing.md#choosing-a-numerical-reference),
 and documented compatibility decisions. Audit tests for distinct failures they
-catch, not just their count or agreement with the implementation. Apply the
+catch, not just their count or agreement with the implementation. Flag any
+added test, ledger entry, or docs paragraph that does not earn its keep: a
+test the [test-design policy](../../../docs/developer/testing.md#test-design)
+exempts, a [ledger](../../../docs/developer/fixest-compatibility.md) entry for
+behavior that matches `fixest` or was never investigated, or a rule restated
+in a second place. Apply the
 [scope policy](../../../docs/developer/git-and-pr-style.md#change-scope) to
 independent improvements discovered in review.
 

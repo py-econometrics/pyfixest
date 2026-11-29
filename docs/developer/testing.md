@@ -215,6 +215,13 @@ and `tests/test_quantreg.py` for quantreg's solver-specific standards.
 
 ## Test design
 
+A test **earns its keep** when it catches a regression a user could hit in
+behavior pyfixest defines. These get no tests: behavior inherited from
+Formulaic, such as term order, coefficient names, and reference levels;
+docstring and documentation text; private paths that no public call reaches;
+and code used only by the docs, benchmarks, or other tooling outside the
+package API. A docs-only change adds no tests.
+
 Prefer tests through the core user-facing functions, such as `feols`, `feglm`,
 `fepois`, `quantreg`, `etable`, `coefplot`, and `summary`. This is what “tests
 through the public API” means in this guide. Fit models or produce tables,
@@ -228,7 +235,7 @@ Otherwise extend a coherent parametrized test with the smallest discriminating c
 function or file when its setup, assertion, dependency, or fixture lifecycle
 warrants one. Do not force a distinct regression into a huge Cartesian matrix.
 
-New or changed errors/warnings need triggering tests in `tests/test_errors.py`
+New or changed errors/warnings that a public call can reach need triggering tests in `tests/test_errors.py`
 or the nearest subsystem suite. Assert category and stable message text with
 `pytest.raises(..., match=...)` or `pytest.warns(..., match=...)`.
 
