@@ -88,6 +88,8 @@ Rules that ruff or ty enforce are not repeated here.
   Parameters and Returns, executable `{python}` examples, root-relative `.qmd`
   links, and linked papers. New public entries need exports and quartodoc
   registration; explain how users obtain a result object.
+- State a rule once, where the decision is made. Add one sentence to the
+  nearest user guide only when it changes what users do.
 - Describe behavior plainly. "As in fixest" belongs in tests and the ledger;
   explain a difference to users only where it affects their choices. Extend
   the nearest user guide rather than adding a vignette per change.

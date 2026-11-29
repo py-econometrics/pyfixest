@@ -111,3 +111,5 @@ Use at most two short sentences unless the user asks for more: the concrete
 problem or proposed change, then the desired outcome and relevant issue/PR
 link. Omit headings, checklists, implementation plans, and background stories;
 do not move overflow into comments. Include a reproduction when requested.
+State the outcome, not the work: tests, ledger entries, and where docs go
+follow the repository policies.
