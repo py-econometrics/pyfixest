@@ -120,11 +120,7 @@ class FixedEffectSpecification:
 
     @classmethod
     def from_term(cls, term: Term) -> FixedEffectSpecification:
-        """Convert one Formulaic fixed-effect term to a symbolic effect spec.
-
-        Any subscript, such as `f1[z]` or `frame["f1"]`, is varying-slope
-        syntax, never Python indexing.
-        """
+        """Convert one Formulaic fixed-effect term to a symbolic effect spec."""
         varying_slope_expressions: list[tuple[ast.Subscript, int]] = []
         for position, factor in enumerate(term.factors):
             factor_expression = _factor_ast(factor)
