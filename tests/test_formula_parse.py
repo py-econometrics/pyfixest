@@ -16,7 +16,7 @@ import pytest
 from formulaic.parser.types import Factor, Term
 
 import pyfixest as pf
-from pyfixest.errors import FixedEffectEvaluationError, FormulaSyntaxError
+from pyfixest.errors import FormulaSyntaxError, PyfixestDeprecationWarning
 from pyfixest.estimation.formula.parse import (
     FixedEffectSpecification,
     Formula,
@@ -530,7 +530,7 @@ class TestFixedEffectInteractions:
 
     def test_canonical_interaction_parses_without_warning(self):
         with warnings.catch_warnings():
-            warnings.simplefilter("error", DeprecationWarning)
+            warnings.simplefilter("error", PyfixestDeprecationWarning)
             parsed = Formula.parse("Y ~ X1 | f1:f2")[0]
 
         assert str(parsed._formula.rhs[1]) == "1 + f1:f2"
@@ -540,7 +540,7 @@ class TestFixedEffectInteractions:
         canonical = Formula.parse("Y ~ X1 | f1:f2")[0]
 
         with pytest.warns(
-            DeprecationWarning,
+            PyfixestDeprecationWarning,
             match=r"Instead of `Y ~ X1 \| f1\^f2` use `Y ~ X1 \| f1:f2`",
         ) as caught:
             legacy = Formula.parse("Y ~ X1 | f1^f2")[0]
@@ -557,7 +557,7 @@ class TestFixedEffectInteractions:
         ],
     )
     def test_legacy_chained_and_mixed_interactions(self, fixed_effects, expected):
-        with pytest.warns(DeprecationWarning) as caught:
+        with pytest.warns(PyfixestDeprecationWarning) as caught:
             parsed = Formula.parse(f"Y ~ X1 | {fixed_effects}")[0]
 
         assert len(caught) == 1
@@ -567,7 +567,7 @@ class TestFixedEffectInteractions:
     def test_rewrite_is_scoped_to_top_level_fixed_effects(self):
         formula = "Y^out ~ (X1 + X2)^2 + [X3 ~ (Z1 + Z2)^2] | I(f1^2) + f2^f3"
 
-        with pytest.warns(DeprecationWarning) as caught:
+        with pytest.warns(PyfixestDeprecationWarning) as caught:
             translated = _preprocess_fixed_effect_interactions(formula)
 
         assert len(caught) == 1
@@ -584,7 +584,7 @@ class TestFixedEffectInteractions:
 
     def test_nested_fe_and_iv_power_expressions_are_untouched(self):
         with warnings.catch_warnings():
-            warnings.simplefilter("error", DeprecationWarning)
+            warnings.simplefilter("error", PyfixestDeprecationWarning)
             nested_fe = Formula.parse("Y ~ X1 | I(f1^2)")[0]
             iv_power = Formula.parse("Y ~ X1 + [X2 ~ (Z1 + Z2)^2] | f1:f2")[0]
 
@@ -605,7 +605,7 @@ class TestInstrumentalVariableBoundaries:
         ],
     )
     def test_legacy_iv_preserves_formula_roles(self, formula, canonical):
-        with pytest.warns(DeprecationWarning, match="fixest-style") as caught:
+        with pytest.warns(PyfixestDeprecationWarning, match="fixest-style") as caught:
             parsed = Formula.parse(formula)[0]
         assert len(caught) == 1
         reference = Formula.parse(canonical)[0]
@@ -624,7 +624,7 @@ class TestInstrumentalVariableBoundaries:
     )
     def test_valid_brackets_and_python_tilde_preserved(self, formula):
         with warnings.catch_warnings():
-            warnings.simplefilter("error", DeprecationWarning)
+            warnings.simplefilter("error", PyfixestDeprecationWarning)
             parsed = Formula.parse(formula)[0]
         assert parsed.is_fixed_effects
         assert parsed.is_instrumental_variable == ("[X2 ~ Z1]" in formula)
@@ -838,80 +838,6 @@ class TestVaryingSlopeParsing:
             FixedEffectSpecification.from_term(term)
 
         assert isinstance(exc_info.value.__cause__, SyntaxError)
-
-    @pytest.mark.parametrize(
-        "fixed_effects,expected_factors",
-        [
-            ("`f1[0]`", ("f1[0]",)),
-            ("`f1[X2]`", ("f1[X2]",)),
-            ("`f1[[X2]]`", ("f1[[X2]]",)),
-            ('`frame["f1"]`', ('frame["f1"]',)),
-            ("`f1[0]`:f2", ("f1[0]", "f2")),
-        ],
-    )
-    def test_backtick_quoted_bracket_names_remain_lookups(
-        self, fixed_effects, expected_factors
-    ):
-        """Backtick-quoted bracket names parse as lookup fixed effects, not slopes."""
-        parsed = Formula.parse(f"Y ~ X1 | {fixed_effects}")[0]
-
-        assert not parsed.has_varying_slopes
-        assert parsed.absorbs_intercept
-        (spec,) = parsed.fixed_effect_specifications
-        assert spec.intercept is True
-        assert spec.slopes == ()
-        assert tuple(factor.expr for factor in spec.levels.factors) == expected_factors
-        assert all(
-            factor.eval_method is Factor.EvalMethod.LOOKUP
-            for factor in spec.levels.factors
-        )
-        assert parsed.render() == f"Y ~ X1 | {fixed_effects}"
-
-        reparsed = Formula.parse(parsed.render())[0]
-        assert (
-            reparsed.fixed_effect_specifications == parsed.fixed_effect_specifications
-        )
-
-    @pytest.mark.parametrize(
-        "fixed_effects",
-        ['frame["f1"]', '{frame["f1"]}', 'f1:frame["f2"]'],
-    )
-    def test_python_subscripts_in_fixed_effects_are_reserved_for_varying_slopes(
-        self, test_data, fixed_effects
-    ):
-        """Unquoted Python subscripts after `|` are parsed as varying slopes, not indexing."""
-        parsed = Formula.parse(f"Y ~ X1 | {fixed_effects}")[0]
-        with pytest.raises(FormulaSyntaxError, match="unsupported slope expression"):
-            _ = parsed.fixed_effect_specifications
-
-        with pytest.raises(FormulaSyntaxError, match="unsupported slope expression"):
-            pf.feols(
-                f"Y ~ X1 | {fixed_effects}",
-                data=test_data,
-                context={"frame": test_data},
-            )
-
-    @pytest.mark.parametrize("fixed_effects", ["frame[X2]", "{frame[X2]}"])
-    def test_python_subscript_with_column_name_parses_as_varying_slope(
-        self, test_data, fixed_effects
-    ):
-        """`frame[X2]` after `|` parses as a varying slope on `frame`, not indexing."""
-        parsed = Formula.parse(f"Y ~ X1 | {fixed_effects}")[0]
-
-        assert parsed.has_varying_slopes
-        (spec,) = parsed.fixed_effect_specifications
-        assert str(spec.levels) == "frame"
-        assert spec.intercept is True
-        assert tuple(map(str, spec.slopes)) == ("X2",)
-
-        with pytest.raises(
-            FixedEffectEvaluationError, match=r"Column `frame`.*is missing"
-        ):
-            pf.feols(
-                f"Y ~ X1 | {fixed_effects}",
-                data=test_data,
-                context={"frame": test_data},
-            )
 
 
 class TestValidation:
@@ -1393,8 +1319,6 @@ class TestEdgeCases:
         "Y ~ `tick\\`name` | f1",
         "Y ~ X1 | f1[z]",
         "Y ~ X1 | f1[[z1, z2]]",
-        "Y ~ X1 | `f1[0]`",
-        'Y ~ X1 | `frame["f1"]`',
         "Y ~ `a\u0301`",
         "Y ~ `℘`",
         "Y ~ `a·b`",

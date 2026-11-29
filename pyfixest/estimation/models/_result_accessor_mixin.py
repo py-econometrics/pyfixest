@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
-from pyfixest.errors import EmptyVcovError
+from pyfixest.errors import EmptyVcovError, PyfixestDeprecationWarning
 from pyfixest.estimation.internals.model_state import CoefficientTable
 from pyfixest.estimation.internals.retention import require_retained
 
@@ -196,7 +196,14 @@ class ResultAccessorMixin(TidyColumnAccessors):
         """Compute coefficient-wise SAVI sequential p-values.
 
         The sequential-p-value analogue of `evalue`. See `evalue` for the
-        `mixture_precision` argument and the supported-model restrictions.
+        supported-model restrictions.
+
+        Parameters
+        ----------
+        mixture_precision : float, optional
+            Positive mixture precision fixed before sequential monitoring.
+            Defaults to 1. Use `pyfixest.optimal_mixture_precision()` to
+            minimize confidence-sequence width at a target sample size.
 
         Returns
         -------
@@ -355,7 +362,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
         if joint:
             warnings.warn(
                 "joint=True is deprecated. Use inference_type='simult' instead.",
-                FutureWarning,
+                PyfixestDeprecationWarning,
                 stacklevel=3,
             )
             if inference_type not in ("regular", "simult"):
