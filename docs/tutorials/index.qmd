@@ -1,6 +1,6 @@
 ---
 title: "Tutorials"
-description: "Step-by-step walkthroughs of fixed effects, formula syntax, instrumental variables, difference-in-differences, quantile regression, and regression tables."
+description: "Tutorials on PyFixest, mostly using examples from economics and tech."
 subtitle: "Tutorials on PyFixest - mostly using examples from economics and tech (as this is what we know well). Please suggest other interesting applications of fixed effects / PyFixest from other areas of applied statistics!"
 listing:
   type: grid

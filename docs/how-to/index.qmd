@@ -1,7 +1,7 @@
 ---
 title: "Guides"
 subtitle: "Practical recipes and deeper dives for PyFixest practitioners."
-description: "How to compute marginal effects, run anytime-valid inference, decompose a regression, pick a demeaner backend, reduce AB-test variance, and translate Stata code."
+description: "Practical recipes and deeper dives for PyFixest practitioners."
 aliases:
   - /explanation/index.html
 listing:
