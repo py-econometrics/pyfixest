@@ -154,7 +154,7 @@ class ModelMatrix:
     See Also
     --------
     [create_model_matrix()](/reference/estimation.formula.model_matrix.create_model_matrix.qmd) : Construct frames from a parsed formula.
-    [Fitted results](/reference-guide/fitted-results.qmd) : Inspect common returned state.
+    [Fitted models](/reference-guide/fitted-models.qmd) : Inspect common returned state.
     [Model storage](/reference-guide/model-storage.qmd) : Understand which state is retained.
     """
 
@@ -649,9 +649,7 @@ def create_model_matrix(
         fixed effects, and any instruments.
     data : pd.DataFrame
         The input data containing all variables referenced in the formula.
-        Its index is reset in place to consecutive row positions. If weights
-        are specified, that column is converted to numeric in place. Pass
-        `data.copy()` to preserve the caller's index and weight-column dtype.
+        It is not modified.
     weights : str or None, default=None
         Column name for observation weights, converted with `pandas.to_numeric`.
         Values must be nonnegative. Missing and zero-weight rows are removed;
@@ -683,10 +681,11 @@ def create_model_matrix(
     Returns
     -------
     ModelMatrix
-        Aligned model frames for response, regressors, fixed effects, instruments,
-        weights, and offset, with metadata on removed rows. Frame indices are
-        zero-based positions in the supplied data after its index reset. Rows
-        with missing or infinite values are removed; singleton removal is optional.
+        Aligned model frames for the dependent variable, regressors, fixed
+        effects, instruments, weights, and offset, with metadata on removed
+        rows. Frame indices are zero-based row positions in the supplied data.
+        Rows with missing or infinite values are removed; singleton removal is
+        optional.
 
     Examples
     --------
@@ -697,7 +696,7 @@ def create_model_matrix(
 
     data = pf.get_data(seed=1234)
     formula = Formula.parse("Y ~ X1 + f1 + f2")[0]
-    model_matrix = create_model_matrix(formula=formula, data=data.copy())
+    model_matrix = create_model_matrix(formula=formula, data=data)
     model_matrix.independent.head(), model_matrix.dropped_by_stage
     ```
 

@@ -99,7 +99,7 @@ def factor_interaction(
 
     Notes
     -----
-    Names follow fixest-style encoding: `i(f1)` produces `f1::<level>`;
+    Names: `i(f1)` produces `f1::<level>`;
     `i(f1, X2)` produces `f1::<level>:X2`; factor interactions such as
     `i(f1, C(f2))` produce `f1::<level>:f2::<level>`. Explicit references drop the corresponding
     indicator levels. The formula's intercept, omitted reference pair, and
