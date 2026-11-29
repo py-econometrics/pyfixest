@@ -1074,11 +1074,6 @@ def test_i_error():
             FixedEffectEvaluationError,
             r"^Fixed-effect column `fmissing` is not present in the data\.$",
         ),
-        (
-            lambda d: feols("Y ~ X1 | f1", d).predict(newdata=d[["X1"]]),
-            FixedEffectEvaluationError,
-            r"^Fixed-effect column `f1` is not present in `newdata`\.$",
-        ),
         (lambda d: feols("Y ~ X1 + factor(f1)", d), FactorEvaluationError, r"`C\(x\)`"),
         (lambda d: feols("Y ~ i(f1, ref=c(1, 2))", d), FactorEvaluationError, "list"),
         (lambda d: feols("Y ~ l(X1, 1)", d), FactorEvaluationError, "no panel lag"),
@@ -2642,7 +2637,8 @@ def test_prediction_explains_required_fixed_effects():
     data = pf.get_data(N=80)
     fit = pf.feols("Y ~ X1 | f1", data)
     with pytest.raises(
-        FactorEvaluationError, match=r"f1[\s\S]*fixed-effect columns.*newdata"
+        FixedEffectEvaluationError,
+        match=r"^Fixed-effect column `f1` is not present in `newdata`\.$",
     ):
         fit.predict(data.drop(columns="f1"))
 
