@@ -90,7 +90,7 @@ pf.feols(
 
 ```{python}
 fit = pf.feols(fml="inspection_score ~ Year + Weekend", data=df)
-fit.wildboottest(reps=999, param="Year")
+fit.wildboottest(reps=999, param="Year", seed=123)
 ```
 
 

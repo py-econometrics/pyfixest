@@ -155,7 +155,7 @@ fit_full = pf.feols(
 After fitting the **full model**, we can run the decomposition procedure by calling the `decompose()` method. The only required argument is to specify the focal variable `decomp_var`, which in this case is "gender". Inference is conducted via a non-parametric bootstrap and can optionally be turned off.
 
 ```{python}
-gb = fit_full.decompose(decomp_var="gender[T.male]", digits=5)
+gb = fit_full.decompose(decomp_var="gender[T.male]", digits=5, seed=123)
 ```
 
 As before, this produces a pretty big output table that reports
