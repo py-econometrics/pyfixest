@@ -47,12 +47,12 @@ def fepois(
     Estimate Poisson regression with fixed effects using the `ppmlhdfe` algorithm.
 
     Call as `pf.fepois(...)` after `import pyfixest as pf`. Use this estimator
-    for count outcomes, or rates represented by counts with an exposure offset.
+    for count outcomes; model rates with `offset`.
 
     Parameters
     ----------
     fml : str
-        A two-sided formula string using fixest formula syntax, e.g.
+        A two-sided formula, e.g.
         `"Y ~ X1 + X2 | FE1 + FE2"`. The optional part after `|` lists the
         fixed effects. Special syntax includes stepwise regressions (`sw()`,
         `sw0()`), cumulative stepwise regressions (`csw()`, `csw0()`), multiple
@@ -151,20 +151,18 @@ def fepois(
         changes in the input data.
 
     store_data : bool, optional
-        Keep the estimation data and model matrix on the fitted result. Defaults
+        Keep the data and model matrix on the fitted model. Defaults
         to `True`. If `False`, operations that require them raise
         `MissingModelDataError`; ordinary predictions on supplied `newdata` can
         still work for supported models. See the
-        [storage guide](/reference-guide/model-storage.qmd) for operation-specific
+        [retention guide](/reference-guide/model-storage.qmd) for operation-specific
         requirements.
 
     lean : bool, optional
-        Remove large retained arrays as well as the estimation data. Defaults to
-        `False`. Coefficients and their fitted inference remain available, but
-        residuals, in-sample predictions and covariance updates require omitted
-        state. Set `vcov` at estimation time. Ordinary predictions on supplied
-        `newdata` remain possible for supported models without absorbed fixed
-        effects; see the [storage guide](/reference-guide/model-storage.qmd).
+        Discard the data, large estimation arrays, residuals, fitted values,
+        and solver state after fitting. Defaults to `False`. Coefficients and
+        inference remain available; operations requiring discarded state raise
+        `MissingModelDataError`. See the [retention guide](/reference-guide/model-storage.qmd).
 
     context : int | Mapping[str, Any] | None, optional
         Additional context variables to be used by formulaic during the
@@ -191,28 +189,25 @@ def fepois(
     -------
     `Fepois` | `FixestMulti`
         A [Fepois](/reference/estimation.models.fepois_.Fepois.qmd) fitted
-        result for a single specification. Multiple specifications or sample
+        model for a single specification. Multiple specifications or sample
         splitting with `split`/`fsplit` return
         [FixestMulti](/reference/estimation.FixestMulti_.FixestMulti.qmd).
         Use `fits.to_list()` to access the individual fits.
 
     Notes
     -----
-    Poisson fits support coefficient inference, prediction, fixed-effect
-    recovery and unweighted randomization inference. They do not support
-    wild bootstrap, causal cluster variance, decomposition, online updates
-    or SAVI. Prediction defaults to `type="link"` (log expected counts);
-    use `type="response"` for expected counts. Prediction standard errors
-    and intervals are unsupported; the current GLM path ignores `interval`.
+    Prediction defaults to `type="link"` (log expected counts); use
+    `type="response"` for expected counts. Prediction standard errors and
+    intervals are unsupported: `se_fit=True` and `interval="prediction"`
+    raise `NotImplementedError`.
 
-    See [fitted results](/reference-guide/fitted-results.qmd) for common operations,
-    [model support](/reference-guide/model-support.qmd) for estimator restrictions,
-    and [model storage](/reference-guide/model-storage.qmd) for retained-data requirements.
+    See [fitted models](/reference-guide/fitted-models.qmd) for common operations,
+    [model support](/reference-guide/model-support.qmd) for the methods each estimator
+    supports, and [data retention](/reference-guide/model-storage.qmd) for
+    retained-data requirements.
 
-    Varying slopes such as `f1[X2]` and `f1[[X2]]` are supported with the default
-    `within` demeaner, with the same restrictions as in
-    [feols()](/reference/estimation.api.feols.feols.qmd). A slope-only effect
-    like `f1[[X2]]` keeps the model's intercept.
+    Varying slopes such as `f1[X2]` and `f1[[X2]]` have the restrictions listed
+    under [let slopes vary by fixed-effect level](/how-to/estimation-examples.qmd#let-slopes-vary-by-fixed-effect-level).
 
     Examples
     --------
@@ -226,6 +221,11 @@ def fepois(
         "Y ~ X1 + X2 | f1 + f2", data=data, vcov={"CRV1": "f1"}
     )
     fit.tidy()
+    ```
+
+    Predict expected counts:
+
+    ```{python}
     fit.predict(type="response")[:5]
     ```
 

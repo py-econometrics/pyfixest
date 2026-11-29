@@ -121,7 +121,7 @@ quartodoc:
       - "{{ contents }}"
       - section: Reference guides
         contents:
-          - reference-guide/fitted-results.qmd
+          - reference-guide/fitted-models.qmd
           - reference-guide/model-support.qmd
           - reference-guide/model-storage.qmd
           - reference-guide/example-data.qmd
@@ -134,14 +134,14 @@ quartodoc:
   sections:
   - title: Estimate models
     desc: Estimation functions in the `pf.` namespace. For IV or 2SLS, use `pf.feols()` with an
-      instrument block. See the [estimator chooser](/reference-guide/fitted-results.qmd#choose-an-estimator).
+      instrument block. See the [estimator chooser](/reference-guide/fitted-models.qmd#choose-an-estimator).
     contents:
     - estimation.api.feols.feols
     - estimation.api.fepois.fepois
     - estimation.api.feglm.feglm
     - estimation.api.quantreg.quantreg
-  - title: Inspect fitted results
-    desc: Methods called on a fitted result as `fit.method()`. Start with the [result overview](/reference-guide/fitted-results.qmd).
+  - title: Inspect fitted models
+    desc: Methods called on a fitted model as `fit.method()`. Start with the [fitted model overview](/reference-guide/fitted-models.qmd).
     contents:
     - estimation.models.feols_.Feols.tidy
     - estimation.models.feols_.Feols.coef
@@ -151,7 +151,7 @@ quartodoc:
     - estimation.models.feols_.Feols.resid
   - title: Predict and recover fixed effects
     desc: Prediction and absorbed-effect recovery; check [model support](/reference-guide/model-support.qmd)
-      and [storage requirements](/reference-guide/model-storage.qmd).
+      and [retained-data requirements](/reference-guide/model-storage.qmd).
     contents:
     - estimation.models.feols_.Feols.predict
     - estimation.models.feols_.Feols.fixef
@@ -181,7 +181,7 @@ quartodoc:
     - estimation.post_estimation.multcomp.wyoung
   - title: Tables and plots
     desc: Choose `coefplot()` for ordinary coefficients, `iplot()` for `i()` terms, and `qplot()`
-      for quantile paths. See [outputs and customization](/reference-guide/fitted-results.qmd#tables-and-plots).
+      for quantile paths. See [outputs and customization](/reference-guide/fitted-models.qmd#tables-and-plots).
     contents:
     - report.summary
     - report.etable
@@ -230,9 +230,9 @@ quartodoc:
     - estimation.models.feols_.Feols.evalue
     - estimation.models.feols_.Feols.pvalue_savi
     - estimation.post_estimation.savi.optimal_mixture_precision
-  - title: Computation and storage
+  - title: Computation and retention
     desc: Pass these configurations as `demeaner=pf.MapDemeaner(...)` or `demeaner=pf.LsmrDemeaner(...)`.
-      See the [backend guide](/how-to/demeaner-backends.qmd) and [storage overview](/reference-guide/model-storage.qmd).
+      See the [backend guide](/how-to/demeaner-backends.qmd) and [retention overview](/reference-guide/model-storage.qmd).
     contents:
     - name: demeaners.MapDemeaner
       members: []
@@ -250,7 +250,7 @@ quartodoc:
     - utils.dgps.get_twin_data
     - utils.dgps.get_worker_panel
     - utils.dgps.get_motherhood_event_study_data
-  - title: Fitted result objects
+  - title: Fitted model objects
     desc: Returned by estimation functions; use their public methods rather than constructing
       them directly. Shared methods link to one canonical page.
     contents:
@@ -367,9 +367,9 @@ quartodoc:
       - predict
   - title: Fitted state
     desc: Detailed components exposed by supported fits. Most types are importable from
-      `pyfixest.estimation.state`; each page states its import path, including the DiD,
-      configuration, and small-sample correction types from other modules. Prefer accessing
-      components through the fitted result. See [state availability](/reference-guide/model-storage.qmd#know-when-state-appears).
+      `pyfixest.estimation.state`; each page states its import path, including the DiD and
+      small-sample correction types from other modules. Prefer accessing
+      components through the fitted model. See [state availability](/reference-guide/model-storage.qmd#know-when-state-appears).
     contents:
     - estimation.state.EstimationOptions
     - estimation.state.GlmEstimationOptions
@@ -399,9 +399,6 @@ quartodoc:
     - estimation.state.CoefficientTable
     - estimation.state.Capabilities
     - did.saturated_twfe.EventStudyDesign
-    - estimation.internals.model_state.SampleSplit
-    - estimation.internals.families.InferenceDist
-    - estimation.internals.retention.RetentionPolicy
     - utils.utils.DegreesOfFreedomCounts
     - utils.utils.SmallSampleCorrection
   - title: Advanced formula and numerical APIs

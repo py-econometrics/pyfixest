@@ -35,18 +35,17 @@ from pyfixest.utils.utils import get_ssc
 
 
 class Feiv(Feols):
-    """Fitted instrumental-variables result returned by `pf.feols()`.
+    """Fitted instrumental-variables model returned by `pf.feols()`.
 
-    Access as ``fit = pf.feols("Y ~ X + [D ~ Z] | fe", data)``. The
-    instrument block selects two-stage least squares instead of OLS. Construct
-    this result through ``feols()``.
+    An instrument block in the formula, as in ``"Y ~ X + [D ~ Z] | fe"``,
+    selects two-stage least squares instead of OLS.
 
     Attributes
     ----------
     first_stage : FirstStage
         Access as ``fit.first_stage``: first-stage coefficients, within-scale
-        predictions and residuals, fitted first-stage model, excluded-instrument
-        names, and instrument-strength diagnostics.
+        predictions and residuals, fitted first-stage model, instrument names,
+        and instrument-strength diagnostics.
     collinearity_instruments : CollinearityCheck
         Instrument columns retained or dropped by the rank check.
     within_data : WithinIvData
@@ -79,16 +78,8 @@ class Feiv(Feols):
 
     Notes
     -----
-    Shared result attributes and coefficient/reporting operations are described
-    in the [fitted-result overview](/reference-guide/fitted-results.qmd).
-    IV fits do not support prediction, fixed-effect recovery, CRV3, wild
-    bootstrap, randomization inference, causal cluster variance, decomposition,
-    coefficient updates, or SAVI. See
+    IV fits support fewer operations than OLS fits; see
     [model support](/reference-guide/model-support.qmd).
-
-    The first-stage model follows the same storage policy as the second stage;
-    ``lean=True`` removes arrays needed to recompute effective F statistics.
-    See [model storage](/reference-guide/model-storage.qmd).
 
     See Also
     --------
@@ -369,17 +360,13 @@ class Feiv(Feols):
         ----------
         statistics : list[str], optional
             Diagnostic statistics to compute, out of `"f_stat"` and
-            `"effective_f"`. Currently the argument is only validated: both
-            statistics are always computed, and other values raise a
-            `ValueError`.
+            `"effective_f"`; other values raise a `ValueError`. The selection
+            has no effect: both statistics are always computed.
 
         Notes
         -----
-        Effective F recomputation needs retained first-stage within-scale data
-        and weights. Refit with ``lean=False`` if those arrays were discarded.
-
-        The first-stage F-statistic is adjusted to the model's vcov
-        specification.
+        Unavailable after ``lean=True``; see `eff_F()`. The first-stage
+        F-statistic uses the model's variance estimator.
 
         Examples
         --------
@@ -401,11 +388,6 @@ class Feiv(Feols):
         fit_iv.IV_Diag()
         fit_iv.first_stage.diagnostics
         ```
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
         """
         iv_diag_stat = ["f_stat", "effective_f"]
 
@@ -450,11 +432,6 @@ class Feiv(Feols):
         -------
         None
             Republishes the selected fields in ``fit.first_stage.diagnostics``.
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
         """
         iv_diag_statistics = iv_diag_statistics or []
 
@@ -491,11 +468,6 @@ class Feiv(Feols):
         -----
         Requires retained first-stage within-scale arrays, observation weights,
         and sandwich components. Refit with ``lean=False`` when needed.
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
         """
         published = self.first_stage
         model = published.model

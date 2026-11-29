@@ -11,7 +11,7 @@ from scipy.linalg import lapack, solve_triangular
 class QuantregSolution:
     """Solution of the Frisch-Newton interior point solver.
 
-    Access as ``fit.solution``. Available on quantile results; removed by ``lean=True``. With
+    Access as ``fit.solution`` on quantile-regression fits. With
     ``multi_method="cfm2"``, only the central quantile has a solver solution.
 
     Fields follow the notation of Portnoy and Koenker (1997), [Statistical
@@ -48,8 +48,7 @@ class QuantregSolution:
 
     See Also
     --------
-    [quantreg()](/reference/estimation.api.quantreg.quantreg.qmd),
-    [model storage](/reference-guide/model-storage.qmd).
+    [quantreg()](/reference/estimation.api.quantreg.quantreg.qmd).
     """
 
     beta: NDArray[np.float64]

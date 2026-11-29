@@ -1,21 +1,21 @@
 ---
-title: "Working with fitted results"
-description: "Choose an estimator, inspect its result, compare models, and find the next operation."
+title: "Working with fitted models"
+description: "Choose an estimator, inspect the fitted model, compare models, and find the next operation."
 sidebar: reference
 ---
 
-An estimation function returns a fitted result. Use its methods to inspect or
-analyze the fit, and package functions such as `pf.etable()` to compare results.
-Each result's supported operations are described in the [model support table](/reference-guide/model-support.qmd).
+An estimation function returns a fitted model. Use its methods to inspect or
+analyze the fit, and package functions such as `pf.etable()` to compare fits.
+Each fitted model's supported operations are described in the [model support table](/reference-guide/model-support.qmd).
 
 ## Choose an estimator
 
-| Model | Function | Single-fit result |
+| Model | Function | Fitted model class |
 | --- | --- | --- |
 | Linear regression with optional absorbed fixed effects | [`pf.feols()`](/reference/estimation.api.feols.feols.qmd) | [`Feols`](/reference/estimation.models.feols_.Feols.qmd) |
 | Instrumental variables and 2SLS | [`pf.feols()`](/reference/estimation.api.feols.feols.qmd), using `[endogenous ~ instruments]` | [`Feiv`](/reference/estimation.models.feiv_.Feiv.qmd) |
 | Poisson regression | [`pf.fepois()`](/reference/estimation.api.fepois.fepois.qmd) | [`Fepois`](/reference/estimation.models.fepois_.Fepois.qmd) |
-| Logit, probit, Gaussian, or Poisson GLM | [`pf.feglm()`](/reference/estimation.api.feglm.feglm.qmd), with `family=` | A family-specific GLM result |
+| Logit, probit, Gaussian, or Poisson GLM | [`pf.feglm()`](/reference/estimation.api.feglm.feglm.qmd), with `family=` | A family-specific GLM class |
 | Conditional quantiles | [`pf.quantreg()`](/reference/estimation.api.quantreg.quantreg.qmd) | [`Quantreg`](/reference/estimation.quantreg.quantreg_.Quantreg.qmd); absorbed fixed effects are unsupported |
 
 ```{python}
@@ -53,8 +53,8 @@ fit.fitstat.rmse, fit.sample_info.n_rows, fit.model.formula
 
 [`fit.predict()`](/reference/estimation.models.feols_.Feols.predict.qmd) returns
 in-sample predictions in retained estimation-row order. To align with a new
-frame, supply `newdata=`; missing covariate values and unsupported unseen levels
-produce missing predictions. GLM offsets have stricter validation: a missing
+frame, supply `newdata=`; missing regressor values and unsupported unseen levels
+produce missing predictions. Poisson offsets have stricter validation: a missing
 offset value raises `ValueError`.
 For GLMs the current default is the linear predictor: use `type="response"`
 explicitly for response-scale means or probabilities.
@@ -64,8 +64,8 @@ fit.predict(newdata=data.head())
 ```
 
 [`fit.vcov()`](/reference/estimation.models.feols_.Feols.vcov.qmd) changes
-inference **in place** and returns the same result. It does not refit the
-coefficients. Check model and storage support before changing covariance.
+inference **in place** and returns the same fitted model. It does not refit the
+coefficients. Check model support and retained data before changing covariance.
 
 ```{python}
 fit.vcov("HC1").tidy()
@@ -80,7 +80,7 @@ link scale.
 
 Multiple formulas, sample splits, and quantile lists can return
 [`FixestMulti`](/reference/estimation.FixestMulti_.FixestMulti.qmd). Inspect its
-combined tables, extract one result, or pass the collection to reporting tools.
+combined tables, extract one fitted model, or pass the collection to reporting tools.
 
 ```{python}
 models = pf.feols("Y ~ sw(X1, X2)", data)
@@ -93,7 +93,7 @@ first.coef()
 ```
 
 `models.to_list()` returns the fitted objects in container order. A container
-can hold different result subclasses; extraction does not turn them into OLS.
+can hold different fitted model classes; extraction does not turn them into OLS.
 
 ## Tables and plots
 
@@ -115,4 +115,4 @@ quantile paths, use `figure, axes = pf.qplot(quantile_models)`. See each plottin
 page for size units, labels, existing axes, and backend-specific customization.
 
 For additional runnable recipes, see [regression tables](/tutorials/regression-tables.qmd), and
-[model storage](/reference-guide/model-storage.qmd).
+[data retention](/reference-guide/model-storage.qmd).
