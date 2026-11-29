@@ -8,6 +8,7 @@ from pyfixest.estimation.api.utils import (
     _estimation_input_checks,
     _resolve_ssc,
     _resolve_vcov,
+    _warn_argument_without_effect,
 )
 from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
@@ -74,47 +75,46 @@ def feols(
     data : DataFrameType
         A pandas or polars dataframe containing the variables in the formula.
 
-    vcov : Union[VcovTypeOptions, dict[str, str]]
-        Variance estimator. Options include "iid",
-          "hetero", "HC1", "HC2", "HC3", "NW" for Newey-West HAC standard errors,
+    vcov : VcovTypeOptions or dict[str, str], optional
+        Variance estimator. Default is None, which means "iid". Options include "iid",
+        "hetero", "HC1", "HC2", "HC3", "NW" for Newey-West HAC standard errors,
         "DK" for Driscoll-Kraay HAC standard errors, or a dictionary for CRV1/CRV3 inference.
         Note that NW and DK require to pass additional keyword arguments via the `vcov_kwargs` argument.
         For time-series HAC, you need to pass the 'time_id' column. For panel-HAC, you need to add
         pass both 'time_id' and 'panel_id'. See `vcov_kwargs` for details.
 
-    vcov_kwargs : Optional[dict[str, any]]
-         Additional keyword arguments to pass to the vcov function. These keywoards include
+    vcov_kwargs : dict[str, str | int], optional
+         Additional keyword arguments to pass to the vcov function. These keywords include
         "lag" for the number of lag to use in the Newey-West (NW) and Driscoll-Kraay (DK) HAC standard errors.
         "time_id" for the time ID used for NW and DK standard errors, and "panel_id" for the panel
-         identifier used for NW and DK standard errors. Currently, the the time difference between consecutive time
+         identifier used for NW and DK standard errors. Currently, the time difference between consecutive time
          periods is always treated as 1. More flexible time-step selection is work in progress.
 
-    weights : Union[None, str], optional.
-        Default is None. Weights for WLS estimation. If None, all observations
-        are weighted equally. If a string, the name of the column in `data` that
-        contains the weights.
+    weights : str or None, optional
+        Default is None, which weights all observations equally. Otherwise, the
+        name of the column in `data` that contains the observation weights.
 
-    ssc : str
-        The small-sample correction for inference, created with `ssc()`.
+    ssc : Ssc or Mapping[str, Any], optional
+        The small-sample correction for inference, created with `ssc()`. Default is
+        None, which uses the defaults of `ssc()`.
 
     fixef_rm : FixedRmOptions
         Use "singleton" (default) to drop rows in singleton levels or "none"
         to retain them. This can affect standard errors.
 
     collin_tol : float, optional
-        Tolerance for collinearity check, by default 1e-10.
+        Tolerance for collinearity check, by default 1e-09.
 
     drop_intercept : bool, optional
-        Whether to drop the intercept from the model, by default False.
+        Whether to drop the intercept column after the model matrix is built, by
+        default False. Categorical regressors such as `C(f)` still omit their
+        reference level. To fit a model without an intercept, write `0 +` or
+        `- 1` in the formula. This option is mainly used by `did2s()`.
 
     copy_data : bool, optional
-        Whether to copy the data before estimation, by default True.
-        If set to False, the data is not copied, which can save memory but
-        may lead to unintended changes in the input data outside of `fepois`.
-        For example, the input data set is re-index within the function.
-        As far as I know, the only other relevant case is
-        when using interacted fixed effects, in which case you'll find
-        a column with interacted fixed effects in the data set.
+        Whether to copy the data before estimation, by default True. If False, the
+        data is not copied, which can save memory but may lead to unintended changes
+        in the input data.
 
     store_data : bool, optional
         Whether the fitted model retains the data, by default True. Set to
@@ -130,9 +130,10 @@ def feols(
         to obtain the appropriate standard-errors at estimation time,
         since obtaining different SEs won't be possible afterwards.
 
-    weights_type: WeightsTypeOptions, optional
-        Options include `aweights` or `fweights`. `aweights` implement analytic or
-        precision weights, while `fweights` implement frequency weights. For details
+    weights_type : WeightsTypeOptions, optional
+        How to interpret `weights`: "aweights" for analytic (precision) weights or
+        "fweights" for frequency weights, which suit data in which identical
+        observations are aggregated into one row. Default is "aweights". For details
         see this blog post: https://notstatschat.rbind.io/2020/08/04/weights-in-statistics/.
 
     solver : SolverOptions, optional.
@@ -148,7 +149,7 @@ def feols(
         `fixef_btol=1e-8`, and `fixef_maxiter=1_000`.
         For other options - including the optional Numba backend and the
         torch-based LSMR backends - see the
-        [Demeaner Backends vignette](../../how-to/demeaner-backends.qmd).
+        [Demeaner Backends vignette](/how-to/demeaner-backends.qmd).
 
     use_compression: bool
         .. deprecated::
@@ -157,24 +158,26 @@ def feols(
             out-of-memory regression on large datasets, consider using the
             `duckreg <https://github.com/py-econometrics/duckreg>`_ package instead.
 
-    reps: int
-        Deprecated legacy argument for compressed regression bootstrap inference.
+    reps : int, optional
+        Deprecated; has no effect. Passing a value other than 100 emits a
+        `PyfixestDeprecationWarning`.
 
-    context : int or Mapping[str, Any]
+    context : int or Mapping[str, Any], optional
         A dictionary containing additional context variables to be used by
         formulaic during the creation of the model matrix. This can include
         custom factorization functions, transformations, or any other
         variables that need to be available in the formula environment.
 
-    seed: Optional[int]
-        Deprecated legacy argument for compressed regression bootstrap inference.
+    seed : int, optional
+        Deprecated; has no effect. Passing a value other than None emits a
+        `PyfixestDeprecationWarning`.
 
-    split: Optional[str]
+    split : str, optional
         A character string, i.e. 'split = var'. If provided, the sample is split according to the
         variable and one estimation is performed for each value of that variable. If you also want
         to include the estimation for the full sample, use the argument fsplit instead.
 
-    fsplit: Optional[str]
+    fsplit : str, optional
         This argument is the same as split but also includes the full sample as the first estimation.
 
     Returns
@@ -269,9 +272,9 @@ def feols(
     created with [ssc()](/reference/utils.utils.ssc.qmd). The default is
     `pf.ssc(k_adj=True, k_fixef="nonnested", G_adj=True, G_df="min")`.
 
-    `feols()` supports a range of multiple estimation syntax, i.e. you can estimate
+    `feols()` supports multiple estimation, i.e. you can estimate
     multiple models in one call. The following example estimates two models, one with
-    fixed effects for `f1` and one with fixed effects for `f2` using the `sw()` syntax.
+    fixed effects for `f1` and one with fixed effects for `f2` using the `sw()` stepwise operator.
 
     ```{python}
     fit = pf.feols("Y ~ X1 + X2 | sw(f1, f2)", data)
@@ -287,7 +290,7 @@ def feols(
     pf.etable(fit)
     ```
 
-    Other supported multiple estimation syntax include `sw0()`, `csw()` and `csw0()`.
+    Other supported stepwise operators include `sw0()`, `csw()` and `csw0()`.
     While `sw()` adds variables in a "stepwise" fashion, `csw()` does so cumulatively.
 
     ```{python}
@@ -295,7 +298,7 @@ def feols(
     pf.etable(fit)
     ```
 
-    The `sw0()` and `csw0()` syntax are similar to `sw()` and `csw()`, but start
+    The `sw0()` and `csw0()` operators are similar to `sw()` and `csw()`, but start
     with a model that excludes the variables specified in `sw()` and `csw()`:
 
     ```{python}
@@ -312,14 +315,14 @@ def feols(
     pf.etable(fit)
     ```
 
-    It is possible to combine different multiple estimation operators:
+    It is possible to combine different stepwise operators:
 
     ```{python}
     fit = pf.feols("sw(Y, Y2) ~ X1 | sw(f1, f2)", data)
     pf.etable(fit)
     ```
 
-    As in `fixest`, the arguments of a multiple estimation operator may span
+    As in `fixest`, the arguments of a stepwise operator may span
     several lines, for example in a triple-quoted string with one argument per
     line, and a space may separate the operator from its parenthesis, as in
     `csw (X1, X2)`:
@@ -482,15 +485,15 @@ def feols(
     fit = pf.feols("y ~ x1 + x21 + x22 + x23", data=data_gelbach)
 
     # simple decomposition
-    res = fit.decompose(param = "x1")
+    res = fit.decompose(decomp_var = "x1")
     res.etable()
 
     # group covariates via "combine_covariates" argument
-    res = fit.decompose(param = "x1", combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]})
+    res = fit.decompose(decomp_var = "x1", combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]})
     res.etable()
 
     # group covariates via regex
-    res = fit.decompose(param="x1", combine_covariates={"g1": re.compile("x2[1-2]"), "g2": re.compile("x23")})
+    res = fit.decompose(decomp_var="x1", combine_covariates={"g1": re.compile("x2[1-2]"), "g2": re.compile("x23")})
     ```
 
     Objects of type `Feols` support a range of other methods to conduct inference.
@@ -561,6 +564,10 @@ def feols(
             "For out-of-memory regression on large datasets, consider using the "
             "`duckreg` package (https://github.com/py-econometrics/duckreg) instead."
         )
+    if reps != 100:
+        _warn_argument_without_effect(function="feols", argument="reps")
+    if seed is not None:
+        _warn_argument_without_effect(function="feols", argument="seed")
 
     options = EstimationOptions(
         ssc=ssc,
