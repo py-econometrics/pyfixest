@@ -12,7 +12,6 @@ from rpy2.robjects.packages import importr
 import pyfixest as pf
 from pyfixest.did.estimation import did2s as did2s_pyfixest
 from pyfixest.did.estimation import event_study, lpdid
-from pyfixest.estimation.api.feols import _feols_formulaic
 from pyfixest.utils.check_r_install import check_r_install
 
 # Core Packages
@@ -33,6 +32,9 @@ def data():
     df_het = pd.read_csv("pyfixest/did/data/df_het.csv")
     df_het["weights"] = rng.uniform(0, 10, size=len(df_het))
     df_het["X"] = rng.normal(size=len(df_het))
+    # The formula engine treats a non-finite categorical input as missing;
+    # code the never-treated relative year with a finite sentinel instead.
+    df_het["rel_year"] = df_het["rel_year"].replace(-np.inf, -9999.0)
 
     return df_het
 
@@ -129,7 +131,7 @@ def test_did2s(data, weights):
     assert (data["state"].nunique(),) == covariance.G
 
     # Model 2
-    py_args["second_stage"] = "~i(rel_year, ref = -1.0)"
+    py_args["second_stage"] = "~i(rel_year, omit=-1.0)"
 
     fit_py2 = did2s_pyfixest(**py_args)
     fit_did2s_r2 = r_results.xs("model2")
@@ -173,7 +175,7 @@ def test_did2s(data, weights):
         data,
         yname="dep_var",
         first_stage="~ X | state + year",
-        second_stage="~ X + i(rel_year, ref = -1.0)",
+        second_stage="~ X + i(rel_year, omit=-1.0)",
         treatment="treat",
         cluster="state",
         weights="weights",
@@ -207,9 +209,8 @@ def test_did2s_interacted_fe_vs_r(data, weights):
     )
     estimates = stats.coef(reference)
     r_names = ro.r("function(fit) names(coef(fit))")(reference)
-    assert fit.coef().index.tolist() == [
-        name.replace("::TRUE", "::True") for name in r_names
-    ]
+    assert list(r_names) == ["treat::TRUE"]
+    assert fit.coef().index.tolist() == ["C(treat)[`True`]"]
     # First-stage iterative FE recovery affects residualized outcomes at 1e-6.
     np.testing.assert_allclose(
         fit.coef(),
@@ -299,7 +300,7 @@ def test_did2s_wildboottest_ccv_unsupported(data):
         NotImplementedError,
         match=r"Wild cluster bootstrap is only supported for unweighted OLS models",
     ):
-        fit.wildboottest(param="treat", reps=99, seed=1)
+        fit.wildboottest(param="C(treat)[`True`]", reps=99, seed=1)
 
     with pytest.raises(
         NotImplementedError,
@@ -323,9 +324,7 @@ def test_event_study_crv3_refits_with_feols(data, estimator):
     )
     fit.vcov({"CRV3": "state"})
 
-    expected = _feols_formulaic(
-        fit.model.formula, data=fit._data, vcov={"CRV3": "state"}
-    )
+    expected = pf.feols(fit.model.formula, data=fit._data, vcov={"CRV3": "state"})
 
     np.testing.assert_allclose(
         fit.se().to_numpy(), expected.se().to_numpy(), rtol=1e-12, atol=0
@@ -590,7 +589,8 @@ def test_saturated_event_study_int_vs_float_dtypes():
     df["first_treated_period"] = (
         df["first_treated_period"].replace(np.nan, 0).astype(int)
     )
-    df["rel_time"] = df["rel_time"].replace(np.nan, np.inf)
+    # as in DID: never-treated units sit in the omitted reference period
+    df["rel_time"] = df["rel_time"].replace(np.nan, -1)
 
     # ints
     df_int = df.copy()

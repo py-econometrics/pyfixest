@@ -213,27 +213,17 @@ def test_iv_Fstat_ivDiag(has_weight, adj_vcov, r_results):
         # fixest has no `drop_intercept`; `-1` removes the intercept from both
         # stages.
         ("Y ~ X2 + [X1 ~ Z1 + Z2]", "Y ~ -1 + X2 | X1 ~ Z1 + Z2", True),
-        ("Y ~ -1 + X2 | X1 ~ Z1 + Z2", "Y ~ -1 + X2 | X1 ~ Z1 + Z2", False),
-        ("Y ~ 0 + X2 | X1 ~ Z1 + Z2", "Y ~ 0 + X2 | X1 ~ Z1 + Z2", False),
-        ("Y ~ X2 - 1 | X1 ~ Z1 + Z2", "Y ~ X2 - 1 | X1 ~ Z1 + Z2", False),
-        ("Y ~ 0 | X1 ~ Z1 + Z2", "Y ~ 0 | X1 ~ Z1 + Z2", False),
+        # The fixest three-part IV pipe is not formula syntax; IV models are
+        # written with a bracket block on the Python side only.
         ("Y ~ -1 + X2 + [X1 ~ Z1 + Z2]", "Y ~ -1 + X2 | X1 ~ Z1 + Z2", False),
         ("Y ~ 0 + X2 + [X1 ~ Z1 + Z2]", "Y ~ 0 + X2 | X1 ~ Z1 + Z2", False),
         ("Y ~ X2 - 1 + [X1 ~ Z1 + Z2]", "Y ~ X2 - 1 | X1 ~ Z1 + Z2", False),
         ("Y ~ 0 + [X1 ~ Z1 + Z2]", "Y ~ 0 | X1 ~ Z1 + Z2", False),
-        ("Y ~ X2 | X1 ~ Z1 + Z2", "Y ~ X2 | X1 ~ Z1 + Z2", False),
         ("Y ~ X2 + [X1 ~ Z1 + Z2]", "Y ~ X2 | X1 ~ Z1 + Z2", False),
-        ("Y ~ 0 + X2 | X1 ~ 0 + Z1 + Z2", "Y ~ 0 + X2 | X1 ~ Z1 + Z2", False),
         ("Y ~ 0 + X2 + [X1 ~ 0 + Z1 + Z2]", "Y ~ 0 + X2 | X1 ~ Z1 + Z2", False),
-        ("Y ~ 0 + X2 | f1 | X1 ~ Z1 + Z2", "Y ~ 0 + X2 | f1 | X1 ~ Z1 + Z2", False),
         (
             "Y ~ 0 + X2 + [X1 ~ Z1 + Z2] | f1",
             "Y ~ 0 + X2 | f1 | X1 ~ Z1 + Z2",
-            False,
-        ),
-        (
-            "Y ~ 0 + C(category) | X1 ~ Z1 + Z2",
-            "Y ~ 0 + i(category) | X1 ~ Z1 + Z2",
             False,
         ),
         (
@@ -243,12 +233,7 @@ def test_iv_Fstat_ivDiag(has_weight, adj_vcov, r_results):
         ),
         # Explicit references align categorical instrument coding with fixest.
         (
-            "Y ~ 0 + X2 | X1 ~ Z1 + C(category, reference='a')",
-            "Y ~ 0 + X2 | X1 ~ Z1 + i(category, ref='a')",
-            False,
-        ),
-        (
-            "Y ~ 0 + X2 + [X1 ~ Z1 + C(category, reference='a')]",
+            "Y ~ 0 + X2 + [X1 ~ Z1 + C(category, omit='a')]",
             "Y ~ 0 + X2 | X1 ~ Z1 + i(category, ref='a')",
             False,
         ),
@@ -304,10 +289,9 @@ def test_first_stage_vs_fixest(
 @pytest.mark.parametrize(
     "fml",
     [
-        "Y ~ 0 + X2 | X1 ~ Z1 + C(category)",
         "Y ~ 0 + X2 + [X1 ~ Z1 + C(category)]",
     ],
-    ids=["pipe", "bracket"],
+    ids=["bracket"],
 )
 def test_no_intercept_iv_default_categorical_instrument_vs_fixest(fml):
     """Without a reference, fixest omits a level that pyfixest retains."""
@@ -326,8 +310,8 @@ def test_no_intercept_iv_default_categorical_instrument_vs_fixest(fml):
 @pytest.mark.parametrize("vcov", ["iid", "hetero"])
 @pytest.mark.parametrize(
     "fml",
-    ["Y ~ 0 + X2 | X1 ~ Z1 + Z2", "Y ~ 0 + X2 + [X1 ~ Z1 + Z2]"],
-    ids=["pipe", "bracket"],
+    ["Y ~ 0 + X2 + [X1 ~ Z1 + Z2]"],
+    ids=["bracket"],
 )
 def test_weighted_no_intercept_iv_vs_fixest(fml, vcov):
     """Analytic weights preserve the absent intercept in both IV stages."""
@@ -355,7 +339,7 @@ def _assert_iv_stages_match_fixest(fit, fit_r):
                 column
                 for column in columns
                 if column.startswith("C(category")
-                and column.endswith((f"[{level}]", f"[T.{level}]"))
+                and column.endswith(f"[`{level}`]")
             ]
             assert len(matches) == 1, f"Cannot align category coefficient {name}"
             return matches[0]
@@ -414,12 +398,29 @@ def _assert_iv_stages_match_fixest(fit, fit_r):
 @pytest.mark.parametrize(
     "formula, reference_formula, weights",
     [
-        ("Y ~ X1 + X2_hat | X2 ~ Z1", "Y ~ X1 + X2_hat | X2 ~ Z1", None),
-        ("Y ~ X1 + X2_hat + X2 + [X2 ~ Z1]", "Y ~ X1 + X2_hat | X2 ~ Z1", None),
-        ("Y ~ [X2 ~ Z1] + X1 + X2_hat + X2", "Y ~ X1 + X2_hat | X2 ~ Z1", None),
+        ("Y ~ X1 + X2_hat + [X2 ~ Z1]", "Y ~ X1 + X2_hat | X2 ~ Z1", None),
+        # formula rejects a covariate that repeats the endogenous variable
+        # ("term X2 occurs in both roles Dependent and Independent"); the old
+        # engine silently deduplicated it.
+        pytest.param(
+            "Y ~ X1 + X2_hat + X2 + [X2 ~ Z1]",
+            "Y ~ X1 + X2_hat | X2 ~ Z1",
+            None,
+            marks=pytest.mark.skip(
+                reason="formula rejects a covariate repeating the endogenous variable"
+            ),
+        ),
+        pytest.param(
+            "Y ~ [X2 ~ Z1] + X1 + X2_hat + X2",
+            "Y ~ X1 + X2_hat | X2 ~ Z1",
+            None,
+            marks=pytest.mark.skip(
+                reason="formula rejects a covariate repeating the endogenous variable"
+            ),
+        ),
         ("Y ~ X1 + X2_hat + [X2:Z2 ~ Z1]", "Y ~ X1 + X2_hat | X2:Z2 ~ Z1", None),
         (
-            "Y ~ X1 + X2_hat + X2 + [X2 ~ Z1] | f1",
+            "Y ~ X1 + X2_hat + [X2 ~ Z1] | f1",
             "Y ~ X1 + X2_hat | f1 | X2 ~ Z1",
             "weights",
         ),
@@ -551,7 +552,7 @@ def test_1st_stage_iv(seed, sd, has_weight, adj_vcov):
         vcov_detail = None
 
     fit_iv = feols(
-        "Y ~ 1 | f1 | X1 ~ Z1 ", vcov=vcov_detail, data=data, weights=weight_detail
+        "Y ~ 1 + [X1 ~ Z1] | f1", vcov=vcov_detail, data=data, weights=weight_detail
     )
     fit_ols = feols("X1 ~  Z1 | f1", vcov=vcov_detail, data=data, weights=weight_detail)
 

@@ -6,8 +6,6 @@ import pandas as pd
 import pytest
 
 import pyfixest as pf
-from pyfixest.estimation.api.feols import _feols_formulaic
-from pyfixest.estimation.formula.linear import LinearFormula
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.post_estimation.ritest import _assignment_units
 
@@ -72,7 +70,7 @@ def test_fast_ritest_requires_numba(monkeypatch):
 
     monkeypatch.setattr(ritest, "nb", None)
 
-    fit = _feols_formulaic("Y ~ X1", data=pf.get_data(N=50))
+    fit = pf.feols("Y ~ X1", data=pf.get_data(N=50))
 
     with pytest.raises(ImportError, match=r"pyfixest\[numba\]"):
         fit.ritest("X1", reps=10, choose_algorithm="fast")
@@ -279,9 +277,7 @@ def test_ritest_preserves_treatment_names(estimator, statistic, monkeypatch):
     # Neither a pre-existing resampled column nor a substring in a control
     # should be overwritten or substituted in the formula.
     data["D_resampled"] = data.X1
-    fml = "Y ~ D + D_control + {D * D_control} - 1"
-    if estimator is pf.feols:
-        fml = fml.replace("{D * D_control}", "mul(D, D_control)")
+    fml = "Y ~ D + D_control + mul(D, D_control) - 1"
     fit = estimator(fml, data=data)
     original = fit._data.copy(deep=True)
     reps = 5
@@ -300,7 +296,7 @@ def test_ritest_preserves_treatment_names(estimator, statistic, monkeypatch):
         )
         expected.append(values["D"])
 
-    parser = LinearFormula if estimator is pf.feols else Formula
+    parser = Formula
     monkeypatch.setattr(
         parser, "render", lambda self: "descriptive text, not a formula"
     )

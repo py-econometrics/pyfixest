@@ -263,10 +263,6 @@ def test_single_fit_feols(
     data = data_feols_variants[(dropna, "str")]
 
     native_fml = native_linear_formula(fml)
-    if native_fml is None and not baseline._recording:
-        pytest.skip(
-            "i() is outside the native OLS/IV port; legacy coverage remains in test_i.py."
-        )
 
     mod = pf.feols(
         fml=baseline.fml(fml) if baseline._recording else native_fml,
@@ -293,10 +289,6 @@ def test_single_fit_feols(
 def test_single_fit_feols_f3_dtypes(data_feols_variants, fml, f3_type, baseline):
     """Cross the fixed-effect dtype axis once, at a single inference setting."""
     native_fml = native_linear_formula(fml)
-    if native_fml is None and not baseline._recording:
-        pytest.skip(
-            "i() is outside the native OLS/IV port; legacy coverage remains in test_i.py."
-        )
 
     mod = pf.feols(
         fml=baseline.fml(fml) if baseline._recording else native_fml,

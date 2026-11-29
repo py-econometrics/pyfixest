@@ -32,7 +32,7 @@ def test_visualize(plot_backend):
     coefplot([fit1, fit2])
 
     # FixestMulti
-    fit3 = feols("Y + Y2 ~ X1 + X2 | f1", data=data)
+    fit3 = feols("sw(Y, Y2) ~ X1 + X2 | f1", data=data)
     coefplot(fit3.to_list())
 
     fit3.coefplot()
@@ -42,7 +42,7 @@ def test_visualize(plot_backend):
     iplot(fit5)
 
     # FixestMulti
-    fit6 = feols("Y + Y2 ~ X1 + X2 | f1", data=data)
+    fit6 = feols("sw(Y, Y2) ~ X1 + X2 | f1", data=data)
     fit6.coefplot()
 
     # identical models

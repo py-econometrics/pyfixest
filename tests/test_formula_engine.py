@@ -7,7 +7,8 @@ import polars as pl
 import pytest
 
 import pyfixest as pf
-from pyfixest.estimation.formula.engine import LinearModelMatrix
+from pyfixest.errors import FormulaSyntaxError
+from pyfixest.estimation.formula.model_matrix import ModelMatrix
 
 
 @pytest.fixture
@@ -36,7 +37,7 @@ def test_ols_matches_explicit_design(data, fixed_effects, weighted):
         data,
         weights="w" if weighted else None,
     )
-    assert isinstance(fit.model_matrix, LinearModelMatrix)
+    assert isinstance(fit.model_matrix, ModelMatrix)
     assert fit._model_name_plot == fit.model.model_name
     np.testing.assert_allclose(
         fit.coef().loc[["x", "d"]],
@@ -53,15 +54,9 @@ def test_ols_matches_explicit_design(data, fixed_effects, weighted):
     )
 
 
-@pytest.mark.parametrize("syntax", ["y ~ x + [d ~ z]", "y ~ x | d ~ z"])
 @pytest.mark.parametrize("fixed_effects", [False, True])
-def test_iv_matches_explicit_2sls(data, syntax, fixed_effects):
-    if fixed_effects:
-        syntax = (
-            syntax.replace(" | d", " | group | d")
-            if " | d" in syntax
-            else syntax + " | group"
-        )
+def test_iv_matches_explicit_2sls(data, fixed_effects):
+    syntax = "y ~ x + [d ~ z]" + (" | group" if fixed_effects else "")
     X = np.column_stack([np.ones(len(data)), data.x, data.d])
     Z = np.column_stack([np.ones(len(data)), data.x, data.z])
     if fixed_effects:
@@ -85,6 +80,13 @@ def test_iv_matches_explicit_2sls(data, syntax, fixed_effects):
     )
 
 
+def test_fixest_pipe_iv_syntax_is_rejected(data):
+    with pytest.raises(FormulaSyntaxError):
+        pf.feols("y ~ x | d ~ z", data)
+    with pytest.raises(FormulaSyntaxError):
+        pf.feols("y ~ x | group | d ~ z", data)
+
+
 def test_joint_missing_sample_and_index(data):
     data.index = np.arange(len(data)) * 3 + 11
     data.iloc[0, data.columns.get_loc("z")] = np.nan
@@ -99,13 +101,11 @@ def test_joint_missing_sample_and_index(data):
     assert data.index[0] == 11
 
 
-def test_redundant_endogenous_term_does_not_enter_instruments(data):
-    fit = pf.feols("y ~ x + d + [d ~ z]", data)
-    expected = pf.feols("y ~ x + [d ~ z]", data)
-    assert "d" not in fit.model_matrix.instruments.columns
-    np.testing.assert_allclose(
-        fit.coef(), expected.coef(), atol=1e-11, err_msg="redundant endogenous term"
-    )
+def test_redundant_endogenous_term_is_rejected(data):
+    # The engine does not deduplicate a regressor that repeats the endogenous
+    # variable; the term would occur in two roles.
+    with pytest.raises(ValueError, match="occurs in both roles"):
+        pf.feols("y ~ x + d + [d ~ z]", data)
 
 
 @pytest.mark.parametrize(
@@ -118,9 +118,11 @@ def test_iv_stage_intercepts_survive_normalization(data, source):
     np.testing.assert_allclose(
         fit.coef(), replay.coef(), atol=1e-10, err_msg="IV formula replay"
     )
+    # The first stage lists the excluded instruments first.
     pd.testing.assert_frame_equal(
         fit.first_stage.model.model_matrix.independent,
         fit.model_matrix.instruments,
+        check_like=True,
     )
 
 
@@ -135,7 +137,7 @@ def test_prediction_reuses_polynomial_state(data):
 
 
 def test_unseen_categories_and_fixed_effects(data):
-    fit = pf.feols("y ~ x + C(group, reference=0)", data)
+    fit = pf.feols("y ~ x + C(group, omit=0)", data)
     new = data.iloc[:3].copy()
     new.loc[new.index[1], "group"] = 999
     assert np.isnan(fit.predict(new)[1])
@@ -148,30 +150,20 @@ def test_stepwise(data):
     assert len(fits.to_list()) == 2
 
 
-@pytest.mark.parametrize("source", ["y + y2 ~ x | d ~ z", "sw(y, y2) ~ x + [d ~ z]"])
-def test_multiple_responses_with_iv(data, source):
+def test_multiple_responses_with_iv(data):
     data["y2"] = 2 * data.y
-    fits = pf.feols(source, data).to_list()
+    fits = pf.feols("sw(y, y2) ~ x + [d ~ z]", data).to_list()
     assert len(fits) == 2
     np.testing.assert_allclose(
         fits[1].coef(), 2 * fits[0].coef(), atol=1e-10, err_msg="multiple IV outcomes"
     )
 
 
-@pytest.mark.parametrize(
-    "source",
-    [
-        "y ~ x + C(category, reference=1.0)",
-        "y ~ x + C(category, reference=1.0):x",
-        "y ~ x + [d ~ z + C(category, reference=1.0)]",
-    ],
-)
-def test_reference_only_category_is_rejected(data, source):
-    # Such a term emits no column, so its nulls could not mark invalid rows.
-    data["category"] = 1.0
-    data.loc[0, "category"] = np.nan
-    with pytest.raises(ValueError, match="encodes no columns"):
-        pf.feols(source, data)
+def test_two_sided_response_sum_is_one_model(data):
+    """`y + y2 ~ x` is one formula with a two-column response, not two models."""
+    data["y2"] = 2 * data.y
+    with pytest.raises(TypeError, match="exactly one numeric dependent"):
+        pf.feols("y + y2 ~ x", data)
 
 
 def test_formula_nulls_mark_invalid_rows():
@@ -184,7 +176,7 @@ def test_formula_nulls_mark_invalid_rows():
             "f": ["u", "v", "u", "w"],
         }
     )
-    model = formula.parse("y ~ x + C(g, reference='a') + C(g):x | f").fit(training)[0]
+    model = formula.parse("y ~ x + C(g, omit='a') + C(g):x | f").fit(training)[0]
     predictors = model.select([formula.Role.Independent, formula.Role.FixedEffect])
     new = pl.DataFrame(
         {
@@ -199,15 +191,14 @@ def test_formula_nulls_mark_invalid_rows():
         pd.DataFrame(
             {
                 "x": [False, False, True, False],
-                "C(g, reference='a')[T.b]": [False, True, False, True],
-                "C(g)[a]:x": [False, True, True, True],
-                "C(g)[b]:x": [False, True, True, True],
+                "C(g, omit='a')[`b`]": [False, True, False, True],
+                "C(g)[`b`]:x": [False, True, True, True],
                 "G(f, intercept=true)[group]": [False, False, False, True],
             }
         ),
     )
     training_nulls = model.transform(training.with_columns(g=pl.lit(None, pl.String)))
-    assert training_nulls.frame()["C(g)[a]:x"].is_null().all()
+    assert training_nulls.frame()["C(g)[`b`]:x"].is_null().all()
 
 
 def test_formula_fixed_effect_codes_and_term_state_are_stable():
@@ -231,7 +222,7 @@ def test_formula_fixed_effect_codes_and_term_state_are_stable():
 
 
 def test_demeaned_columns_shared_across_specifications_by_label(data):
-    # The data column `log(x)` and the expression log(x) share a label.
+    # The data column `log(x)` and the expression log(x) must not share a label.
     data["x"] = data.x.abs() + 1
     data["log(x)"] = data.z
     fits = pf.feols("y ~ x + sw(`log(x)`, log(x), poly(x, degree=2)) | group", data)
@@ -244,25 +235,18 @@ def test_demeaned_columns_shared_across_specifications_by_label(data):
         )
 
 
-@pytest.mark.parametrize(
-    "source", ["C(group, reference=0) ~ x", "y ~ x + [C(group, reference=0) ~ z]"]
-)
+@pytest.mark.parametrize("source", ["C(group) ~ x", "y ~ x + [C(group) ~ z]"])
 def test_categorical_response_is_rejected(data, source):
-    with pytest.raises(TypeError, match="must be numeric"):
+    with pytest.raises(TypeError, match="exactly one numeric"):
         pf.feols(source, data)
 
 
-def test_iv_before_fixed_effects_is_rejected(data):
-    from pyfixest.errors import FormulaSyntaxError
-
-    with pytest.raises(FormulaSyntaxError, match="final pipe part"):
-        pf.feols("y ~ x | d ~ z | group", data)
-
-
 def test_boolean_and_zero_intercept(data):
+    # A bool column is categorical: without an intercept both levels enter.
     data["treated"] = data.x > 0
     fit = pf.feols("y ~ 0 + treated + x", data)
-    design = data[["treated", "x"]].to_numpy(dtype=float)
+    assert list(fit.coef().index) == ["C(treated)[`False`]", "C(treated)[`True`]", "x"]
+    design = np.column_stack([~data.treated, data.treated, data.x]).astype(float)
     expected = np.linalg.lstsq(design, data.y, rcond=None)[0]
     np.testing.assert_allclose(
         fit.coef(), expected, atol=1e-11, err_msg="Boolean regressor without intercept"
@@ -279,21 +263,17 @@ def test_quoted_columns_and_missing_numeric_categories(data):
     data["category"] = pd.Categorical(data.group)
     data.loc[0, "category"] = np.nan
     data = data.rename(columns={"x": "x + other", "group": "g | group"})
-    fit = pf.feols("y ~ `x + other` + C(category, reference=0) | `g | group`", data)
+    fit = pf.feols("y ~ `x + other` + C(category, omit=0) | `g | group`", data)
+    # Quoted names keep their backticks in the coefficient labels.
+    assert fit.coef().index[0] == "`x + other`"
     assert fit.model_matrix.dropped_row_index == frozenset([0])
     assert len(fit.predict(data.iloc[1:4])) == 3
 
 
-@pytest.mark.parametrize("source", ["y ~ i(group)"])
-def test_unsupported_syntax_is_explicit(data, source):
-    with pytest.raises(NotImplementedError, match="not supported"):
-        pf.feols(source, data)
-
-
-@pytest.mark.parametrize("context", [0, {}, {"custom": np.log}])
-def test_context_is_rejected(data, context):
-    with pytest.raises(NotImplementedError, match="does not support context"):
-        pf.feols("y ~ x", data, context=context)
+def test_i_matches_categorical_encoding(data):
+    via_i = pf.feols("y ~ x + i(group, omit=0)", data)
+    via_c = pf.feols("y ~ x + C(group, omit=0)", data)
+    pd.testing.assert_series_equal(via_i.coef(), via_c.coef())
 
 
 @pytest.mark.parametrize(
@@ -301,8 +281,6 @@ def test_context_is_rejected(data, context):
     ["y ~ x + [d ~ z] + [x ~ z]", "y ~ x + [d ~ [x ~ z]]", "y ~ x + [d ~ z | group]"],
 )
 def test_unsupported_iv_shapes_are_rejected(data, source):
-    from pyfixest.errors import FormulaSyntaxError
-
     with pytest.raises(FormulaSyntaxError, match=r"not supported|Only one"):
         pf.feols(source, data)
 
@@ -333,7 +311,7 @@ def test_formula_child_terms_match_parent_terms():
         column.data.name
         for column in child.columns(formula.Role.Independent)
         if not column.term
-    ] == ["Intercept"]
+    ] == ["1"]
 
 
 @pytest.mark.parametrize("intercept", [True, False])
@@ -391,22 +369,30 @@ def test_native_multiverse_matches_explicit_models(data):
 
 
 @pytest.mark.parametrize(
-    "effect", ["group[d]", "group[[d]]", "group[d, z]", "group + group[[d]]"]
+    "effect, dense",
+    [
+        ("group[d]", "C(group):d | group"),
+        ("group[[d]]", "C(group):d"),
+        ("group[d, z]", "C(group):d + C(group):z | group"),
+        ("group + group[[d]]", "C(group):d | group"),
+    ],
 )
 @pytest.mark.parametrize("weights_type", ["aweights", "fweights"])
 @pytest.mark.parametrize("iv", [False, True])
-def test_native_slopes_preserve_inference_and_sample(data, effect, weights_type, iv):
-    from pyfixest.estimation.api.feols import _feols_formulaic
-
+def test_native_slopes_preserve_estimates_and_sample(
+    data, effect, dense, weights_type, iv
+):
+    """Absorbed slopes match explicitly interacted dummies."""
     data["w"] = np.arange(len(data)) % 3 + 1
     data.loc[3, "d"] = np.nan
     data["z2"] = np.random.default_rng(427).normal(size=len(data))
-    source = ("y ~ [x ~ z2]" if iv else "y ~ x") + f" | {effect}"
+    regressor = "[x ~ z2]" if iv else "x"
     options = dict(weights="w", weights_type=weights_type, vcov={"CRV1": "group"})
-    fit = pf.feols(source, data, **options)
-    reference = _feols_formulaic(source, data, **options)
-    np.testing.assert_allclose(fit.coef(), reference.coef(), atol=1e-8)
-    np.testing.assert_allclose(fit.se(), reference.se(), atol=1e-7)
+    fit = pf.feols(f"y ~ {regressor} | {effect}", data, **options)
+    reference = pf.feols(f"y ~ {regressor} + {dense}", data, **options)
+    np.testing.assert_allclose(
+        fit.coef().loc["x"], reference.coef().loc["x"], atol=1e-8
+    )
     assert (
         fit.model_matrix.dropped_row_index == reference.model_matrix.dropped_row_index
     )

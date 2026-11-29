@@ -17,7 +17,7 @@ import pytest
 import pyfixest as pf
 from pyfixest.errors import EmptyVcovError
 from pyfixest.estimation.FixestMulti_ import FixestMulti
-from pyfixest.estimation.formula.model_matrix import ModelMatrix, create_model_matrix
+from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
@@ -208,9 +208,10 @@ def test_formula_data_remains_canonical_after_linear_fit(
         model_matrix.dependent,
         lifecycle_data.loc[:, ["y"]],
     )
+    # Every model frame holds floats; integer weights are cast.
     pd.testing.assert_frame_equal(
         model_matrix.weights,
-        lifecycle_data.loc[:, ["weight"]],
+        lifecycle_data.loc[:, ["weight"]].astype(float),
     )
     assert fit.model.model_spec is model_matrix.model_spec
 
@@ -293,7 +294,7 @@ def test_model_matrix_without_rows_returns_filtered_copy(
     stage: DropStageOptions,
 ) -> None:
     """Estimator-level row filters yield a new ModelMatrix and keep the source."""
-    model_matrix = create_model_matrix(
+    model_matrix = ModelMatrix(
         formula=Formula.parse("y ~ x | fe")[0],
         data=lifecycle_data.copy(),
         weights="weight",
@@ -748,7 +749,7 @@ def test_estimation_sample_counts_dropped_rows_by_stage(
     )
     data.loc[1, "x"] = np.nan  # formula missing-value handling
     data.loc[1, "fe"] = "solo"  # would be a singleton, but is already missing
-    data.loc[2, "x"] = np.inf  # infinite filter
+    data.loc[2, "x"] = np.inf  # non-finite values count as missing
     data.loc[[2, 4], "fe"] = "pair"  # row 4 becomes a singleton once 2 is dropped
     data.loc[3, "fe"] = "solo"  # singleton fixed-effect level
     data.loc[data["fe"] == "b", "count"] = 0  # level b is separated for fepois
@@ -758,8 +759,8 @@ def test_estimation_sample_counts_dropped_rows_by_stage(
     models = result.to_list() if isinstance(result, FixestMulti) else [result]
     uses_fe = "| fe" in formula
     expected_dropped = DroppedRowCounts(
-        missing=1,
-        infinite=1,
+        missing=2,
+        infinite=0,
         singleton=2 * int(uses_fe),
         separation=expected_separation,
     )
@@ -828,7 +829,7 @@ def test_split_samples_count_only_formula_drops(lifecycle_data: pd.DataFrame):
             "NW",
             {"time_id": "period", "panel_id": "unit", "lag": 2},
         ),
-        (pf.feols, "y ~ x | fe | endog ~ z", {"CRV1": "fe"}, None),
+        (pf.feols, "y ~ x + [endog ~ z] | fe", {"CRV1": "fe"}, None),
         (pf.fepois, "count ~ x | fe", {"CRV1": "fe"}, None),
     ],
 )
