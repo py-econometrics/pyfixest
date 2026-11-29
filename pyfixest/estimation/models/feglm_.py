@@ -36,11 +36,10 @@ from pyfixest.utils.utils import DegreesOfFreedomCounts
 
 
 class Feglm(Feols):
-    """Fitted generalized-linear-model result returned by `pf.feglm()`.
+    """Fitted generalized linear model returned by `pf.feglm()`.
 
-    Access as ``fit = pf.feglm(formula, data, family=...)``. The selected
-    family determines the concrete subclass: `Felogit`, `Feprobit`,
-    `Fegaussian`, or `Fepois`. Construct results with the estimation functions.
+    The ``family`` argument selects the subclass: `Felogit`, `Feprobit`,
+    `Fegaussian`, or `Fepois`.
 
     Attributes
     ----------
@@ -71,18 +70,10 @@ class Feglm(Feols):
 
     Notes
     -----
-    Shared coefficient accessors and reporting methods are described in the
-    [fitted-result overview](/reference-guide/fitted-results.qmd). Logit,
-    probit, and Gaussian families reject wild bootstrap, randomization
-    inference, causal cluster variance, decomposition, coefficient updates,
-    and SAVI. They also reject CRV3 covariance. Poisson has its own support
-    contract. See [model support](/reference-guide/model-support.qmd).
-
-    Predictions default to the link scale; request ``type="response"`` for
-    means or probabilities. Recovered fixed effects are on the link scale.
-    Prediction standard errors and prediction intervals raise
-    ``NotImplementedError``. ``lean=True`` removes working arrays; see
-    [model storage](/reference-guide/model-storage.qmd).
+    Supported operations differ by family; see
+    [model support](/reference-guide/model-support.qmd). Predictions and
+    recovered fixed effects are on the link scale by default; pass
+    ``type="response"`` to `predict()` for means or probabilities.
 
     Fixed effects are handled by IWLS with demeaning following Stammann
     (2018), [arXiv:1707.01815](https://arxiv.org/abs/1707.01815).
@@ -90,8 +81,7 @@ class Feglm(Feols):
     See Also
     --------
     [feglm()](/reference/estimation.api.feglm.feglm.qmd),
-    [Fepois](/reference/estimation.models.fepois_.Fepois.qmd),
-    [fitted-result overview](/reference-guide/fitted-results.qmd).
+    [Fepois](/reference/estimation.models.fepois_.Fepois.qmd).
     """
 
     options: GlmEstimationOptions
@@ -331,13 +321,13 @@ class Feglm(Feols):
         -------
         np.ndarray
             A flat array of length ``fit.sample_info.n_rows``, ordered by the
-            rows retained during estimation. Response residuals are ``Y - mu``;
-            working residuals use the final IWLS working response and design.
+            rows retained during estimation. ``type="response"`` returns
+            residuals ``Y - mu``; ``type="working"`` returns working residuals
+            from the final IWLS working response and design.
 
         Notes
         -----
-        Requires retained ``working_state`` and is unavailable after
-        ``lean=True``. It does not pad rows dropped before estimation.
+        Unavailable after ``lean=True``.
 
         Examples
         --------
@@ -347,11 +337,6 @@ class Feglm(Feols):
         fit = pf.fepois("Y ~ X1", pf.get_data(model="Fepois"))
         fit.resid(type="response")[:3]
         ```
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd).
         """
         if type not in {"response", "working"}:
             raise ValueError("type must be one of 'response' or 'working'.")
@@ -447,15 +432,7 @@ class Feglm(Feols):
 
         Notes
         -----
-        In-sample prediction requires retained working state and fitted values.
-        Fixed-effect prediction on supplied data requires retained recovery state
-        or a prior call to ``fixef()``. See
-        [model storage](/reference-guide/model-storage.qmd).
-
-        See Also
-        --------
-        [fitted-result overview](/reference-guide/fitted-results.qmd),
-        [model support](/reference-guide/model-support.qmd),
+        Storage options limit which predictions remain available; see
         [model storage](/reference-guide/model-storage.qmd).
         """
         yhat = super().predict(

@@ -16,7 +16,7 @@ website:
       - reference/estimation.models.feols_.Feols.tstat.qmd
       - reference/estimation.models.feols_.Feols.pvalue.qmd
       - reference/estimation.models.feols_.Feols.resid.qmd
-      section: Inspect fitted results
+      section: Inspect fitted models
     - contents:
       - reference/estimation.models.feols_.Feols.predict.qmd
       - reference/estimation.models.feols_.Feols.fixef.qmd
@@ -69,7 +69,7 @@ website:
       - reference/demeaners.MapDemeaner.qmd
       - reference/demeaners.LsmrDemeaner.qmd
       - reference/estimation.models.feols_.Feols.update.qmd
-      section: Computation and storage
+      section: Computation and retention
     - contents:
       - reference/utils.utils.get_data.qmd
       - reference/utils.dgps.get_ivf_data.qmd
@@ -86,7 +86,7 @@ website:
       - reference/estimation.models.feglm_.Feglm.qmd
       - reference/estimation.FixestMulti_.FixestMulti.qmd
       - reference/estimation.quantreg.quantreg_.Quantreg.qmd
-      section: Fitted result objects
+      section: Fitted model objects
     - contents:
       - reference/estimation.state.EstimationOptions.qmd
       - reference/estimation.state.GlmEstimationOptions.qmd
@@ -116,9 +116,6 @@ website:
       - reference/estimation.state.CoefficientTable.qmd
       - reference/estimation.state.Capabilities.qmd
       - reference/did.saturated_twfe.EventStudyDesign.qmd
-      - reference/estimation.internals.model_state.SampleSplit.qmd
-      - reference/estimation.internals.families.InferenceDist.qmd
-      - reference/estimation.internals.retention.RetentionPolicy.qmd
       - reference/utils.utils.DegreesOfFreedomCounts.qmd
       - reference/utils.utils.SmallSampleCorrection.qmd
       section: Fitted state
@@ -132,7 +129,7 @@ website:
       - reference/core.detect_singletons.detect_singletons.qmd
       section: Advanced formula and numerical APIs
     - contents:
-      - reference-guide/fitted-results.qmd
+      - reference-guide/fitted-models.qmd
       - reference-guide/model-support.qmd
       - reference-guide/model-storage.qmd
       - reference-guide/example-data.qmd
