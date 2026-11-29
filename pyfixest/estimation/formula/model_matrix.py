@@ -722,14 +722,8 @@ def create_model_matrix(
 _UNDEFINED_FUNCTION_HINTS: Final[Mapping[str, str]] = MappingProxyType(
     {
         "factor": (
-            "Use `C(x)` to treat `x` as categorical, or `i(x)` for dummies "
-            "with an optional reference level."
-        ),
-        "c": ("If using `c()` inside an argument, use a Python list such as `[1, 2]`."),
-        **dict.fromkeys(
-            ("l", "f", "d"),
-            "pyfixest formulas have no panel lag, lead or difference helpers. "
-            "Create the lagged, lead or differenced column in the data first.",
+            "Use `C(x)` or `i(x)` for a categorical regressor; `i(x, ref=...)` "
+            "sets the reference level."
         ),
     }
 )
@@ -745,9 +739,8 @@ def explain_evaluation_errors(
     """Explain formula evaluation failures caused by an undefined name.
 
     A fixed-effect column missing from the data is reported by column name
-    instead of the internal fixed-effect transform. Undefined `factor`, `c`,
-    `l`, `f` and `d` get a hint with the pyfixest spelling. Other errors pass
-    through unchanged.
+    instead of the internal fixed-effect transform. Undefined R function names
+    get a hint with the pyfixest spelling. Other errors pass through unchanged.
     """
     try:
         yield

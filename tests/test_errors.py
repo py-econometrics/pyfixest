@@ -1075,12 +1075,6 @@ def test_i_error():
             r"^Fixed-effect column `fmissing` is not present in the data\.$",
         ),
         (lambda d: feols("Y ~ X1 + factor(f1)", d), FactorEvaluationError, r"`C\(x\)`"),
-        (
-            lambda d: feols("Y ~ i(f1, ref=c(1, 2))", d),
-            FactorEvaluationError,
-            r"If using `c\(\)` inside an argument, use a Python list",
-        ),
-        (lambda d: feols("Y ~ l(X1, 1)", d), FactorEvaluationError, "no panel lag"),
     ],
 )
 def test_formula_evaluation_error_messages(data, estimate, error, match):
