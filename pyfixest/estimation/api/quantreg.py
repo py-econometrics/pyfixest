@@ -23,7 +23,7 @@ from pyfixest.estimation.internals.model_state import QuantregEstimationOptions
 from pyfixest.estimation.plan_ import plan_formulas
 from pyfixest.estimation.runner import run_estimation
 from pyfixest.utils.dev_utils import DataFrameType
-from pyfixest.utils.utils import Ssc, capture_context
+from pyfixest.utils.utils import Ssc
 
 
 def _quantreg_input_checks(
@@ -67,7 +67,6 @@ def quantreg(
     copy_data: bool = True,
     store_data: bool = True,
     lean: bool = False,
-    context: int | Mapping[str, Any] | None = None,
     split: str | None = None,
     fsplit: str | None = None,
     seed: int | None = None,
@@ -161,12 +160,6 @@ def quantreg(
         to obtain the appropriate standard-errors at estimation time,
         since obtaining different SEs won't be possible afterwards.
 
-    context : int or Mapping[str, Any], optional
-        A dictionary containing additional context variables to be used by
-        formulaic during the creation of the model matrix. This can include
-        custom factorization functions, transformations, or any other
-        variables that need to be available in the formula environment.
-
     split : str, optional
         A character string, i.e. 'split = var'. If provided, the sample is split according to the
         variable and one estimation is performed for each value of that variable. If you also want
@@ -217,7 +210,7 @@ def quantreg(
     pf.qplot(fits)
     ```
 
-    Arguments such as `split`, `fsplit`, `context`, `lean`, and `copy_data`
+    Arguments such as `split`, `fsplit`, `lean`, and `copy_data`
     behave as in `feols()`, but quantile regression does not support fixed-effects
     formula syntax. For details around inference, fast fitting, and visualization
     of the full quantile regression process, see the
@@ -231,8 +224,6 @@ def quantreg(
     fixef_rm: FixedRmOptions = "singleton"
 
     ssc = _resolve_ssc(ssc)
-
-    context = {} if context is None else capture_context(context)
 
     if isinstance(vcov, str) and vcov in ["HC1", "HC2", "HC3"]:
         vcov = "hetero"
@@ -272,7 +263,6 @@ def quantreg(
         store_data=store_data,
         copy_data=copy_data,
         lean=lean,
-        context=context,
         # a quantile process carries its first quantile; each child fit
         # gets its own via `dataclasses.replace`
         quantile=quantile[0] if isinstance(quantile, list) else quantile,

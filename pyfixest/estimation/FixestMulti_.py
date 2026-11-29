@@ -5,7 +5,6 @@ from collections.abc import Mapping
 
 import pandas as pd
 
-from pyfixest.estimation.formula.linear import LinearFormula
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.models._result_accessor_mixin import TidyColumnAccessors
 from pyfixest.estimation.models.feiv_ import Feiv
@@ -44,7 +43,7 @@ class FixestMulti(TidyColumnAccessors):
     """
 
     def __init__(
-        self, *, formula_dict: Mapping[str | None, list[FixestFormula | LinearFormula]]
+        self, *, formula_dict: Mapping[str | None, list[FixestFormula]]
     ) -> None:
         """.
 
@@ -61,7 +60,7 @@ class FixestMulti(TidyColumnAccessors):
     @property
     def FixestFormulaDict(
         self,
-    ) -> Mapping[str | None, list[FixestFormula | LinearFormula]]:
+    ) -> Mapping[str | None, list[FixestFormula]]:
         """Parsed formula dict keyed by fixed-effects spec (deprecated)."""
         warnings.warn(
             "`FixestFormulaDict` is deprecated and will be removed in a future "

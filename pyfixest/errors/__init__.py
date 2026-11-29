@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-from formulaic.errors import FactorEvaluationError
 
-
-class FixedEffectEvaluationError(FactorEvaluationError):
+class FixedEffectEvaluationError(Exception):
     """A parsed fixed-effect factor or encoding could not be evaluated."""
 
 

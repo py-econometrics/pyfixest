@@ -80,8 +80,8 @@ def iplot(
     seed: int | None = None,
 ):
     r"""
-    Plot model coefficients for variables interacted via "i()" syntax, with
-    confidence intervals.
+    Plot the coefficients of categorical encodings (`i()`, `C()`, or a string
+    column), with confidence intervals.
 
     Parameters
     ----------
@@ -173,9 +173,9 @@ def iplot(
     pf.iplot(
         models = [fit1, fit2, fit3],
         rename_models = {
-            "Y~i(f1)": "Model 1",
-            "Y~i(f1)+X2": "Model 2",
-            "Y~i(f1)+X2|f2": "Model 3"
+            "Y ~ 1 + C(f1)": "Model 1",
+            "Y ~ 1 + C(f1) + X2": "Model 2",
+            "Y ~ C(f1) + X2 - 1 | f2": "Model 3"
         },
     )
     pf.iplot([fit1], joint = "both")
@@ -223,7 +223,7 @@ def iplot(
     else:
         idxs = df["Coefficient"]
     df = df.loc[df["Coefficient"].isin(idxs), :]
-    # keep only coefficients interacted via the i() syntax
+    # keep only coefficients of categorical encodings
     df = df[df["Coefficient"].isin(all_icovars)].reset_index()
 
     # check that labels match the coef names

@@ -91,7 +91,9 @@ class DID(ABC):
         self._data["first_treated_period"] = (
             self._data["first_treated_period"].replace(np.nan, 0).astype(int)
         )
-        self._data["rel_time"] = self._data["rel_time"].replace(np.nan, np.inf)
+        # Never-treated units sit in the omitted reference period -1: the
+        # formula engine treats a non-finite categorical input as missing.
+        self._data["rel_time"] = self._data["rel_time"].replace(np.nan, -1)
 
     @abstractmethod
     def estimate(self):  # noqa: D102

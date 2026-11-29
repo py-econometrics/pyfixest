@@ -11,7 +11,6 @@ from numpy.typing import NDArray
 from pyfixest.core.collinear import find_collinear_variables
 from pyfixest.core.demean import Preconditioner
 from pyfixest.errors import IVIdentificationError
-from pyfixest.estimation.formula.linear import LinearFormula
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
 from pyfixest.estimation.internals.demean_ import DemeanedData
@@ -154,7 +153,7 @@ class Feiv(Feols):
     # Constructor and methods implementation...
     def __init__(
         self,
-        FixestFormula: FixestFormula | LinearFormula,
+        FixestFormula: FixestFormula,
         data: pd.DataFrame,
         *,
         options: EstimationOptions,
@@ -356,7 +355,7 @@ class Feiv(Feols):
         # As in fixest, the first stage uses the second stage's rows and options.
         model1 = refit(
             self,
-            formula=self.model.parsed_formula.as_first_stage(),
+            formula=self.model_matrix.first_stage_formula(),
             data=self._data,
             vcov=self.variance_covariance.spec,
             same_sample=True,

@@ -71,7 +71,7 @@ def _rename_categorical(
     Parameters
     ----------
     col_name : str
-        A single coefficient string (e.g. "C(var)[T.1]").
+        A single coefficient string (e.g. "C(var)[`1`]").
     template: str, optional
         String template for formatting. You can use {variable}, {value}, or {value_int} placeholders.
         e.g. "{variable}::{value_int}" if you want to force integer format when possible.
@@ -92,22 +92,22 @@ def _rename_categorical(
     # Here two patterns are used to extract the variable and level
     # Note the second pattern matches the notation when the variable is categorical at the outset
     if col_name.startswith("C("):
-        pattern = r"C\(([^,]+)(?:,[^]]+)?\)\[(?:T\.)?([^]]+)\]"
+        pattern = r"C\(([^,()]+)(?:,(?:[^()]|\([^()]*\))*)?\)\[(?:T\.)?([^]]+)\]"
     else:
         pattern = r"([^[]+)\[(?:T\.)?([^]]+)\]"
 
     # Replace labels with empty dictionary if not provided
     if labels is None:
         labels = {}
-    # Apply the regex to extract the variable and value
-    match = re.search(pattern, col_name)
-    if match:
+
+    def rename(match: re.Match) -> str:
         variable = match.group(1)
         variable = labels.get(variable, variable)  # apply label if any
-        value_raw = match.group(2)
+        # the formula engine quotes levels in backticks, e.g. C(var)[`1.0`]
+        value_raw = match.group(2).strip("`")
 
         # Try parsing as float so that e.g. "2.0" can become "2"
-        value_int = value_raw
+        value_int: str | int | float = value_raw
         try:
             numeric_val = float(value_raw)
             value_int = int(numeric_val) if numeric_val.is_integer() else numeric_val
@@ -116,8 +116,9 @@ def _rename_categorical(
             pass
 
         return template.format(variable=variable, value=value_raw, value_int=value_int)
-    else:
-        return col_name
+
+    # Rename every categorical factor, e.g. both factors of an interaction.
+    return re.sub(pattern, rename, col_name)
 
 
 def rename_categoricals(
@@ -145,8 +146,8 @@ def rename_categoricals(
 
     Examples
     --------
-    rename_categorical(["C(var)[T.1]", "C(var)[T.2]", "C(var2)[T.1]", "C(var2)[T.2]"])
-    {'C(var)[T.1]': 'var::1', 'C(var)[T.2]': 'var::2', 'C(var2)[T.1]': 'var2::1', 'C(var2)[T.2]': 'var2::2'}
+    rename_categoricals(["C(var)[`1`]", "C(var)[`2`]", "C(var2, omit=1)[`2`]"])
+    {'C(var)[`1`]': 'var::1', 'C(var)[`2`]': 'var::2', 'C(var2, omit=1)[`2`]': 'var2::2'}
     """
     warnings.warn(
         "The function `_relabel_expvar` is deprecated as we have adjusted the naming of variables interacted via the i() operator with pyfixest 0.50. "
@@ -169,7 +170,7 @@ def _rename_event_study_coefs(col_name: str):
         stacklevel=2,
     )
 
-    pattern = r"C\(([^,]+)(?:,[^]]+)?\)\[T\.(-?\d+(?:\.\d+)?)\]"
+    pattern = r"C\(([^,]+)(?:,[^]]+)?\)\[(?:T\.|`)(-?\d+(?:\.\d+)?)`?\]"
     match = re.search(pattern, col_name)
 
     if match:
@@ -198,10 +199,10 @@ def rename_event_study_coefs(coef_names_list: list):
 
     Examples
     --------
-    rename_event_study_coefs(["C(rel_year, contr.treatment(base=-1.0))[T.-20.0]", "C(rel_year, contr.treatment(base=-1.0))[T.-19.0]", "Intercept"])
+    rename_event_study_coefs(["C(rel_year, omit=-1.0)[`-20.0`]", "C(rel_year, omit=-1.0)[`-19.0`]", "Intercept"])
         {
-            'C(rel_year, contr.treatment(base=-1.0))[T.-20.0]': 'rel_year::-20.0',
-            'C(rel_year, contr.treatment(base=-1.0))[T.-19.0]': 'rel_year::-19.0',
+            'C(rel_year, omit=-1.0)[`-20.0`]': 'rel_year::-20.0',
+            'C(rel_year, omit=-1.0)[`-19.0`]': 'rel_year::-19.0',
             'Intercept': 'Intercept'
         }
     """

@@ -32,7 +32,7 @@ from pyfixest.estimation.models.fepois_ import Fepois
 from pyfixest.estimation.plan_ import plan_formulas
 from pyfixest.estimation.runner import run_estimation
 from pyfixest.utils.dev_utils import DataFrameType, _find_stack_level
-from pyfixest.utils.utils import Ssc, capture_context
+from pyfixest.utils.utils import Ssc
 
 # Poisson goes through the Fepois model class (a Feglm subclass); the other
 # families dispatch to their dedicated model classes.
@@ -65,7 +65,6 @@ def feglm(
     copy_data: bool = True,
     store_data: bool = True,
     lean: bool = False,
-    context: int | Mapping[str, Any] | None = None,
     split: str | None = None,
     fsplit: str | None = None,
     accelerate: bool = True,
@@ -98,11 +97,10 @@ def feglm(
         Special syntax includes:
         - Stepwise regressions (sw, sw0)
         - Cumulative stepwise regression (csw, csw0)
-        - Multiple dependent variables (Y1 + Y2 ~ X)
-        - Interaction of variables (i(X1,X2))
+        - Multiple dependent variables (sw(Y1, Y2) ~ X)
+        - Interaction of variables (i(f1, X1), X1:X2)
         - Interacted fixed effects (fe1:fe2)
         - Varying slopes (fe1[x], fe1[[x]])
-        Compatible with formula parsing via the formulaic module.
 
     data : DataFrameType
         A pandas or polars dataframe containing the variables in the formula.
@@ -136,10 +134,9 @@ def feglm(
         weights) or "fweights" (frequency weights). Defaults to "aweights".
 
     offset : str | None, optional
-        Default is None. Formulaic expression that evaluates to one numeric
-        offset column on the link scale. Only supported with
-        `family='poisson'`. For exposure adjustments, use an expression such as
-        `offset="log(population)"`.
+        Default is None. One-sided formula that evaluates to one numeric
+        offset column on the link scale, e.g. a column name or
+        `"log(population)"`. Only supported with `family='poisson'`.
 
     ssc : str
         A ssc object specifying the small sample correction for inference.
@@ -210,12 +207,6 @@ def feglm(
         attributes were removed. It is recommended to use the argument vcov
         to obtain the appropriate standard-errors at estimation time,
         since obtaining different SEs won't be possible afterwards.
-
-    context : int or Mapping[str, Any]
-        A dictionary containing additional context variables to be used by
-        formulaic during the creation of the model matrix. This can include
-        custom factorization functions, transformations, or any other
-        variables that need to be available in the formula environment.
 
     split: Optional[str]
         A character string, i.e. 'split = var'. If provided, the sample is split according to the
@@ -295,7 +286,7 @@ def feglm(
     avg_slopes(fit_logit, variables="X1", by="f1")
     ```
 
-    Shared arguments such as `vcov`, `ssc`, `split`, `fsplit`, `context`, and typed demeaners
+    Shared arguments such as `vcov`, `ssc`, `split`, `fsplit`, and typed demeaners
     work the same way as in `feols()`. See the [feols() reference](/reference/estimation.api.feols.feols.html)
     for those details, and the [Marginal Effects guide](/how-to/marginaleffects.html)
     for a compact post-estimation workflow.
@@ -312,7 +303,6 @@ def feglm(
     ssc = _resolve_ssc(ssc)
     vcov_spec = _resolve_vcov(vcov, vcov_kwargs)
 
-    context = {} if context is None else capture_context(context)
     demeaner = _resolve_demeaner(demeaner)
     _warn_if_experimental_torch_demeaner(demeaner)
 
@@ -356,7 +346,6 @@ def feglm(
         store_data=store_data,
         copy_data=copy_data,
         lean=lean,
-        context=context,
         maxiter=iwls_maxiter,
         tol=iwls_tol,
         separation_check=separation_check,

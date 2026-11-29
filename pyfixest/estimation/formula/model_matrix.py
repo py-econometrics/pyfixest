@@ -1,105 +1,262 @@
+"""Estimator inputs materialized by the `formula` engine.
+
+One native fit materializes the whole model. The IV block is a child formula
+whose dependent role holds the endogenous regressor and whose independent
+role holds the instruments. Column provenance, not column labels, identifies
+intercepts, categorical encodings, and bare input columns.
+"""
+
 from __future__ import annotations
 
 import copy
 import warnings
-from collections import Counter
-from collections.abc import Mapping
-from dataclasses import dataclass, replace
-from types import MappingProxyType
-from typing import Any, Final, Literal, TypeAlias, cast
+from collections.abc import Sequence
+from dataclasses import dataclass, field, replace
+from typing import Literal
 
-import formulaic
+import formula as engine
 import numpy as np
 import pandas as pd
-from formulaic.model_matrix import ModelMatrices
-from formulaic.parser import DefaultFormulaParser
-from formulaic.parser.types import Factor, Term
+import polars as pl
 from numpy.typing import NDArray
 from within import Effect
 
 from pyfixest.core.detect_singletons import detect_singletons
-from pyfixest.errors import FormulaSyntaxError
-from pyfixest.estimation.formula import FORMULAIC_FEATURE_FLAG, FORMULAIC_TRANSFORMS
-from pyfixest.estimation.formula.formulaic_compat import (
-    flatten_model_matrix,
-    get_fixed_effect_encoding,
-)
-from pyfixest.estimation.formula.parse import (
-    FixedEffectSpecification,
-    Formula,
-    render_term,
-)
-from pyfixest.estimation.formula.utils import _get_weights
+from pyfixest.errors import FormulaSyntaxError, IVIdentificationError
+from pyfixest.estimation.formula.parse import Formula, split_top_level
 from pyfixest.estimation.internals.literals import DropStageOptions
 from pyfixest.estimation.internals.model_state import DroppedRowCounts
-from pyfixest.utils.utils import capture_context
 
-_ModelSpecMapping: TypeAlias = Mapping[str, formulaic.ModelSpec]
-_ModelMatrixRole: TypeAlias = Literal[
-    "dependent",
-    "independent",
-    "fixed_effects",
-    "fixed_effect_slopes",
-    "endogenous",
-    "instruments",
-    "weights",
-    "offset",
-]
-ColumnKey: TypeAlias = tuple[str, str]
+Role = engine.Role
+INTERCEPT = "Intercept"
 
 
-@dataclass(frozen=True, kw_only=True)
-class _ModelMatrixKey:
-    main: str = "second_stage"
-    fixed_effects: str = "fe"
-    fixed_effect_slopes: str = "fe_slopes"
-    instrumental_variable: str = "first_stage"
-    weights: str = "weights"
-    offset: str = "offset"
+def to_polars(data: pd.DataFrame) -> pl.DataFrame:
+    """Hand pandas input to the engine without its index."""
+    return pl.from_pandas(data, include_index=False)
 
 
-_ROLE_PATHS: Final[Mapping[_ModelMatrixRole, tuple[str, ...]]] = MappingProxyType(
-    {
-        "dependent": (_ModelMatrixKey.main, "lhs"),
-        "independent": (_ModelMatrixKey.main, "rhs"),
-        "fixed_effects": (_ModelMatrixKey.fixed_effects,),
-        "fixed_effect_slopes": (_ModelMatrixKey.fixed_effect_slopes,),
-        "endogenous": (_ModelMatrixKey.instrumental_variable, "lhs"),
-        "instruments": (_ModelMatrixKey.instrumental_variable, "rhs"),
-        "weights": (_ModelMatrixKey.weights,),
-        "offset": (_ModelMatrixKey.offset,),
+def _to_pandas(frame: pl.DataFrame) -> pd.DataFrame:
+    """Return engine columns as floats, with nulls as NaN."""
+    return frame.cast(pl.Float64).to_pandas()
+
+
+def _columns(fit: engine.FittedFormula, role: engine.Role) -> list:
+    """Return the columns of one role, which is absent when it has no terms."""
+    try:
+        return fit.columns(role)
+    except KeyError:
+        return []
+
+
+def _children(fit: engine.FittedFormula) -> list[engine.FittedFormula]:
+    """Return the bracketed child formulas among the regressors."""
+    try:
+        children = fit.children(Role.Independent)
+    except KeyError:
+        return []
+    return [children[position] for position in range(len(children))]
+
+
+def _is_intercept(column: engine.FormulaColumn) -> bool:
+    return not column.term
+
+
+def _is_categorical(column: engine.FormulaColumn) -> bool:
+    """Whether a `C()` encoding, written or implied by the dtype, built the column."""
+    return any(
+        contribution.factor.call is not None and contribution.factor.call.name == "C"
+        for contribution in column.contributions
+    )
+
+
+def _is_bare(column: engine.FormulaColumn) -> bool:
+    """Whether the column passes one input column through unchanged."""
+    contributions = column.contributions
+    return (
+        len(contributions) == 1
+        and contributions[0].factor.column is not None
+        and contributions[0].key is None
+    )
+
+
+def _input_names(factor: engine.Factor) -> set[str]:
+    """Name the input columns a factor reads, through nested transforms."""
+    if factor.column is not None:
+        return {factor.column}
+    if factor.call is None:
+        return set()
+    return set().union(*(_input_names(item) for item in factor.call.inputs))
+
+
+@dataclass(frozen=True, slots=True)
+class FixedEffectSpecification:
+    """One absorbed term and the levels its group codes stand for.
+
+    Attributes
+    ----------
+    name : str
+        The term as the engine spells it, e.g. `f1`, `f1:f2`, `f1[x]`.
+    column : str
+        Name of the engine's group-code column.
+    intercept : bool
+        Whether every level has its own intercept.
+    slopes : tuple[str, ...]
+        Names of the engine's loading columns, one per varying slope.
+    levels : pd.DataFrame
+        Original grouping values, one column per grouping variable, indexed
+        by group code.
+    """
+
+    name: str
+    column: str
+    intercept: bool
+    slopes: tuple[str, ...]
+    levels: pd.DataFrame
+
+    @property
+    def n_codes(self) -> int:
+        """Size of a coefficient vector indexed by group code."""
+        return int(self.levels.index.max()) + 1 if len(self.levels) else 0
+
+    def decode(self, *, codes: np.ndarray) -> tuple[np.ndarray, ...]:
+        """Return the original grouping values of the requested codes."""
+        return tuple(
+            self.levels.loc[codes, column].to_numpy() for column in self.levels
+        )
+
+
+@dataclass(frozen=True)
+class FittedDesign:
+    """Fitted formula state that replays the design on new data.
+
+    Attributes
+    ----------
+    main : formula.FittedFormula
+        The fitted model formula, including its IV child.
+    offset : formula.FittedFormula or None
+        The fitted one-sided offset formula of a GLM.
+    fixed_effects : tuple[FixedEffectSpecification, ...]
+        The absorbed terms in formula order.
+    """
+
+    main: engine.FittedFormula
+    offset: engine.FittedFormula | None = None
+    fixed_effects: tuple[FixedEffectSpecification, ...] = ()
+    _predictor_roles: tuple[engine.Role, ...] = field(default=(), repr=False)
+
+    def __deepcopy__(self, memo):
+        """Share the read-only fitted state; the engine's fits are immutable."""
+        return self
+
+    @property
+    def offset_column(self) -> str:
+        """Name of the evaluated offset column."""
+        assert self.offset is not None
+        return _columns(self.offset, Role.Independent)[0].data.name
+
+    def transform(self, data: pd.DataFrame) -> pd.DataFrame:
+        """Materialize regressors, group codes, and offset for new rows.
+
+        The result has one row per input row on the input index. A row with a
+        missing input, an unseen category, or an unseen fixed-effect level is
+        NaN in every column.
+        """
+        native = to_polars(data)
+        frames: list[pd.DataFrame] = []
+        valid = np.ones(len(data), dtype=bool)
+        if self._predictor_roles:
+            predictors = self.main.select(list(self._predictor_roles)).transform(native)
+            frames.append(_to_pandas(predictors.frame()))
+            for child in _children(predictors):
+                frames.append(_to_pandas(child.select(Role.Dependent).frame()))
+            valid &= predictors.is_valid().to_numpy()
+        if self.offset is not None:
+            offset = self.offset.transform(native)
+            frames.append(_to_pandas(offset.frame()))
+            valid &= offset.is_valid().to_numpy()
+        result = pd.concat(frames, axis=1) if frames else pd.DataFrame()
+        result = result.loc[:, ~result.columns.duplicated()].rename(
+            columns=_intercept_renames(self.main)
+        )
+        result.index = data.index
+        result.loc[~valid] = np.nan
+        return result
+
+    def requires_refit_after_permutation(self, variable: str) -> bool:
+        """Whether permuting `variable` changes more than its own regressor column.
+
+        The fast randomization-inference solver replaces only a bare regressor
+        of the main equation. Any other column built from the variable, such
+        as an interaction, a transform, the response, a fixed effect, or an IV
+        stage, must be rebuilt by refitting.
+        """
+        fits = [self.main, *_children(self.main)]
+        for fit in fits:
+            for role in (Role.Dependent, Role.Independent, Role.FixedEffect):
+                for column in _columns(fit, role):
+                    reads = set().union(
+                        *(_input_names(c.factor) for c in column.contributions)
+                    )
+                    is_own_regressor = (
+                        fit is self.main
+                        and role == Role.Independent
+                        and _is_bare(column)
+                    )
+                    if variable in reads and not is_own_regressor:
+                        return True
+        return False
+
+
+def fit_formulas(
+    formulas: Sequence[Formula], data: pd.DataFrame
+) -> dict[Formula, engine.FittedFormula]:
+    """Materialize several models on the same rows in one engine pass.
+
+    The engine builds each distinct term once and shares its columns across
+    the models that use it.
+    """
+    fits = engine.parse([formula.source for formula in formulas]).fit(to_polars(data))
+    if len(fits) != len(formulas):
+        raise ValueError("The formulas of one estimation must be distinct.")
+    return {formula: fits[position] for position, formula in enumerate(formulas)}
+
+
+def _intercept_renames(fit: engine.FittedFormula) -> dict[str, str]:
+    """Label the engine's intercept column as pyfixest's `Intercept`."""
+    return {
+        column.data.name: INTERCEPT
+        for column in _columns(fit, Role.Independent)
+        if _is_intercept(column)
     }
-)
 
 
 class ModelMatrix:
     """
-    A wrapper around formulaic.ModelMatrix for the specification of PyFixest models.
+    Estimator inputs of one model, materialized by the `formula` engine.
 
-    This class organizes and processes model matrices for econometric estimation,
-    extracting dependent and independent variables, fixed effects, instrumental
-    variables, and weights. It handles missing data, singleton observations,
-    and ensures proper formatting for estimation procedures.
-
-    Obtain this component from ``fit.model_matrix``. Its properties expose
-    the model frames as pandas DataFrames for inspection and internal
-    calculations. See the
-    [formula syntax tutorial](/tutorials/formula-syntax.qmd).
+    Obtain this component from `fit.model_matrix`. Its properties expose the
+    model frames as pandas DataFrames on the rows of the estimation sample.
+    See the [formula syntax tutorial](/tutorials/formula-syntax.qmd).
 
     Parameters
     ----------
-    model_matrix : formulaic.model_matrix.ModelMatrices
-        Model frames produced by formulaic, containing the response, regressors,
-        and any fixed effects, instruments, weights, or offsets.
-    drop_rows : frozenset[int]
-        Row positions already removed when constructing the model frames.
-    drop_singletons : bool, default True
+    formula : Formula
+        One expanded model specification.
+    data : pd.DataFrame
+        The input data. Rows are identified by position.
+    weights : str or None
+        Name of the column of non-negative observation weights.
+    offset : str or None
+        One-sided formula that evaluates to one numeric offset column.
+    drop_singletons : bool
         Whether to remove singleton fixed-effect groups.
-    drop_intercept : bool, default False
-        Whether to remove the structural intercept.
-    fixed_effect_specifications : tuple[FixedEffectSpecification, ...], default ()
-        Parsed fixed effects, which say whether each effect has an intercept
-        and which varying slopes it has.
+    drop_intercept : bool
+        Whether to remove the intercept.
+    fitted : formula.FittedFormula or None
+        The formula as already fitted on `data` by `fit_formulas`, which
+        materializes all models of a multiple estimation in one pass. Without
+        it the formula is fitted here.
 
     Examples
     --------
@@ -110,217 +267,151 @@ class ModelMatrix:
     fit.model_matrix.dependent.head()
     ```
 
-    This instance retains the model frames after construction.
-    Estimator-level row filters such as GLM
-    separation call `without_rows`, which returns a filtered copy instead of
-    mutating the instance.
-
-    Attributes
-    ----------
-    dependent : pd.DataFrame
-        The dependent variable(s) (left-hand side of the main equation).
-    independent : pd.DataFrame
-        The independent variable(s) (right-hand side of the main equation).
-    fixed_effects : pd.DataFrame or None
-        Fixed effects variables, encoded as integers.
-    effects : list[within.Effect] or None
-        Complete fixed effects with group codes, intercept flags, and slope
-        covariates, or None when no fixed effects are specified.
-    endogenous : pd.DataFrame or None
-        Endogenous variables in instrumental variable specifications.
-    instruments : pd.DataFrame or None
-        Instrumental variables for IV estimation.
-    weights : pd.DataFrame or None
-        Observation weights for weighted estimation.
-    model_spec : Mapping[str, formulaic.ModelSpec]
-        The underlying formulaic model specifications keyed by role.
-    n_rows : int
-        Number of rows that survived every filtering stage.
-    dropped_row_index : frozenset[int]
-        Positions of the dropped rows in the frame the matrix was built from.
-    dropped_by_stage : DroppedRowCounts
-        Dropped rows counted by the filtering stage that removed them.
+    Estimator-level row filters such as GLM separation call `without_rows`,
+    which returns a filtered copy instead of mutating the instance.
     """
-
-    _data: pd.DataFrame
 
     def __init__(
         self,
-        model_matrix: ModelMatrices,
-        drop_rows: frozenset[int],
-        drop_singletons: bool = True,
+        *,
+        formula: Formula,
+        data: pd.DataFrame,
+        weights: str | None = None,
+        offset: str | None = None,
+        drop_singletons: bool = False,
         drop_intercept: bool = False,
-        fixed_effect_specifications: tuple[FixedEffectSpecification, ...] = (),
+        fitted: engine.FittedFormula | None = None,
     ) -> None:
-        self._drop_intercept = drop_intercept
-        self._fixed_effect_specifications = fixed_effect_specifications
-        self._model_spec = cast(_ModelSpecMapping, model_matrix.model_spec)
-        self._collect_columns(model_matrix)
-        self._collect_data(model_matrix)
-        # formulaic's `na_action="drop"` removed `drop_rows` for missing values;
-        # the later stages add the rows they drop.
-        self._dropped_row_index = drop_rows
-        self._dropped_by_stage = DroppedRowCounts(missing=len(drop_rows))
+        main = fit_formulas([formula], data)[formula] if fitted is None else fitted
+        series: dict[str, pl.Series] = {}
+
+        def collect(columns: list) -> list[str]:
+            names = []
+            for column in columns:
+                name = INTERCEPT if _is_intercept(column) else column.data.name
+                series.setdefault(name, column.data.alias(name))
+                names.append(name)
+            return names
+
+        dependent = _columns(main, Role.Dependent)
+        _require_one_numeric(dependent, "dependent")
+        self._dependent = collect(dependent)
+        regressors = _columns(main, Role.Independent)
+        exogenous = collect(regressors)
+        self._independent = exogenous
+        self._endogenous: list[str] | None = None
+        self._instruments: list[str] | None = None
+
+        children = _children(main)
+        if len(children) > 1:
+            raise FormulaSyntaxError(
+                "Only one instrumental-variable block is supported."
+            )
+        if children:
+            child = children[0]
+            if child.fixed_effects or _children(child):
+                raise FormulaSyntaxError(
+                    "Fixed effects and nested blocks inside the IV block are not "
+                    "supported; add fixed effects to the main formula."
+                )
+            endogenous = _columns(child, Role.Dependent)
+            _require_one_numeric(endogenous, "endogenous")
+            self._endogenous = collect(endogenous)
+            # The main formula sets the intercept of both stages.
+            excluded = collect(
+                [c for c in _columns(child, Role.Independent) if not _is_intercept(c)]
+            )
+            included = [name for name in exogenous if name not in self._endogenous]
+            if not set(excluded) - set(included):
+                raise IVIdentificationError(
+                    "The instruments add no explanatory power: all instruments "
+                    "are covariates."
+                )
+            self._independent = list(dict.fromkeys(exogenous + self._endogenous))
+            self._instruments = list(dict.fromkeys(included + excluded))
+        if drop_intercept:
+            self._independent = [n for n in self._independent if n != INTERCEPT]
+            if self._instruments is not None:
+                self._instruments = [n for n in self._instruments if n != INTERCEPT]
+
+        self._categorical = frozenset(
+            column.data.name for column in regressors if _is_categorical(column)
+        )
+
+        specifications = []
+        for name in split_top_level(formula.fixed_effects_key or "", "+"):
+            if not name:
+                continue
+            effect = main.fixed_effect(name)
+            loadings = effect.loadings.get_columns()
+            for column in (effect.codes, *loadings):
+                series[column.name] = column
+            encoding = effect.encoding
+            levels = encoding.levels.to_pandas()
+            levels.index = encoding.codes.to_series().to_numpy()
+            specifications.append(
+                FixedEffectSpecification(
+                    name=name,
+                    column=effect.codes.name,
+                    intercept=effect.intercept,
+                    slopes=tuple(column.name for column in loadings),
+                    levels=levels,
+                )
+            )
+        self._fixed_effect_specifications = tuple(specifications)
+
+        valid = main.is_valid().to_numpy()
+        fitted_offset = None
+        self._offset: list[str] | None = None
+        if offset is not None:
+            fitted_offset = engine.parse(f"{offset} - 1").fit(to_polars(data))[0]
+            columns = _columns(fitted_offset, Role.Independent)
+            if len(columns) != 1 or _is_categorical(columns[0]):
+                raise ValueError("The offset must evaluate to one numeric column.")
+            self._offset = collect(columns)
+            valid &= fitted_offset.is_valid().to_numpy()
+        self._weights: list[str] | None = None
+        if weights is not None:
+            values = _get_weights(data, weights)
+            series[weights] = pl.Series(weights, values.to_numpy(dtype=float))
+            self._weights = [weights]
+            valid &= values.notna().to_numpy()
+
+        self._model_spec = FittedDesign(
+            main=main,
+            offset=fitted_offset,
+            fixed_effects=self._fixed_effect_specifications,
+            _predictor_roles=tuple(
+                role
+                for role, present in (
+                    (Role.Independent, bool(regressors)),
+                    (Role.FixedEffect, bool(specifications)),
+                )
+                if present
+            ),
+        )
+        self._data = _to_pandas(pl.DataFrame(list(series.values())).filter(valid))
+        # Rows are identified by their position in the input data.
+        self._data.index = np.flatnonzero(valid)
+        self._dropped_row_index = frozenset(np.flatnonzero(~valid).tolist())
+        self._dropped_by_stage = DroppedRowCounts(missing=int((~valid).sum()))
         self._process(drop_singletons=drop_singletons)
 
-    @staticmethod
-    def _get_columns(mm: ModelMatrices, *, role: _ModelMatrixRole) -> list[str] | None:
-        """Extract a role's column names, or None if its matrix is missing."""
-        path = _ROLE_PATHS[role]
-        try:
-            result = mm
-            for k in path:
-                result = result[k]
-            return result.columns.tolist()
-        except KeyError:
-            return None
-
-    def _collect_columns(self, model_matrix: ModelMatrices) -> None:
-        self._dependent_column_names = self._get_columns(model_matrix, role="dependent")
-        self._independent_column_names = self._get_columns(
-            model_matrix, role="independent"
-        )
-        self._fixed_effects_column_names = self._get_columns(
-            model_matrix, role="fixed_effects"
-        )
-        specification_by_levels = {
-            specification.levels: specification
-            for specification in self._fixed_effect_specifications
-        }
-        self._fixed_effect_specification_by_column = {
-            column: specification_by_levels[
-                get_fixed_effect_encoding(
-                    transform_state=self._model_spec[
-                        _ModelMatrixKey.fixed_effects
-                    ].transform_state,
-                    column=column,
-                ).term
-            ]
-            for column in self._fixed_effects_column_names or []
-        }
-        self._slope_column_by_term = self._collect_slope_columns(model_matrix)
-        self._endogenous_column_names = self._get_columns(
-            model_matrix, role="endogenous"
-        )
-        self._instruments_column_names = self._get_columns(
-            model_matrix, role="instruments"
-        )
-        self._weights_column_names = self._get_columns(model_matrix, role="weights")
-        self._offset_column_names = self._get_columns(model_matrix, role="offset")
-
-    @staticmethod
-    def _collect_slope_columns(model_matrix: ModelMatrices) -> dict[Term, str]:
-        """Map each varying-slope term to its single numeric column."""
-        try:
-            slopes = model_matrix[_ModelMatrixKey.fixed_effect_slopes]
-        except KeyError:
-            return {}
-        slope_spec = slopes.model_spec
-        column_by_term: dict[Term, str] = {}
-        for term, _, columns in slope_spec.structure:
-            is_categorical = any(
-                str(factor) in slope_spec.factor_contrasts for factor in term.factors
-            )
-            if is_categorical or len(columns) != 1:
-                raise FormulaSyntaxError(
-                    f"Varying slope `{term}` must evaluate to one numeric column. "
-                    "Convert categorical slopes to a numeric column before "
-                    "estimation."
-                )
-            column_by_term[term] = columns[0]
-        return column_by_term
-
-    def _collect_data(self, model_matrix: ModelMatrices) -> None:
-        datas = flatten_model_matrix(model_matrix)
-        for data in datas:
-            # formulaic keeps only the last of several equally named columns.
-            counts = Counter(data.model_spec.column_names)
-            duplicated = sorted(name for name, count in counts.items() if count > 1)
-            if duplicated:
-                raise FormulaSyntaxError(
-                    f"The formula produces duplicate column names {duplicated}, so "
-                    "some columns would be silently dropped. Remove or rename the "
-                    "repeated terms."
-                )
-        if not all(datas[0].index.identical(other.index) for other in datas[1:]):
-            raise ValueError("All design matrix data must have the same index.")
-        data = pd.concat(datas, ignore_index=False, axis=1)
-        self._data = data.loc[:, ~data.columns.duplicated()]
-
-    def _process(self, drop_singletons: bool = False) -> None:
-        if self.model_spec[_ModelMatrixKey.main].lhs.factor_contrasts:
-            raise TypeError("The dependent variable must be numeric.")
-        elif (
-            self._dependent_column_names is None
-            or len(self._dependent_column_names) != 1
-        ):
-            raise TypeError("The model must contain exactly one dependent variable.")
-
-        if self._endogenous_column_names is not None:
-            if self.model_spec[
-                _ModelMatrixKey.instrumental_variable
-            ].lhs.factor_contrasts:
-                raise TypeError("The endogenous variable must be numeric.")
-            elif len(self._endogenous_column_names) != 1:
-                raise TypeError(
-                    "The model must contain exactly one endogenous variable."
-                )
-
-        # integer and boolean columns are finite by construction
-        maybe_infinite = self._data.select_dtypes(exclude=["integer", "bool"])
-        is_finite_row = cast(
-            "NDArray[np.bool_]", np.isfinite(maybe_infinite.to_numpy()).all(axis=1)
-        )
-        self._drop(
-            ~is_finite_row,
-            "rows with infinite values",
-            stage="infinite",
-        )
-        if self._weights_column_names is not None:
+    def _process(self, drop_singletons: bool) -> None:
+        if self._weights is not None:
             # fixest drops zero-weight rows before removing singletons
-            is_zero_weight = (
-                self._data[self._weights_column_names].to_numpy() == 0
-            ).any(axis=1)
-            self._drop(
-                is_zero_weight,
-                "rows with zero weight",
-                stage="zero_weight",
-            )
-        if self._fixed_effects_column_names is not None:
-            # Ensure fixed effects are `int32`
-            self._data[self._fixed_effects_column_names] = self._data[
-                self._fixed_effects_column_names
-            ].astype("int32")
-
-        if self._offset_column_names is not None:
-            if self.model_spec[_ModelMatrixKey.offset].factor_contrasts:
-                raise TypeError("The offset must be numeric.")
-            elif len(self._offset_column_names) != 1:
-                raise ValueError("The offset must evaluate to exactly one column.")
-
-        absorbs_intercept = any(
-            specification.intercept
-            for specification in self._fixed_effect_specification_by_column.values()
-        )
-        if absorbs_intercept or self._drop_intercept:
-            if self._independent_column_names is not None:
-                self._independent_column_names = [
-                    col for col in self._independent_column_names if col != "Intercept"
-                ]
-            if self._instruments_column_names is not None:
-                self._instruments_column_names = [
-                    col for col in self._instruments_column_names if col != "Intercept"
-                ]
-        # Singleton detection only for fixed effects without slopes.
-        intercept_columns = [
-            column
-            for column, specification in self._fixed_effect_specification_by_column.items()
-            if specification.intercept
+            is_zero_weight = (self._data[self._weights].to_numpy() == 0).any(axis=1)
+            self._drop(is_zero_weight, "rows with zero weight", stage="zero_weight")
+        codes = [spec.column for spec in self._fixed_effect_specifications]
+        if codes:
+            self._data[codes] = self._data[codes].astype("int32")
+        # Singleton detection only for fixed effects with group intercepts.
+        intercepts = [
+            spec.column for spec in self._fixed_effect_specifications if spec.intercept
         ]
-        if drop_singletons and intercept_columns:
-            fixed_effects = self._data.loc[:, intercept_columns]
+        if drop_singletons and intercepts:
             self._drop(
-                detect_singletons(fixed_effects.to_numpy()),
+                detect_singletons(self._data[intercepts].to_numpy()),
                 "singleton fixed effect(s)",
                 stage="singleton",
             )
@@ -328,7 +419,7 @@ class ModelMatrix:
     def _drop(
         self, is_dropped: NDArray[np.bool_], reason: str, *, stage: DropStageOptions
     ) -> None:
-        """Drop the masked rows from `self._data` and count them under `stage`.
+        """Drop the masked rows and count them under `stage`.
 
         `reason` completes the warning "{n} {reason} dropped from the model."
         """
@@ -346,384 +437,157 @@ class ModelMatrix:
         warnings.warn(f"{n_dropped} {reason} dropped from the model.")
 
     def without_rows(self, rows: list[int], *, stage: DropStageOptions) -> ModelMatrix:
-        """Return a shallow copy without ``rows``, counted under ``stage``.
+        """Return a shallow copy without `rows`, counted under `stage`.
 
-        The copied object receives a new filtered data frame and dropped-row
-        bookkeeping that counts ``rows`` under ``stage``; its unchanged formula
-        metadata remains shared with the original object. An empty ``rows``
-        sequence returns this instance unchanged.
+        An empty `rows` sequence returns this instance unchanged.
         """
         if not rows:
             return self
         filtered = copy.copy(self)
         filtered._data = self._data.drop(index=rows)
         filtered._dropped_row_index = self._dropped_row_index.union(rows)
-        n_dropped = len(self._data) - len(filtered._data)
         counts = self._dropped_by_stage
         filtered._dropped_by_stage = replace(
-            counts, **{stage: getattr(counts, stage) + n_dropped}
+            counts,
+            **{stage: getattr(counts, stage) + len(self._data) - len(filtered._data)},
         )
         return filtered
 
+    def _frame(self, columns: list[str] | None) -> pd.DataFrame | None:
+        return None if columns is None else self._data.loc[:, columns]
+
     @property
     def dependent(self) -> pd.DataFrame:
-        """
-        Get the dependent variable(s) from the model.
-
-        Returns
-        -------
-        pd.DataFrame
-            DataFrame containing the dependent variable(s) (left-hand side
-            of the main equation).
-        """
-        return self._data.loc[:, self._dependent_column_names or []]
+        """The dependent variable."""
+        return self._data.loc[:, self._dependent]
 
     @property
     def independent(self) -> pd.DataFrame:
-        """
-        Get the independent variable(s) from the model.
+        """The regressors of the main equation, endogenous regressor included."""
+        return self._data.loc[:, self._independent]
 
-        Returns
-        -------
-        pd.DataFrame
-            DataFrame containing the independent variable(s) (right-hand side
-            of the main equation). Intercept columns are excluded when a fixed
-            effect includes group-specific intercepts or `drop_intercept=True`.
-        """
-        return self._data.loc[:, self._independent_column_names or []]
+    @property
+    def endogenous(self) -> pd.DataFrame | None:
+        """The endogenous regressor, or None without an IV block."""
+        return self._frame(self._endogenous)
+
+    @property
+    def instruments(self) -> pd.DataFrame | None:
+        """Included and excluded instruments, or None without an IV block."""
+        return self._frame(self._instruments)
+
+    @property
+    def weights(self) -> pd.DataFrame | None:
+        """The observation weights, or None."""
+        return self._frame(self._weights)
+
+    @property
+    def offset(self) -> pd.DataFrame | None:
+        """The evaluated GLM offset, or None."""
+        return self._frame(self._offset)
 
     @property
     def fixed_effects(self) -> pd.DataFrame | None:
-        """
-        Get the fixed effects variables from the model.
-
-        Returns
-        -------
-        pd.DataFrame or None
-            DataFrame containing the fixed effects variables encoded as integers,
-            or None if no fixed effects are specified in the model.
-        """
-        if self._fixed_effects_column_names is None:
+        """Integer group codes, one column per absorbed term, or None."""
+        if not self._fixed_effect_specifications:
             return None
-        return self._data.loc[:, self._fixed_effects_column_names].rename(
+        return self._data.loc[
+            :, [spec.column for spec in self._fixed_effect_specifications]
+        ].rename(
             columns={
-                column: specification.name
-                for column, specification in self._fixed_effect_specification_by_column.items()
+                spec.column: spec.name for spec in self._fixed_effect_specifications
             }
         )
 
     @property
     def fixed_effect_specifications(self) -> tuple[FixedEffectSpecification, ...]:
-        """
-        Get the specification of each materialized fixed effect.
-
-        Returns
-        -------
-        tuple[FixedEffectSpecification, ...]
-            Specifications in the column order of `fixed_effects`, which say
-            whether each effect has an intercept and which slopes it has.
-            Empty without fixed effects.
-        """
-        return tuple(
-            self._fixed_effect_specification_by_column[column]
-            for column in self._fixed_effects_column_names or []
-        )
+        """The absorbed terms in the column order of `fixed_effects`."""
+        return self._fixed_effect_specifications
 
     @property
     def effects(self) -> list[Effect] | None:
-        """
-        Build complete fixed effects for the ``within`` solver.
-
-        Returns
-        -------
-        list[within.Effect] or None
-            Each effect contains its own integer group codes, intercept flag,
-            and numeric slope covariates for the retained rows. Effects follow
-            the column order of `fixed_effects`. Returns None without fixed
-            effects.
-        """
-        if self._fixed_effects_column_names is None:
+        """Group codes, intercept flags, and slope covariates for the `within` solver."""
+        if not self._fixed_effect_specifications:
             return None
-        effects = []
-        for column in self._fixed_effects_column_names:
-            specification = self._fixed_effect_specification_by_column[column]
-            effects.append(
-                Effect(
-                    levels=np.ascontiguousarray(self._data[column], dtype=np.uint32),
-                    intercept=specification.intercept,
-                    slopes=[
-                        np.ascontiguousarray(
-                            self._data[self._slope_column_by_term[slope]],
-                            dtype=np.float64,
-                        )
-                        for slope in specification.slopes
-                    ],
-                )
+        return [
+            Effect(
+                levels=np.ascontiguousarray(self._data[spec.column], dtype=np.uint32),
+                intercept=spec.intercept,
+                slopes=[
+                    np.ascontiguousarray(self._data[slope], dtype=np.float64)
+                    for slope in spec.slopes
+                ],
             )
-        return effects
+            for spec in self._fixed_effect_specifications
+        ]
 
     @property
-    def endogenous(self) -> pd.DataFrame | None:
-        """
-        Get the endogenous variable(s) for instrumental variable estimation.
-
-        Returns
-        -------
-        pd.DataFrame or None
-            DataFrame containing the endogenous variable(s) (left-hand side
-            of the first-stage equation in IV estimation), or None if not
-            using instrumental variables.
-        """
-        if self._endogenous_column_names is None:
-            return None
-        return self._data.loc[:, self._endogenous_column_names]
-
-    @property
-    def instruments(self) -> pd.DataFrame | None:
-        """
-        Get the instrumental variable(s) for IV estimation.
-
-        Returns
-        -------
-        pd.DataFrame or None
-            DataFrame containing the instrumental variable(s) (right-hand side
-            of the first-stage equation in IV estimation), or None if not
-            using instrumental variables. Intercept columns are excluded when
-            fixed effects are present.
-        """
-        if self._instruments_column_names is None:
-            return None
-        return self._data.loc[:, self._instruments_column_names]
+    def categorical_columns(self) -> tuple[str, ...]:
+        """Regressors built by a categorical encoding: `C()`, `i()`, or a string column."""
+        return tuple(name for name in self._independent if name in self._categorical)
 
     def column_keys(
         self, role: Literal["dependent", "independent", "endogenous", "instruments"]
-    ) -> tuple[ColumnKey, ...]:
-        """Key the columns of one frame by their rendered term and name.
+    ) -> tuple[str, ...]:
+        """Key the columns of one frame for the cache of demeaned columns.
 
-        Distinct terms can encode columns with equal names, e.g. ``i(f3, X2)``
-        and ``i(f3, np.exp(X2 / 5))``, so names alone cannot share cached
-        demeaned columns across models.
+        The engine quotes input columns whose names read like expressions, so
+        a label identifies a column's values across models fitted on the same
+        rows.
         """
-        columns = {
-            "dependent": self._dependent_column_names,
-            "independent": self._independent_column_names,
-            "endogenous": self._endogenous_column_names,
-            "instruments": self._instruments_column_names,
-        }[role]
-        if columns is None:
-            return ()
-        stage, side = _ROLE_PATHS[role]
-        term_by_column: dict[str, str] = {}
-        for term, _, encoded_columns in self._model_spec[stage][side].structure:
-            for column in encoded_columns:
-                term_by_column[column] = render_term(term)
-        return tuple((term_by_column[column], column) for column in columns)
+        return tuple(getattr(self, f"_{role}") or ())
 
     @property
-    def weights(self) -> pd.DataFrame | None:
-        """
-        Get the observation weights for weighted estimation.
-
-        Returns
-        -------
-        pd.DataFrame or None
-            DataFrame containing the observation weights (must be non-negative
-            numeric values), or None if no weights are specified.
-        """
-        if self._weights_column_names is None:
-            return None
-        return self._data.loc[:, self._weights_column_names]
-
-    @property
-    def offset(self) -> pd.DataFrame | None:
-        """
-        Get the evaluated offset for GLM estimation.
-
-        Returns
-        -------
-        pd.DataFrame or None
-            DataFrame containing the evaluated offset expression, which is
-            added to the linear predictor with a fixed coefficient of 1, or
-            None if no offset is specified.
-        """
-        if self._offset_column_names is None:
-            return None
-        return self._data.loc[:, self._offset_column_names]
-
-    @property
-    def model_spec(self) -> _ModelSpecMapping:
-        """
-        Get the underlying formulaic model specification.
-
-        Returns
-        -------
-        Mapping[str, formulaic.ModelSpec]
-            Formulaic specifications keyed by model-matrix role.
-        """
+    def model_spec(self) -> FittedDesign:
+        """The fitted formula state, which replays the design on new data."""
         return self._model_spec
 
     @property
     def n_rows(self) -> int:
-        """Number of rows kept after every filtering stage, including ``without_rows``."""
+        """Number of rows kept after every filtering stage."""
         return len(self._data)
 
     @property
     def dropped_row_index(self) -> frozenset[int]:
-        """Positions of dropped rows, including ``without_rows`` drops.
-
-        Positions count from zero in the frame this matrix was built from,
-        which ``create_model_matrix`` reindexes before materializing.
-        """
+        """Positions of the dropped rows in the input data."""
         return self._dropped_row_index
 
     @property
     def dropped_by_stage(self) -> DroppedRowCounts:
-        """Dropped rows by filtering stage, including ``without_rows`` drops."""
+        """Dropped rows by filtering stage."""
         return self._dropped_by_stage
 
+    def first_stage_formula(self) -> Formula:
+        """Regress the endogenous regressor on included and excluded instruments.
 
-def create_model_matrix(
-    formula: Formula,
-    data: pd.DataFrame,
-    weights: str | None = None,
-    offset: str | None = None,
-    drop_singletons: bool = False,
-    drop_intercept: bool = False,
-    ensure_full_rank: bool = True,
-    context: int | Mapping[str, Any] = 0,
-) -> ModelMatrix:
-    """
-    Create a ModelMatrix from a formula and data.
-
-    This function constructs model matrices for econometric estimation by parsing
-    formulas and extracting the necessary components (dependent/independent variables,
-    fixed effects, instruments, weights) from the provided data.
-
-    Parameters
-    ----------
-    formula : Formula
-        A Formula object specifying the model structure, including dependent and
-        independent variables, fixed effects, and instrumental variables.
-    data : pd.DataFrame
-        The input data containing all variables referenced in the formula.
-        The index will be reset during processing.
-    weights : str or None, default=None
-        Column name in data to use as observation weights. Weights must be
-        non-negative numeric values. If None, no weighting is applied.
-    offset : str or None, default=None
-        Formulaic expression that evaluates to one numeric offset column. The
-        offset is added to the linear predictor with a fixed coefficient of 1.
-        Rows with missing offset values are dropped together with missing rows
-        in the rest of the formula.
-    drop_singletons : bool, default=False
-        If True, observations that are singletons in any fixed effect category
-        are dropped from the model.
-    drop_intercept : bool, default=False
-        If True, the intercept column is removed from the independent variables
-        and instruments matrices. The intercept is always removed when a fixed
-        effect has level-specific intercepts, regardless of this parameter;
-        slope-only effects such as `f1[[z]]` keep it.
-    ensure_full_rank : bool, default=True
-        If True, formulaic will ensure the design matrix is full rank by
-        dropping collinear columns.
-    context : int or Mapping[str, Any], default=0
-        Additional context variables for formulaic during model matrix creation.
-        Can be an integer (stack frame depth) or a dictionary of variables to
-        make available in the formula environment (e.g., custom transformations).
-
-    Returns
-    -------
-    ModelMatrix
-        A ModelMatrix object containing the processed dependent and independent
-        variables, fixed effects, instruments, weights, and metadata about
-        dropped observations.
-
-    Examples
-    --------
-    ```{python}
-    import pyfixest as pf
-    from pyfixest.estimation.formula.model_matrix import create_model_matrix
-    from pyfixest.estimation.formula.parse import Formula
-
-    data = pf.get_data()
-    formula = Formula.parse("Y ~ X1 + f1 + f2")[0]
-    model_matrix = create_model_matrix(formula=formula, data=data)
-    ```
-    """
-    # Process input data
-    data.reset_index(drop=True, inplace=True)  # Sanitise index
-    n_observations: Final[int] = data.shape[0]
-    formula_formulaic = _get_formulaic_formula(
-        formula=formula, data=data, weights=weights, offset=offset
-    )
-    evaluation_context = FORMULAIC_TRANSFORMS | {**capture_context(context)}
-    model_matrix = formula_formulaic.get_model_matrix(
-        data=data,
-        ensure_full_rank=ensure_full_rank,
-        na_action="drop",
-        output="pandas",
-        context=evaluation_context,
-    )
-    drop_rows = _dropped_rows(
-        kept=model_matrix[_ModelMatrixKey.main]["lhs"].index,
-        n_observations=n_observations,
-    )
-    return ModelMatrix(
-        model_matrix,
-        drop_rows=drop_rows,
-        drop_singletons=drop_singletons,
-        drop_intercept=drop_intercept,
-        fixed_effect_specifications=formula.fixed_effect_specifications,
-    )
-
-
-def _dropped_rows(kept: pd.Index, n_observations: int) -> frozenset[int]:
-    """Row labels in `range(n_observations)` that `kept` does not contain.
-
-    `create_model_matrix` resets the data index beforehand, so row labels and
-    row positions coincide and the complement can be taken with a mask.
-    """
-    is_kept = np.zeros(n_observations, dtype=bool)
-    is_kept[kept.to_numpy()] = True
-    return frozenset(np.flatnonzero(~is_kept).tolist())
-
-
-def _get_formulaic_formula(
-    formula: Formula,
-    data: pd.DataFrame,
-    weights: str | None = None,
-    offset: str | None = None,
-) -> formulaic.Formula:
-    # Collate kwargs to be passed to formulaic.Formula
-    formula_kwargs: dict[str, formulaic.Formula] = {
-        _ModelMatrixKey.main: formula.second_stage
-    }
-    if formula.is_fixed_effects:
-        formula_kwargs.update(
-            {_ModelMatrixKey.fixed_effects: formula.formulaic_fixed_effects}
+        The engine's own term algebra builds the formula: the child's terms
+        come first, so the main formula's intercept setting wins, and the
+        child block is subtracted from the main regressors.
+        """
+        main = self._model_spec.main
+        child = _children(main)[0]
+        endogenous, instruments = split_top_level(child.formula, "~")
+        regressors, *fixed_effects = split_top_level(
+            split_top_level(main.formula, "~")[1], "|"
         )
-    if formula.has_varying_slopes:
-        formula_kwargs[_ModelMatrixKey.fixed_effect_slopes] = (
-            formula.fixed_effect_slopes
+        source = f"{endogenous} ~ {instruments} + {regressors} - [{child.formula}]"
+        if fixed_effects:
+            source += f" | {fixed_effects[0]}"
+        return Formula.parse(source)[0]
+
+
+def _require_one_numeric(columns: list, role: str) -> None:
+    if len(columns) != 1 or _is_categorical(columns[0]):
+        raise TypeError(f"The model needs exactly one numeric {role} variable.")
+
+
+def _get_weights(data: pd.DataFrame, weights: str) -> pd.Series:
+    try:
+        values = pd.to_numeric(data[weights], errors="raise")
+    except ValueError:
+        raise ValueError(f"The weights column '{weights}' must be numeric.")
+    if not (values.dropna() >= 0.0).all():
+        raise ValueError(
+            f"The weights column '{weights}' must have only non-negative values."
         )
-    if formula.is_instrumental_variable:
-        formula_kwargs.update(
-            {
-                _ModelMatrixKey.instrumental_variable: formula.as_first_stage().second_stage
-            }
-        )
-    if weights is not None:
-        data[weights] = _get_weights(data, weights)
-        formula_kwargs[_ModelMatrixKey.weights] = formulaic.formula.SimpleFormula(
-            [Term([Factor(weights, eval_method=Factor.EvalMethod.LOOKUP)])]
-        )
-    if offset is not None:
-        # Offsets accept expressions as well as column names. Parse this user
-        # input once; the model's already-parsed stages stay intact.
-        formula_kwargs[_ModelMatrixKey.offset] = formulaic.Formula(
-            offset,
-            _parser=DefaultFormulaParser(
-                feature_flags=FORMULAIC_FEATURE_FLAG, include_intercept=False
-            ),
-        )
-    return formulaic.Formula(formula_kwargs)
+    return values

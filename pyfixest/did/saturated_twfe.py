@@ -1,4 +1,3 @@
-import re
 import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -8,7 +7,8 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
-from pyfixest.estimation.api.feols import _feols_formulaic as feols
+from pyfixest.estimation import feols
+from pyfixest.estimation.formula.model_matrix import Role
 from pyfixest.estimation.internals.model_state import WaldTest
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.utils.dev_utils import _find_stack_level
@@ -297,8 +297,6 @@ class SaturatedEventStudy(DID):
         )
 
         coefs = model._beta_hat
-        se = model.coeftable.se
-        coefnames = model._coefnames
 
         if weighting == "shares":
             weights_df = compute_period_weights(
@@ -315,24 +313,12 @@ class SaturatedEventStudy(DID):
             columns=["Estimate", "Std. Error", "t value", "Pr(>|t|)", "2.5%", "97.5%"],
         )
 
+        cells = _event_time_cohorts(model)
         for period in treated_periods:
             R = np.zeros(len(coefs))
-            for cohort in cohort_list:
-                cohort_pattern = rf"^(?:.+)::{period}:(?:.+)::{cohort}$"
-                match_idx = [
-                    i
-                    for i, name in enumerate(coefnames)
-                    if re.search(cohort_pattern, name)
-                ]
-                cohort_int = int(cohort.replace("cohort_dummy_", ""))
-                R[match_idx] = (
-                    weights_df.xs((cohort_int, period)).values[0]
-                    if weighting == "shares"
-                    else 1 / se[match_idx]
-                )
-
-            if weighting == "variance":
-                R /= np.sum(R)
+            for index in np.flatnonzero(cells["time"].to_numpy() == period):
+                cohort = cells["cohort"].iloc[index]
+                R[index] = weights_df.xs((cohort, period)).values[0]
 
             res_dict = _compute_lincomb_stats(
                 R=R, coefs=coefs, vcov=model.variance_covariance.vcov
@@ -432,22 +418,54 @@ def _saturated_event_study(
     xfml: str | None = None,
 ):
     covariates = f" + {xfml}" if xfml is not None else ""
-    ff = f"{outcome} ~ i(rel_time, first_treated_period, ref = -1, ref2=0){covariates} | {unit_id} + {time_id}"
-    m = feols(fml=ff, data=df, vcov={"CRV1": cluster})
-    res = m.tidy().reset_index()
-    res = res.join(
-        res["Coefficient"].str.extract(
-            r".+::(?P<time>.+):.+::(?P<cohort>.+)", expand=True
-        )
+    # Level arguments are typed like the column they omit.
+    reference = _level(-1, df["rel_time"])
+    never_treated = _level(0, df["first_treated_period"])
+    ff = (
+        f"{outcome} ~ i(rel_time, first_treated_period, omit={reference}, "
+        f"omit2={never_treated}){covariates} | {unit_id} + {time_id}"
     )
-    res["time"] = res["time"].astype(float)
+    m = feols(fml=ff, data=df, vcov={"CRV1": cluster})
+    res = m.tidy().reset_index().join(_event_time_cohorts(m))
     # create a dict with cohort specific effect curves
     res_cohort_eventtime_dict: dict[str, dict[str, pd.DataFrame | np.ndarray]] = {}
-    for cohort, res_cohort in res.groupby("cohort"):
+    for cohort, res_cohort in res.dropna(subset="cohort").groupby("cohort"):
         event_time = res_cohort["time"].to_numpy()
         res_cohort_eventtime_dict[str(cohort)] = {"est": res_cohort, "time": event_time}
 
     return m, res_cohort_eventtime_dict
+
+
+def _level(value: int, column: pd.Series) -> str:
+    """Spell a level argument with the type of the column."""
+    return repr(float(value)) if pd.api.types.is_float_dtype(column) else str(value)
+
+
+def _event_time_cohorts(model: Feols) -> pd.DataFrame:
+    """Event time and cohort of each coefficient, NaN for other regressors.
+
+    Read from the provenance of the fitted columns, aligned with `_coefnames`.
+    """
+    assert model.model.model_spec is not None
+    cells: dict[str, dict[str, Any]] = {}
+    for column in model.model.model_spec.main.columns(Role.Independent):
+        keys = {
+            contribution.factor.call.inputs[0].column: contribution.key
+            for contribution in column.contributions
+            if contribution.factor.call is not None
+        }
+        if {"rel_time", "first_treated_period"} <= keys.keys():
+            cells[column.data.name] = {
+                "time": float(keys["rel_time"]),
+                "cohort": keys["first_treated_period"],
+            }
+    return pd.DataFrame(
+        [
+            cells.get(name, {"time": np.nan, "cohort": None})
+            for name in model._coefnames
+        ],
+        columns=["time", "cohort"],
+    )
 
 
 def _test_treatment_heterogeneity(
@@ -470,12 +488,8 @@ def _test_treatment_heterogeneity(
             The chi2 test statistic of the joint null of no heterogeneity and
             its p-value.
     """
-    mmres = model.tidy().reset_index()
+    mmres = _event_time_cohorts(model)
     P = mmres.shape[0]
-    mmres[["time", "cohort"]] = mmres["Coefficient"].str.extract(
-        r".+::(?P<time>.+):.+::(?P<cohort>.+)", expand=True
-    )
-    mmres["time"] = mmres["time"].astype(float)
     # indices of coefficients that are deviations from common event study coefs
     event_study_coefs = mmres.loc[~(mmres.cohort.isna()) & (mmres.time > 0)].index
     # Method 2 (K x P) - more efficient

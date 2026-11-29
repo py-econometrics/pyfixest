@@ -49,11 +49,11 @@ class QuantregMulti:
         }
         self.multi_method = multi_method
 
-    def prepare_model_matrix(self) -> None:
+    def prepare_model_matrix(self, fitted=None) -> None:
         """Prepare the model inputs for every requested quantile."""
         # TODO: prepare once and share immutable state across quantiles.
         for quantreg in self.all_quantregs.values():
-            quantreg.prepare_model_matrix()
+            quantreg.prepare_model_matrix(fitted)
             quantreg.to_array()
             quantreg.drop_multicol_vars()
 

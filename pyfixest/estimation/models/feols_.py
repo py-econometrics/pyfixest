@@ -8,7 +8,6 @@ from importlib import import_module
 from itertools import compress
 from typing import ClassVar, Literal, cast, overload
 
-import formulaic
 import numpy as np
 import pandas as pd
 from scipy.sparse import csc_matrix, diags
@@ -18,24 +17,7 @@ from within import Effect
 from pyfixest.core.demean import Preconditioner
 from pyfixest.demeaners import LsmrDemeaner
 from pyfixest.errors import VcovTypeNotSupportedError
-from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
-from pyfixest.estimation.formula.engine import (
-    FittedRole,
-    LinearModelMatrix,
-    requires_refit_after_permutation,
-)
-from pyfixest.estimation.formula.formulaic_compat import (
-    formula_required_variables,
-    get_fixed_effect_encoding,
-    i_term_columns,
-    materialize_model_spec_with_unseen_mask,
-)
-from pyfixest.estimation.formula.linear import LinearFormula
-from pyfixest.estimation.formula.model_matrix import (
-    ModelMatrix,
-    _ModelMatrixKey,
-    create_model_matrix,
-)
+from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
 from pyfixest.estimation.internals.demean_ import DemeanCache, DemeanedData
@@ -70,6 +52,7 @@ from pyfixest.estimation.internals.model_state import (
     VcovSpec,
     WaldTest,
     WithinLinearData,
+    select_sample,
 )
 from pyfixest.estimation.internals.retention import (
     omitted_attributes,
@@ -178,8 +161,8 @@ class Feols(ResultAccessorMixin):
     model : ModelDescription
         What the model estimates: its formula, the estimation function and its
         inference distribution, the sample split, the dependent variable, the
-        absorbed fixed effects, the `i()` interaction coefficients, and the
-        formulaic model specification.
+        absorbed fixed effects, the categorical-encoding coefficients, and the
+        fitted formula design (`model_spec`).
     model_matrix : ModelMatrix
         Model frames containing the response, regressors, and other model inputs.
     within_data : WithinLinearData
@@ -190,8 +173,7 @@ class Feols(ResultAccessorMixin):
     options : EstimationOptions
         The estimation options the model was built with: the small-sample
         correction, the sample, weight, and offset options, the collinearity
-        tolerance, the solver, the demeaner, the storage policy, and the
-        formulaic context.
+        tolerance, the solver, the demeaner, and the storage policy.
     _coefnames : list
         Names of the coefficients (of the design matrix X).
     collinearity : CollinearityCheck
@@ -292,7 +274,7 @@ class Feols(ResultAccessorMixin):
 
     def __init__(
         self,
-        FixestFormula: FixestFormula | LinearFormula,
+        FixestFormula: FixestFormula,
         data: pd.DataFrame,
         *,
         options: EstimationOptions,
@@ -308,14 +290,7 @@ class Feols(ResultAccessorMixin):
             self._check_varying_slopes_support()
         self._model_name_plot = self.model.model_name
 
-        if sample_split is None:
-            pass
-        elif sample_split.value is None:
-            data = data.loc[data[sample_split.var].notnull()]
-        else:
-            data = data.loc[data[sample_split.var] == sample_split.value]
-
-        data = data.reset_index(drop=True)
+        data = select_sample(data, sample_split)
 
         self._data = data.copy() if options.copy_data else data
         self._demean_cache = DemeanCache(lookup_demeaned_data, lookup_preconditioner)
@@ -348,7 +323,7 @@ class Feols(ResultAccessorMixin):
     def _describe_model(
         self,
         *,
-        parsed_formula: FixestFormula | LinearFormula,
+        parsed_formula: FixestFormula,
         sample_split: SampleSplit | None,
     ) -> ModelDescription:
         """Describe the model this class fits, before its model matrix exists.
@@ -374,35 +349,20 @@ class Feols(ResultAccessorMixin):
             inference_dist=T_DIST,
         )
 
-    def prepare_model_matrix(self):
-        """Build and retain the canonical formula-derived estimator inputs."""
-        if isinstance(self.model.parsed_formula, LinearFormula):
-            model_matrix = LinearModelMatrix(
-                specification=self.model.parsed_formula,
-                data=self._data,
-                drop_singletons=self.options.drop_singletons,
-                drop_intercept=self.options.drop_intercept,
-                weights=self.options.weights,
-            )
-            self.model = self._describe_model(
-                parsed_formula=model_matrix.specification,
-                sample_split=self.model.sample_split,
-            )
-            self._model_name_plot = self.model.model_name
-            self._publish_model_matrix(model_matrix)
-            if model_matrix.dropped_row_index:
-                self._data.drop(
-                    index=list(model_matrix.dropped_row_index), inplace=True
-                )
-            return model_matrix
-        model_matrix = create_model_matrix(
+    def prepare_model_matrix(self, fitted=None):
+        """Build and retain the estimator inputs.
+
+        `fitted` is this model's formula as the runner materialized it together
+        with the other models of the sample; without it the formula is fitted here.
+        """
+        model_matrix = ModelMatrix(
             formula=self.model.parsed_formula,
             data=self._data,
+            fitted=fitted,
             drop_singletons=self.options.drop_singletons,
             drop_intercept=self.options.drop_intercept,
             weights=self.options.weights,
             offset=self.options.offset,
-            context=self.options.context,
         )
         self._publish_model_matrix(model_matrix)
 
@@ -422,13 +382,7 @@ class Feols(ResultAccessorMixin):
             self.model,
             depvar=model_matrix.dependent.columns[0],
             fixed_effects=_fixed_effect_names(model_matrix=model_matrix),
-            interacted_covariates=(
-                ()
-                if isinstance(model_matrix, LinearModelMatrix)
-                else tuple(
-                    i_term_columns(model_matrix.model_spec[_ModelMatrixKey.main].rhs)
-                )
-            ),
+            interacted_covariates=model_matrix.categorical_columns,
             model_spec=model_matrix.model_spec,
         )
         self._X_is_empty = independent.shape[1] == 0
@@ -1526,19 +1480,18 @@ class Feols(ResultAccessorMixin):
         Tuple[np.ndarray, np.ndarray, list[str]]
             A tuple with the dependent variable, the model matrix, and the column names.
         """
-        if self.model.has_fixef and isinstance(self.model_matrix, LinearModelMatrix):
+        if self.model.has_fixef:
             codes = self.model_matrix.fixed_effects
             assert codes is not None
             codes = codes.copy()
             labels = {}
-            fe_spec = self.model_matrix.model_spec["fe"]
-            for column, encoded in zip(codes, fe_spec.column_names, strict=True):
-                encoding = get_fixed_effect_encoding(
-                    transform_state=fe_spec.transform_state, column=encoded
-                )
+            specifications = self.model_matrix.fixed_effect_specifications
+            for column, specification in zip(codes, specifications, strict=True):
                 values = list(
                     zip(
-                        *encoding.decode(codes=codes[column].to_numpy(dtype=np.int64)),
+                        *specification.decode(
+                            codes=codes[column].to_numpy(dtype=np.int64)
+                        ),
                         strict=True,
                     )
                 )
@@ -1546,12 +1499,11 @@ class Feols(ResultAccessorMixin):
                     pd.MultiIndex.from_tuples(values), sort=True
                 )
                 labels[column] = [
-                    f"C({encoding.name})[{','.join(map(str, level))}]"
+                    f"C({specification.name})[{','.join(map(str, level))}]"
                     for level in levels
                 ]
             dummies = build_fixed_effect_dummies(
-                codes=codes,
-                formulaic_columns=codes.columns.tolist(),
+                codes=codes, columns=codes.columns.tolist()
             )
             Y = self.model_matrix.dependent.to_numpy().flatten()
             X = np.column_stack(
@@ -1565,32 +1517,6 @@ class Feols(ResultAccessorMixin):
                 for column, positions in dummies.coefficient_positions.items()
                 for code in positions.coefficient_codes
             ]
-        elif self.model.has_fixef:
-            fml_linear, fixef = self.model.formula.split("|")
-            fixef_vars = fixef.split("+")
-            fixef_vars_C = [f"C({x})" for x in fixef_vars]
-            fixef_fml = "+".join(fixef_vars_C)
-            fml_dummies = f"{fml_linear} + {fixef_fml}"
-            # output = "pandas" as Y, X need to be np.arrays for parallel processing
-            # if output = "numpy", type of Y, X is not np.ndarray but a formulaic object
-            # which cannot be pickled by joblib
-
-            Y, X = formulaic.Formula(fml_dummies).get_model_matrix(
-                self._data,
-                output=output,
-                context=FORMULAIC_TRANSFORMS | {**self.options.context},
-            )
-            xnames = X.model_spec.column_names
-            Y = Y.toarray().flatten() if output == "sparse" else Y.flatten()
-            X = csc_matrix(X) if output == "sparse" else X
-
-            # drop the covariates the fit removed as collinear
-            collinear = set(self.collinearity.dropped_coef_names)
-            if collinear:
-                keep = [i for i, name in enumerate(xnames) if name not in collinear]
-                X = X[:, keep]
-                xnames = [xnames[i] for i in keep]
-
         else:
             Y = self.within_data.response.flatten()
             X = self.within_data.design
@@ -1908,7 +1834,7 @@ class Feols(ResultAccessorMixin):
 
         require_retained(self, "fixef", "model_matrix")
 
-        fe_spec = self.model_matrix.model_spec[_ModelMatrixKey.fixed_effects]
+        specifications = self.model_matrix.fixed_effect_specifications
 
         # flatten() copies: the weighting below scales uhat in place and must
         # not touch the fitted values the GLM hook may return.
@@ -1923,7 +1849,8 @@ class Feols(ResultAccessorMixin):
         # has_fixef guarantees that the retained matrix contains FE codes.
         fixed_effect_codes = cast(pd.DataFrame, self.model_matrix.fixed_effects)
         dummies = build_fixed_effect_dummies(
-            codes=fixed_effect_codes, formulaic_columns=fe_spec.column_names
+            codes=fixed_effect_codes,
+            columns=[specification.column for specification in specifications],
         )
         D = dummies.matrix
         D_w = D
@@ -1942,7 +1869,7 @@ class Feols(ResultAccessorMixin):
             fixed_effects=build_fixed_effects(
                 alpha=alpha,
                 dummies=dummies,
-                transform_state=fe_spec.transform_state,
+                specifications=specifications,
             ),
             alpha=alpha,
             # Fixed-effect contribution per observation, in the units of Y.
@@ -2054,47 +1981,27 @@ class Feols(ResultAccessorMixin):
         else:
             newdata = _narwhals_to_pandas(newdata).reset_index(drop=True)
             n_observations = newdata.shape[0]
-            context = FORMULAIC_TRANSFORMS | {**self.options.context}
-            # Use na_action="drop" on each sub-spec separately because dependent variable
-            # may not be available in newdata, then intersect indices so a NaN in *any* variable
-            # (covariate or FE) marks the whole row as NaN in the output.
             model_spec = self.model.model_spec
             assert model_spec is not None, (
                 "predict() runs after the model matrix is built"
             )
-            rhs_spec = model_spec[_ModelMatrixKey.main].rhs
-            if isinstance(rhs_spec, FittedRole):
-                context = {}
-                X_mm = rhs_spec.get_model_matrix(newdata)
-                unseen = np.zeros(len(newdata), dtype=bool)
-            else:
-                X_mm, unseen = materialize_model_spec_with_unseen_mask(
-                    rhs_spec, newdata, context
-                )
-            valid_idx = X_mm.index.to_numpy()
-            # rows with a categorical level unseen during fitting (in C()/i()) would
-            # be silently encoded as the reference level -> drop them to NaN instead,
-            # matching how unseen fixed-effect levels are handled below.
-            valid_idx = valid_idx[~unseen[valid_idx]]
+            # A missing input, an unseen category, or an unseen fixed-effect
+            # level makes the whole row NaN.
+            design = model_spec.transform(newdata)
+            valid_idx = np.flatnonzero(design.notna().all(axis="columns").to_numpy())
             if self.model.has_fixef:
-                fe_spec = model_spec[_ModelMatrixKey.fixed_effects]
-                # na_action="ignore" keeps unseen-level rows as NaN codes
-                fe_mm = fe_spec.get_model_matrix(
-                    newdata,
-                    context=context,
-                    na_action="ignore",
-                )
-                valid_fixed_effects = fe_mm.notna().all(axis="columns").to_numpy()
-                valid_idx = valid_idx[valid_fixed_effects[valid_idx]]
                 if not hasattr(self, "fixef_estimates"):
                     require_retained(self, "predict", "_data")
                     self.fixef(atol, btol)
                 fe_hat = sum_fixed_effects(
-                    codes=fe_mm.loc[valid_idx],
+                    codes=design.loc[
+                        valid_idx,
+                        [effect.column for effect in model_spec.fixed_effects],
+                    ],
                     fixed_effects=self.fixef_estimates.fixed_effects,
                 )
 
-            X_coef = X_mm.loc[valid_idx, self._coefnames].to_numpy()
+            X_coef = design.loc[valid_idx, self._coefnames].to_numpy()
             y_hat = np.full(n_observations, np.nan)
             y_hat[valid_idx] = X_coef @ self._beta_hat
             if self.model.has_fixef:
@@ -2103,19 +2010,7 @@ class Feols(ResultAccessorMixin):
             X = np.full((n_observations, X_coef.shape[1]), np.nan)
             X[valid_idx] = X_coef
             if self.options.offset is not None:
-                offset_mm = model_spec[_ModelMatrixKey.offset].get_model_matrix(
-                    newdata,
-                    context=context,
-                    na_action="drop",
-                    output="pandas",
-                )
-                if not offset_mm.index.equals(newdata.index):
-                    raise ValueError(
-                        f"Offset expression '{self.options.offset}' evaluates to missing "
-                        "values in `newdata`."
-                    )
-
-                y_hat += offset_mm.iloc[:, 0].to_numpy()
+                y_hat += design[model_spec.offset_column].to_numpy()
 
         if se_fit or interval == "prediction":
             prediction_df = _compute_prediction_error(
@@ -2303,21 +2198,8 @@ class Feols(ResultAccessorMixin):
         # The fast solver replaces only the bare treatment column. Formula
         # refits must rebuild interactions, transforms, and a response that
         # depends on the assignment.
-        parsed_formula = self.model.parsed_formula
-        if isinstance(parsed_formula, LinearFormula):
-            assert self.model.model_spec is not None
-            requires_refit = requires_refit_after_permutation(
-                self.model.model_spec, resampvar_
-            )
-        else:
-            other_terms = formulaic.formula.SimpleFormula(
-                [term for term in parsed_formula.exogenous if term != resampvar_]
-            )
-            requires_refit = resampvar_ in formula_required_variables(other_terms)
-            requires_refit |= resampvar_ in formula_required_variables(
-                parsed_formula.dependent
-            )
-        if requires_refit:
+        assert self.model.model_spec is not None
+        if self.model.model_spec.requires_refit_after_permutation(resampvar_):
             choose_algorithm = "slow"
 
         if choose_algorithm == "slow" or not self._closed_form_ols:

@@ -118,9 +118,9 @@ class Feglm(Feols):
             inference_dist=self._family.inference_dist,
         )
 
-    def prepare_model_matrix(self) -> ModelMatrix:
+    def prepare_model_matrix(self, fitted=None) -> ModelMatrix:
         "Prepare model inputs for estimation."
-        model_matrix = super().prepare_model_matrix()
+        model_matrix = super().prepare_model_matrix(fitted)
 
         # check for separation
         na_separation: list[int] = []

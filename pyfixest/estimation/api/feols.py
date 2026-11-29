@@ -11,7 +11,6 @@ from pyfixest.estimation.api.utils import (
 )
 from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
-from pyfixest.estimation.formula.linear import LinearFormula
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demeaner_options import (
     _resolve_demeaner,
@@ -28,7 +27,7 @@ from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.plan_ import plan_formulas
 from pyfixest.estimation.runner import run_estimation
 from pyfixest.utils.dev_utils import DataFrameType
-from pyfixest.utils.utils import Ssc, capture_context
+from pyfixest.utils.utils import Ssc
 
 
 def feols(
@@ -49,7 +48,6 @@ def feols(
     demeaner: AnyDemeaner | None = None,
     use_compression: bool = False,
     reps: int = 100,
-    context: int | Mapping[str, Any] | None = None,
     seed: int | None = None,
     split: str | None = None,
     fsplit: str | None = None,
@@ -68,8 +66,7 @@ def feols(
         from the fixed effects; instruments go into a "[endogenous ~ instruments]"
         block on the right-hand side. Special syntax includes stepwise regressions,
         cumulative stepwise regression, multiple dependent variables via sw(),
-        interactions (X1:X2), and interacted fixed effects (fe1:fe2).
-        The formula engine does not yet support i().
+        interactions (X1:X2, i(f1, X1)), and interacted fixed effects (fe1:fe2).
 
     data : DataFrameType
         A pandas or polars dataframe containing the variables in the formula.
@@ -164,11 +161,6 @@ def feols(
 
     reps: int
         Deprecated legacy argument for compressed regression bootstrap inference.
-
-    context : None
-        Formula context is no longer supported by OLS or IV. Supplying this
-        argument raises NotImplementedError. Create transformed columns in
-        data before estimation instead.
 
     seed: Optional[int]
         Deprecated legacy argument for compressed regression bootstrap inference.
@@ -326,12 +318,12 @@ def feols(
 
     As in `fixest`, the arguments of a multiple estimation operator may span
     several lines, for example in a triple-quoted string with one argument per
-    line, and a space may separate the operator from its parenthesis, as in
-    `csw (X1, X2)`:
+    line. Unlike `fixest`, no space may separate the operator from its
+    parenthesis: `csw (X1, X2)` is a syntax error.
 
     ```{python}
     fml = '''
-    Y ~ csw (
+    Y ~ csw(
         X1,
         X2
     )
@@ -399,11 +391,17 @@ def feols(
     pf.etable([fit_iv.first_stage.model, fit_iv])
     ```
 
-    OLS and IV use the Rust `formula` engine. Its built-in transforms include
-    `log`, `sqrt`, `exp`, `add`, `sub`, `mul`, `div`, `C`, and `poly`.
-    Use `C(group, reference=0)` to choose a categorical reference explicitly.
-    Python expressions, custom context, and `i()` are not
-    supported on this path. Precompute other transformations in `data`.
+    Formulas are evaluated by the Rust `formula` engine. Its built-in transforms
+    are `log`, `sqrt`, `exp`, `add`, `sub`, `mul`, `div`, `pow`, `center`,
+    `scale`, `C`, `poly`, and `i`. Use `C(f1, omit=0.0)` or
+    `i(f1, X1, omit=0.0)` to choose the omitted level. Level values are typed
+    like the column: `f1` holds floats, so its levels are written `0.0`, not `0`.
+    Python expressions are not evaluated: precompute other transformations in
+    `data`.
+
+    ```{python}
+    pf.feols("Y ~ log(add(X2, 10)) + i(f1, X1, omit=0.0)", data).coef().head()
+    ```
 
     After fitting a model via `feols()`, you can use the `predict()` method to
     get the predicted values:
@@ -485,65 +483,8 @@ def feols(
     fit_D.ccv(treatment = "D", cluster = "group_id")
     ```
     """
-    return _feols(
-        fml=fml,
-        data=data,
-        vcov=vcov,
-        vcov_kwargs=vcov_kwargs,
-        weights=weights,
-        ssc=ssc,
-        fixef_rm=fixef_rm,
-        collin_tol=collin_tol,
-        drop_intercept=drop_intercept,
-        copy_data=copy_data,
-        store_data=store_data,
-        lean=lean,
-        weights_type=weights_type,
-        solver=solver,
-        demeaner=demeaner,
-        use_compression=use_compression,
-        reps=reps,
-        context=context,
-        seed=seed,
-        split=split,
-        fsplit=fsplit,
-    )
-
-
-def _feols(
-    fml: str,
-    data: DataFrameType,
-    vcov: VcovTypeOptions | dict[str, str] | None = None,
-    vcov_kwargs: dict[str, str | int] | None = None,
-    weights: str | None = None,
-    ssc: Ssc | Mapping[str, Any] | None = None,
-    fixef_rm: FixedRmOptions = "singleton",
-    collin_tol: float = 1e-09,
-    drop_intercept: bool = False,
-    copy_data: bool = True,
-    store_data: bool = True,
-    lean: bool = False,
-    weights_type: WeightsTypeOptions = "aweights",
-    solver: SolverOptions = "scipy.linalg.solve",
-    demeaner: AnyDemeaner | None = None,
-    use_compression: bool = False,
-    reps: int = 100,
-    context: int | Mapping[str, Any] | None = None,
-    seed: int | None = None,
-    split: str | None = None,
-    fsplit: str | None = None,
-    *,
-    _formulaic: bool = False,
-) -> Feols | FixestMulti:
-    """Run linear estimation with the parser selected by its entry point."""
     ssc = _resolve_ssc(ssc)
     vcov_spec = _resolve_vcov(vcov, vcov_kwargs)
-    if context is not None and not _formulaic:
-        raise NotImplementedError(
-            "feols() uses the formula engine, which does not support context. "
-            "Add transformed variables to data before estimation."
-        )
-    context = {} if context is None else capture_context(context)
     demeaner = _resolve_demeaner(demeaner)
     _warn_if_experimental_torch_demeaner(demeaner)
 
@@ -589,12 +530,11 @@ def _feols(
         store_data=store_data,
         copy_data=copy_data,
         lean=lean,
-        context=context,
     )
     config = EstimationConfig(
         method="feols",
         data=data,
-        formulas=tuple(Formula.parse(fml) if _formulaic else LinearFormula.parse(fml)),
+        formulas=tuple(Formula.parse(fml)),
         options=options,
         vcov=vcov_spec,
         split=split,
@@ -603,10 +543,3 @@ def _feols(
 
     plan = plan_formulas(config)
     return run_estimation(config, plan, apply_retention=True)
-
-
-def _feols_formulaic(
-    fml: str, data: DataFrameType, **kwargs: Any
-) -> Feols | FixestMulti:
-    """Keep internal DiD fits on their existing engine during the linear port."""
-    return _feols(fml, data, _formulaic=True, **kwargs)

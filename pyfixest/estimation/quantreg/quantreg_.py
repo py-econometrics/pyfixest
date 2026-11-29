@@ -182,9 +182,9 @@ class Quantreg(Feols):
     def _check_varying_slopes_support(self) -> None:
         """Defer to the rejection of every fixed effect in `prepare_model_matrix`."""
 
-    def prepare_model_matrix(self):
+    def prepare_model_matrix(self, fitted=None):
         "Prepare model inputs for estimation."
-        super().prepare_model_matrix()
+        super().prepare_model_matrix(fitted)
 
         if self.model_matrix.fixed_effects is not None:
             raise NotImplementedError(
