@@ -71,7 +71,9 @@ Coefficient and model labels come from the engine: ``C(f)[`a`]`` for `C()`,
 the categorical factor first in an interaction, backticks kept on quoted
 column names, and model names such as `Y ~ X1 - 1 | f1`. `iplot()` plots every
 categorical encoding. `fit.model.model_spec` is a `FittedDesign`, and
-`fit.model.parsed_formula` holds the engine's canonical formula text.
+`fit.model.parsed_formula` holds the engine's canonical formula text. The
+frames of `fit.model_matrix` are Polars DataFrames; `fit.model_matrix.rows`
+gives their row positions in the input data and `to_pandas()` a pandas copy.
 
 Invalid Wald-test restrictions raise the intended `ValueError` with NumPy 1.25.
 

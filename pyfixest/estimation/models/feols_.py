@@ -119,7 +119,9 @@ def _fixed_effect_counts(model_matrix: ModelMatrix) -> FixedEffectCounts:
     fixed_effects = model_matrix.fixed_effects
     if fixed_effects is None:
         return FixedEffectCounts()
-    n_levels_by_fe = tuple(int(size) for size in fixed_effects.nunique(axis=0))
+    n_levels_by_fe = tuple(
+        fixed_effects[name].n_unique() for name in fixed_effects.columns
+    )
     specifications = model_matrix.fixed_effect_specifications
     return FixedEffectCounts(
         n_levels_by_fe=n_levels_by_fe,
@@ -387,7 +389,7 @@ class Feols(ResultAccessorMixin):
         )
         self._X_is_empty = independent.shape[1] == 0
 
-        self._coefnames = independent.columns.tolist()
+        self._coefnames = list(independent.columns)
 
         self.fixef_counts = _fixed_effect_counts(model_matrix=model_matrix)
 
@@ -419,7 +421,7 @@ class Feols(ResultAccessorMixin):
         # `weights_type` is validated at the API boundary (estimation/api/utils.py).
         weights_type = cast(WeightsTypeOptions, self.options.weights_type)
         return ObservationWeights.from_values(
-            weights.to_numpy().reshape(-1),
+            weights.to_numpy(writable=True).reshape(-1),
             weights_type=weights_type,
         )
 
@@ -443,10 +445,8 @@ class Feols(ResultAccessorMixin):
         The returned arrays are in the units of the data; they are not
         multiplied by square-root weights.
         """
-        response_frame = self.model_matrix.dependent
-        design_frame = self.model_matrix.independent
-        response = response_frame.to_numpy(dtype=np.float64)
-        design = design_frame.to_numpy(dtype=np.float64)
+        response = self.model_matrix.to_numpy("dependent")
+        design = self.model_matrix.to_numpy("independent")
 
         fixed_effects = self.model_matrix.fixed_effects
         if fixed_effects is not None:
@@ -735,7 +735,9 @@ class Feols(ResultAccessorMixin):
                 fixef=tuple(compress(self.model.fixed_effects, has_intercept)),
                 fe=None
                 if fixed_effects is None
-                else fixed_effects.loc[:, list(has_intercept)],
+                else fixed_effects.select(
+                    compress(fixed_effects.columns, has_intercept)
+                ).to_numpy(),
                 n_levels_by_fe=tuple(
                     compress(self.fixef_counts.n_levels_by_fe, has_intercept)
                 ),
@@ -1481,9 +1483,9 @@ class Feols(ResultAccessorMixin):
             A tuple with the dependent variable, the model matrix, and the column names.
         """
         if self.model.has_fixef:
-            codes = self.model_matrix.fixed_effects
-            assert codes is not None
-            codes = codes.copy()
+            fixed_effects = self.model_matrix.fixed_effects
+            assert fixed_effects is not None
+            codes = fixed_effects.to_pandas()
             labels = {}
             specifications = self.model_matrix.fixed_effect_specifications
             for column, specification in zip(codes, specifications, strict=True):
@@ -1508,7 +1510,7 @@ class Feols(ResultAccessorMixin):
             Y = self.model_matrix.dependent.to_numpy().flatten()
             X = np.column_stack(
                 [
-                    self.model_matrix.independent[self._coefnames],
+                    self.model_matrix.independent[self._coefnames].to_numpy(),
                     dummies.matrix.toarray(),
                 ]
             )
@@ -1847,7 +1849,9 @@ class Feols(ResultAccessorMixin):
         # Recover from retained codes, omitting the first observed level of
         # the second and subsequent FEs under treatment normalization.
         # has_fixef guarantees that the retained matrix contains FE codes.
-        fixed_effect_codes = cast(pd.DataFrame, self.model_matrix.fixed_effects)
+        fixed_effects = self.model_matrix.fixed_effects
+        assert fixed_effects is not None
+        fixed_effect_codes = fixed_effects.to_pandas()
         dummies = build_fixed_effect_dummies(
             codes=fixed_effect_codes,
             columns=[specification.column for specification in specifications],
@@ -2238,7 +2242,8 @@ class Feols(ResultAccessorMixin):
                 else self.observation_weights.values
             )
             # encoded fixed effects also cover interactions and expressions
-            fval_df = self.model_matrix.fixed_effects
+            fixed_effects = self.model_matrix.fixed_effects
+            fval_df = None if fixed_effects is None else fixed_effects.to_pandas()
             D = self._data[resampvar_].to_numpy()
 
             ri_stats = _get_ritest_stats_fast(

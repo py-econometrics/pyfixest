@@ -167,8 +167,8 @@ class Quantreg(Feols):
 
     def to_array(self):
         "Publish quantile-regression arrays from the formula state."
-        response = self.model_matrix.dependent.to_numpy(dtype=np.float64)
-        design = self.model_matrix.independent.to_numpy(dtype=np.float64)
+        response = self.model_matrix.to_numpy("dependent")
+        design = self.model_matrix.to_numpy("independent")
         self.within_data = WithinLinearData(response=response, design=design)
 
     def drop_multicol_vars(self):

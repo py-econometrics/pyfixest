@@ -32,6 +32,22 @@ def split_top_level(source: str, separator: str) -> list[str]:
     return parts
 
 
+# A quoted name, or an identifier.
+_NAME = re.compile(r"`((?:``|[^`])*)`|[^\W\d]\w*")
+
+
+def mentioned_names(source: str) -> set[str]:
+    """Return every name in formula text that can refer to a data column.
+
+    The set also holds function names and words inside string arguments; it
+    only has to contain each column the formula reads.
+    """
+    return {
+        match.group() if match.group(1) is None else match.group(1).replace("``", "`")
+        for match in _NAME.finditer(source)
+    }
+
+
 def _has_bracket(source: str) -> bool:
     """Whether a `[` occurs outside quotes, strings, and call arguments.
 

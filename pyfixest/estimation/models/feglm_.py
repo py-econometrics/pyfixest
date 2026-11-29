@@ -132,15 +132,15 @@ class Feglm(Feols):
             and self.options.separation_check  # not an empty list
         ):
             na_separation = check_for_separation(
-                Y=model_matrix.dependent,
-                X=model_matrix.independent,
-                fe=model_matrix.fixed_effects.loc[
-                    :,
-                    [
-                        spec.intercept
+                Y=model_matrix.to_pandas(model_matrix.dependent),
+                X=model_matrix.to_pandas(model_matrix.independent),
+                fe=model_matrix.to_pandas(
+                    model_matrix.fixed_effects.select(
+                        spec.name
                         for spec in model_matrix.fixed_effect_specifications
-                    ],
-                ],
+                        if spec.intercept
+                    )
+                ),
                 effects=self._fixed_effects_for_demeaning(),
                 outcome_bounds=self._family.outcome_bounds,
                 demeaner=self.options.demeaner,
@@ -174,8 +174,8 @@ class Feglm(Feols):
     def get_fit(self) -> None:
         "Fit the GLM via IRLS and write results onto self.* attributes."
         model_matrix = self.model_matrix
-        response = model_matrix.dependent.to_numpy()
-        design = model_matrix.independent.to_numpy()
+        response = model_matrix.to_numpy("dependent")
+        design = model_matrix.to_numpy("independent")
         fixed_effect_frame = model_matrix.fixed_effects
         offset_frame = model_matrix.offset
         fixed_effects = (

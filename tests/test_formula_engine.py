@@ -4,6 +4,7 @@ import formula
 import numpy as np
 import pandas as pd
 import polars as pl
+import polars.testing
 import pytest
 
 import pyfixest as pf
@@ -119,10 +120,10 @@ def test_iv_stage_intercepts_survive_normalization(data, source):
         fit.coef(), replay.coef(), atol=1e-10, err_msg="IV formula replay"
     )
     # The first stage lists the excluded instruments first.
-    pd.testing.assert_frame_equal(
+    pl.testing.assert_frame_equal(
         fit.first_stage.model.model_matrix.independent,
         fit.model_matrix.instruments,
-        check_like=True,
+        check_column_order=False,
     )
 
 

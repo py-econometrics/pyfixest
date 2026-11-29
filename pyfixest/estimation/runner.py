@@ -95,9 +95,13 @@ def run_estimation(
         if spec.sample_split != prev_split:
             # One engine pass materializes every model of this sample, so
             # terms that several models share are built once.
-            fitted = fit_formulas(
-                config.formulas, select_sample(data, spec.sample_split)
+            # An unsplit sample is `data` itself, which is only read here.
+            sample = (
+                data
+                if spec.sample_split is None
+                else select_sample(data, spec.sample_split)
             )
+            fitted = fit_formulas(config.formulas, sample)
             prev_split = spec.sample_split
         if spec.cache_key != prev_cache_key:
             lookup_demeaned_data = {}

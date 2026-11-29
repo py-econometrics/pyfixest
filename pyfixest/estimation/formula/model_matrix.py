@@ -12,18 +12,24 @@ import copy
 import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 from typing import Literal
 
 import formula as engine
 import numpy as np
 import pandas as pd
 import polars as pl
+import polars.selectors as cs
 from numpy.typing import NDArray
 from within import Effect
 
 from pyfixest.core.detect_singletons import detect_singletons
 from pyfixest.errors import FormulaSyntaxError, IVIdentificationError
-from pyfixest.estimation.formula.parse import Formula, split_top_level
+from pyfixest.estimation.formula.parse import (
+    Formula,
+    mentioned_names,
+    split_top_level,
+)
 from pyfixest.estimation.internals.literals import DropStageOptions
 from pyfixest.estimation.internals.model_state import DroppedRowCounts
 
@@ -31,9 +37,27 @@ Role = engine.Role
 INTERCEPT = "Intercept"
 
 
-def to_polars(data: pd.DataFrame) -> pl.DataFrame:
-    """Hand pandas input to the engine without its index."""
-    return pl.from_pandas(data, include_index=False)
+def to_polars(data: pd.DataFrame, *sources: str) -> pl.DataFrame:
+    """Hand the columns that the formulas mention to the engine.
+
+    Other columns are neither converted nor required to be convertible.
+    """
+    names = set().union(*(mentioned_names(source) for source in sources))
+    return pl.DataFrame(
+        [pl.from_pandas(data[name]) for name in data.columns if name in names]
+    )
+
+
+def _valid_rows(frame: pl.DataFrame) -> NDArray[np.bool_]:
+    """Mark the rows without a null or a non-finite value.
+
+    The engine leaves a null where an input is missing or a level is unseen,
+    and keeps every row. One expression checks all columns in parallel.
+    """
+    if not frame.width:
+        return np.ones(frame.height, dtype=bool)
+    is_valid = pl.all_horizontal(pl.all().is_not_null(), cs.float().is_finite())
+    return frame.select(is_valid).to_series().to_numpy()
 
 
 def _to_pandas(frame: pl.DataFrame) -> pd.DataFrame:
@@ -89,7 +113,7 @@ def _input_names(factor: engine.Factor) -> set[str]:
     return set().union(*(_input_names(item) for item in factor.call.inputs))
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class FixedEffectSpecification:
     """One absorbed term and the levels its group codes stand for.
 
@@ -103,16 +127,25 @@ class FixedEffectSpecification:
         Whether every level has its own intercept.
     slopes : tuple[str, ...]
         Names of the engine's loading columns, one per varying slope.
-    levels : pd.DataFrame
-        Original grouping values, one column per grouping variable, indexed
-        by group code.
+    encoding : formula.FixedEffectEncoding
+        The engine's fitted mapping between group codes and grouping values.
     """
 
     name: str
     column: str
     intercept: bool
     slopes: tuple[str, ...]
-    levels: pd.DataFrame
+    encoding: engine.FixedEffectEncoding = field(repr=False, compare=False)
+
+    @cached_property
+    def levels(self) -> pd.DataFrame:
+        """Original grouping values, one column per variable, indexed by group code.
+
+        Built on first use: only `fixef()` and prediction decode group codes.
+        """
+        levels = self.encoding.levels.to_pandas()
+        levels.index = self.encoding.codes.to_series().to_numpy()
+        return levels
 
     @property
     def n_codes(self) -> int:
@@ -162,25 +195,25 @@ class FittedDesign:
         missing input, an unseen category, or an unseen fixed-effect level is
         NaN in every column.
         """
-        native = to_polars(data)
-        frames: list[pd.DataFrame] = []
-        valid = np.ones(len(data), dtype=bool)
+        sources = [self.main.formula]
+        if self.offset is not None:
+            sources.append(self.offset.formula)
+        native = to_polars(data, *sources)
+        frames: list[pl.DataFrame] = []
         if self._predictor_roles:
             predictors = self.main.select(list(self._predictor_roles)).transform(native)
-            frames.append(_to_pandas(predictors.frame()))
+            frames.append(predictors.frame())
             for child in _children(predictors):
-                frames.append(_to_pandas(child.select(Role.Dependent).frame()))
-            valid &= predictors.is_valid().to_numpy()
+                frames.append(child.select(Role.Dependent).frame())
         if self.offset is not None:
-            offset = self.offset.transform(native)
-            frames.append(_to_pandas(offset.frame()))
-            valid &= offset.is_valid().to_numpy()
-        result = pd.concat(frames, axis=1) if frames else pd.DataFrame()
-        result = result.loc[:, ~result.columns.duplicated()].rename(
-            columns=_intercept_renames(self.main)
-        )
+            frames.append(self.offset.transform(native).frame())
+        columns = {
+            column.name: column for frame in frames for column in frame.get_columns()
+        }
+        frame = pl.DataFrame(list(columns.values()))
+        result = _to_pandas(frame).rename(columns=_intercept_renames(self.main))
         result.index = data.index
-        result.loc[~valid] = np.nan
+        result.loc[~_valid_rows(frame)] = np.nan
         return result
 
     def requires_refit_after_permutation(self, variable: str) -> bool:
@@ -216,7 +249,8 @@ def fit_formulas(
     The engine builds each distinct term once and shares its columns across
     the models that use it.
     """
-    fits = engine.parse([formula.source for formula in formulas]).fit(to_polars(data))
+    sources = [formula.source for formula in formulas]
+    fits = engine.parse(sources).fit(to_polars(data, *sources))
     if len(fits) != len(formulas):
         raise ValueError("The formulas of one estimation must be distinct.")
     return {formula: fits[position] for position, formula in enumerate(formulas)}
@@ -236,7 +270,9 @@ class ModelMatrix:
     Estimator inputs of one model, materialized by the `formula` engine.
 
     Obtain this component from `fit.model_matrix`. Its properties expose the
-    model frames as pandas DataFrames on the rows of the estimation sample.
+    model frames as Polars DataFrames on the rows of the estimation sample;
+    `rows` gives their positions in the input data and `to_pandas()` returns a
+    frame as pandas on those positions.
     See the [formula syntax tutorial](/tutorials/formula-syntax.qmd).
 
     Parameters
@@ -346,36 +382,32 @@ class ModelMatrix:
             loadings = effect.loadings.get_columns()
             for column in (effect.codes, *loadings):
                 series[column.name] = column
-            encoding = effect.encoding
-            levels = encoding.levels.to_pandas()
-            levels.index = encoding.codes.to_series().to_numpy()
             specifications.append(
                 FixedEffectSpecification(
                     name=name,
                     column=effect.codes.name,
                     intercept=effect.intercept,
                     slopes=tuple(column.name for column in loadings),
-                    levels=levels,
+                    encoding=effect.encoding,
                 )
             )
         self._fixed_effect_specifications = tuple(specifications)
 
-        valid = main.is_valid().to_numpy()
         fitted_offset = None
         self._offset: list[str] | None = None
         if offset is not None:
-            fitted_offset = engine.parse(f"{offset} - 1").fit(to_polars(data))[0]
+            fitted_offset = engine.parse(f"{offset} - 1").fit(to_polars(data, offset))[
+                0
+            ]
             columns = _columns(fitted_offset, Role.Independent)
             if len(columns) != 1 or _is_categorical(columns[0]):
                 raise ValueError("The offset must evaluate to one numeric column.")
             self._offset = collect(columns)
-            valid &= fitted_offset.is_valid().to_numpy()
         self._weights: list[str] | None = None
         if weights is not None:
             values = _get_weights(data, weights)
             series[weights] = pl.Series(weights, values.to_numpy(dtype=float))
             self._weights = [weights]
-            valid &= values.notna().to_numpy()
 
         self._model_spec = FittedDesign(
             main=main,
@@ -390,9 +422,17 @@ class ModelMatrix:
                 if present
             ),
         )
-        self._data = _to_pandas(pl.DataFrame(list(series.values())).filter(valid))
+        frame = pl.DataFrame(list(series.values()))
+        valid = _valid_rows(frame)
+        if not valid.all():
+            frame = frame.filter(valid)
+        # Estimators read float designs and signed group codes.
+        codes = [spec.column for spec in specifications]
+        self._data = frame.with_columns(
+            pl.exclude(codes).cast(pl.Float64), pl.col(codes).cast(pl.Int32)
+        )
         # Rows are identified by their position in the input data.
-        self._data.index = np.flatnonzero(valid)
+        self._rows = np.flatnonzero(valid)
         self._dropped_row_index = frozenset(np.flatnonzero(~valid).tolist())
         self._dropped_by_stage = DroppedRowCounts(missing=int((~valid).sum()))
         self._process(drop_singletons=drop_singletons)
@@ -400,18 +440,15 @@ class ModelMatrix:
     def _process(self, drop_singletons: bool) -> None:
         if self._weights is not None:
             # fixest drops zero-weight rows before removing singletons
-            is_zero_weight = (self._data[self._weights].to_numpy() == 0).any(axis=1)
+            is_zero_weight = (self._data[self._weights[0]] == 0).to_numpy()
             self._drop(is_zero_weight, "rows with zero weight", stage="zero_weight")
-        codes = [spec.column for spec in self._fixed_effect_specifications]
-        if codes:
-            self._data[codes] = self._data[codes].astype("int32")
         # Singleton detection only for fixed effects with group intercepts.
         intercepts = [
             spec.column for spec in self._fixed_effect_specifications if spec.intercept
         ]
         if drop_singletons and intercepts:
             self._drop(
-                detect_singletons(self._data[intercepts].to_numpy()),
+                detect_singletons(self._data.select(intercepts).to_numpy()),
                 "singleton fixed effect(s)",
                 stage="singleton",
             )
@@ -427,13 +464,14 @@ class ModelMatrix:
         if not n_dropped:
             return
         self._dropped_row_index = self._dropped_row_index.union(
-            self._data.index[is_dropped].tolist()
+            self._rows[is_dropped].tolist()
         )
         counts = self._dropped_by_stage
         self._dropped_by_stage = replace(
             counts, **{stage: getattr(counts, stage) + n_dropped}
         )
-        self._data = self._data.loc[~is_dropped]
+        self._data = self._data.filter(~is_dropped)
+        self._rows = self._rows[~is_dropped]
         warnings.warn(f"{n_dropped} {reason} dropped from the model.")
 
     def without_rows(self, rows: list[int], *, stage: DropStageOptions) -> ModelMatrix:
@@ -443,60 +481,85 @@ class ModelMatrix:
         """
         if not rows:
             return self
+        is_dropped = np.isin(self._rows, rows)
         filtered = copy.copy(self)
-        filtered._data = self._data.drop(index=rows)
+        filtered._data = self._data.filter(~is_dropped)
+        filtered._rows = self._rows[~is_dropped]
         filtered._dropped_row_index = self._dropped_row_index.union(rows)
         counts = self._dropped_by_stage
         filtered._dropped_by_stage = replace(
-            counts,
-            **{stage: getattr(counts, stage) + len(self._data) - len(filtered._data)},
+            counts, **{stage: getattr(counts, stage) + int(is_dropped.sum())}
         )
         return filtered
 
-    def _frame(self, columns: list[str] | None) -> pd.DataFrame | None:
-        return None if columns is None else self._data.loc[:, columns]
+    def _frame(self, columns: list[str] | None) -> pl.DataFrame | None:
+        return None if columns is None else self._data.select(columns)
 
     @property
-    def dependent(self) -> pd.DataFrame:
+    def rows(self) -> NDArray[np.intp]:
+        """Positions in the input data of the rows in the estimation sample."""
+        return self._rows
+
+    def to_pandas(self, frame: pl.DataFrame) -> pd.DataFrame:
+        """Return one of this matrix's frames as pandas, indexed by `rows`."""
+        return frame.to_pandas().set_axis(self._rows, axis="index")
+
+    def to_numpy(
+        self,
+        role: Literal["dependent", "independent", "endogenous", "instruments"],
+    ) -> NDArray[np.float64]:
+        """Return one frame as a writable `(n_rows, n_columns)` float array.
+
+        A frame without columns keeps its rows, which a Polars frame cannot.
+        """
+        columns = getattr(self, f"_{role}")
+        if not columns:
+            return np.empty((self.n_rows, 0))
+        # Column-major, as the demeaner reads it; copied only if Polars
+        # returns a read-only view of its own buffer.
+        return np.require(
+            self._data.select(columns).to_numpy(order="fortran"),
+            requirements=["F_CONTIGUOUS", "WRITEABLE"],
+        )
+
+    @property
+    def dependent(self) -> pl.DataFrame:
         """The dependent variable."""
-        return self._data.loc[:, self._dependent]
+        return self._data.select(self._dependent)
 
     @property
-    def independent(self) -> pd.DataFrame:
+    def independent(self) -> pl.DataFrame:
         """The regressors of the main equation, endogenous regressor included."""
-        return self._data.loc[:, self._independent]
+        return self._data.select(self._independent)
 
     @property
-    def endogenous(self) -> pd.DataFrame | None:
+    def endogenous(self) -> pl.DataFrame | None:
         """The endogenous regressor, or None without an IV block."""
         return self._frame(self._endogenous)
 
     @property
-    def instruments(self) -> pd.DataFrame | None:
+    def instruments(self) -> pl.DataFrame | None:
         """Included and excluded instruments, or None without an IV block."""
         return self._frame(self._instruments)
 
     @property
-    def weights(self) -> pd.DataFrame | None:
+    def weights(self) -> pl.DataFrame | None:
         """The observation weights, or None."""
         return self._frame(self._weights)
 
     @property
-    def offset(self) -> pd.DataFrame | None:
+    def offset(self) -> pl.DataFrame | None:
         """The evaluated GLM offset, or None."""
         return self._frame(self._offset)
 
     @property
-    def fixed_effects(self) -> pd.DataFrame | None:
+    def fixed_effects(self) -> pl.DataFrame | None:
         """Integer group codes, one column per absorbed term, or None."""
         if not self._fixed_effect_specifications:
             return None
-        return self._data.loc[
-            :, [spec.column for spec in self._fixed_effect_specifications]
-        ].rename(
-            columns={
-                spec.column: spec.name for spec in self._fixed_effect_specifications
-            }
+        return self._data.select(
+            pl.col(spec.column).alias(spec.name)
+            for spec in self._fixed_effect_specifications
         )
 
     @property
@@ -511,11 +574,10 @@ class ModelMatrix:
             return None
         return [
             Effect(
-                levels=np.ascontiguousarray(self._data[spec.column], dtype=np.uint32),
+                levels=self._data[spec.column].to_numpy().astype(np.uint32),
                 intercept=spec.intercept,
                 slopes=[
-                    np.ascontiguousarray(self._data[slope], dtype=np.float64)
-                    for slope in spec.slopes
+                    self._data[slope].to_numpy(writable=True) for slope in spec.slopes
                 ],
             )
             for spec in self._fixed_effect_specifications
@@ -545,7 +607,7 @@ class ModelMatrix:
     @property
     def n_rows(self) -> int:
         """Number of rows kept after every filtering stage."""
-        return len(self._data)
+        return self._data.height
 
     @property
     def dropped_row_index(self) -> frozenset[int]:

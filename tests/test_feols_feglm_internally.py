@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import polars as pl
 import pytest
 from scipy.stats import norm
 
@@ -75,9 +76,9 @@ def test_glm_keeps_formula_observation_and_working_domains_distinct(family):
         iwls_tol=1e-10,
     )
 
-    assert isinstance(fit.model_matrix.dependent, pd.DataFrame)
-    assert isinstance(fit.model_matrix.independent, pd.DataFrame)
-    assert isinstance(fit.model_matrix.fixed_effects, pd.DataFrame)
+    assert isinstance(fit.model_matrix.dependent, pl.DataFrame)
+    assert isinstance(fit.model_matrix.independent, pl.DataFrame)
+    assert isinstance(fit.model_matrix.fixed_effects, pl.DataFrame)
     np.testing.assert_allclose(fit.observation_weights.values, observation_weights)
 
     working = fit.working_state

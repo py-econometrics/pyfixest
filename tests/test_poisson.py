@@ -154,8 +154,8 @@ def test_separation_preserves_response_and_auxiliary_columns(lhs):
     expected = pf.fepois("Y ~ X - 1 | fe", data=data, separation_check=["ir"])
     fit = pf.fepois(f"{lhs} ~ X - 1 | fe", data=data, separation_check=["ir"])
     retained_rows = [2, 3, 4, 5, 6, 7]
-    assert fit.model_matrix.dependent.index.tolist() == retained_rows
-    assert expected.model_matrix.dependent.index.tolist() == retained_rows
+    assert fit.model_matrix.rows.tolist() == retained_rows
+    assert expected.model_matrix.rows.tolist() == retained_rows
     # Scaling a Poisson response shifts the FE intercepts, leaving its slope.
     np.testing.assert_allclose(fit.coef(), expected.coef(), rtol=1e-6, atol=1e-8)
     pd.testing.assert_frame_equal(data, original)

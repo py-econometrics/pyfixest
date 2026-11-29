@@ -173,7 +173,7 @@ class Feiv(Feols):
     def _publish_model_matrix(self, model_matrix):
         """Publish the base model-matrix state plus the instrument names."""
         super()._publish_model_matrix(model_matrix)
-        self._coefnames_z: list[str] = model_matrix.instruments.columns.tolist()
+        self._coefnames_z: list[str] = list(model_matrix.instruments.columns)
 
     def _describe_model(self, **kwargs: Any) -> ModelDescription:
         """Describe the second stage of an instrumental-variable fit."""
@@ -182,12 +182,8 @@ class Feiv(Feols):
     def _demean(self) -> WithinIvData:
         """Return second-stage and full instrument arrays on within scale."""
         linear_data = super()._demean()
-        endogenous_frame = self.model_matrix.endogenous
-        instrument_frame = self.model_matrix.instruments
-        assert endogenous_frame is not None
-        assert instrument_frame is not None
-        endogenous = endogenous_frame.to_numpy(dtype=np.float64)
-        instruments = instrument_frame.to_numpy(dtype=np.float64)
+        endogenous = self.model_matrix.to_numpy("endogenous")
+        instruments = self.model_matrix.to_numpy("instruments")
         fixed_effects = self.model_matrix.fixed_effects
         if fixed_effects is not None:
             endogenous, instruments, _ = self._demean_cache.demean_yx(
@@ -222,10 +218,10 @@ class Feiv(Feols):
         endogenous_frame = self.model_matrix.endogenous
         assert endogenous_frame is not None
 
-        endogenous_names = endogenous_frame.columns
-        endogenous_positions = self.model_matrix.independent.columns.get_indexer(
-            endogenous_names
-        )
+        endogenous_names = pd.Index(endogenous_frame.columns)
+        endogenous_positions = pd.Index(
+            self.model_matrix.independent.columns
+        ).get_indexer(endogenous_names)
         # A missing name would select no columns, which broadcast to zero SSRs.
         if np.any(endogenous_positions < 0):
             raise RuntimeError(
