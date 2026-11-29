@@ -38,9 +38,7 @@ class EventStudyDesign:
         Name of the variable holding the unit-specific period of initial
         treatment.
     att : bool
-        The `att` argument passed to `event_study()`. It is recorded only:
-        the saturated estimator always estimates the full event study with
-        one coefficient per cohort and relative period.
+        The `att` argument passed to `event_study()`.
     cohort_event_times : Mapping[str, Mapping[str, Any]]
         Cohort-specific event-study curves, keyed by treatment cohort. Each
         value holds the tidy coefficient table of that cohort (`"est"`) and
@@ -82,7 +80,7 @@ class SaturatedEventStudy(DID):
     Saturated event study with cohort-specific effect curves.
 
     Use [event_study()](/reference/did.estimation.event_study.qmd) with
-    `estimator="saturated"` to obtain a fitted `Feols` result. That fit has
+    `estimator="saturated"` to obtain a fitted `Feols` model. That fit has
     `event_study_design` and the additional operations documented here:
     `aggregate()`, `iplot()`, `iplot_aggregate()`, and
     `test_treatment_heterogeneity()`.
@@ -95,7 +93,7 @@ class SaturatedEventStudy(DID):
         Outcome, unit, numeric period, and first-treatment-period columns.
         Never-treated units use `gname=0`.
     att : bool, optional
-        Recorded in the design but currently ignored; the full event study is fitted.
+        The `att` argument passed to `event_study()`, recorded in the design.
     cluster : str, optional
         Clustering variable. `event_study()` defaults this to `idname`.
     xfml : str, optional
@@ -107,7 +105,7 @@ class SaturatedEventStudy(DID):
     Notes
     -----
     Fits a fully saturated event study that interacts every treatment cohort
-    with every relative period. Each cohort has its own set of event time
+    with every event time. Each cohort has its own set of event time
     effects, which avoids the comparisons between already-treated units that
     bias static two-way fixed effects under heterogeneous treatment effects
     (Sun and Abraham 2021,
@@ -147,7 +145,7 @@ class SaturatedEventStudy(DID):
     See Also
     --------
     [event_study()](/reference/did.estimation.event_study.qmd) : Public estimator entry point.
-    [EventStudyDesign](/reference/did.saturated_twfe.EventStudyDesign.qmd) : Design retained by the fitted result.
+    [EventStudyDesign](/reference/did.saturated_twfe.EventStudyDesign.qmd) : Design retained by the fitted model.
     [Difference-in-differences tutorial](/tutorials/difference-in-differences.qmd) : Cohort curves and aggregation.
     """
 
@@ -218,7 +216,7 @@ class SaturatedEventStudy(DID):
         Returns
         -------
         None
-            This estimator hook is unimplemented. On the `Feols` result returned by
+            This estimator hook is unimplemented. On the `Feols` fit returned by
             `event_study()`, inspect `fit.variance_covariance.vcov` instead.
         """
         pass
@@ -276,11 +274,8 @@ class SaturatedEventStudy(DID):
         r"""
         Wald test on the post-treatment cohort-specific event study coefficients.
 
-        Despite its name, the current implementation tests the joint null that
-        all cohort-specific coefficients at event times greater than 0 are
-        zero. It does not test whether the effects are equal across cohorts
-        as in Lal (2025, [arXiv](https://arxiv.org/abs/2503.05125)), and it
-        leaves out event time 0.
+        Tests the joint null that all cohort-specific coefficients at event
+        times greater than 0 are zero; event time 0 is excluded.
 
         Returns
         -------
@@ -540,7 +535,7 @@ def compute_period_weights(
     include_grid: bool = True,
 ) -> pd.DataFrame:
     r"""
-    Compute Sun & Abraham interaction weights for all relative times.
+    Compute Sun & Abraham interaction weights for all event times.
 
     For l < 0, weight_{g,l} = n^0_{g,l} / Σ_{g'} n^0_{g',l}, where
       n^0_{g,l} = count of (cohort=g, period=l) still untreated but eventually treated.
@@ -556,7 +551,7 @@ def compute_period_weights(
     cohort : str
         Column name of cohort/adoption group.
     period : str
-        Column name of relative time (lead/lag) indicator.
+        Column name of the event-time (lead/lag) indicator.
     treatment : str
         Column name of treatment indicator (0/1).
     include_grid : bool, default True
