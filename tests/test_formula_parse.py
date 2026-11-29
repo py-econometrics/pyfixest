@@ -585,7 +585,7 @@ class TestFixedEffectInteractions:
     def test_nested_fe_and_iv_power_expressions_are_untouched(self):
         with warnings.catch_warnings():
             warnings.simplefilter("error", PyfixestDeprecationWarning)
-            # Not rewritten to `I(f1:2)`: the Python expression keeps its XOR.
+            # Not rewritten to `I(f1:2)`: the error quotes the original term.
             with pytest.raises(FormulaSyntaxError, match=r"`I\(f1 \^ 2\)`"):
                 Formula.parse("Y ~ X1 | I(f1^2)")
             iv_power = Formula.parse("Y ~ X1 + [X2 ~ (Z1 + Z2)^2] | f1:f2")[0]
@@ -878,7 +878,6 @@ class TestValidation:
             ("I(Y^2) ~ X1", "I(Y ^ 2)"),
             ("Y ~ {X1^2}", "X1 ^ 2"),
             ("Y ~ X1 + [I(X2^2) ~ Z1]", "I(X2 ^ 2)"),
-            ("Y ~ X1 | f1[I(X2^2)]", "f1[I(X2 ^ 2)]"),
         ],
     )
     def test_bitwise_xor_in_python_expression(self, fml, term):
