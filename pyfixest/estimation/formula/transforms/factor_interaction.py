@@ -24,27 +24,36 @@ def factor_interaction(
     bin: dict | None = None,
     bin2: dict | None = None,
 ) -> FactorValues:
-    """
-    Fixest-style i() operator for categorical encoding with interactions.
+    r"""
+    Encode categorical indicators and interactions using `i()` in a model formula.
+
+    Access as `i(...)` inside `pf.feols()` or another estimator's formula.
+    The implementing function is `factor_interaction` in
+    `pyfixest.estimation.formula.transforms.factor_interaction`; users usually
+    do not call it directly.
 
     Parameters
     ----------
     data : array-like
         The categorical variable to encode.
     var2 : array-like, optional
-        Optional second variable to interact with. A numeric `var2` gives
-        continuous slopes; a non-numeric `var2` is a factor. Wrap a numeric
+        Optional second variable to interact with. A numeric or Boolean `var2`
+        gives continuous slopes; any other `var2` is a factor. Wrap a numeric
         `var2` in `C()`, as in `i(f, C(k))`, to treat it as a factor.
     ref : Hashable, optional
-        Reference level to drop from `data`.
+        Reference level to drop from the first variable after any binning.
+        With no explicit reference, contrast coding depends on the intercept
+        and whether an interaction is requested.
     ref2 : Hashable, optional
-        Reference level to drop from a factor `var2`. Raises `ValueError` for a
-        continuous `var2`.
+        Reference level to drop from a factor `var2`, after any binning. Raises
+        `ValueError` for a continuous `var2`.
     bin : dict, optional
-        Mapping of `new_level -> [old_levels]` for binning `data`.
+        Mapping `{new_level: [old_levels]}` to combine levels in the first
+        variable. Unlisted values remain unchanged; reference values refer
+        to the resulting labels.
     bin2 : dict, optional
-        Mapping of `new_level -> [old_levels]` for binning a factor `var2`.
-        Raises `ValueError` for a continuous `var2`.
+        Same binning rule for a factor `var2`. Raises `ValueError` for a
+        continuous `var2`.
 
     Returns
     -------
@@ -62,7 +71,7 @@ def factor_interaction(
     ```{python}
     import pyfixest as pf
 
-    data = pf.get_data()
+    data = pf.get_data(seed=1234)
 
     fit = pf.feols("Y ~ i(f1, ref=0)", data)
     fit.tidy().head()
@@ -74,15 +83,33 @@ def factor_interaction(
     pf.feols("Y ~ i(f1, X2, ref=0)", data).tidy().head()
     ```
 
+    Categorical interactions can specify reference levels on both variables:
+
+    ```{python}
+    # C() marks the numeric group column as a factor.
+    data["group"] = data["f2"] % 2
+    pf.feols("Y ~ i(X1, C(group), ref=0, ref2=0)", data).tidy()
+    ```
+
+    Bin the first variable before constructing indicators:
+
+    ```{python}
+    pf.feols("Y ~ i(X1, ref='low', bin={'low': [0, 1]})", data).tidy()
+    ```
+
     Notes
     -----
-    Naming convention (matches R fixest)::
+    Names follow fixest-style encoding: `i(f1)` produces `f1::<level>`;
+    `i(f1, X2)` produces `f1::<level>:X2`; factor interactions such as
+    `i(f1, C(f2))` produce `f1::<level>:f2::<level>`. Explicit references drop the corresponding
+    indicator levels. The formula's intercept, omitted reference pair, and
+    estimator collinearity handling determine the final estimable columns.
 
-        i(cyl)            -> cyl::4, cyl::6, cyl::8
-        i(cyl, ref=4)     -> cyl::6, cyl::8
-        i(cyl, wt)        -> cyl::4:wt, cyl::6:wt, cyl::8:wt
-        i(cyl, wt, ref=4) -> cyl::6:wt, cyl::8:wt
-        i(cyl, C(gear))   -> cyl::4:gear::3, ..., cyl::8:gear::5
+    See Also
+    --------
+    [iplot()](/reference/report.iplot.qmd) : Plot coefficients created by `i()`.
+    [Formula syntax](/tutorials/formula-syntax.qmd) : Indicator references, interactions, and event studies.
+    [create_model_matrix()](/reference/estimation.formula.model_matrix.create_model_matrix.qmd) : Inspect materialized coefficient columns.
     """
     factor_name = _get_series_name(data, default="factor")
     var2_name = _get_series_name(var2, default="var") if var2 is not None else None
