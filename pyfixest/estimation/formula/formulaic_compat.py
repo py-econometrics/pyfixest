@@ -409,16 +409,18 @@ def is_python_expression(factor: Factor) -> bool:
     return factor.eval_method is Factor.EvalMethod.PYTHON
 
 
-def python_expression_ast(factor: Factor) -> ast.expr | None:
-    """Parse a Python-evaluated factor, or return None if it is not valid Python.
-
-    Backtick-quoted names, as in ``I(`my col`**2)``, are replaced by valid
-    identifiers first, as Formulaic does before evaluating the expression.
-    """
-    if not is_python_expression(factor):
-        return None
-    expression = sanitize_variable_names(factor.expr, env={}, aliases={})
-    try:
-        return ast.parse(expression, mode="eval").body
-    except SyntaxError:
-        return None
+def bitwise_xor_expressions(
+    formula: formulaic.formula.StructuredFormula,
+) -> Iterator[str]:
+    """Yield the Python expressions in any part of `formula` that use `^`."""
+    # formulaic internal: `_flatten()` is private; it yields every formula
+    # part, including both stages of an IV block.
+    for part in formula._flatten():
+        for factor in (factor for term in part for factor in term.factors):
+            if not is_python_expression(factor):
+                continue
+            # Backtick-quoted names such as `a^b` are not code.
+            expression = sanitize_variable_names(factor.expr, env={}, aliases={})
+            tree = ast.parse(expression, mode="eval")
+            if any(isinstance(node, ast.BitXor) for node in ast.walk(tree)):
+                yield factor.expr

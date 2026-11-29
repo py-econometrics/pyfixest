@@ -20,12 +20,12 @@ from pyfixest.errors import (
 from pyfixest.estimation.formula import FORMULAIC_FEATURE_FLAG
 from pyfixest.estimation.formula.formulaic_compat import (
     PyfixestOperatorResolver,
+    bitwise_xor_expressions,
     count_multistage_blocks,
     get_first_multistage_lhs,
     get_first_multistage_rhs,
     is_python_expression,
     is_structured_formula,
-    python_expression_ast,
     terms_without_intercept,
 )
 from pyfixest.estimation.formula.transforms.fixed_effects_encoding import (
@@ -323,22 +323,6 @@ def _term_from_ast(node: ast.expr, *, preserve_arithmetic: bool = False) -> Term
     return formula[0]
 
 
-def _reject_bitwise_xor(terms: Iterable[Term]) -> None:
-    """Reject `^` in Python expressions, where it is bitwise XOR, not a power."""
-    for term in terms:
-        for factor in term.factors:
-            expression = python_expression_ast(factor)
-            if expression is not None and any(
-                isinstance(node, ast.BitXor) for node in ast.walk(expression)
-            ):
-                raise FormulaSyntaxError(
-                    f"Invalid term `{factor.expr}`: in a Python expression such "
-                    "as `I(...)`, `^` is bitwise XOR, not a power. Use `**` for "
-                    "powers, for example `I(x**2)`. For an exclusive or, use "
-                    "`np.logical_xor(a, b)`."
-                )
-
-
 def _factor_ast(factor: Factor) -> ast.expr | None:
     """Return the AST for a Python-evaluated Formulaic factor."""
     if not is_python_expression(factor):
@@ -399,7 +383,13 @@ class Formula:
                 f"got {len(self._formula.rhs)}. Put all fixed effects in one part, "
                 "as in 'y ~ x | f1 + f2'."
             )
-        _reject_bitwise_xor(self._terms())
+        for expression in bitwise_xor_expressions(self._formula):
+            raise FormulaSyntaxError(
+                f"Invalid term `{expression}`: in a Python expression such as "
+                "`I(...)`, `^` is bitwise XOR, not a power. Use `**` for powers, "
+                "for example `I(x**2)`. For an exclusive or, use "
+                "`np.logical_xor(a, b)`."
+            )
         # Count terms, not source variables: `I(Y + Y2)` is one dependent
         # expression evaluated from two columns.
         if len(self.dependent) > 1:
@@ -410,19 +400,6 @@ class Formula:
             )
         if self.is_instrumental_variable:
             self._validate_instrumental_variable_specification()
-
-    def _terms(self) -> Iterator[Term]:
-        """Yield the terms of every formula part, including IV and fixed effects."""
-        yield from self._left_hand_side
-        if self.is_instrumental_variable:
-            # The root holds the exogenous and endogenous terms.
-            yield from self._right_hand_side.root
-            yield from get_first_multistage_rhs(self._right_hand_side)
-        else:
-            yield from self._right_hand_side
-        if isinstance(self._formula.rhs, tuple):
-            for part in self._formula.rhs[1:]:
-                yield from part
 
     def _validate_instrumental_variable_specification(self) -> None:
         n_multistage_blocks = count_multistage_blocks(self._right_hand_side)
