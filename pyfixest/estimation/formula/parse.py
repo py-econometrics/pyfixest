@@ -666,19 +666,20 @@ class Formula:
     @classmethod
     def parse(cls, formula: str) -> list[Formula]:
         r"""
-        Parse fixest syntax into one Formula per expanded specification.
+        Parse a formula into one `Formula` per expanded model.
 
         Parameters
         ----------
         formula : str
-            Model formula with outcome and covariates separated by `~`, optional
-            fixed effects after `|`, and an optional IV block `[endogenous ~ instruments]`.
-            Stepwise calls `sw`, `sw0`, `csw`, `csw0`, and `mvsw` expand specifications.
+            Model formula with the dependent variable and regressors separated by
+            `~`, optional fixed effects after `|`, and an optional IV block
+            `[endogenous ~ instruments]`. Stepwise calls `sw`, `sw0`, `csw`,
+            `csw0`, and `mvsw` expand into several models.
 
         Returns
         -------
         list[Formula]
-            Parsed specifications in expansion order. A formula without multiple
+            Parsed models in expansion order. A formula without multiple
             estimation syntax returns a one-element list. This step parses structure;
             it does not evaluate data, fit coefficients, or verify empirical rank.
 
@@ -690,10 +691,9 @@ class Formula:
             parsing errors.
         UnderDeterminedIVError
             Fewer excluded instruments than endogenous regressors.
-        EndogVarsAsCovarsError
-            An endogenous variable also appears as an ordinary covariate.
-        InstrumentsAsCovarsError
-            An excluded instrument also appears as an ordinary covariate.
+        IVIdentificationError
+            The instrument block contains no excluded instrument: every
+            instrument also appears among the exogenous regressors.
 
         Examples
         --------

@@ -108,7 +108,7 @@ def optimal_mixture_precision(
     nobs : float
         Positive target number of observations, greater than
         `number_of_coefficients`. This is the planned sample size, not a signal
-        to retune precision after inspecting the fitted results.
+        to retune precision after inspecting the fitted models.
 
     number_of_coefficients : float
         Positive number of estimated coefficients, including the intercept.

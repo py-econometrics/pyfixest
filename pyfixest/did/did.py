@@ -8,20 +8,8 @@ class DID(ABC):
     r"""
     Internal base class for difference-in-differences estimator wrappers.
 
-    Use [event_study()](/reference/did.estimation.event_study.qmd) to fit a
-    model through the supported public entry point. These wrappers retain
-    constructor inputs in private state; they are not the fitted results that
-    users receive. Their plotting and summary hooks are estimator plumbing,
-    not the supported fitted-result interface.
-
-    The `att` argument is retained but does not change the static TWFE/DID2S
-    specification. For a dynamic DID2S formula, use
-    [did2s()](/reference/did.estimation.did2s.qmd) directly.
-
-    See Also
-    --------
-    [event_study()](/reference/did.estimation.event_study.qmd) : Public estimation arguments and returned results.
-    [Difference-in-differences tutorial](/tutorials/difference-in-differences.qmd) : Static and dynamic workflows.
+    Internal; use [event_study()](/reference/did.estimation.event_study.qmd)
+    to fit a model.
     """
 
     @abstractmethod

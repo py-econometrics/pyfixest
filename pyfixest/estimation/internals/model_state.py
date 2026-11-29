@@ -49,7 +49,7 @@ _HAC_KWARGS_HINT = {
 class EstimationOptions:
     """Estimation options a fitted model was built with.
 
-    Access as ``fit.options``. Retained with both ``store_data=False`` and ``lean=True``.
+    Access as ``fit.options``.
 
     Every model class publishes one value as
     ``fit.options``, so the options a result was produced with can be read
@@ -103,11 +103,6 @@ class EstimationOptions:
     fit = pf.feols("Y ~ X1 | f1", pf.get_data(), weights="weights")
     fit.options.weights, fit.options.weights_type, fit.options.demeaner
     ```
-
-    See Also
-    --------
-    [fitted-result overview](/reference-guide/fitted-results.qmd),
-    [model storage](/reference-guide/model-storage.qmd).
     """
 
     ssc: Ssc
@@ -179,8 +174,7 @@ class GlmEstimationOptions(EstimationOptions):
 
     See Also
     --------
-    [EstimationOptions](/reference/estimation.state.EstimationOptions.qmd),
-    [fitted-result overview](/reference-guide/fitted-results.qmd).
+    [EstimationOptions](/reference/estimation.state.EstimationOptions.qmd).
     """
 
     maxiter: int
@@ -222,8 +216,7 @@ class QuantregEstimationOptions(EstimationOptions):
 
     See Also
     --------
-    [EstimationOptions](/reference/estimation.state.EstimationOptions.qmd),
-    [fitted-result overview](/reference-guide/fitted-results.qmd).
+    [EstimationOptions](/reference/estimation.state.EstimationOptions.qmd).
     """
 
     quantile: float
@@ -237,7 +230,7 @@ class QuantregEstimationOptions(EstimationOptions):
 class SampleSplit:
     """The sample one model of a `split` or `fsplit` estimation is fitted on.
 
-    Access as ``fit.model.sample_split``. The value is ``None`` on an unsplit result.
+    Access as ``fit.model.sample_split``. The value is ``None`` on an unsplit fit.
 
     Parameters
     ----------
@@ -248,10 +241,6 @@ class SampleSplit:
         Value of `var` the model was fit on. ``None`` for the full-sample
         fit of an `fsplit` estimation, which keeps every row where `var`
         is not missing.
-
-    See Also
-    --------
-    [fitted-result overview](/reference-guide/fitted-results.qmd).
     """
 
     var: str
@@ -262,7 +251,7 @@ class SampleSplit:
 class ModelDescription:
     """What a fitted model estimates: its formula, estimator, and design names.
 
-    Access as ``fit.model``. Retained with both ``store_data=False`` and ``lean=True``.
+    Access as ``fit.model``.
 
     Every fitted model publishes one value as ``fit.model``. The formula-time
     fields are known when estimation starts. The matrix-time fields
@@ -315,10 +304,6 @@ class ModelDescription:
     fit = pf.feols("Y ~ X1 + i(f2) | f1", pf.get_data())
     fit.model.method, fit.model.depvar, fit.model.fixed_effects
     ```
-
-    See Also
-    --------
-    [fitted-result overview](/reference-guide/fitted-results.qmd).
     """
 
     parsed_formula: Formula
@@ -355,7 +340,7 @@ class ModelDescription:
 class ObservationWeights:
     """Canonical observation weights retained by a fitted model.
 
-    Access as ``fit.observation_weights``. Removed by ``lean=True``.
+    Access as ``fit.observation_weights``.
 
     ``values`` are always user-scale weights; ``None`` means no weights.
     Observation counts, including the frequency-weight sum, live in
@@ -377,11 +362,6 @@ class ObservationWeights:
     fit = pf.feols("Y ~ X1", pf.get_data(), weights="weights")
     fit.observation_weights.values[:3]
     ```
-
-    See Also
-    --------
-    [fitted-result overview](/reference-guide/fitted-results.qmd),
-    [model storage](/reference-guide/model-storage.qmd).
     """
 
     values: NDArray[np.float64] | None
@@ -419,7 +399,7 @@ class ObservationWeights:
 class DroppedRowCounts:
     """Counts of rows removed at each sample-filtering stage.
 
-    Access as ``fit.sample_info.dropped_by_stage``. Retained with both storage options.
+    Access as ``fit.sample_info.dropped_by_stage``.
 
     Counts are mutually exclusive and stages run in field order, matching
     ``DropStageOptions``. Sample splitting is not a filtering stage.
@@ -445,10 +425,6 @@ class DroppedRowCounts:
     fit = pf.feols("Y ~ X1 | f1", pf.get_data())
     fit.sample_info.dropped_by_stage
     ```
-
-    See Also
-    --------
-    [fitted-result overview](/reference-guide/fitted-results.qmd).
     """
 
     missing: int = 0
@@ -473,7 +449,7 @@ class DroppedRowCounts:
 class EstimationSample:
     """Summary of the sample used to fit a model.
 
-    Access as ``fit.sample_info``. Retained with both storage options.
+    Access as ``fit.sample_info``.
 
     ``dropped_row_index`` holds zero-based row positions within the estimator
     input after sample splitting.
@@ -498,10 +474,6 @@ class EstimationSample:
     fit = pf.feols("Y ~ X1 | f1", pf.get_data())
     fit.sample_info.n_rows, fit.sample_info.n_obs, fit.sample_info.dropped_by_stage.missing
     ```
-
-    See Also
-    --------
-    [fitted-result overview](/reference-guide/fitted-results.qmd).
     """
 
     dropped_row_index: frozenset[int]
@@ -520,7 +492,7 @@ class EstimationSample:
 class FixedEffectCounts:
     """Level counts of the absorbed fixed effects in the estimation sample.
 
-    Access as ``fit.fixef_counts``. Retained with both storage options.
+    Access as ``fit.fixef_counts``.
 
     Parameters
     ----------
@@ -544,10 +516,6 @@ class FixedEffectCounts:
     counts = fit.fixef_counts
     counts.n_levels_by_fe, counts.n_fixef, counts.n_levels, counts.fixef_dof
     ```
-
-    See Also
-    --------
-    [fitted-result overview](/reference-guide/fitted-results.qmd).
     """
 
     n_levels_by_fe: tuple[int, ...] = ()
@@ -624,10 +592,6 @@ class CollinearityCheck:
     fit = pf.feols("Y ~ X1 + f1 | f1", data)
     fit.collinearity.dropped_coef_names, fit.collinearity.coefnames
     ```
-
-    See Also
-    --------
-    [fitted-result overview](/reference-guide/fitted-results.qmd).
     """
 
     dropped_coef_names: tuple[str, ...]
@@ -655,7 +619,7 @@ class CollinearityCheck:
 class WithinLinearData:
     """Response and regressors after demeaning by the fixed effects.
 
-    Access as ``fit.within_data``. Used by OLS and quantile results; removed by ``lean=True``.
+    Access as ``fit.within_data`` on OLS and quantile-regression fits.
 
     Without fixed effects, the arrays retain their original values. When
     observation weights are supplied, demeaning uses those weights.
@@ -677,11 +641,6 @@ class WithinLinearData:
     fit = pf.feols("Y ~ X1 | f1", pf.get_data())
     fit.within_data.design.shape
     ```
-
-    See Also
-    --------
-    [fitted-result overview](/reference-guide/fitted-results.qmd),
-    [model storage](/reference-guide/model-storage.qmd).
     """
 
     response: NDArray[np.float64]
@@ -692,7 +651,7 @@ class WithinLinearData:
 class WithinIvData(WithinLinearData):
     """Response, regressors, and instruments after demeaning by the fixed effects.
 
-    Access as ``fit.within_data``. Available on IV results; removed by ``lean=True``.
+    Access as ``fit.within_data`` on IV fits.
 
     ``design`` is the design matrix, including the endogenous regressors.
     ``instruments`` is the instrument matrix, which includes the exogenous
@@ -722,11 +681,6 @@ class WithinIvData(WithinLinearData):
     fit = pf.feols("Y ~ X2 + [X1 ~ Z1] | f1", pf.get_data())
     fit.within_data.instruments.shape
     ```
-
-    See Also
-    --------
-    [fitted-result overview](/reference-guide/fitted-results.qmd),
-    [model storage](/reference-guide/model-storage.qmd).
     """
 
     instruments: NDArray[np.float64]
@@ -737,7 +691,7 @@ class WithinIvData(WithinLinearData):
 class GlmWorkingState:
     """Final GLM IWLS state in within scale.
 
-    Access as ``fit.working_state``. Available on GLM and Poisson results; removed by ``lean=True``.
+    Access as ``fit.working_state`` on GLM and Poisson fits.
 
     ``working_weights`` are the IWLS weights of the last iteration,
     ``W_i = w_i / (g'(mu_i)^2 V(mu_i))``, where ``w_i`` is the user-supplied
@@ -773,11 +727,6 @@ class GlmWorkingState:
     fit = pf.feglm("Y ~ X1", pf.get_data(), family="gaussian")
     fit.working_state.mu[:3]
     ```
-
-    See Also
-    --------
-    [fitted-result overview](/reference-guide/fitted-results.qmd),
-    [model storage](/reference-guide/model-storage.qmd).
     """
 
     working_response_within: NDArray[np.float64]
@@ -793,7 +742,7 @@ class GlmWorkingState:
 class FittedValues:
     """In-sample fitted values on the link and response scales.
 
-    Access as ``fit.fitted_values``. Removed by ``lean=True``; arrays follow retained estimation-row order.
+    Access as ``fit.fitted_values``. Arrays follow the estimation-sample row order.
 
     Parameters
     ----------
@@ -813,11 +762,6 @@ class FittedValues:
     fit = pf.feols("Y ~ X1 | f1", pf.get_data())
     fit.fitted_values.response[:3]
     ```
-
-    See Also
-    --------
-    [fitted-result overview](/reference-guide/fitted-results.qmd),
-    [model storage](/reference-guide/model-storage.qmd).
     """
 
     link: NDArray[np.float64]
@@ -828,7 +772,7 @@ class FittedValues:
 class SandwichComponents:
     """Components used to compute a sandwich variance-covariance matrix.
 
-    Access as ``fit.sandwich``. Removed by ``lean=True``; absent on quantile and fixed-effects-only OLS fits.
+    Access as ``fit.sandwich``. Absent on quantile-regression and fixed-effects-only OLS fits.
 
 
     Parameters
@@ -849,11 +793,6 @@ class SandwichComponents:
     fit = pf.feols("Y ~ X1 | f1", pf.get_data())
     fit.sandwich.bread
     ```
-
-    See Also
-    --------
-    [fitted-result overview](/reference-guide/fitted-results.qmd),
-    [model storage](/reference-guide/model-storage.qmd).
     """
 
     scores: NDArray[np.float64]
@@ -865,7 +804,7 @@ class SandwichComponents:
 class VcovSpec:
     """The requested variance estimator, parsed from the ``vcov`` argument.
 
-    Access as ``fit.variance_covariance.spec``. Retained with both storage options.
+    Access as ``fit.variance_covariance.spec``.
 
     Parameters
     ----------
@@ -891,10 +830,6 @@ class VcovSpec:
     fit = pf.feols("Y ~ X1 | f1", pf.get_data(), vcov={"CRV1": "f1+f2"})
     fit.variance_covariance.spec
     ```
-
-    See Also
-    --------
-    [fitted-result overview](/reference-guide/fitted-results.qmd).
     """
 
     vcov_type: VcovFamilyOptions
@@ -1043,7 +978,7 @@ def _parse_vcov_kwargs(
 class VarianceCovariance:
     """Variance-covariance estimate of the coefficients and its building blocks.
 
-    Access as ``fit.variance_covariance``. Published by estimation and ``vcov()``; retained with both storage options.
+    Access as ``fit.variance_covariance``. Published by estimation and ``vcov()``.
 
     Parameters
     ----------
@@ -1085,10 +1020,6 @@ class VarianceCovariance:
     bread = fit.sandwich.bread
     np.allclose(cov.vcov, bread @ cov.meat @ bread)
     ```
-
-    See Also
-    --------
-    [fitted-result overview](/reference-guide/fitted-results.qmd).
     """
 
     vcov: NDArray[np.float64]
@@ -1104,7 +1035,7 @@ class VarianceCovariance:
 class FirstStageDiagnostics:
     """Instrument-strength diagnostics of a 2SLS first stage.
 
-    Access as ``fit.first_stage.diagnostics``. Available on IV results; effective F is computed on request.
+    Access as ``fit.first_stage.diagnostics`` on IV fits.
 
     Parameters
     ----------
@@ -1133,8 +1064,7 @@ class FirstStageDiagnostics:
 
     See Also
     --------
-    [IV_Diag()](/reference/estimation.models.feiv_.Feiv.IV_Diag.qmd),
-    [fitted-result overview](/reference-guide/fitted-results.qmd).
+    [IV_Diag()](/reference/estimation.models.feiv_.Feiv.IV_Diag.qmd).
     """
 
     f_stat: float
@@ -1146,7 +1076,7 @@ class FirstStageDiagnostics:
 class FirstStage:
     """First-stage regression retained by a fitted 2SLS model.
 
-    Access as ``fit.first_stage``. Available on IV results. The nested model follows the fit's storage policy.
+    Access as ``fit.first_stage`` on IV fits.
 
     The first stage regresses the endogenous regressor on the exogenous
     regressors and the instruments, on the second stage's retained
@@ -1181,10 +1111,6 @@ class FirstStage:
     ```{python}
     fit.first_stage.model.tidy()
     ```
-
-    See Also
-    --------
-    [fitted-result overview](/reference-guide/fitted-results.qmd).
     """
 
     coefficients: NDArray[np.float64]
@@ -1251,8 +1177,7 @@ class WaldTest:
 
     See Also
     --------
-    [wald_test()](/reference/estimation.models.feols_.Feols.wald_test.qmd),
-    [fitted-result overview](/reference-guide/fitted-results.qmd).
+    [wald_test()](/reference/estimation.models.feols_.Feols.wald_test.qmd).
     """
 
     stat: float
@@ -1269,7 +1194,8 @@ class WaldTest:
 class Capabilities:
     """Inference and post-estimation features a fitted model supports.
 
-    Access as ``fit.capabilities``. Describes estimator support, separately from retained-state availability.
+    Access as ``fit.capabilities``. See
+    [model support](/reference-guide/model-support.qmd).
 
     Each model class declares one value, so a method can reject an
     unsupported estimator before it reads any estimation state rather than
@@ -1334,11 +1260,6 @@ class Capabilities:
     ```{python}
     pf.fepois("Y ~ X1 | f1", pf.get_data(model="Fepois")).capabilities
     ```
-
-    See Also
-    --------
-    [model support](/reference-guide/model-support.qmd),
-    [fitted-result overview](/reference-guide/fitted-results.qmd).
     """
 
     covariance_update: bool
@@ -1388,8 +1309,7 @@ class RitestStatistics:
 
     See Also
     --------
-    [ritest()](/reference/estimation.models.feols_.Feols.ritest.qmd),
-    [fitted-result overview](/reference-guide/fitted-results.qmd).
+    [ritest()](/reference/estimation.models.feols_.Feols.ritest.qmd).
     """
 
     statistics: NDArray[np.float64]
@@ -1433,10 +1353,6 @@ class CoefficientTable:
     table = fit.coeftable
     table.estimate, table.se, table.conf_int
     ```
-
-    See Also
-    --------
-    [fitted-result overview](/reference-guide/fitted-results.qmd).
     """
 
     estimate: NDArray[np.float64]

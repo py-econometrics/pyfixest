@@ -36,7 +36,7 @@ def event_study(
 
     The `twfe` and `did2s` estimators fit a static model with a single
     `is_treated` coefficient. The `saturated` estimator fits the full event
-    study with one coefficient per cohort and relative period. For a dynamic
+    study with one coefficient per cohort and event time. For a dynamic
     DID2S event study, call [did2s()](/reference/did.estimation.did2s.qmd)
     directly.
 
@@ -58,7 +58,7 @@ def event_study(
         The formula for the regressors, e.g. "X1 + X2". Default is `None`.
         Used by every estimator.
     cluster : str, optional
-        The name of the cluster variable. If `None`, defaults to idname.
+        The name of the cluster variable. If `None`, defaults to `idname`.
         With ``estimator="did2s"``, inference is fixed at estimation time, and
         post-estimation ``vcov()`` updates are rejected.
     estimator : str, optional
@@ -239,9 +239,9 @@ def did2s(
         The formula for the second stage, starting with `~`. It must not
         contain fixed effects.
     treatment : str
-        The name of the treatment variable. It must be boolean or numeric with
-        exactly two distinct values; it is converted to boolean. The first
-        stage is fitted on the observations where `treatment` is `False`.
+        The name of the treatment variable, coded as boolean or as 0/1
+        numeric, with untreated observations `False` or 0. The first stage is
+        fitted on the untreated observations.
     cluster : str
         The name of the cluster variable.
         Inference is fixed at estimation time, and
@@ -376,9 +376,9 @@ def lpdid(
         Value in gname indicating units never treated. Default is 0.
     att : bool, optional
         If `True` (default), estimates a single pooled average treatment effect
-        on the treated over relative periods 0 to `post_window`; `pre_window`
-        is then not used. If `False`, estimates one coefficient per relative
-        period from `pre_window` to `post_window`.
+        on the treated over event times 0 to `post_window`. If `False`,
+        estimates one coefficient per event time from `pre_window` to
+        `post_window`.
     xfml : str, optional
         Formula for the regressors, e.g. "X1 + X2", added to every local
         projection regression. Default is `None`.
@@ -404,7 +404,7 @@ def lpdid(
     fit.iplot(plot_backend="matplotlib", coord_flip=False)
     ```
 
-    For a pooled effect over relative periods 0 through 3:
+    For a pooled effect over event times 0 through 3:
 
     ```{python}
     pooled = pf.lpdid(
