@@ -2,8 +2,9 @@
 
 Callable labels show the package or fitted-model access used in examples.
 Shared methods link to one canonical page; property summaries have rendered
-detail targets. The first executable example moves before parameter tables,
-and long estimator parameter tables are grouped without changing docstrings.
+detail targets under Attributes. The first executable example moves before
+parameter tables, and long estimator parameter tables are grouped without
+changing docstrings.
 
 Wired in via ``_quarto.yml``:
 
@@ -21,11 +22,10 @@ from __future__ import annotations
 
 import re
 
+from griffe import Docstring, DocstringSectionParameters, ParameterKind, Parameters
 from plum import dispatch
 from quartodoc import ast as qast
 from quartodoc import layout
-from quartodoc._griffe_compat import dataclasses as dc
-from quartodoc._griffe_compat import docstrings as ds
 from quartodoc.renderers import MdRenderer
 from quartodoc.renderers.base import sanitize
 
@@ -36,9 +36,6 @@ _RESULT_CLASSES = {
     "Feiv",
     "Fepois",
     "Feglm",
-    "Felogit",
-    "Feprobit",
-    "Fegaussian",
     "Quantreg",
     "FixestMulti",
     "LPDID",
@@ -46,39 +43,16 @@ _RESULT_CLASSES = {
 }
 _INSTANCE_ACCESS = {
     "EstimationOptions": "fit.options",
-    "GlmEstimationOptions": "fit.options",
-    "QuantregEstimationOptions": "fit.options",
     "ModelDescription": "fit.model",
     "ObservationWeights": "fit.observation_weights",
     "DroppedRowCounts": "fit.sample_info.dropped_by_stage",
-    "EstimationSample": "fit.sample_info",
     "FixedEffectCounts": "fit.fixef_counts",
     "CollinearityCheck": "fit.collinearity",
-    "WithinLinearData": "fit.within_data",
-    "WithinIvData": "fit.within_data",
-    "GlmWorkingState": "fit.working_state",
-    "FittedValues": "fit.fitted_values",
-    "SandwichComponents": "fit.sandwich",
     "VcovSpec": "fit.variance_covariance.spec",
-    "VarianceCovariance": "fit.variance_covariance",
-    "FirstStage": "fit.first_stage",
-    "FirstStageDiagnostics": "fit.first_stage.diagnostics",
-    "WaldTest": "fit.wald",
-    "Capabilities": "fit.capabilities",
-    "RitestStatistics": "fit.ritest_statistics",
-    "CoefficientTable": "fit.coeftable",
-    "FitStatistics": "fit.fitstat",
     "ModelMatrix": "fit.model_matrix",
-    "FixedEffectEstimates": "fit.fixef_estimates",
-    "FixedEffect": "fit.fixef_estimates.fixed_effects[formulaic_name]",
-    "QuantregSolution": "fit.solution",
-    "EventStudyDesign": "fit.event_study_design",
-    "Ssc": "fit.options.ssc",
+    "FixedEffect": "fit.fixef_estimates.fixed_effects[formulaic_column]",
     "GelbachResults": "decomposition.results",
     "Formula": "fit.model.parsed_formula",
-    "DegreesOfFreedomCounts": "counts",
-    "SmallSampleCorrection": "correction",
-    "Preconditioner": "fit.preconditioner",
 }
 _PARAMETER_GROUPS = {
     "Model and data": {
@@ -113,6 +87,15 @@ _PARAMETER_GROUPS = {
 }
 
 
+def _has_attr_section(obj) -> bool:
+    return bool(
+        obj.docstring
+        and any(
+            section.kind.value == "attributes" for section in obj.docstring.parsed
+        )
+    )
+
+
 class Renderer(MdRenderer):
     """MdRenderer that displays short object names instead of import paths."""
 
@@ -144,26 +127,71 @@ class Renderer(MdRenderer):
 
     @dispatch
     def render(self, el: layout.DocClass) -> str:
-        """Link shared methods once and render property detail targets."""
-        separate = [member for member in el.members if self._method_page(member)]
-        embedded = [member for member in el.members if member not in separate]
-        body = super().render(el.copy(update={"members": embedded}))
-        if separate:
-            heading = "#" * (self.crnt_header_level + 1)
-            rows = "\n".join(self.summarize(member) for member in separate)
-            body += (
-                f"\n\n{heading} Methods\n\n| Method | Purpose |\n| --- | --- |\n{rows}"
-            )
-        attributes = [member for member in embedded if member.obj.is_attribute]
-        with self._increment_header(1 if el.flat else 2):
-            details = [self.render(member) for member in attributes]
-        return "\n\n".join([body, *details])
+        """Link shared methods once and render property detail targets under Attributes."""
+        title = self.render_header(el)
+        attr_docs = []
+        class_docs = []
+        meth_docs = []
+
+        if el.members:
+            sub_header = "#" * (self.crnt_header_level + 1)
+            raw_attrs = [member for member in el.members if member.obj.is_attribute]
+            raw_classes = [member for member in el.members if member.obj.is_class]
+            raw_meths = [member for member in el.members if member.obj.is_function]
+            n_incr = 1 if el.flat else 2
+
+            if raw_attrs and not _has_attr_section(el.obj):
+                rows = "\n".join(self.summarize(member) for member in raw_attrs)
+                attr_docs.append(
+                    f"{sub_header} Attributes\n\n| Name | Description |\n| --- | --- |\n{rows}"
+                )
+                with self._increment_header(n_incr):
+                    attr_docs.extend(
+                        self.render(member)
+                        for member in raw_attrs
+                        if isinstance(member, layout.Doc)
+                    )
+
+            if raw_classes:
+                rows = "\n".join(self.summarize(member) for member in raw_classes)
+                class_docs.append(
+                    f"{sub_header} Classes\n\n| Name | Description |\n| --- | --- |\n{rows}"
+                )
+                with self._increment_header(n_incr):
+                    class_docs.extend(
+                        self.render(member)
+                        for member in raw_classes
+                        if isinstance(member, layout.Doc)
+                    )
+
+            if raw_meths:
+                separate = [member for member in raw_meths if self._method_page(member)]
+                embedded = [member for member in raw_meths if member not in separate]
+                rows = "\n".join(self.summarize(member) for member in raw_meths)
+                meth_docs.append(
+                    f"{sub_header} Methods\n\n| Method | Purpose |\n| --- | --- |\n{rows}"
+                )
+                with self._increment_header(n_incr):
+                    meth_docs.extend(
+                        self.render(member)
+                        for member in embedded
+                        if isinstance(member, layout.Doc)
+                    )
+
+        str_sig = self.signature(el)
+        sig_part = [str_sig] if self.show_signature and str_sig else []
+        with self._increment_header():
+            body = self.render(el.obj)
+
+        return "\n\n".join(
+            [title, *sig_part, body, *attr_docs, *class_docs, *meth_docs]
+        )
 
     @dispatch
-    def render(self, el: dc.Parameters) -> list[str]:  # noqa: F811
+    def render(self, el: Parameters) -> list[str]:  # noqa: F811
         """Preserve a leading keyword-only marker in dataclass signatures."""
         parts = super().render(el)
-        if len(el) and el[0].kind == dc.ParameterKind.keyword_only:
+        if len(el) and el[0].kind == ParameterKind.keyword_only:
             parts.insert(0, "*")
         return parts
 
@@ -180,7 +208,7 @@ class Renderer(MdRenderer):
         return signature
 
     @dispatch
-    def render(self, el: dc.Docstring) -> str:  # noqa: F811
+    def render(self, el: Docstring) -> str:  # noqa: F811
         """Put one runnable example before parameter tables without copying it."""
         sections = list(qast.transform(el.parsed))
         examples = next(
@@ -197,7 +225,8 @@ class Renderer(MdRenderer):
 
         parts = []
         parent = el.parent
-        moved = bool(quick)
+        has_text = any(section.kind.value == "text" for section in sections)
+        moved = bool(quick) and has_text
         quick_added = False
         for section in sections:
             if (
@@ -235,7 +264,7 @@ class Renderer(MdRenderer):
                     if values:
                         assigned.update(parameter.name for parameter in values)
                         groups.append(
-                            f"{'#' * (self.crnt_header_level + 1)} {title} {{.doc-section .doc-section-parameters}}\n\n{self.render(ds.DocstringSectionParameters(values))}"
+                            f"{'#' * (self.crnt_header_level + 1)} {title} {{.doc-section .doc-section-parameters}}\n\n{self.render(DocstringSectionParameters(values))}"
                         )
                 other = [
                     parameter
@@ -243,7 +272,9 @@ class Renderer(MdRenderer):
                     if parameter.name not in assigned
                 ]
                 if other:
-                    groups.append(self.render(ds.DocstringSectionParameters(other)))
+                    groups.append(
+                        f"{'#' * (self.crnt_header_level + 1)} Other parameters {{.doc-section .doc-section-parameters}}\n\n{self.render(DocstringSectionParameters(other))}"
+                    )
                 body = "\n\n".join(groups)
             else:
                 body = self.render(section)
@@ -286,23 +317,46 @@ class Renderer(MdRenderer):
             return self._call_name(el)
         return obj.name
 
+    def _display_name(self, el: layout.Doc) -> str:
+        name = self._short_name(el)
+        parent = getattr(el.obj, "parent", None)
+        if (
+            parent
+            and parent.is_class
+            and parent.name == "Feglm"
+            and el.obj.is_function
+        ):
+            return f"{name} (Feglm)"
+        return name
+
     @dispatch
     def render_header(self, el: layout.Doc) -> str:
         """Render a page header using the short name, keeping the anchor."""
         anchor = f"{{ #{el.obj.path} }}"
-        heading = f"{'#' * self.crnt_header_level} {self._short_name(el)} {anchor}"
+        title_name = (
+            self._display_name(el)
+            if self.crnt_header_level == 1
+            else self._short_name(el)
+        )
+        heading = f"{'#' * self.crnt_header_level} {title_name} {anchor}"
         if self.crnt_header_level == 1:
             # Quarto promotes the first H1 into the title and drops its ID.
             # A separate anchor survives, including on combined object pages.
-            heading = f'# {self._short_name(el)}\n\n<span id="{el.obj.path}"></span>'
+            heading = f'# {title_name}\n\n<span id="{el.obj.path}"></span>'
         obj = el.obj
         if obj.name == "factor_interaction":
             access = "Use `i(...)` inside a model formula."
         elif obj.parent and obj.parent.is_class:
             suffix = "(...)" if obj.is_function else ""
-            access = f"Access as `{self._call_name(el)}{suffix}`."
-        elif obj.is_function and obj.name in pyfixest.__all__:
-            access = f"Access as `pf.{obj.name}(...)` after `import pyfixest as pf`."
+            if obj.parent.name == "Feglm" and obj.is_function:
+                access = f"Access as `{self._call_name(el)}{suffix}` on `Feglm` and `Fepois` fits."
+            else:
+                access = f"Access as `{self._call_name(el)}{suffix}`."
+        elif obj.name in pyfixest.__all__:
+            if obj.is_function:
+                access = f"Access as `pf.{obj.name}(...)` after `import pyfixest as pf`."
+            else:
+                access = f"Access as `pf.{obj.name}` after `import pyfixest as pf`."
         else:
             module, _, name = obj.path.rpartition(".")
             if name in _RESULT_CLASSES - {"Feglm", "LPDID", "GelbachDecomposition"}:
@@ -315,7 +369,7 @@ class Renderer(MdRenderer):
         self, el: layout.Doc, path: str | None = None, shorten: bool = False
     ) -> str:
         """Render an index-table row using the short name."""
-        name = self._short_name(el)
+        name = self._display_name(el) if path is not None else self._short_name(el)
         method_page = self._method_page(el) if path is None else None
         if method_page:
             page, anchor = method_page
@@ -345,7 +399,10 @@ class Renderer(MdRenderer):
                         )
         seen = set()
         for path, doc in registered:
+            skip_attrs = doc.obj.is_class and _has_attr_section(doc.obj)
             for item in [doc, *getattr(doc, "members", ())]:
+                if item is not doc and skip_attrs and item.obj.is_attribute:
+                    continue
                 target = self._method_page(item)
                 item_path, anchor = target or (path, item.anchor)
                 if (item_path, anchor) in seen:

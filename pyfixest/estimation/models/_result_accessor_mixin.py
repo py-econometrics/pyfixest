@@ -196,9 +196,9 @@ class ResultAccessorMixin(TidyColumnAccessors):
         for `HC2`/`HC3`, pyfixest's default small-sample correction scales the
         variance by `n / (n - k)` while the R implementation in `avlm` does not.
         Inference is coefficient-wise, without multiplicity adjustment. Fix
-        `mixture_precision` before monitoring. An e-value at least `1 / alpha`
-        is evidence against the corresponding null at level `alpha`; this uses
-        the asymptotic SAVI construction, not a finite-sample guarantee.
+        `mixture_precision` before monitoring. Values of at least `1 / alpha`
+        reject the zero-coefficient null at significance level `alpha` under
+        the asymptotic SAVI approximation (not a finite-sample bound).
 
         Examples
         --------
@@ -492,7 +492,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
             Positive mixture precision for `inference_type="savi"`, fixed before
             monitoring begins. Defaults to 1. Choose it with
             `pf.optimal_mixture_precision()` at a planned sample size;
-            do not retune it after inspecting the outcomes.
+            do not retune it after inspecting the data.
 
         Returns
         -------
@@ -608,15 +608,16 @@ class ResultAccessorMixin(TidyColumnAccessors):
         variable. Observation weights are applied only where an estimating
         equation or diagnostic requires them. GLM fits override this method
         with a `type` argument that selects residuals or working residuals; see
-        [Feglm.resid()](/reference/estimation.models.feglm_.Feglm.qmd).
+        [Feglm.resid()](/reference/estimation.models.feglm_.Feglm.resid.qmd).
 
         Returns
         -------
         np.ndarray
             A one-dimensional array of length `fit.sample_info.n_rows`, in
-            estimation-sample order after missing-row and singleton removal
-            (and separation removal for GLMs). It is not padded to the original
-            input length. Observation weights do not rescale these residuals.
+            estimation-sample order after all dropped rows (missing or infinite
+            values, zero weights, singletons, and GLM separation) are removed.
+            Not padded to the original input length, and not rescaled by
+            observation weights.
 
         Examples
         --------

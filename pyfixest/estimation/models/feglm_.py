@@ -38,21 +38,22 @@ from pyfixest.utils.utils import DegreesOfFreedomCounts
 class Feglm(Feols):
     """Fitted generalized linear model returned by `pf.feglm()`.
 
-    The ``family`` argument selects the subclass: `Felogit`, `Feprobit`,
+    The `family` argument selects the subclass: `Felogit`, `Feprobit`,
     `Fegaussian`, or `Fepois`.
 
     Attributes
     ----------
     options : GlmEstimationOptions
-        Access as ``fit.options``: shared estimation settings and the IWLS
-        tolerance, iteration limit, separation check, and acceleration option.
+        Estimation options plus IWLS tolerance, iteration limit, separation
+        check, and acceleration.
     working_state : GlmWorkingState
-        Final IWLS response, design, working weights, and residuals.
+        Final IWLS working dependent variable, design, working weights, and
+        working residuals. Removed by `lean=True`.
     fitted_values : FittedValues
-        Linear predictor (``link``) and fitted mean (``response``), in retained
-        estimation-row order.
+        Linear predictor (`link`) and fitted mean (`response`), in
+        estimation-sample order. Removed by `lean=True`.
     sandwich : SandwichComponents
-        Final scores, weighted Hessian, and its inverse.
+        Final scores, weighted Hessian, and its inverse. Removed by `lean=True`.
     convergence : bool
         Whether IWLS converged.
 
@@ -72,15 +73,15 @@ class Feglm(Feols):
     -----
     Supported operations differ by family; see
     [model support](/reference-guide/model-support.qmd). Predictions and
-    recovered fixed effects are on the link scale by default; pass
-    ``type="response"`` to `predict()` for means or probabilities.
+    fixed-effect estimates are on the link scale by default; pass
+    `type="response"` to `predict()` for predicted means or probabilities.
 
-    Fixed effects are handled by IWLS with demeaning following Stammann
-    (2018), [arXiv:1707.01815](https://arxiv.org/abs/1707.01815).
+    Fixed effects are absorbed within IWLS following Stammann (2018),
+    [arXiv:1707.01815](https://arxiv.org/abs/1707.01815).
 
     See Also
     --------
-    [feglm()](/reference/estimation.api.feglm.feglm.qmd),
+    [pf.feglm()](/reference/estimation.api.feglm.feglm.qmd),
     [Fepois](/reference/estimation.models.fepois_.Fepois.qmd).
     """
 
@@ -314,20 +315,19 @@ class Feglm(Feols):
         Parameters
         ----------
         type : str, optional
-            The type of residuals to return. Either `response` (default) or
-            `working`.
+            Residual type: `"response"` (default) or `"working"`.
 
         Returns
         -------
         np.ndarray
-            A flat array of length ``fit.sample_info.n_rows``, ordered by the
-            rows retained during estimation. ``type="response"`` returns
-            residuals ``Y - mu``; ``type="working"`` returns working residuals
-            from the final IWLS working response and design.
+            A flat array of length `fit.sample_info.n_rows`, in estimation-sample
+            order. `type="response"` returns `Y - mu` (in the dependent
+            variable's units); `type="working"` returns working residuals from
+            the final IWLS iteration.
 
         Notes
         -----
-        Unavailable after ``lean=True``.
+        Unavailable after `lean=True`.
 
         Examples
         --------
@@ -379,45 +379,41 @@ class Feglm(Feols):
     ) -> np.ndarray | pd.DataFrame:
         """Return predicted values from a fitted GLM.
 
-        If new fixed effect levels are introduced in `newdata`, predicted values
-        for such observations are set to `NaN`.
+        Unseen fixed-effect or categorical levels in `newdata` produce `NaN`
+        predictions.
 
         Parameters
         ----------
         newdata : DataFrameType, optional
-            A Narwhals-compatible data frame with new data, to be used for
-            prediction. If `None` (default), uses the data used for fitting the
-            model.
+            A Narwhals-compatible DataFrame for out-of-sample prediction. If
+            `None` (default), returns fitted values on the estimation sample.
         atol : float, default 1e-6
             Stopping tolerance for `scipy.sparse.linalg.lsqr()`.
             See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
         btol : float, default 1e-6
-            Another stopping tolerance for `scipy.sparse.linalg.lsqr()`.
+            Second stopping tolerance for `scipy.sparse.linalg.lsqr()`.
             See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
         type : str, optional
-            The type of prediction to be computed: `link` (default) or
-            `response`. With `link`, the output is the linear predictor
-            `X @ beta` (plus fixed effects and offset). With `response`, the
-            output is on the scale of the dependent variable, i.e. the inverse
-            link of the linear predictor, E(Y|X). Pass `type="response"`
-            for predicted means or probabilities.
+            Prediction scale: `"link"` (default) or `"response"`. `"link"`
+            returns the linear predictor `X @ beta` (plus fixed effects and
+            offset); `"response"` applies the inverse link to return expected
+            values `E(Y | X)` such as counts or probabilities.
         se_fit : bool, optional
             Prediction standard errors are not supported for GLMs: `True`
-            raises a `NotImplementedError`. Defaults to `False`.
+            raises `NotImplementedError`. Defaults to `False`.
         interval : str, optional
             Prediction intervals are not supported for GLMs: `"prediction"`
-            raises a `NotImplementedError`. Defaults to `None`.
+            raises `NotImplementedError`. Defaults to `None`.
         alpha : float, optional
-            Unused, because GLMs support no prediction intervals.
+            Unused, because GLMs do not support prediction intervals.
 
         Returns
         -------
         np.ndarray
-            A flat array in retained estimation-row order when ``newdata`` is
-            absent; otherwise one entry per supplied row, in its order. Missing
-            regressor/fixed-effect values and unseen categorical/fixed-effect
-            levels yield ``NaN``. An offset expression that evaluates to missing
-            values in ``newdata`` raises ``ValueError`` instead.
+            A flat array in estimation-sample order when `newdata` is `None`,
+            or one entry per row of `newdata`. Missing regressor or
+            fixed-effect values and unseen levels yield `NaN`; a missing
+            Poisson offset expression in `newdata` raises `ValueError`.
 
         Examples
         --------
@@ -432,8 +428,8 @@ class Feglm(Feols):
 
         Notes
         -----
-        Storage options limit which predictions remain available; see
-        [model storage](/reference-guide/model-storage.qmd).
+        Retention options limit which predictions remain available; see
+        [data retention](/reference-guide/model-retention.qmd).
         """
         yhat = super().predict(
             newdata=newdata,
