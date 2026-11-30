@@ -118,12 +118,26 @@ def test_quantreg_vs_r(data, fml, vcov, quantile, method):
 
         # compare objective function
         def total_loss(resid, quantile):
-            return np.sum(np.abs(resid) * (quantile - (resid < 0)))
+            # check loss rho_q(u) = u * (q - 1(u < 0)) with signed residuals
+            return np.sum(resid * (quantile - (resid < 0)))
 
         # py_loss = total_loss(py_resid, quantile)
         py_loss = fit_py.objective_value
         r_loss = total_loss(r_resid, quantile)
         np.testing.assert_allclose(py_loss, r_loss, rtol=1e-06, atol=1e-08)
+
+
+def test_objective_value_is_check_loss():
+    # Regression test for #2197: `objective_value` must return the check loss
+    # sum(rho_q(u)) = sum(u * (q - 1(u < 0))) computed with the signed
+    # residuals, which is always non-negative.
+    data = pf.get_data(N=500, seed=1234)
+    for quantile in [0.25, 0.5, 0.75]:
+        fit = pf.quantreg("Y ~ X1 + X2", data=data, quantile=quantile, method="fn")
+        u = fit.resid()
+        expected = np.sum(u * (quantile - (u < 0)))
+        assert fit.objective_value == pytest.approx(expected, rel=1e-10)
+        assert fit.objective_value >= 0
 
 
 @pytest.mark.against_r_core
