@@ -672,28 +672,31 @@ class Formula:
         ----------
         formula : str
             Model formula with the dependent variable and regressors separated by
-            `~`, optional fixed effects after `|`, and an optional IV block
-            `[endogenous ~ instruments]`. Stepwise calls `sw`, `sw0`, `csw`,
-            `csw0`, and `mvsw` expand into several models.
+            `~`, optional fixed effects after `|`, and an optional instrument
+            block `[endogenous ~ instruments]`. Stepwise operators `sw()`,
+            `sw0()`, `csw()`, `csw0()`, and `mvsw()` expand into several models.
 
         Returns
         -------
         list[Formula]
-            Parsed models in expansion order. A formula without multiple
-            estimation syntax returns a one-element list. This step parses structure;
-            it does not evaluate data, fit coefficients, or verify empirical rank.
+            One `Formula` per expanded model, in expansion order (a one-element
+            list when the formula has no stepwise operators). Parsing validates
+            formula structure only; data evaluation and rank checks happen
+            during model-matrix construction and estimation.
 
         Raises
         ------
         FormulaSyntaxError
-            Unsupported formula structure, such as multiple IV blocks or more than
-            one endogenous variable. Malformed expressions may also raise Formulaic
-            parsing errors.
+            Unsupported formula structure, such as multiple instrument blocks or
+            more than one endogenous regressor. Malformed expressions may also
+            raise Formulaic parsing errors.
         UnderDeterminedIVError
-            Fewer excluded instruments than endogenous regressors.
+            The instrument block has fewer terms on its right-hand side than
+            endogenous regressors (for example, `[X1 ~ 0]`).
         IVIdentificationError
-            The instrument block contains no excluded instrument: every
-            instrument also appears among the exogenous regressors.
+            Every term on the right-hand side of the instrument block already
+            appears among the exogenous regressors, leaving no independent
+            instrument.
 
         Examples
         --------
@@ -706,7 +709,7 @@ class Formula:
 
         See Also
         --------
-        [Formula](/reference/estimation.formula.parse.Formula.qmd) : Inspect stages and fixed-effect specifications.
+        [Formula](/reference/estimation.formula.parse.Formula.qmd) : Inspect formula stages and fixed-effect terms.
         [Formula syntax](/tutorials/formula-syntax.qmd) : Write formulas for public estimation functions.
         """
         formula = _preprocess(formula)

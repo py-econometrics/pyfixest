@@ -86,11 +86,10 @@ class ModelMatrix:
     solver transforms produce separate arrays, and prediction and refits reuse
     the fitted encoding when they need the original design.
 
-    Access as `fit.model_matrix` when retained by the estimator
-    (storage options can remove it); import the class from
-    `pyfixest.estimation.formula.model_matrix` for advanced use. Its properties expose
-    each role as a pandas DataFrame for inspection and internal
-    calculations. See the
+    Available as `fit.model_matrix` when retained by the fitted model (see
+    [data retention](/reference-guide/model-retention.qmd)); for direct use,
+    import it from `pyfixest.estimation.formula.model_matrix`. Its properties
+    expose each role as a pandas DataFrame. See the
     [formula syntax tutorial](/tutorials/formula-syntax.qmd).
 
     Parameters
@@ -153,9 +152,9 @@ class ModelMatrix:
 
     See Also
     --------
-    [create_model_matrix()](/reference/estimation.formula.model_matrix.create_model_matrix.qmd) : Construct frames from a parsed formula.
-    [Fitted models](/reference-guide/fitted-models.qmd) : Inspect common returned state.
-    [Model storage](/reference-guide/model-storage.qmd) : Understand which state is retained.
+    [create_model_matrix()](/reference/estimation.formula.model_matrix.create_model_matrix.qmd) : Construct tables from a parsed formula.
+    [Working with fitted models](/reference-guide/fitted-models.qmd) : Inspect common fitted state.
+    [Data retention](/reference-guide/model-retention.qmd) : Understand which state is retained.
     """
 
     _data: pd.DataFrame
@@ -660,7 +659,8 @@ def create_model_matrix(
         Rows with missing offset values are dropped together with missing rows
         in the rest of the formula.
     drop_singletons : bool, default=False
-        If `True`, drop rows in singleton levels of any fixed effect.
+        If `True`, drop rows in singleton levels of any fixed effect with level
+        intercepts.
     drop_intercept : bool, default=False
         If `True`, remove the intercept column from the design and instrument
         matrices after encoding, so categorical regressors still omit their
@@ -681,10 +681,10 @@ def create_model_matrix(
     Returns
     -------
     ModelMatrix
-        Aligned model frames for the dependent variable, regressors, fixed
-        effects, instruments, weights, and offset, with metadata on removed
-        rows. Frame indices are zero-based row positions in the supplied data.
-        Rows with missing or infinite values are removed; singleton removal is
+        Aligned tables for the dependent variable, regressors, fixed effects,
+        instruments, observation weights, and offset, along with dropped-row
+        metadata. Row indices are zero-based positions in the supplied data.
+        Rows with missing or infinite values are dropped; singleton removal is
         optional.
 
     Examples

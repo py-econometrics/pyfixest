@@ -1,48 +1,49 @@
 ---
 title: "Errors and remedies"
-description: "Understand formula, inference, convergence, and retained-data failures."
+description: "Diagnose common formula, inference, convergence, and retention errors."
 sidebar: reference
 ---
 
-PyFixest validates options at the API boundary and raises domain errors for
-failures during estimation. Read the message first: it identifies the invalid
-value, unsupported combination, or missing state. Domain exception classes are
-importable from `pyfixest.errors`.
-Current pyfixest does not raise `UnsupportedMultipleEstimationSyntax`,
-`EndogVarsAsCovarsError`, `InstrumentsAsCovarsError`,
-`FixedEffectInteractionError`, `CovariateInteractionError`,
-`DepvarIsNotNumericError`, `MatrixNotFullRankError`, `EmptyDesignMatrixError`,
-`FeatureDeprecationError`, or `DuplicateKeyError`; they remain importable for
-existing code.
+Invalid options raise `ValueError`; formula and estimation failures raise custom
+exceptions importable from `pyfixest.errors`. Most messages name the invalid
+value, unsupported combination, or missing state and point toward a fix.
 
-| Error or symptom | What to check | Next step |
+| Error | What to check | Next step |
 | --- | --- | --- |
-| `FormulaSyntaxError`, `UnsupportedMultipleEstimationSyntax` | Formula parts, stepwise operators, and the placement of an instrument block | [Formula syntax](/tutorials/formula-syntax.qmd) |
-| `EndogVarsAsCovarsError`, `InstrumentsAsCovarsError`, `UnderDeterminedIVError`, `IVIdentificationError` | Endogenous regressors, instruments, and identification | [Instrumental variables](/tutorials/instrumental-variables.qmd) |
-| `FixedEffectEvaluationError`, `FixedEffectInteractionError`, `CovariateInteractionError` | Column names, supported fixed-effect syntax, dtypes, and interactions | [Formula syntax](/tutorials/formula-syntax.qmd); the error's named term |
-| `DepvarIsNotNumericError` | Numeric dependent variable and family-appropriate support | The estimator's `data`, formula, and family parameters |
-| `MatrixNotFullRankError`, `EmptyDesignMatrixError`, `EmptyEstimationSampleError` | Collinear or absorbed regressors, empty samples, and filters | Inspect `fit.collinearity` on a completed fit; simplify the formula or inspect the input sample |
-| `VcovTypeNotSupportedError`, `EmptyVcovError` | Covariance type, estimator/design support, and whether the fit estimated any coefficients | [Model support](/reference-guide/model-support.qmd); [`fit.vcov()`](/reference/estimation.models.feols_.Feols.vcov.qmd) |
-| `NanInClusterVarError` | Missing cluster identifiers in the estimation sample | Clean the relevant cluster column before fitting |
-| `NonConvergenceError` | Solver convergence, separation, scaling, and iteration/tolerance settings | The estimator's computation parameters and [demeaner guide](/how-to/demeaner-backends.qmd) |
-| `MissingModelDataError` | State removed by `store_data=False` or `lean=True` | Refit with the retention options named by the error; see [data retention](/reference-guide/model-storage.qmd) |
-| `FeatureDeprecationError` | Removed or unsupported compatibility features | The named replacement and [changelog](/changelog.qmd) |
-| `NotImplementedError` from a method | An estimator, weighting, or design combination is unsupported | [Model support](/reference-guide/model-support.qmd) |
-| `ValueError` for an option | Allowed values, spelling, type, and required companion options | The called function's Parameters section |
+| `FormulaSyntaxError` | Formula parts, stepwise operators, fixed-effect syntax, and instrument-block placement | [Formula syntax](/tutorials/formula-syntax.qmd) |
+| `UnderDeterminedIVError`, `IVIdentificationError` | Endogenous regressors, instruments, and identification | [Instrumental variables](/tutorials/instrumental-variables.qmd) |
+| `FixedEffectEvaluationError` | Fixed-effect column names, dtypes (avoid `object`), and dtype consistency in `predict()` | [Formula syntax](/tutorials/formula-syntax.qmd) |
+| `EmptyEstimationSampleError` | Missing values, zero weights, singletons, separation, or sample filters leaving zero rows | Inspect input columns and filter conditions |
+| `VcovTypeNotSupportedError`, `EmptyVcovError` | Variance estimator support for this model, or all regressors absorbed/collinear | [Model support](/reference-guide/model-support.qmd); [`fit.vcov()`](/reference/estimation.models.feols_.Feols.vcov.qmd) |
+| `NanInClusterVarError` | Missing values in a cluster variable inside the estimation sample | Drop or fill missing cluster values before fitting |
+| `NonConvergenceError` | Separation, regressor scaling, or iteration/tolerance options (`iwls_maxiter`, `iwls_tol`, demeaner tolerances) | Estimator options and [demeaner backends](/how-to/demeaner-backends.qmd) |
+| `MissingModelDataError` | State dropped by `store_data=False` or `lean=True` | Refit with the retention options named in the error; see [data retention](/reference-guide/model-retention.qmd) |
+| `NotImplementedError` | Estimator, weight, fixed-effect, or varying-slope combination not supported by the method | [Model support](/reference-guide/model-support.qmd) |
+| `ValueError` | Allowed option values, spelling, type, and companion arguments | The function's Parameters section |
 
-Catch an error only when the application can take a useful next step. For
-example, a stripped-data failure usually requires refitting, not retrying the
-same operation on the same object.
+Catch exceptions from `pyfixest.errors` when your code can act on them—for
+example, catching `MissingModelDataError` when an operation needs state that
+`lean=True` dropped:
 
 ```{python}
 import pyfixest as pf
 from pyfixest.errors import MissingModelDataError
 
-fit = pf.feols("Y ~ X1", pf.get_data(N=100), lean=True)
+fit = pf.feols("Y ~ X1", pf.get_data(N=100, seed=1234), lean=True)
 try:
     fit.resid()
 except MissingModelDataError as error:
     print(error)
 ```
+
+## Legacy exception classes
+
+PyFixest no longer raises the following exception classes, which remain
+importable from `pyfixest.errors` for backwards compatibility:
+`UnsupportedMultipleEstimationSyntax`, `EndogVarsAsCovarsError`,
+`InstrumentsAsCovarsError`, `FixedEffectInteractionError`,
+`CovariateInteractionError`, `DepvarIsNotNumericError`,
+`MatrixNotFullRankError`, `EmptyDesignMatrixError`,
+`FeatureDeprecationError`, and `DuplicateKeyError`.
 
 See also [working with fitted models](/reference-guide/fitted-models.qmd).

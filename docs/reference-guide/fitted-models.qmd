@@ -1,22 +1,24 @@
 ---
 title: "Working with fitted models"
-description: "Choose an estimator, inspect the fitted model, compare models, and find the next operation."
+description: "Choose an estimator, inspect a fitted model, compare models, and run post-estimation methods."
 sidebar: reference
 ---
 
-An estimation function returns a fitted model. Use its methods to inspect or
-analyze the fit, and package functions such as `pf.etable()` to compare fits.
-Each fitted model's supported operations are described in the [model support table](/reference-guide/model-support.qmd).
+Calling `pf.feols()`, `pf.fepois()`, `pf.feglm()`, or `pf.quantreg()` returns a
+fitted model. Use methods on the fit to read coefficients, compute predictions,
+or update standard errors, and pass fits to package functions like `pf.etable()`
+to compare models. See [model support](/reference-guide/model-support.qmd) for
+which operations each estimator supports.
 
 ## Choose an estimator
 
-| Model | Function | Fitted model class |
+| Model | Estimation function | Fitted model class |
 | --- | --- | --- |
-| Linear regression with optional absorbed fixed effects | [`pf.feols()`](/reference/estimation.api.feols.feols.qmd) | [`Feols`](/reference/estimation.models.feols_.Feols.qmd) |
+| Linear regression with optional fixed effects | [`pf.feols()`](/reference/estimation.api.feols.feols.qmd) | [`Feols`](/reference/estimation.models.feols_.Feols.qmd) |
 | Instrumental variables and 2SLS | [`pf.feols()`](/reference/estimation.api.feols.feols.qmd), using `[endogenous ~ instruments]` | [`Feiv`](/reference/estimation.models.feiv_.Feiv.qmd) |
 | Poisson regression | [`pf.fepois()`](/reference/estimation.api.fepois.fepois.qmd) | [`Fepois`](/reference/estimation.models.fepois_.Fepois.qmd) |
 | Logit, probit, Gaussian, or Poisson GLM | [`pf.feglm()`](/reference/estimation.api.feglm.feglm.qmd), with `family=` | A family-specific GLM class |
-| Conditional quantiles | [`pf.quantreg()`](/reference/estimation.api.quantreg.quantreg.qmd) | [`Quantreg`](/reference/estimation.quantreg.quantreg_.Quantreg.qmd); absorbed fixed effects are unsupported |
+| Conditional quantiles | [`pf.quantreg()`](/reference/estimation.api.quantreg.quantreg.qmd) | [`Quantreg`](/reference/estimation.quantreg.quantreg_.Quantreg.qmd) (fixed effects are unsupported) |
 
 ```{python}
 import pyfixest as pf
@@ -30,20 +32,19 @@ fit.tidy()
 
 | Task | Access |
 | --- | --- |
-| Coefficients and coefficient-level inference as a DataFrame | [`fit.tidy()`](/reference/estimation.models.feols_.Feols.tidy.qmd) |
-| Named estimates, standard errors, statistics, or p-values | [`fit.coef()`](/reference/estimation.models.feols_.Feols.coef.qmd), [`fit.se()`](/reference/estimation.models.feols_.Feols.se.qmd), [`fit.tstat()`](/reference/estimation.models.feols_.Feols.tstat.qmd), [`fit.pvalue()`](/reference/estimation.models.feols_.Feols.pvalue.qmd) |
+| Coefficient table as a DataFrame | [`fit.tidy()`](/reference/estimation.models.feols_.Feols.tidy.qmd) |
+| Named estimates, standard errors, test statistics, or p-values | [`fit.coef()`](/reference/estimation.models.feols_.Feols.coef.qmd), [`fit.se()`](/reference/estimation.models.feols_.Feols.se.qmd), [`fit.tstat()`](/reference/estimation.models.feols_.Feols.tstat.qmd), [`fit.pvalue()`](/reference/estimation.models.feols_.Feols.pvalue.qmd) |
 | Confidence intervals | [`fit.confint(alpha=0.05)`](/reference/estimation.models.feols_.Feols.confint.qmd); `alpha` is the significance level |
-| Goodness of fit | [`fit.fitstat`](/reference/estimation.state.FitStatistics.qmd); undefined measures are `NaN` |
-| Sample size and dropped observations | [`fit.sample_info`](/reference/estimation.state.EstimationSample.qmd) |
-| Formula and estimator description | [`fit.model`](/reference/estimation.state.ModelDescription.qmd) |
+| Fit statistics | [`fit.fitstat`](/reference/estimation.state.FitStatistics.qmd) (undefined measures are `NaN`) |
+| Estimation sample and dropped rows | [`fit.sample_info`](/reference/estimation.state.EstimationSample.qmd) |
+| Model formula and estimator metadata | [`fit.model`](/reference/estimation.state.ModelDescription.qmd) |
 | Estimation options | [`fit.options`](/reference/estimation.state.EstimationOptions.qmd) |
-| Covariance matrix and its specification | [`fit.variance_covariance`](/reference/estimation.state.VarianceCovariance.qmd) |
+| Variance-covariance matrix and variance estimator | [`fit.variance_covariance`](/reference/estimation.state.VarianceCovariance.qmd) |
 | IV first-stage fit and diagnostics | [`fit.first_stage`](/reference/estimation.state.FirstStage.qmd); [`fit.IV_Diag()`](/reference/estimation.models.feiv_.Feiv.IV_Diag.qmd) |
 
-Methods have parentheses; attributes do not. For example, `fit.coef()` returns
-a Series, whereas `fit.fitstat` is a component whose fields include `rmse` and
-`r2`. The full [state reference](/reference/index.qmd#fitted-state) describes
-the more detailed components.
+Accessors such as `fit.coef()` are methods, while structured state such as
+`fit.fitstat` (with fields like `rmse` and `r2`) lives on attributes. See the
+[fitted state reference](/reference/index.qmd#fitted-state) for the full list.
 
 ```{python}
 fit.fitstat.rmse, fit.sample_info.n_rows, fit.model.formula
@@ -51,36 +52,41 @@ fit.fitstat.rmse, fit.sample_info.n_rows, fit.model.formula
 
 ## Predict and change inference
 
-[`fit.predict()`](/reference/estimation.models.feols_.Feols.predict.qmd) returns
-in-sample predictions in retained estimation-row order. To align with a new
-frame, supply `newdata=`; missing regressor values and unsupported unseen levels
-produce missing predictions. Poisson offsets have stricter validation: a missing
-offset value raises `ValueError`.
-For GLMs the current default is the linear predictor: use `type="response"`
-explicitly for response-scale means or probabilities.
+With no arguments, [`fit.predict()`](/reference/estimation.models.feols_.Feols.predict.qmd)
+returns fitted values in estimation-sample order. Pass `newdata=` to predict on
+another DataFrame; rows with missing regressors or unseen levels return `NaN`
+(except missing Poisson offsets, which raise `ValueError`). For GLMs,
+[`predict()`](/reference/estimation.models.feglm_.Feglm.predict.qmd) defaults to
+the link scale (`type="link"`), so pass `type="response"` for predicted means or
+probabilities.
 
 ```{python}
 fit.predict(newdata=data.head())
 ```
 
-[`fit.vcov()`](/reference/estimation.models.feols_.Feols.vcov.qmd) changes
-inference **in place** and returns the same fitted model. It does not refit the
-coefficients. Check model support and retained data before changing covariance.
+[`fit.vcov()`](/reference/estimation.models.feols_.Feols.vcov.qmd) updates
+inference **in place** and returns the same fitted model without refitting the
+coefficients. Check [model support](/reference-guide/model-support.qmd) and
+[data retention](/reference-guide/model-retention.qmd) before changing the
+variance estimator.
 
 ```{python}
 fit.vcov("HC1").tidy()
 ```
 
 [`fit.fixef()`](/reference/estimation.models.feols_.Feols.fixef.qmd) recovers
-absorbed effects on supported fits and creates `fit.fixef_estimates`.
-Individual levels depend on the stated normalization; GLM effects are on the
-link scale.
+the absorbed fixed-effect estimates and stores them on `fit.fixef_estimates`.
+With two or more fixed effects, individual level intercepts depend on
+normalization (see [`fit.fixef()`](/reference/estimation.models.feols_.Feols.fixef.qmd));
+for GLMs, estimates are on the link scale.
 
 ## Work with several fits
 
-Multiple formulas, sample splits, and quantile lists can return
-[`FixestMulti`](/reference/estimation.FixestMulti_.FixestMulti.qmd). Inspect its
-combined tables, extract one fitted model, or pass the collection to reporting tools.
+Formulas with stepwise operators, multiple dependent variables, sample splits,
+or multiple quantiles return a
+[`FixestMulti`](/reference/estimation.FixestMulti_.FixestMulti.qmd) container.
+You can inspect its combined tables, extract a single fit, or pass it straight
+to `pf.etable()` and the plotting functions.
 
 ```{python}
 models = pf.feols("Y ~ sw(X1, X2)", data)
@@ -92,27 +98,29 @@ first = models.fetch_model(0, print_fml=False)
 first.coef()
 ```
 
-`models.to_list()` returns the fitted objects in container order. A container
-can hold different fitted model classes; extraction does not turn them into OLS.
+`models.to_list()` returns the individual fitted models in estimation order,
+keeping each fit's own class (such as `Feiv` or `Fepois`).
 
 ## Tables and plots
 
-| Task | Function | Return and next step |
+| Task | Function | Return value |
 | --- | --- | --- |
-| Print regression summaries | [`pf.summary()`](/reference/report.summary.qmd) or `fit.summary()` | Printed summary |
-| Compare estimates in a table | [`pf.etable()`](/reference/report.etable.qmd) | Choose `type=` for a table object, data, text, or a file format |
-| Compare selected coefficients across specifications | [`pf.coefplot()`](/reference/report.coefplot.qmd) | Matplotlib Figure or Lets-Plot object according to `plot_backend=` |
-| Plot terms generated by `i()` | [`pf.iplot()`](/reference/report.iplot.qmd) | Same backend choice; ordinary coefficients use `coefplot()` |
+| Print regression summaries | [`pf.summary()`](/reference/report.summary.qmd) or `fit.summary()` | Prints summary (`None`) |
+| Compare estimates in a table | [`pf.etable()`](/reference/report.etable.qmd) | Controlled by `type=`: Great Tables, DataFrame, Markdown, LaTeX, HTML, Typst, or Word |
+| Compare coefficients across models | [`pf.coefplot()`](/reference/report.coefplot.qmd) | Matplotlib `Figure` or Lets-Plot `PlotSpec`, depending on `plot_backend=` |
+| Plot terms generated by `i()` | [`pf.iplot()`](/reference/report.iplot.qmd) | Same backend choice; use `coefplot()` for ordinary regressors |
 | Plot coefficient paths across quantiles | [`pf.qplot()`](/reference/report.qplot.qmd) | `(figure, axes_array)`; unpack before saving |
-| Inspect treatment or outcome histories before estimation | [`pf.panelview()`](/reference/did.visualize.panelview.qmd) | Matplotlib axes |
+| Inspect panel treatment or outcome histories | [`pf.panelview()`](/reference/did.visualize.panelview.qmd) | Matplotlib `Axes` |
 
 ```{python}
+#| fig-alt: "Coefficient plot comparing the X1 and X2 estimates across the two stepwise OLS models."
 figure = pf.coefplot(models, plot_backend="matplotlib")
 ```
 
 Save a Matplotlib figure with `figure.savefig("coefficients.png")`. For
-quantile paths, use `figure, axes = pf.qplot(quantile_models)`. See each plotting
-page for size units, labels, existing axes, and backend-specific customization.
+quantile paths, unpack first: `figure, axes = pf.qplot(quantile_models)`. See
+each plotting function's page for figure-size units, labels, existing axes, and
+backend options.
 
-For additional runnable recipes, see [regression tables](/tutorials/regression-tables.qmd), and
-[data retention](/reference-guide/model-storage.qmd).
+For more examples, see [regression tables](/tutorials/regression-tables.qmd) and
+[data retention](/reference-guide/model-retention.qmd).

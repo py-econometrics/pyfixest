@@ -99,27 +99,27 @@ def optimal_mixture_precision(
     """
     Choose mixture precision for a SAVI confidence sequence at a planned sample size.
 
-    Call as `pf.optimal_mixture_precision(...)` after `import pyfixest as pf`.
-    Choose the precision before observing outcomes or beginning monitoring, then
-    use that same value across looks at the accumulating sample.
+    Pick the precision before looking at the data or starting sequential
+    monitoring, and reuse that same value each time you inspect the
+    accumulating sample.
 
     Parameters
     ----------
     nobs : float
-        Positive target number of observations, greater than
-        `number_of_coefficients`. This is the planned sample size, not a signal
-        to retune precision after inspecting the fitted models.
+        Planned number of observations, strictly greater than
+        `number_of_coefficients`. Choose this before inspecting the data; do
+        not retune it after fitting.
 
     number_of_coefficients : float
         Positive number of estimated coefficients, including the intercept.
 
     alpha : float
-        Significance level between zero and one.
+        Significance level between 0 and 1.
 
     Returns
     -------
     float
-        Mixture precision optimized for the target sample size.
+        Mixture precision optimized for the planned sample size.
 
     Examples
     --------
@@ -141,15 +141,16 @@ def optimal_mixture_precision(
     Raises
     ------
     ValueError
-        If inputs are outside their stated ranges or if no finite optimum exists
-        for this sample-size, coefficient-count and significance-level combination.
+        If inputs are outside their valid ranges or no finite optimum exists
+        for the given `nobs`, `number_of_coefficients`, and `alpha`.
 
     Notes
     -----
-    SAVI currently supports unweighted OLS without instruments or absorbed fixed
-    effects, using iid, hetero, HC1, HC2 or HC3 covariance. Confidence sequences,
-    e-values and sequential p-values use an asymptotic construction and are
-    coefficient-wise; tuning does not adjust for multiple coefficients.
+    SAVI supports unweighted OLS without instruments or fixed effects, using
+    `"iid"`, `"hetero"`, `"HC1"`, `"HC2"`, or `"HC3"` variance estimators.
+    SAVI confidence sequences, e-values, and sequential p-values are asymptotic
+    and hold per coefficient; they do not adjust for testing multiple
+    coefficients at once.
 
     See Also
     --------

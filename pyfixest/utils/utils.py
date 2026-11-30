@@ -27,20 +27,19 @@ class Ssc:
     Parameters
     ----------
     k_adj : bool, default True
-        Apply the ``(N - 1) / (N - k)`` adjustment (``N / (N - k)`` for
-        heteroskedasticity-robust estimators).
+        Apply the `(N - 1) / (N - k)` adjustment (`N / (N - k)` for
+        heteroskedasticity-robust variance estimators).
     k_fixef : {"nonnested", "full", "none"}, default "nonnested"
-        Which fixed-effect parameters count toward ``k``: "none" (no
-        fixed-effect parameters), "full" (all fixed-effect levels, minus one
-        for each fixed effect after the first) or "nonnested" (as "full", but
-        fixed effects nested within a cluster variable do not count).
+        Which fixed-effect parameters count toward `k`: `"none"` (no
+        fixed-effect parameters), `"full"` (all fixed-effect levels, minus one
+        for each fixed effect after the first), or `"nonnested"` (as `"full"`,
+        excluding fixed effects nested within a cluster variable).
     G_adj : bool, default True
-        Apply the ``G / (G - 1)`` adjustment for clustered and HAC errors,
-        where ``G`` is the number of clusters (the number of time periods for
-        HAC).
-    G_df : str, default "min"
-        For multiway clustering: `min` adjusts every dimension with the
-        smallest cluster count, `conventional` adjusts each dimension with
+        Apply the `G / (G - 1)` adjustment for clustered and HAC errors,
+        where `G` is the number of clusters (or periods for HAC).
+    G_df : {"min", "conventional"}, default "min"
+        For multiway clustering: `"min"` adjusts every dimension using the
+        smallest cluster count; `"conventional"` adjusts each dimension using
         its own cluster count.
 
     Examples
@@ -150,10 +149,10 @@ class DegreesOfFreedomCounts:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SmallSampleCorrection:
     r"""
-    Result of ``get_ssc()``.
+    Result returned by `pf.get_ssc()`.
 
-    Returned by `pf.get_ssc()`; inspect `.adj`, `.df_k`, and `.df_t`.
-    It is not necessary to construct this result directly.
+    Exposes `.adj`, `.df_k`, and `.df_t`; you do not need to instantiate this
+    class directly.
 
     Parameters
     ----------
@@ -434,23 +433,24 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
         Distribution of the error term: `'1'` for N(0, 1), `'2'` for N(0, 5)
         (standard deviation 5), or `'3'` for lognormal. Default is `'1'`.
     model : str, optional
-        Type of the DGP. Must be either `Feols` or `Fepois`. Default is `Feols`.
+        DGP type: `"Feols"` (default) or `"Fepois"`.
 
     Returns
     -------
     pandas.DataFrame
-        N rows with numeric dependent variables `Y`, `Y2`; regressors `X1`,
-        `X2`; fixed-effect identifiers `f1`, `f2`, `f3`; cluster ID `group_id`;
-        instruments `Z1`, `Z2`; and positive observation `weights`.
-        The first three rows have one missing value each (Y, X1, or f1).
-        With `model="Fepois"`, `Y` is a count variable, and rows 10 to 12 have
-        singleton fixed-effect levels.
+        A `DataFrame` with `N` rows containing dependent variables (`Y`, `Y2`),
+        regressors (`X1`, `X2`), fixed effects (`f1`, `f2`, `f3`), cluster
+        variable (`group_id`), instruments (`Z1`, `Z2`), and positive
+        observation `weights`. Row 0 has missing `Y`, row 1 has missing `X1`
+        and `Z1`, and row 2 has missing `f1`. With `model="Fepois"`, `Y` and
+        `Y2` are count variables and rows 10–12 (0-indexed) introduce singleton
+        fixed-effect levels.
 
     Raises
     ------
     ValueError
-        If `beta_type` is not `'1'`, `'2'`, or `'3'`, or if `error_type` is not `'1'`, `'2'`, or `'3'`,
-        or if model is not `Feols` or `Fepois`.
+        If `beta_type` or `error_type` is not `"1"`, `"2"`, or `"3"`, or if
+        `model` is not `"Feols"` or `"Fepois"`.
 
     Examples
     --------
@@ -461,10 +461,7 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
     data.head()
     ```
 
-    The data set contains the dependent variables `Y` and `Y2`, regressors
-    `X1` and `X2`, fixed effects `f1`, `f2` and `f3`, a cluster variable
-    `group_id`, the instruments `Z1` and `Z2`, observation `weights`, and some
-    missing values. Set `model="Fepois"` to generate counts for `Y`.
+    Set `model="Fepois"` to generate count dependent variables:
 
     ```{python}
     pf.get_data(model="Fepois")["Y"].head()
