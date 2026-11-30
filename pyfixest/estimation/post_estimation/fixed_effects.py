@@ -18,7 +18,8 @@ from pyfixest.estimation.formula.formulaic_compat import (
 class FixedEffect:
     """Columnar coefficient data belonging to one fixed effect.
 
-    Access as ``fit.fixef_estimates.fixed_effects[formulaic_name]``. Created by ``fit.fixef()``; keys are Formulaic column names.
+    Populated by `fit.fixef()` and stored in `fit.fixef_estimates.fixed_effects`,
+    keyed by Formulaic column name.
 
     Attributes
     ----------
@@ -64,7 +65,8 @@ class FixedEffect:
 class FixedEffectEstimates:
     """Fixed-effect estimates recovered by `fixef()`.
 
-    Access as ``fit.fixef_estimates``. Created by ``fit.fixef()``.
+    Populated by `fit.fixef()` and stored on the fitted model as
+    `fit.fixef_estimates`.
 
     `fixef()` solves the least-squares problem in `alpha` under treatment
     coding, which drops a reference level of the second and every further
