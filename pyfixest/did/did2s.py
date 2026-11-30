@@ -24,8 +24,8 @@ class DID2S(DID):
     Parts of the implementation translate Kyle Butts' MIT-licensed R
     `did2s` code: https://github.com/kylebutts/did2s/tree/main.
 
-    Internal; use [event_study()](/reference/did.estimation.event_study.qmd)
-    to fit a model.
+    Use [pf.event_study()](/reference/did.estimation.event_study.qmd) or
+    [pf.did2s()](/reference/did.estimation.did2s.qmd) to fit a model.
     """
 
     def __init__(
