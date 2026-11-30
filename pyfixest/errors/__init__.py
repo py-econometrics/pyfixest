@@ -5,15 +5,16 @@ from formulaic.errors import FactorEvaluationError
 
 class FixedEffectEvaluationError(FactorEvaluationError):
     r"""
-    A fixed-effect factor or encoding cannot be evaluated.
+    A fixed-effect column could not be encoded.
 
-    Check that fixed-effect columns exist, their transformations evaluate, and
-    their values support the requested encoding.
+    Check that the column exists in `data`, does not have an `object` dtype
+    (convert to `"string"` or categorical first), and keeps the same dtype
+    when passed to `predict()`.
 
     See Also
     --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
+    [Errors and remedies](/reference-guide/errors.qmd) : Common errors and fixes.
+    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model formulas.
     """
 
 
@@ -49,15 +50,15 @@ class InstrumentsAsCovarsError(Exception):
 
 class UnderDeterminedIVError(Exception):
     r"""
-    The instrument block has fewer instruments than endogenous regressors.
+    The instrument block has fewer terms on its right-hand side than endogenous regressors.
 
-    The formula parser counts the terms on each side of the instrument block
-    before any data is read. Add instruments to the block until there are at
-    least as many as endogenous regressors.
+    The formula parser counts terms on each side of `[endogenous ~ instruments]`
+    before reading `data`. Supply at least as many instrument terms as
+    endogenous regressors.
 
     See Also
     --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
+    [Errors and remedies](/reference-guide/errors.qmd) : Common errors and fixes.
     [Instrumental variables](/tutorials/instrumental-variables.qmd) : IV formulas and identification.
     """
 
@@ -68,14 +69,15 @@ class IVIdentificationError(Exception):
     r"""
     The instruments do not identify an endogenous regressor.
 
-    Check that the instrument block contains instruments, that each
-    endogenous regressor is not a duplicate or transformation of an exogenous
-    regressor, and that the instruments predict it after accounting for the
-    exogenous regressors and fixed effects.
+    Raised when every term in the instrument block duplicates an exogenous
+    regressor, when an endogenous regressor is a linear combination of the
+    exogenous regressors and instruments, or when the instruments add no
+    first-stage explanatory power after accounting for exogenous regressors
+    and fixed effects.
 
     See Also
     --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
+    [Errors and remedies](/reference-guide/errors.qmd) : Common errors and fixes.
     [Instrumental variables](/tutorials/instrumental-variables.qmd) : IV formulas and identification.
     """
 
@@ -90,15 +92,18 @@ class UnsupportedMultipleEstimationSyntax(Exception):
 
 class VcovTypeNotSupportedError(Exception):
     r"""
-    The requested variance estimator is unavailable for this model.
+    The requested variance estimator is not supported for this model.
 
-    Choose a variance estimator supported by the fitted model and estimation
-    path; the model-support guide lists the restrictions.
+    For example, `"HC2"` and `"HC3"` are unavailable with fixed effects or IV,
+    `"CRV3"` is limited to select estimators, and `did2s()` rejects
+    post-estimation `vcov()` updates. See
+    [model support](/reference-guide/model-support.qmd) for allowed
+    combinations.
 
     See Also
     --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Model support](/reference-guide/model-support.qmd) : Supported operations and variance estimators for each model.
+    [Errors and remedies](/reference-guide/errors.qmd) : Common errors and fixes.
+    [Model support](/reference-guide/model-support.qmd) : Supported operations and variance estimators.
     """
 
     pass
@@ -106,14 +111,14 @@ class VcovTypeNotSupportedError(Exception):
 
 class NanInClusterVarError(Exception):
     r"""
-    A clustering variable contains missing values.
+    A cluster variable contains missing values in the estimation sample.
 
-    Remove or resolve missing cluster identifiers in the estimation sample
-    before requesting clustered standard errors.
+    Drop or fill missing values in the cluster column before fitting with
+    cluster-robust standard errors.
 
     See Also
     --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
+    [Errors and remedies](/reference-guide/errors.qmd) : Common errors and fixes.
     """
 
     pass
@@ -127,14 +132,17 @@ class DepvarIsNotNumericError(Exception):
 
 class NonConvergenceError(Exception):
     r"""
-    The estimation algorithm failed to converge.
+    An iterative solver failed to converge.
 
-    Inspect the exception message, model identification, scaling, and the
-    estimator-specific tolerance and iteration controls before refitting.
+    In `fepois()` and `feglm()`, check for separation or extreme regressor
+    scales and adjust `iwls_maxiter` or `iwls_tol`. In linear models using
+    `solver="scipy.sparse.linalg.lsqr"` or `fixef()`, check regressor scaling
+    and collinearity, or adjust solver tolerances.
 
     See Also
     --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
+    [Errors and remedies](/reference-guide/errors.qmd) : Common errors and fixes.
+    [Choosing a demeaner backend](/how-to/demeaner-backends.qmd) : Demeaner tolerances and convergence.
     """
 
     pass
@@ -160,29 +168,29 @@ class FeatureDeprecationError(Exception):
 
 class EmptyEstimationSampleError(ValueError):
     r"""
-    No observations are available to fit a model.
+    No observations remain in the estimation sample after filtering.
 
-    Filtering, such as dropping rows with missing values or singletons, can
-    remove every input row. The message lists why rows were removed.
+    Missing or infinite values, zero observation weights, singletons, GLM
+    separation, or sample splits can drop every row. The error message lists
+    how many rows each stage dropped.
 
     See Also
     --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Data retention](/reference-guide/model-storage.qmd) : Sample information on fitted models.
+    [Errors and remedies](/reference-guide/errors.qmd) : Common errors and fixes.
     """
 
 
 class EmptyVcovError(Exception):
     r"""
-    The fit has no variance-covariance matrix because it estimated no coefficients.
+    The fitted model has no variance-covariance matrix because it estimated no coefficients.
 
-    A formula that only demeans the dependent variable by fixed effects, such
-    as `"Y ~ 1 | f1"`, has no coefficients to make inference on. Add regressors
-    to the formula to get standard errors and inference.
+    Raised when the formula contains only fixed effects (such as `"Y ~ 1 | f1"`)
+    or when every regressor is dropped as collinear. Add non-collinear
+    regressors to compute standard errors and inference.
 
     See Also
     --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
+    [Errors and remedies](/reference-guide/errors.qmd) : Common errors and fixes.
     """
 
     def __init__(
@@ -199,29 +207,30 @@ class EmptyVcovError(Exception):
 
 class MissingModelDataError(RuntimeError):
     r"""
-    Required fitted-model state was removed by the retention options.
+    Required fitted-model state was dropped by `store_data=False` or `lean=True`.
 
-    Refit with the data or intermediate state required by the requested
-    operation. See [data retention](/reference-guide/model-storage.qmd) for
-    `lean` and `store_data` restrictions.
+    Refit with the retention options named in the error message. See
+    [data retention](/reference-guide/model-retention.qmd) for which operations
+    each option preserves.
 
     See Also
     --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
+    [Errors and remedies](/reference-guide/errors.qmd) : Common errors and fixes.
     """
 
 
 class FormulaSyntaxError(Exception):
     r"""
-    The model formula cannot be parsed.
+    The model formula cannot be parsed or uses unsupported syntax.
 
-    Check the formula's separators, fixed effects, instrument block, stepwise
-    operators, and dependent variables against the formula tutorial.
+    Raised during formula parsing (bad separators, multiple instrument blocks,
+    or unsupported stepwise combinations) and during model-matrix construction
+    (unsupported fixed-effect expressions or categorical varying slopes).
 
     See Also
     --------
-    [Errors and troubleshooting](/reference-guide/errors.qmd) : Failure types and remedies.
-    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model specifications.
+    [Errors and remedies](/reference-guide/errors.qmd) : Common errors and fixes.
+    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model formulas.
     """
 
     pass

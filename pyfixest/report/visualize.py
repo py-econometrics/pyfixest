@@ -91,10 +91,11 @@ def iplot(
         A fitted model, a list of fitted models, or the `FixestMulti`
         result of multiple estimation.
     figsize : tuple or None, optional
-        Width and height: pixels for lets-plot, inches for matplotlib.
-        `None` uses (500, 300) for lets-plot and `(10, 6)` for matplotlib.
+        Figure `(width, height)` in pixels for `"lets_plot"` or inches for
+        `"matplotlib"`. Defaults to `(500, 300)` for `"lets_plot"` and
+        `(10, 6)` for `"matplotlib"`.
     alpha : float
-        Significance level; the default 0.05 gives 95% confidence intervals.
+        Significance level; the default `0.05` gives 95% confidence intervals.
     yintercept : int or None, optional
         The value at which to draw a horizontal line on the plot.
     xintercept : int or None, optional
@@ -106,10 +107,11 @@ def iplot(
     coord_flip : bool, optional
         Whether to flip the coordinates of the plot. Default is `True`.
     keep : str or list of str, optional
-        Coefficient names or regular-expression patterns to retain, in the
-        requested pattern order. For example, "X1" matches names containing
-        X1 and "^X" matches names starting with X. `None` retains all coefficients.
-        Use `exact_match=True` to match complete coefficient names.
+        Coefficient names or regular-expression patterns to retain (filtering
+        preserves existing coefficient order rather than reordering). For
+        example, `"f1::"` matches all `f1` interaction terms and `r"::[12]$"`
+        matches levels 1 and 2. `None` retains all `i()` coefficients. Set
+        `exact_match=True` to match complete coefficient names.
     drop: str or list of str, optional
         The pattern for excluding coefficient names. You can pass a string (one
         pattern) or a list (multiple patterns). Syntax is the same as for `keep`.
@@ -120,27 +122,28 @@ def iplot(
         If `True`, the pattern will be matched exactly to the coefficient name
         instead of using regular expressions.
     plot_backend: str, optional
-        The plotting backend to use. Options are `lets_plot` (default if installed) and `matplotlib`.
-        If `lets_plot` is specified but not installed, an `ImportError` will be raised with instructions
-        to install it or use `matplotlib` instead.
+        Plotting backend: `"lets_plot"` (default if installed) or
+        `"matplotlib"`. Requesting `"lets_plot"` when it is not installed
+        raises `ImportError`.
     rename_models : dict, optional
         Map original model names (`fit.model.model_name`) to display names.
     labels: dict, optional
-        A dictionary to relabel the variables. The keys in this dictionary are the original variable names, as returned by `fit.coef().index`. The values in the dictionary are the new  names you want to assign to these variables.
-        Note that interaction terms will also be relabeled using the labels of the individual variables.
-        The renaming is applied after the selection of the coefficients via `keep` and `drop`.
+        Dictionary mapping original coefficient names (`fit.coef().index`) to
+        display names, applied after `keep` and `drop`. Interaction terms are
+        also relabeled using the labels of their component variables.
     cat_template: str, optional
-        Template to relabel categorical variables. `None` by default, which applies no relabeling.
-        Other options include combinations of `{variable}` and `{value}`, e.g. `{variable}::{value}`,
-        `{variable}--{value}`, `{variable}{value}` or just `{value}`.
+        Template to relabel categorical variables (default `None`). Currently
+        has no effect on `i()` coefficients because they already use `::`
+        names rather than `C(...)` / `[...]` syntax (#2202).
     joint: str or bool, optional
-        Whether to plot simultaneous confidence intervals for the coefficients. If `True`, simultaneous confidence intervals
-        are plotted. If `False`, "standard" confidence intervals are plotted. If `both`, both are plotted in
-        one figure. `None` uses pointwise confidence intervals. Simultaneous
-        confidence intervals require exactly one fitted model, including a list
-        or `FixestMulti` containing one model.
+        Whether to plot simultaneous confidence intervals instead of pointwise
+        ones. Pass `True` for simultaneous intervals only, `"both"` to overlay
+        simultaneous and pointwise intervals, or `False` / `None` (default) for
+        pointwise intervals only. Simultaneous intervals require a single
+        fitted model (including a one-element list or single-model
+        `FixestMulti`).
     seed: int, optional
-        The seed for the random number generator. Default is `None`. Only used when `joint` is `True` or `both`.
+        Random seed used when `joint` is `True` or `"both"`. Defaults to `None`.
     ax : matplotlib.axes.Axes, optional
         Existing axes for the matplotlib backend; ignored by lets-plot. With
         `ax`, `figsize` is ignored and the figure that owns `ax` is returned.
@@ -269,10 +272,11 @@ def coefplot(
         A fitted model, a list of fitted models, or the `FixestMulti`
         result of multiple estimation.
     figsize : tuple or None, optional
-        Width and height: pixels for lets-plot, inches for matplotlib.
-        `None` uses (500, 300) for lets-plot and `(10, 6)` for matplotlib.
+        Figure `(width, height)` in pixels for `"lets_plot"` or inches for
+        `"matplotlib"`. Defaults to `(500, 300)` for `"lets_plot"` and
+        `(10, 6)` for `"matplotlib"`.
     alpha : float
-        Significance level; the default 0.05 gives 95% confidence intervals.
+        Significance level; the default `0.05` gives 95% confidence intervals.
     yintercept : float or None, optional
         The value at which to draw a horizontal line on the plot. Default is 0.
     xintercept : float or None, optional
@@ -285,9 +289,10 @@ def coefplot(
         Whether to flip the coordinates of the plot. Default is `True`.
     keep : str or list of str, optional
         Coefficient names or regular-expression patterns to retain, in the
-        requested pattern order. For example, "X1" matches names containing
-        X1 and "^X" matches names starting with X. `None` retains all coefficients.
-        Use `exact_match=True` to match complete coefficient names.
+        requested pattern order. For example, `"X1"` matches names containing
+        `X1` and `"^X"` matches names starting with `X`. `None` retains all
+        coefficients. Set `exact_match=True` to match complete coefficient
+        names.
     drop: str or list of str, optional
         The pattern for excluding coefficient names. You can pass a string (one
         pattern) or a list (multiple patterns). Syntax is the same as for `keep`.
@@ -298,23 +303,24 @@ def coefplot(
         If `True`, the pattern will be matched exactly to the coefficient name
         instead of using regular expressions.
     plot_backend: str, optional
-        The plotting backend to use. Options are `lets_plot` (default if installed) and `matplotlib`.
-        If `lets_plot` is specified but not installed, an `ImportError` will be raised with instructions
-        to install it or use `matplotlib` instead.
+        Plotting backend: `"lets_plot"` (default if installed) or
+        `"matplotlib"`. Requesting `"lets_plot"` when it is not installed
+        raises `ImportError`.
     rename_models : dict, optional
         Map original model names (`fit.model.model_name`) to display names.
     labels: dict, optional
-        A dictionary to relabel the variables. The keys in this dictionary are the original variable names, as returned by `fit.coef().index`. The values in the dictionary are the new  names you want to assign to these variables.
-        Note that interaction terms will also be relabeled using the labels of the individual variables.
-        The renaming is applied after the selection of the coefficients via `keep` and `drop`.
+        Dictionary mapping original coefficient names (`fit.coef().index`) to
+        display names, applied after `keep` and `drop`. Interaction terms are
+        also relabeled using the labels of their component variables.
     joint: str or bool, optional
-        Whether to plot simultaneous confidence intervals for the coefficients. If `True`, simultaneous confidence intervals
-        are plotted. If `False`, "standard" confidence intervals are plotted. If `both`, both are plotted in
-        one figure. `None` uses pointwise confidence intervals. Simultaneous
-        confidence intervals require exactly one fitted model, including a list
-        or `FixestMulti` containing one model.
+        Whether to plot simultaneous confidence intervals instead of pointwise
+        ones. Pass `True` for simultaneous intervals only, `"both"` to overlay
+        simultaneous and pointwise intervals, or `False` / `None` (default) for
+        pointwise intervals only. Simultaneous intervals require a single
+        fitted model (including a one-element list or single-model
+        `FixestMulti`).
     seed: int, optional
-        The seed for the random number generator. Default is `None`. Only used when `joint` is `True` or `both`.
+        Random seed used when `joint` is `True` or `"both"`. Defaults to `None`.
     ax : matplotlib.axes.Axes, optional
         Existing axes for the matplotlib backend; ignored by lets-plot. With
         `ax`, `figsize` is ignored and the figure that owns `ax` is returned.
@@ -340,7 +346,10 @@ def coefplot(
     fig = pf.coefplot(
         [fit1, fit2],
         keep=["X1", "X2"],
-        rename_models={fit1.model.model_name: "OLS", fit2.model.model_name: "With FE"},
+        rename_models={
+            fit1.model.model_name: "OLS",
+            fit2.model.model_name: "With fixed effects",
+        },
         plot_backend="matplotlib",
         figsize=(8, 4),
     )
@@ -428,13 +437,13 @@ def qplot(
     ----------
     models : Quantreg, FixestMulti, or list
         A fitted quantile regression (`quantreg()`), a list of them, or a
-        `FixestMulti` of quantile regressions. Other model types raise a
+        `FixestMulti` of quantile fits. Fits from other estimators raise
         `TypeError`.
     figsize : tuple or None, optional
-        The size of the figure. If `None`, the default size is `(10, 6)`.
+        Figure `(width, height)` in inches. Defaults to `(10, 6)`.
     rename_models : dict, optional
-        Mapping of original model names to display names. Has no effect on
-        the plot.
+        Mapping of original model names to display names. Currently has no
+        effect on the plot (#2203).
     ncol : int, optional
         Number of columns of subplots. Default is `None`. Note: cannot be set jointly with nrow argument.
     nrow : int, optional
@@ -469,8 +478,8 @@ def qplot(
 
     See Also
     --------
-    [quantreg()](/reference/estimation.api.quantreg.quantreg.qmd) : Fit regression quantiles.
-    [coefplot()](/reference/report.coefplot.qmd) : Compare coefficients across specifications.
+    [pf.quantreg()](/reference/estimation.api.quantreg.quantreg.qmd) : Fit conditional quantiles.
+    [pf.coefplot()](/reference/report.coefplot.qmd) : Compare coefficients across models.
     [Quantile regression tutorial](/tutorials/quantile-regression.qmd) : Estimation and inference examples.
     """
     if rename_models is None:

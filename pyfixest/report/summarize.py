@@ -82,10 +82,9 @@ def etable(
         result of multiple estimation.
         The models to be summarized in the table.
     type : str, optional
-        Type of output. Either `df` for pandas `DataFrame`, `md` for markdown,
-        `html` for an HTML string, `gt` for `great_tables`, `tex` for LaTeX,
-        `typst` for Typst, or `docx` for an editable Word document.
-        Default is `gt`.
+        Output format: `"df"` (pandas `DataFrame`), `"md"` (printed Markdown),
+        `"html"` (HTML string), `"gt"` (Great Tables, default), `"tex"`
+        (LaTeX), `"typst"` (Typst), or `"docx"` (editable Word document).
     signif_code : list, optional
         Significance levels for the stars. Default is `None`, which sets
         `[0.001, 0.01, 0.05]`. Must be a list of three increasing values between
@@ -108,7 +107,7 @@ def etable(
     custom_model_stats: dict, optional
         A dictionary of custom model statistics or model information displayed in a new line in the
         bottom panel of the table. The keys are the names of the statistics (i.e. entry in the first column)
-        and the values are a lists of the same length as the number of models. Default is `None`.
+        and the values are lists of the same length as the number of models. Default is `None`.
     keep : str or list of str, optional
         Coefficient names or regular-expression patterns to retain, in the
         requested pattern order. For example, "X1" matches names containing
@@ -143,11 +142,11 @@ def etable(
         variable in the labels dictionary.
         The command is applied after the `keep` and `drop` commands.
     fe_present: str, optional
-        Symbol to use when a fixed effect is present in a model. Default is `x`.
-        Common alternatives include `Y`, `YES`, `✓`, `✅`, or any custom string.
+        Symbol shown when a fixed effect is present in a model (default `"x"`).
+        Common alternatives include `"Y"`, `"YES"`, `"✓"`, or any custom string.
     fe_absent: str, optional
-        Symbol to use when a fixed effect is absent from a model. Default is `-`.
-        Common alternatives include `N`, `NO`, `✗`, `""`, or any custom string.
+        Symbol shown when a fixed effect is absent from a model (default `"-"`).
+        Common alternatives include `"N"`, `"NO"`, `"✗"`, `""`, or any custom string.
     notes: str, optional
         Custom table notes. Default shows the significance levels and the format of
         the coefficient cell.
@@ -155,44 +154,46 @@ def etable(
         Add custom headlines to models. Length of list must correspond to
         number of models. Default is `None`.
     head_order: str, optional
-        String to determine the display of the table header. Allowed values
-        are `dh`, `hd`, `d`, `h`, or `""`. When `head_order` is `dh`, the dependent
-        variable is displayed first, followed by the custom `model_heads`
-        (provided the user has specified them). With `hd` it is the other way
-        around. When `head_order` is `d`, only the dependent variable and model
-        numbers are displayed, with `h` only the custom `model_heads` and model
-        numbers, and with `""` only the model numbers. Default is `dh`.
+        Table header layout: `"dh"` (default), `"hd"`, `"d"`, `"h"`, or `""`.
+        `"dh"` shows the dependent variable above `model_heads`; `"hd"` swaps
+        them; `"d"` shows only the dependent variable and model numbers; `"h"`
+        shows only `model_heads` and model numbers; `""` shows only model
+        numbers.
     file_name: str, optional
-        The name/path of the file to save when type is `gt`, `tex`, `typst`,
-        or `docx`. Default is `None`, which returns the output without saving it.
+        Path to save the output when `type` is `"gt"`, `"tex"`, `"typst"`, or
+        `"docx"`. Default is `None` (return without saving).
     docx_style: dict, optional
-        Word style overrides, used only when type is `docx`. Passed to
-        `maketables.MTable.make` as `docx_style`. For example,
+        Word style overrides, used only when `type="docx"`. Passed to
+        `maketables.MTable.make` as `docx_style`, e.g.
         `{"font_name": "Arial", "font_size_pt": 12, "notes_font_size_pt": 9}`.
         See `maketables.MTable.DEFAULT_DOCX_STYLE` for supported options.
-        Default is `None`, which uses maketables' Word style defaults.
+        Default is `None` (uses `maketables` Word defaults).
     **kwargs
-        Further keyword arguments forwarded to `maketables.ETable`. Commonly
-        used ones are `caption` (table caption), `tab_label` (label or anchor
-        for LaTeX and HTML output), `model_stats` (list of statistics shown in
-        the bottom panel, in order, e.g. `["N", "r2", "se_type"]`; include
-        `"se_type"` to show the type of standard errors), `model_stats_labels`
-        (dict of display labels for `model_stats` keys, e.g.
-        `{"N": "Observations"}`), and `order` (explicit coefficient order,
-        applied after `keep` and `drop`). `digits` (number of decimal places)
-        is only applied when `coef_fmt` has no format specifiers such as
-        `b:.3f`; the default `coef_fmt` has them, so `digits` is ignored with a
-        warning unless you also pass a `coef_fmt` without specifiers, e.g.
-        `"b \n (se)"`. Keyword arguments that maketables does not know are
-        silently ignored.
+        Further keyword arguments forwarded to `maketables.ETable`. Common
+        options include:
+
+        - `caption`: table caption.
+        - `tab_label`: label or anchor for LaTeX and HTML output.
+        - `model_stats`: list of bottom-panel statistics in display order, e.g.
+          `["N", "r2", "se_type"]` (include `"se_type"` to show the variance
+          estimator).
+        - `model_stats_labels`: dict of display labels for `model_stats` keys,
+          e.g. `{"N": "Observations"}`.
+        - `order`: explicit coefficient order, applied after `keep` and `drop`.
+        - `digits`: decimal places, applied only when `coef_fmt` contains no
+          format specifiers like `b:.3f`. Because the default `coef_fmt`
+          includes specifiers, `digits` is ignored with a warning unless you
+          also pass a `coef_fmt` without specifiers (e.g. `"b \n (se)"`).
+
+        Unknown keyword arguments are silently ignored by `maketables`.
 
     Returns
     -------
     pandas.DataFrame, great_tables.GT, docx.document.Document, str, or None
-        A `DataFrame` for `df`, a GT object for `gt`, a string for `html`,
-        `tex`, or `typst`, or a Word Document for `docx`. Markdown output
-        is printed and returns `None`. Word output is returned even when saved
-        via `file_name`, so it can be edited further with python-docx.
+        A `DataFrame` for `"df"`, a `GT` object for `"gt"`, a string for
+        `"html"`, `"tex"`, or `"typst"`, or a Word `Document` for `"docx"`.
+        Markdown (`"md"`) prints and returns `None`. Word output is returned
+        even when saved via `file_name` so it can be edited with `python-docx`.
 
     Examples
     --------
