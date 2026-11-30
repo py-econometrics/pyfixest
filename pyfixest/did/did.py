@@ -8,8 +8,7 @@ class DID(ABC):
     r"""
     Internal base class for difference-in-differences estimator wrappers.
 
-    Internal; use [event_study()](/reference/did.estimation.event_study.qmd)
-    to fit a model.
+    Use [pf.event_study()](/reference/did.estimation.event_study.qmd) to fit a model.
     """
 
     @abstractmethod

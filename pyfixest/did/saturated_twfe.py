@@ -113,12 +113,8 @@ class SaturatedEventStudy(DID):
 
     Examples
     --------
-    [event_study()](/reference/did.estimation.event_study.qmd) with
-    `estimator="saturated"` returns a
-    [Feols](/reference/estimation.models.feols_.Feols.qmd) fit and attaches
-    the `aggregate()`, `iplot()`, `iplot_aggregate()`, and
-    `test_treatment_heterogeneity()` methods documented here to it.
-    `aggregate()` aggregates the cohort-specific effects by event time.
+    Fit a saturated event study with `event_study(..., estimator="saturated")`
+    and aggregate the cohort curves by event time:
 
     ```{python}
     import pyfixest as pf
@@ -144,7 +140,7 @@ class SaturatedEventStudy(DID):
 
     See Also
     --------
-    [event_study()](/reference/did.estimation.event_study.qmd) : Public estimator entry point.
+    [pf.event_study()](/reference/did.estimation.event_study.qmd) : Public estimation function.
     [EventStudyDesign](/reference/did.saturated_twfe.EventStudyDesign.qmd) : Design retained by the fitted model.
     [Difference-in-differences tutorial](/tutorials/difference-in-differences.qmd) : Cohort curves and aggregation.
     """
@@ -211,29 +207,29 @@ class SaturatedEventStudy(DID):
 
     def vcov(self):
         r"""
-        Get the variance-covariance matrix.
+        Unimplemented stub on `SaturatedEventStudy`.
 
         Returns
         -------
         None
-            This estimator hook is unimplemented. On the `Feols` fit returned by
-            `event_study()`, inspect `fit.variance_covariance.vcov` instead.
+            On the `Feols` fit returned by `event_study()`, inspect
+            `fit.variance_covariance.vcov` instead.
         """
         pass
 
     def iplot(self):
         r"""
-        Display one event-time curve per treatment cohort with 95% confidence bands.
+        Plot one event-time curve per cohort with pointwise 95% confidence intervals.
 
         Returns
         -------
         None
-            Displays a matplotlib figure using `plt.show()`.
+            Displays a Matplotlib figure using `plt.show()`.
 
         See Also
         --------
-        [Saturated event-study results](/reference/did.saturated_twfe.SaturatedEventStudy.qmd) : Obtain a fit and follow the cohort/aggregation example.
-        [event_study()](/reference/did.estimation.event_study.qmd) : Use `estimator="saturated"` to access this operation.
+        [SaturatedEventStudy](/reference/did.saturated_twfe.SaturatedEventStudy.qmd) : Overview and example.
+        [pf.event_study()](/reference/did.estimation.event_study.qmd) : Fit a saturated event study with `estimator="saturated"`.
         """
         import matplotlib.pyplot as plt
 
@@ -263,29 +259,32 @@ class SaturatedEventStudy(DID):
         plt.show()
 
     def tidy(self):
-        """Tidy result dataframe."""
+        """Return the coefficient table of the underlying saturated `Feols` fit."""
         return self.mod.tidy()
 
     def summary(self):
-        """Get summary table."""
+        """Print the model summary of the underlying saturated `Feols` fit."""
         return self.mod.summary()
 
     def test_treatment_heterogeneity(self) -> WaldTest:
         r"""
-        Wald test on the post-treatment cohort-specific event study coefficients.
+        Wald test on post-treatment cohort-specific event-study coefficients.
 
         Tests the joint null that all cohort-specific coefficients at event
-        times greater than 0 are zero; event time 0 is excluded.
+        times greater than `0` equal zero (event time `0` is excluded). Despite
+        its name, this tests whether post-treatment effects are jointly zero,
+        not whether effects are equal across cohorts (#1746; for equal-cohort
+        testing, see Lal 2025, [arXiv](https://arxiv.org/abs/2503.05125)).
 
         Returns
         -------
         WaldTest
-            The chi2 statistic of the joint test and its p-value.
+            Chi-squared statistic of the joint test and its p-value.
 
         See Also
         --------
-        [Saturated event-study results](/reference/did.saturated_twfe.SaturatedEventStudy.qmd) : Obtain a fit and follow the cohort/aggregation example.
-        [event_study()](/reference/did.estimation.event_study.qmd) : Use `estimator="saturated"` to access this operation.
+        [SaturatedEventStudy](/reference/did.saturated_twfe.SaturatedEventStudy.qmd) : Overview and example.
+        [pf.event_study()](/reference/did.estimation.event_study.qmd) : Fit a saturated event study with `estimator="saturated"`.
         """
         return _test_treatment_heterogeneity(
             model=self.mod if isinstance(self, SaturatedEventStudy) else self,
@@ -293,28 +292,28 @@ class SaturatedEventStudy(DID):
 
     def aggregate(self, agg="period", weighting: str | None = "shares") -> pd.DataFrame:
         r"""
-        Aggregate the cohort-specific event study estimates by event time.
+        Aggregate cohort-specific event-study estimates by event time.
 
         Parameters
         ----------
         agg : str, optional
-            The aggregation level. Only `"period"`, the default, is supported:
-            the cohort-specific effects are aggregated by event time.
+            Aggregation dimension. Only `"period"` (default) is supported,
+            aggregating cohort-specific effects by event time.
         weighting : str, optional
-            The weighting scheme. Only `"shares"`, the default, is supported:
-            each cohort enters an event time with its share of the cohort
-            observations at that event time (Sun and Abraham 2021).
+            Weighting scheme. Only `"shares"` (default) is supported: each
+            cohort is weighted by its share of ever-treated observations at
+            that event time (Sun and Abraham 2021).
 
         Returns
         -------
         pd.DataFrame
-            The aggregated estimate per event time, with standard error,
-            t value, p value, and the bounds of the 95% confidence interval.
+            Aggregated estimate per event time, with standard error, t-value,
+            p-value, and 95% confidence interval bounds.
 
         See Also
         --------
-        [Saturated event-study results](/reference/did.saturated_twfe.SaturatedEventStudy.qmd) : Obtain a fit and follow the cohort/aggregation example.
-        [event_study()](/reference/did.estimation.event_study.qmd) : Use `estimator="saturated"` to access this operation.
+        [SaturatedEventStudy](/reference/did.saturated_twfe.SaturatedEventStudy.qmd) : Overview and example.
+        [pf.event_study()](/reference/did.estimation.event_study.qmd) : Fit a saturated event study with `estimator="saturated"`.
         """
         if agg != "period":
             raise ValueError(f"agg must be 'period'; got agg={agg!r}.")
@@ -380,27 +379,27 @@ class SaturatedEventStudy(DID):
 
     def iplot_aggregate(self, agg="period", weighting: str | None = "shares"):
         r"""
-        Plot the aggregated estimates.
+        Plot the aggregated event-study estimates.
 
         Parameters
         ----------
         agg : str, optional
-            The aggregation level. Only `"period"`, the default, is supported:
-            the cohort-specific effects are aggregated by event time.
+            Aggregation dimension. Only `"period"` (default) is supported,
+            aggregating cohort-specific effects by event time.
         weighting : str, optional
-            The weighting scheme. Only `"shares"`, the default, is supported:
-            each cohort enters an event time with its share of the cohort
-            observations at that event time (Sun and Abraham 2021).
+            Weighting scheme. Only `"shares"` (default) is supported: each
+            cohort is weighted by its share of ever-treated observations at
+            that event time (Sun and Abraham 2021).
 
         Returns
         -------
         None
-            Displays a matplotlib figure using `plt.show()`; does not return it.
+            Displays a Matplotlib figure using `plt.show()`.
 
         See Also
         --------
-        [Saturated event-study results](/reference/did.saturated_twfe.SaturatedEventStudy.qmd) : Obtain a fit and follow the cohort/aggregation example.
-        [event_study()](/reference/did.estimation.event_study.qmd) : Use `estimator="saturated"` to access this operation.
+        [SaturatedEventStudy](/reference/did.saturated_twfe.SaturatedEventStudy.qmd) : Overview and example.
+        [pf.event_study()](/reference/did.estimation.event_study.qmd) : Fit a saturated event study with `estimator="saturated"`.
         """
         import matplotlib.pyplot as plt
 
@@ -537,11 +536,11 @@ def compute_period_weights(
     r"""
     Compute Sun & Abraham interaction weights for all event times.
 
-    For l < 0, weight_{g,l} = n^0_{g,l} / Σ_{g'} n^0_{g',l}, where
-      n^0_{g,l} = count of (cohort=g, period=l) still untreated but eventually treated.
-    For l > 0, weight_{g,l} = n^1_{g,l} / Σ_{g'} n^1_{g',l}, where
-      n^1_{g,l} = count of (cohort=g, period=l) already treated.
-    Event time 0 uses treated cohort shares, like other post-treatment periods.
+    For `l < 0`, `weight_{g,l} = n^0_{g,l} / sum_{g'} n^0_{g',l}`, where
+    `n^0_{g,l}` counts `(cohort=g, event_time=l)` observations that are not
+    yet treated but eventually treated.
+    For `l >= 0`, `weight_{g,l} = n^1_{g,l} / sum_{g'} n^1_{g',l}`, where
+    `n^1_{g,l}` counts already-treated observations.
     Cells without observations have zero weight when `include_grid=True`.
 
     Parameters
@@ -549,7 +548,7 @@ def compute_period_weights(
     data : pd.DataFrame
         Must include columns for `cohort`, `period`, and `treatment`.
     cohort : str
-        Column name of cohort/adoption group.
+        Column name of the treatment cohort.
     period : str
         Column name of the event-time (lead/lag) indicator.
     treatment : str
