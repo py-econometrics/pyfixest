@@ -443,7 +443,7 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
         variable (`group_id`), instruments (`Z1`, `Z2`), and positive
         observation `weights`. Row 0 has missing `Y`, row 1 has missing `X1`
         and `Z1`, and row 2 has missing `f1`. With `model="Fepois"`, `Y` and
-        `Y2` are count variables and rows 10–12 (0-indexed) introduce singleton
+        `Y2` are count variables and rows 10-12 (0-indexed) introduce singleton
         fixed-effect levels.
 
     Raises
