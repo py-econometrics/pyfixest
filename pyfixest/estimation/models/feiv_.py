@@ -37,24 +37,25 @@ from pyfixest.utils.utils import get_ssc
 class Feiv(Feols):
     """Fitted instrumental-variables model returned by `pf.feols()`.
 
-    An instrument block in the formula, as in ``"Y ~ X + [D ~ Z] | fe"``,
+    An instrument block in the formula, such as `"Y ~ X + [D ~ Z] | fe"`,
     selects two-stage least squares instead of OLS.
 
     Attributes
     ----------
     first_stage : FirstStage
-        Access as ``fit.first_stage``: first-stage coefficients, within-scale
-        predictions and residuals, fitted first-stage model, instrument names,
-        and instrument-strength diagnostics.
+        First-stage coefficients, demeaned fitted values and residuals, fitted
+        first-stage model, instrument names, and weak-instrument diagnostics.
     collinearity_instruments : CollinearityCheck
         Instrument columns retained or dropped by the rank check.
     within_data : WithinIvData
-        Demeaned structural regressors, instruments, endogenous regressor, and
-        response. Arrays are not multiplied by square-root observation weights.
+        Demeaned exogenous regressors, instruments, endogenous regressor, and
+        dependent variable (not multiplied by square-root observation weights).
+        Removed by `lean=True`.
     sandwich : SandwichComponents
-        Weighted scores from the first-stage projection, 2SLS Hessian, and bread.
+        Weighted scores from the first-stage projection, 2SLS Hessian, and
+        bread. Removed by `lean=True`.
     capabilities : Capabilities
-        Supported inference and post-estimation features.
+        Inference and post-estimation capabilities supported by this fit.
 
     Raises
     ------
@@ -73,8 +74,9 @@ class Feiv(Feols):
     fit.first_stage.diagnostics.f_stat
     ```
 
-    Inspect the first-stage regression with ``fit.first_stage.model.tidy()``.
-    Run ``fit.IV_Diag()`` to publish additional instrument-strength diagnostics.
+    Inspect the first-stage fit with `fit.first_stage.model.tidy()`, or call
+    `fit.IV_Diag()` to compute weak-instrument diagnostics such as the
+    effective F-statistic.
 
     Notes
     -----
@@ -83,7 +85,7 @@ class Feiv(Feols):
 
     See Also
     --------
-    [feols()](/reference/estimation.api.feols.feols.qmd),
+    [pf.feols()](/reference/estimation.api.feols.feols.qmd),
     [FirstStage](/reference/estimation.state.FirstStage.qmd),
     [instrumental variables tutorial](/tutorials/instrumental-variables.qmd).
     """
@@ -365,8 +367,9 @@ class Feiv(Feols):
 
         Notes
         -----
-        Unavailable after ``lean=True``; see `eff_F()`. The first-stage
-        F-statistic uses the model's variance estimator.
+        Unavailable after `lean=True`; see `eff_F()`. The first-stage
+        F-statistic uses the first-stage model's variance estimator (updating
+        the second stage with `fit.vcov()` does not change the first stage).
 
         Examples
         --------
@@ -431,7 +434,7 @@ class Feiv(Feols):
         Returns
         -------
         None
-            Republishes the selected fields in ``fit.first_stage.diagnostics``.
+            Updates the selected fields on `fit.first_stage.diagnostics`.
         """
         iv_diag_statistics = iv_diag_statistics or []
 
@@ -456,18 +459,19 @@ class Feiv(Feols):
 
         Uses Olea and Pflueger (2013),
         [Journal of Business & Economic Statistics](https://doi.org/10.1080/00401706.2013.806694).
-        For an iid fit, computes a heteroskedasticity-robust instrument covariance;
-        otherwise uses the first-stage model's current covariance.
+        For an `"iid"` fit, computes a heteroskedasticity-robust instrument
+        variance-covariance matrix; otherwise uses the first-stage model's
+        current variance-covariance matrix.
 
         Returns
         -------
         None
-            Updates ``fit.first_stage.diagnostics.eff_f``.
+            Updates `fit.first_stage.diagnostics.eff_f`.
 
         Notes
         -----
-        Requires retained first-stage within-scale arrays, observation weights,
-        and sandwich components. Refit with ``lean=False`` when needed.
+        Requires retained first-stage demeaned data, observation weights, and
+        sandwich components. Refit with `lean=False` when needed.
         """
         published = self.first_stage
         model = published.model
