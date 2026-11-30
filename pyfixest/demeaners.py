@@ -122,8 +122,9 @@ class BaseDemeaner:
     Parameters
     ----------
     fixef_maxiter : int, optional
-        Positive iteration limit shared by the concrete backends. Default is
-        10_000 here and for `MapDemeaner`; `LsmrDemeaner` defaults to 1_000.
+        Positive iteration limit shared by concrete demeaner backends. Defaults
+        to `10_000` here and on `MapDemeaner`; `LsmrDemeaner` defaults to
+        `1_000`.
 
     Examples
     --------
@@ -137,7 +138,7 @@ class BaseDemeaner:
     --------
     [MapDemeaner](/reference/demeaners.MapDemeaner.qmd) : Alternating projections configuration.
     [LsmrDemeaner](/reference/demeaners.LsmrDemeaner.qmd) : Sparse least-squares configuration.
-    [Choosing a demeaner](/how-to/demeaner-backends.qmd) : Backend selection and optional dependencies.
+    [Choosing a demeaner backend](/how-to/demeaner-backends.qmd) : Demeaner backend selection and optional dependencies.
     """
 
     fixef_maxiter: int = 10_000
@@ -160,12 +161,12 @@ class MapDemeaner(BaseDemeaner):
     Parameters
     ----------
     fixef_maxiter : int, optional
-        Positive maximum number of projection sweeps. Default is 10_000.
+        Positive maximum number of projection sweeps. Defaults to `10_000`.
     fixef_tol : float, optional
-        Convergence tolerance, strictly between zero and one. Default is 1e-6.
+        Convergence tolerance, strictly between 0 and 1. Defaults to `1e-6`.
     backend : {"rust", "numba"}, optional
-        Implementation of alternating projections. Default is `rust`.
-        `numba` requires `pip install pyfixest[numba]`.
+        Demeaner backend for alternating projections. Defaults to `"rust"`.
+        `"numba"` requires `pip install pyfixest[numba]`.
 
     Examples
     --------
@@ -181,8 +182,8 @@ class MapDemeaner(BaseDemeaner):
     See Also
     --------
     [LsmrDemeaner](/reference/demeaners.LsmrDemeaner.qmd) : Sparse least-squares alternative.
-    [feols()](/reference/estimation.api.feols.feols.qmd) : Pass the configuration as `demeaner=`.
-    [Choosing a demeaner](/how-to/demeaner-backends.qmd) : Compare backends.
+    [pf.feols()](/reference/estimation.api.feols.feols.qmd) : Pass the configuration via `demeaner=`.
+    [Choosing a demeaner backend](/how-to/demeaner-backends.qmd) : Compare demeaner backends.
     """
 
     fixef_tol: float = 1e-06
@@ -251,59 +252,70 @@ class LsmrDemeaner(BaseDemeaner):
     r"""
     Configure sparse LSMR demeaning of fixed effects.
 
-    Pass an instance as `demeaner=` to an estimator. The default `"within"`
-    backend solves a sparse least-squares problem with modified LSMR and
-    adaptive preconditioning. A single fixed-effect factor without varying
-    slopes uses MAP instead.
+    Pass an instance via `demeaner=` to an estimation function. The default
+    `"within"` demeaner backend solves a sparse least-squares system with
+    modified LSMR and adaptive preconditioning. A single fixed effect without
+    varying slopes uses MAP instead.
 
     Parameters
     ----------
     fixef_maxiter : int, optional
-        Positive maximum number of iterations. Default is 1_000.
+        Positive maximum number of iterations. Defaults to `1_000`.
     backend : {"within", "torch"}, optional
-        Solver implementation. Default is `within`. The torch implementation
-        requires `pip install pyfixest[torch]`. Varying slopes such as `f1[z]`
-        and `f1[[z]]` require `within`.
+        Demeaner backend. Defaults to `"within"`. `"torch"` requires
+        `pip install pyfixest[torch]`. Varying slopes such as `f1[z]` and
+        `f1[[z]]` require `"within"`.
     precision : {"float32", "float64"}, optional
-        Torch arithmetic precision; default is `float64`. Ignored by `within`,
-        which always uses float64. An explicit MPS device requires `float32`.
+        Floating-point precision for `"torch"` (default `"float64"`). Ignored
+        by `"within"`, which always uses `float64`. An explicit `"mps"` device
+        requires `"float32"`.
     device : {"auto", "cpu", "mps", "cuda"}, optional
-        Torch device, default `auto`: prefer CUDA, then MPS when precision is
-        float32, otherwise CPU. Ignored by `within`, which runs on CPU.
+        Device for `"torch"` (default `"auto"`, preferring CUDA, then MPS when
+        `precision="float32"`, otherwise CPU). Ignored by `"within"`, which
+        runs on CPU.
     fixef_atol : float, optional
-        Absolute tolerance, strictly between zero and one; default 1e-8. See
+        Absolute tolerance, strictly between 0 and 1 (default `1e-8`). See
         Notes.
     fixef_btol : float, optional
-        Relative tolerance, strictly between zero and one; default 1e-8. See
+        Relative tolerance, strictly between 0 and 1 (default `1e-8`). See
         Notes.
     warn_on_cpu_fallback : bool, optional
-        Default is `True`. Currently validated and stored but not passed to the
-        torch backend: changing this flag does not control its device warnings.
+        Validated and stored for backwards compatibility, but currently
+        ignored by the `"torch"` demeaner backend: setting this to `False` does
+        not suppress CPU-fallback warnings. Defaults to `True`.
     preconditioner : {"auto", "adaptive", "off", "additive", "diagonal"} or Preconditioner, optional
-        Default `auto` chooses `adaptive` for within and `diagonal` for torch.
-        Within supports adaptive, additive, off, and diagonal; torch supports
-        only diagonal. A prebuilt
-        [Preconditioner](/reference/core.demean.Preconditioner.qmd) from
-        `fit.preconditioner` works only with within. See Notes.
+        Preconditioner for the LSMR solve (default `"auto"`, which chooses
+        `"adaptive"` for `"within"` and `"diagonal"` for `"torch"`). See Notes
+        for the supported options and prebuilt
+        [Preconditioner](/reference/core.demean.Preconditioner.qmd) reuse.
     local_size : int or None, optional
-        Within-only reorthogonalization window; default `None` uses the solver's
-        default. A positive integer may help difficult convergence but retains
-        extra working vectors. Torch ignores this option.
+        Reorthogonalization window for `"within"` (default `None` uses the
+        solver default). A positive integer can help on ill-conditioned designs
+        at the cost of extra memory. Ignored by `"torch"`.
 
     Notes
     -----
-    Both backends receive `max(fixef_atol, fixef_btol)` as one stopping
-    tolerance. It controls solver convergence, not the error in each demeaned
-    value or derived statistic.
+    Both demeaner backends receive `max(fixef_atol, fixef_btol)` as a single
+    stopping tolerance. It controls solver convergence rather than the error in
+    each demeaned value or derived statistic.
 
-    The adaptive preconditioner starts diagonal and escalates to additive
-    Schwarz when needed. An incompatible preconditioner string emits a warning
-    at solve time and uses the backend default; a prebuilt `Preconditioner`
-    with torch raises `ValueError`. Reuse requires the same fixed-effect design
-    and observation weights, and single-factor MAP does not use one. In
-    `fepois` and `feglm`, IWLS reuses the first preconditioner while solving
-    each projection with its current working weights; if an adaptive solve
-    escalates, later iterations reuse the additive replacement.
+    Preconditioner choices:
+
+    - `"auto"`: `"adaptive"` on `"within"`, `"diagonal"` on `"torch"`.
+    - `"adaptive"` (`"within"` only): starts with `"diagonal"` and escalates to
+      `"additive"` (additive Schwarz) if convergence stalls.
+    - `"additive"` / `"off"` (`"within"` only): additive Schwarz or no
+      preconditioning.
+    - `"diagonal"` (`"within"` and `"torch"`): Jacobi diagonal scaling.
+    - `Preconditioner` (`"within"` only): reuse `fit.preconditioner` from a
+      previous fit with the same fixed-effect design and observation weights
+      (raises `ValueError` on `"torch"`).
+
+    An incompatible preconditioner string warns at solve time and falls back to
+    the backend default. Single fixed-effect fits use MAP and build no
+    preconditioner. In `fepois()` and `feglm()`, IWLS reuses the initial
+    preconditioner across iterations with updated working weights (and reuses
+    the additive replacement if `"adaptive"` escalates).
 
     Examples
     --------
@@ -315,7 +327,7 @@ class LsmrDemeaner(BaseDemeaner):
     fit.tidy()
     ```
 
-    Inspect the preconditioner built for this two-factor fit:
+    Inspect the preconditioner built for this two-way fixed-effect fit:
 
     ```{python}
     preconditioner = fit.preconditioner
@@ -326,7 +338,7 @@ class LsmrDemeaner(BaseDemeaner):
     --------
     [MapDemeaner](/reference/demeaners.MapDemeaner.qmd) : Alternating projections alternative.
     [Preconditioner](/reference/core.demean.Preconditioner.qmd) : Inspect and reuse a built preconditioner.
-    [Choosing a demeaner](/how-to/demeaner-backends.qmd) : Backend performance, convergence, and reuse.
+    [Choosing a demeaner backend](/how-to/demeaner-backends.qmd) : Demeaner backend performance, convergence, and reuse.
     """
 
     fixef_maxiter: int = 1_000
