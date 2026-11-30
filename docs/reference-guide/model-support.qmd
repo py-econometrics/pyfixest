@@ -1,13 +1,14 @@
 ---
-title: "Model support for post estimation"
-description: "Check model capabilities and the additional data, weight, and design restrictions of each operation."
+title: "Model support for post-estimation"
+description: "Check model capabilities alongside design, weight, fixed-effect, and variance-estimator restrictions."
 sidebar: reference
 ---
 
-An inherited method is not necessarily supported by every estimator. Each fit
-publishes [`fit.capabilities`](/reference/estimation.state.Capabilities.qmd),
-which methods check before doing their work. The table below is generated
-from the current implementation for representative fits.
+Fitted-model classes share methods through inheritance, so not every method on
+a fit works for every estimator or design. Inspect
+[`fit.capabilities`](/reference/estimation.state.Capabilities.qmd) on any fit to
+see what it supports; the table below is generated directly from representative
+fits.
 
 ```{python}
 #| echo: false
@@ -19,26 +20,36 @@ import pyfixest as pf
 
 data = pf.get_data(N=200, seed=1234)
 data["binary_outcome"] = (data["Y"] > 0).astype(int)
+panel = pf.get_motherhood_event_study_data(n_per_country=20, seed=1234)
 fits = {
     "OLS": pf.feols("Y ~ X1 + X2 | f1", data),
+    "OLS (varying slopes)": pf.feols("Y ~ X1 | f1[X2]", data),
     "IV": pf.feols("Y ~ X2 + [X1 ~ Z1] | f1", data),
-    "Poisson": pf.fepois("Y ~ X1 | f1", pf.get_data(N=200, model="Fepois")),
+    "Poisson": pf.fepois("Y ~ X1 | f1", pf.get_data(N=200, seed=1234, model="Fepois")),
     "GLM logit": pf.feglm("binary_outcome ~ X1", data, family="logit"),
     "Quantile": pf.quantreg("Y ~ X1", data),
+    "DID2S": pf.did2s(
+        panel,
+        yname="log_earnings",
+        first_stage="~ 0 | unit + year",
+        second_stage="~ treat",
+        treatment="treat",
+        cluster="unit",
+    ),
 }
 labels = {
-    "covariance_update": "Change covariance after fitting",
-    "crv3_inference": "CRV3 covariance",
-    "hac_inference": "NW and DK covariance",
+    "covariance_update": "Update variance estimator (`fit.vcov()`)",
+    "crv3_inference": "CRV3 variance estimator",
+    "hac_inference": "NW and DK variance estimators",
     "multiway_clustering": "Multiway clustering",
     "wildboottest": "Wild bootstrap",
     "cluster_causal_variance": "Causal cluster variance",
     "decomposition": "Gelbach decomposition",
     "prediction": "Point prediction",
-    "prediction_inference": "Prediction errors and intervals",
+    "prediction_inference": "Prediction standard errors and intervals",
     "fixed_effect_recovery": "Fixed-effect recovery",
     "randomization_inference": "Randomization inference",
-    "sherman_morrison_update": "Coefficient update",
+    "sherman_morrison_update": "Sherman-Morrison update",
     "anytime_valid_inference": "Anytime-valid inference",
 }
 support = pd.DataFrame({name: asdict(fit.capabilities) for name, fit in fits.items()})
@@ -46,31 +57,30 @@ support = support.rename(index=labels).map(lambda value: "Yes" if value else "No
 print(support.to_markdown())
 ```
 
-These are model-class capabilities. A **Yes** still requires the applicable
-design and retained state:
+A **Yes** in `fit.capabilities` can still carry design, weight, fixed-effect,
+or retention conditions:
 
-| Operation | Additional restrictions and interpretation |
+| Operation | Additional restrictions |
 | --- | --- |
-| [`predict()`](/reference/estimation.models.feols_.Feols.predict.qmd) | Prediction errors and intervals require an unweighted OLS model without absorbed fixed effects. GLM point predictions default to link scale; GLMs reject prediction errors and intervals. |
-| [`fixef()`](/reference/estimation.models.feols_.Feols.fixef.qmd) | Requires absorbed fixed effects and retained inputs. Individual levels depend on normalization; GLM effects are on link scale. |
-| [`wildboottest()`](/reference/estimation.models.feols_.Feols.wildboottest.qmd) | Unweighted OLS, with supported one-way clustering and the optional `wildboottest` dependency. |
-| [`ritest()`](/reference/estimation.models.feols_.Feols.ritest.qmd) | Supported OLS and Poisson paths reject observation weights; resampling and retained-data requirements apply. |
-| [`ccv()`](/reference/estimation.models.feols_.Feols.ccv.qmd) | Binary treatment, no absorbed fixed effects, and no observation weights. |
-| [`decompose()`](/reference/estimation.models.feols_.Feols.decompose.qmd) | Analytic weights are unsupported. Frequency weights require `only_coef=True`; clustered bootstrap supports one cluster variable. Retained-data requirements depend on fixed effects and clustering. |
-| [`update()`](/reference/estimation.models.feols_.Feols.update.qmd) | No absorbed fixed effects or observation weights. Returns new coefficients; it does not append observations to the fitted model. |
-| SAVI methods | No absorbed fixed effects or observation weights, with supported IID or heteroskedasticity-robust covariance. See [anytime-valid inference](/how-to/anytime-valid-inference.qmd). |
-| Covariance estimators | `HC2`/`HC3` require an eligible model without absorbed fixed effects. Quantile regression has its own inference choices and only one-way clustering. |
+| [`predict()`](/reference/estimation.models.feols_.Feols.predict.qmd) | Prediction standard errors (`se_fit=True`) and intervals (`interval="prediction"`) require unweighted OLS with no fixed effects. For GLMs, see [`Feglm.predict()`](/reference/estimation.models.feglm_.Feglm.predict.qmd): default is the link scale. |
+| [`fixef()`](/reference/estimation.models.feols_.Feols.fixef.qmd) | Requires absorbed fixed effects and retained data (`store_data=True, lean=False`). |
+| [`wildboottest()`](/reference/estimation.models.feols_.Feols.wildboottest.qmd) | Unweighted OLS with at most one cluster variable, plus the optional `wildboottest` package. |
+| [`ritest()`](/reference/estimation.models.feols_.Feols.ritest.qmd) | Unweighted OLS (without IV or varying slopes) or unweighted Poisson, with retained data (`store_data=True, lean=False`). |
+| [`ccv()`](/reference/estimation.models.feols_.Feols.ccv.qmd) | Binary treatment, no fixed effects, no observation weights, and retained data (`store_data=True, lean=False`). |
+| [`decompose()`](/reference/estimation.models.feols_.Feols.decompose.qmd) | No analytic weights; frequency weights require `only_coef=True`; clustered bootstrap supports one cluster variable; requires `lean=False` (and `store_data=True` with fixed effects or clustering). |
+| [`update()`](/reference/estimation.models.feols_.Feols.update.qmd) | Unweighted OLS with no fixed effects and `lean=False`. Returns updated coefficients without mutating the fit. |
+| SAVI methods | Unweighted OLS with no fixed effects, using `iid`, `hetero`, `HC1`, `HC2`, or `HC3`. See [anytime-valid inference](/how-to/anytime-valid-inference.qmd). |
+| Variance estimators | `HC2` and `HC3` require no fixed effects and no instruments (OLS or GLM). `NW` and `DK` reject `fweights`. Quantile regression supports `nid`, `iid`, `hetero` (`HC1`–`HC3` alias to `hetero`), and one-way `CRV1`. |
 
-Basic coefficient accessors and ordinary confidence intervals are available
-on the standard fitted model classes. [Retention options](/reference-guide/model-storage.qmd)
-can remove state needed by residuals, prediction, refits, or covariance updates.
+Basic coefficient accessors (`tidy()`, `coef()`, `se()`, `tstat()`, `pvalue()`,
+`confint()`) work on all standard fitted models. [Retention options](/reference-guide/model-retention.qmd)
+can remove state needed for residuals, prediction, fixed-effect recovery, or
+updating standard errors.
 
-Difference-in-differences results have additional contracts. DID2S covariance
-includes first-stage estimation, so change its cluster specification by
-refitting with `cluster=` rather than calling `.vcov()`. DID2S results also
-reject ordinary point prediction and resampling procedures that cannot replay
-the two-stage estimator. LPDID and saturated aggregation have their own result
-interfaces; see the [DiD tutorial](/tutorials/difference-in-differences.qmd).
+For difference-in-differences fits, `did2s()` standard errors account for
+first-stage estimation, so change clustering by refitting with `cluster=`
+instead of calling `fit.vcov()`. `lpdid()` and saturated event studies expose
+their own methods; see the [DiD tutorial](/tutorials/difference-in-differences.qmd).
 
-See also [fitted models](/reference-guide/fitted-models.qmd) and
+See also [working with fitted models](/reference-guide/fitted-models.qmd) and
 [errors and remedies](/reference-guide/errors.qmd).

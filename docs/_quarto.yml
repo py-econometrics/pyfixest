@@ -123,7 +123,7 @@ quartodoc:
         contents:
           - reference-guide/fitted-models.qmd
           - reference-guide/model-support.qmd
-          - reference-guide/model-storage.qmd
+          - reference-guide/model-retention.qmd
           - reference-guide/example-data.qmd
           - reference-guide/errors.qmd
   renderer:
@@ -149,14 +149,16 @@ quartodoc:
     - estimation.models.feols_.Feols.tstat
     - estimation.models.feols_.Feols.pvalue
     - estimation.models.feols_.Feols.resid
+    - estimation.models.feglm_.Feglm.resid
   - title: Predict and recover fixed effects
-    desc: Prediction and absorbed-effect recovery; check [model support](/reference-guide/model-support.qmd)
-      and [retained-data requirements](/reference-guide/model-storage.qmd).
+    desc: Prediction and fixed-effect recovery; check [model support](/reference-guide/model-support.qmd)
+      and [data retention](/reference-guide/model-retention.qmd).
     contents:
     - estimation.models.feols_.Feols.predict
+    - estimation.models.feglm_.Feglm.predict
     - estimation.models.feols_.Feols.fixef
   - title: Inference and hypothesis tests
-    desc: Configure covariance and small-sample adjustments, obtain intervals, and test hypotheses.
+    desc: Choose a variance estimator, configure small-sample corrections, compute intervals, and test hypotheses.
       Package functions use `pf.`; methods use `fit.`.
     contents:
     - estimation.models.feols_.Feols.confint
@@ -231,8 +233,8 @@ quartodoc:
     - estimation.models.feols_.Feols.pvalue_savi
     - estimation.post_estimation.savi.optimal_mixture_precision
   - title: Computation and retention
-    desc: Pass these configurations as `demeaner=pf.MapDemeaner(...)` or `demeaner=pf.LsmrDemeaner(...)`.
-      See the [backend guide](/how-to/demeaner-backends.qmd) and [retention overview](/reference-guide/model-storage.qmd).
+    desc: Configure demeaning with `demeaner=pf.MapDemeaner(...)` or `demeaner=pf.LsmrDemeaner(...)`.
+      See the [demeaner backend guide](/how-to/demeaner-backends.qmd) and [data retention](/reference-guide/model-retention.qmd).
     contents:
     - name: demeaners.MapDemeaner
       members: []
@@ -240,7 +242,7 @@ quartodoc:
       members: []
     - estimation.models.feols_.Feols.update
   - title: Example data
-    desc: Synthetic data generators in the `pf.` namespace. The [dataset chooser](/reference-guide/example-data.qmd)
+    desc: Simulated data generators in the `pf.` namespace. The [dataset chooser](/reference-guide/example-data.qmd)
       explains applications and key variables.
     contents:
     - utils.utils.get_data
@@ -250,9 +252,9 @@ quartodoc:
     - utils.dgps.get_twin_data
     - utils.dgps.get_worker_panel
     - utils.dgps.get_motherhood_event_study_data
-  - title: Fitted model objects
-    desc: Returned by estimation functions; use their public methods rather than constructing
-      them directly. Shared methods link to one canonical page.
+  - title: Fitted models
+    desc: Returned by estimation functions; obtain them through estimation functions rather than
+      constructing them directly. Methods shared across classes link to their main reference page.
     contents:
     - name: estimation.models.feols_.Feols
       include_inherited: true
@@ -280,7 +282,6 @@ quartodoc:
       - update
       - evalue
       - pvalue_savi
-      - preconditioner
     - name: estimation.models.feiv_.Feiv
       include_inherited: true
       members:
@@ -366,10 +367,10 @@ quartodoc:
       - iplot
       - predict
   - title: Fitted state
-    desc: Detailed components exposed by supported fits. Most types are importable from
-      `pyfixest.estimation.state`; each page states its import path, including the DiD and
-      small-sample correction types from other modules. Prefer accessing
-      components through the fitted model. See [state availability](/reference-guide/model-storage.qmd#know-when-state-appears).
+    desc: Structured attributes exposed on a fitted model (such as `fit.options` and `fit.fitstat`).
+      Access them through the fitted model rather than instantiating them; most classes can be imported
+      from `pyfixest.estimation.state` for type annotations. See
+      [when state attributes are populated](/reference-guide/model-retention.qmd#when-state-attributes-are-populated).
     contents:
     - estimation.state.EstimationOptions
     - estimation.state.GlmEstimationOptions
@@ -402,9 +403,9 @@ quartodoc:
     - utils.utils.DegreesOfFreedomCounts
     - utils.utils.SmallSampleCorrection
   - title: Advanced formula and numerical APIs
-    desc: Lower-level interfaces with explicit module import paths. Ordinary formulas go through
-      the [formula tutorial](/tutorials/formula-syntax.qmd); estimator configuration goes through
-      `demeaner=`.
+    desc: Lower-level building blocks for custom workflows. For standard formulas, see the
+      [formula tutorial](/tutorials/formula-syntax.qmd); to configure demeaning, pass
+      `MapDemeaner` or `LsmrDemeaner` via `demeaner=`.
     contents:
     - estimation.formula.parse.Formula
     - estimation.formula.model_matrix.create_model_matrix
