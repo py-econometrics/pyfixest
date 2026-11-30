@@ -13,13 +13,14 @@ from pyfixest.estimation.models.feglm_ import Feglm
 
 
 class Fegaussian(Feglm):
-    """Fitted gaussian GLM returned by `pf.feglm(..., family="gaussian")`.
+    """Fitted Gaussian GLM returned by `pf.feglm(..., family="gaussian")`.
 
-    Public operations and state are inherited from `Feglm`.
+    Inherits its methods and attributes from `Feglm`, and also populates
+    linear fit statistics (`r2`, `adj_r2`, `rmse`) on `fit.fitstat`.
 
     See Also
     --------
-    [feglm()](/reference/estimation.api.feglm.feglm.qmd),
+    [pf.feglm()](/reference/estimation.api.feglm.feglm.qmd),
     [Feglm](/reference/estimation.models.feglm_.Feglm.qmd).
     """
 

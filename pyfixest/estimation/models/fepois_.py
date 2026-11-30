@@ -12,22 +12,24 @@ from pyfixest.estimation.models.feglm_ import Feglm
 
 
 class Fepois(Feglm):
-    """Fitted Poisson regression returned by `pf.fepois()`.
+    """Fitted Poisson model returned by `pf.fepois()`.
 
-    ``pf.feglm(..., family="poisson")`` returns the same class. Estimation uses
-    iteratively reweighted least squares.
+    `pf.feglm(..., family="poisson")` returns the same class. Fitted with
+    IWLS.
 
     Attributes
     ----------
     options : GlmEstimationOptions
-        Access as ``fit.options``: shared estimation settings, IWLS controls,
-        separation check, acceleration, and offset expression.
+        Estimation options, IWLS controls, separation check, acceleration, and
+        offset expression.
     working_state : GlmWorkingState
-        Final IWLS design, working dependent variable, weights, predictors, and residuals.
+        Final IWLS design, working dependent variable, working weights,
+        predictors, and residuals. Removed by `lean=True`.
     fitted_values : FittedValues
-        Linear predictor and response mean in retained estimation-row order.
+        Linear predictor and fitted mean in estimation-sample order. Removed by
+        `lean=True`.
     sandwich : SandwichComponents
-        IWLS scores, weighted Hessian, and its inverse.
+        IWLS scores, weighted Hessian, and its inverse. Removed by `lean=True`.
     fitstat : FitStatistics
         Deviance, likelihood measures, and Pearson statistic. Null likelihood
         and pseudo R-squared are unavailable for weighted fits.
@@ -46,14 +48,14 @@ class Fepois(Feglm):
 
     Notes
     -----
-    Use ``fit.coef().index`` for coefficient names. Supported operations are
+    Use `fit.coef().index` for coefficient names. Supported operations are
     listed in [model support](/reference-guide/model-support.qmd). Predictions
-    and recovered fixed effects are on the link scale by default. Prediction
+    and fixed-effect estimates are on the link scale by default. Prediction
     standard errors and prediction intervals raise `NotImplementedError`.
 
     See Also
     --------
-    [fepois()](/reference/estimation.api.fepois.fepois.qmd),
+    [pf.fepois()](/reference/estimation.api.fepois.fepois.qmd),
     [Feglm](/reference/estimation.models.feglm_.Feglm.qmd).
     """
 

@@ -6,41 +6,43 @@ format: html
 jupyter: python3
 ---
 
-Use these examples to move from a fitted model to comparisons, predictions,
-custom formula transforms and inference. The [function reference](/reference/index.qmd)
-gives the exact parameters; the [fitted model overview](/reference-guide/fitted-models.qmd)
-explains the objects returned by estimation.
+This guide collects short, runnable recipes for common workflows—comparing
+models, adding custom formula transforms, fitting IV or varying-slope models,
+computing predictions, and updating inference. For full signatures, see the
+[function reference](/reference/index.qmd); for how fitted-model classes fit
+together, see [working with fitted models](/reference-guide/fitted-models.qmd).
 
-## Fit and compare specifications
+## Fit and compare models
 
 ```{python}
 import numpy as np
 import pyfixest as pf
 
-# Synthetic data include regressors, instruments and fixed-effect identifiers.
+# Synthetic data with regressors, instruments, and fixed effects.
 data = pf.get_data(seed=1234)
 fit = pf.feols("Y ~ X1 + X2 | f1 + f2", data=data, vcov={"CRV1": "f1"})
 fit.tidy()
 ```
 
-`fit.coef()`, `fit.se()`, `fit.tstat()` and `fit.pvalue()` extract individual
-columns. `fit.confint()` returns confidence intervals. Tables can compare
-several separately fitted models or a `FixestMulti` container:
+Use `fit.coef()`, `fit.se()`, `fit.tstat()`, `fit.pvalue()`, or `fit.confint()`
+to extract individual columns, and pass either a list of fits or a
+`FixestMulti` container to `pf.etable()` to compare models side by side:
 
 ```{python}
 fits = pf.feols("Y ~ sw(X1, X2) | f1 + f2", data=data)
 pf.etable(fits)
 ```
 
-Use `fits.to_list()` for all individual models or `fits.fetch_model(0)` for
-one. See [formula syntax](/tutorials/formula-syntax.qmd) for cumulative stepwise
-models, multiple outcomes, sample splitting and interactions.
+Use `fits.to_list()` to get all individual fits or `fits.fetch_model(0)` for
+one. See [formula syntax](/tutorials/formula-syntax.qmd) for cumulative
+stepwise operators, multiple dependent variables, sample splits, and
+interactions.
 
 ## Supply a custom formula transform
 
-Pass functions explicitly through `context`, or use `context=0` to capture
-names visible where you call the estimator. This continuous linear spline
-has a knot at zero and separate slopes on either side:
+Pass custom functions explicitly via `context`, or use `context=0` to expose
+names visible where you call the estimation function. Here is a continuous
+linear spline with a knot at zero and separate slopes on each side:
 
 ```{python}
 def linear_spline(x):
@@ -55,10 +57,12 @@ spline_fit = pf.feols(
 spline_fit.coef()
 ```
 
-Compare it with explicitly created columns:
+Compare it with manually constructed columns:
 
 ```{python}
-spline_data = data.assign(X2_below=np.minimum(data["X2"], 0), X2_above=np.maximum(data["X2"], 0))
+spline_data = data.assign(
+    X2_below=np.minimum(data["X2"], 0), X2_above=np.maximum(data["X2"], 0)
+)
 explicit_fit = pf.feols("Y ~ X2_below + X2_above | f1 + f2", data=spline_data)
 pf.etable([spline_fit, explicit_fit])
 ```
@@ -66,8 +70,8 @@ pf.etable([spline_fit, explicit_fit])
 ## Fit an instrumental-variables model
 
 Put endogenous regressors and instruments inside `[endogenous ~ instruments]`.
-An IV/2SLS call returns a `Feiv` result. Compute first-stage diagnostics and
-inspect the first-stage regression through public state:
+An IV/2SLS call returns a `Feiv` fitted model. Run `IV_Diag()` to compute
+first-stage diagnostics, then inspect `fit_iv.first_stage`:
 
 ```{python}
 fit_iv = pf.feols("Y ~ X2 + [X1 ~ Z1] | f1 + f2", data=data)
@@ -79,16 +83,16 @@ fit_iv.first_stage.diagnostics
 pf.etable([fit_iv.first_stage.model, fit_iv])
 ```
 
-See the [IV result reference](/reference/estimation.models.feiv_.Feiv.qmd) for
+See the [`Feiv` reference](/reference/estimation.models.feiv_.Feiv.qmd) for
 supported diagnostics. Prediction and fixed-effect recovery are unavailable
-for IV fits; the [support table](/reference-guide/model-support.qmd) lists
-other estimator restrictions.
+for IV fits; the [model support table](/reference-guide/model-support.qmd)
+lists other estimator restrictions.
 
 ## Let slopes vary by fixed-effect level
 
 Use `f1[X2]` to let the slope on `X2` vary across levels of `f1`, or
-`f1[[X2]]` to include only the slopes. Separate several slopes with commas,
-as in `f1[X2, Z1]`:
+`f1[[X2]]` to include only the slopes without level intercepts. Separate
+several slopes with commas, as in `f1[X2, Z1]`:
 
 ```{python}
 fit_vs = pf.feols("Y ~ X1 | f1[X2] + f2", data=data)
@@ -96,10 +100,10 @@ fit_vs_only = pf.feols("Y ~ X1 | f1[[X2, Z1]]", data=data)
 pf.etable([fit_vs, fit_vs_only])
 ```
 
-Varying slopes require the default `within` demeaner. `predict()`,
-`fixef()`, `wildboottest()`, `ritest()`, `decompose()`, and CRV3 or HAC
-inference are not yet supported for these models. Slope-only effects such as
-`f1[[X2]]` do not absorb the constant, so the model keeps and reports an
+Varying slopes require the default `within` demeaner backend. `predict()`,
+`fixef()`, `wildboottest()`, `ritest()`, `decompose()`, and `CRV3` or HAC
+inference are not yet supported for varying-slope fits. Slope-only effects such
+as `f1[[X2]]` do not absorb the intercept, so the model keeps and reports an
 `Intercept`; write `0 +` in the formula to drop it.
 
 ## Predict and recover fixed effects
@@ -112,54 +116,57 @@ fit.predict()[:5]
 fit.predict(newdata=data.head())
 ```
 
-In-sample predictions follow the retained estimation sample. New-data
-predictions follow the supplied rows, returning `NaN` for missing regressor or
-fixed-effect inputs and unseen categorical/fixed-effect levels. Poisson offset
-expressions that evaluate to missing values in `newdata` raise `ValueError`.
-For GLMs, request `type="response"` for outcome-scale predictions; the default
-is the link scale.
+Without `newdata`, `predict()` returns fitted values in estimation-sample
+order. With `newdata`, it aligns with the supplied rows and returns `NaN`
+wherever a regressor, categorical level, or fixed-effect level is missing or
+unseen during fitting (for Poisson models with an `offset`, missing offset
+values raise `ValueError`). For GLMs, pass `type="response"` to get predictions
+on the response scale instead of the default link scale.
 
-Recover a tidy table of fixed-effect coefficients:
+Recover a tidy table of fixed-effect estimates:
 
 ```{python}
 fixed_effects = fit.fixef()
 fixed_effects.head()
 ```
 
-`fit.fixef()` also creates `fit.fixef_estimates`; its `sumFE` array is the
-fixed-effect contribution for each estimation-sample row. Individual levels
-depend on the normalization described in the
-[fixed-effect reference](/reference/estimation.models.feols_.Feols.fixef.qmd).
+`fit.fixef()` also populates `fit.fixef_estimates`, whose `sumFE` array holds
+the fixed-effect contribution for each estimation-sample row. With two or more
+fixed effects, individual level intercepts depend on the normalization
+described in [`fit.fixef()`](/reference/estimation.models.feols_.Feols.fixef.qmd).
 
 ## Change inference after fitting
 
-`fit.vcov()` updates the fitted model in place and returns that same model.
-The next coefficient table uses the new covariance estimate:
+`fit.vcov()` updates the fitted model in place and returns it, so you can chain
+calls directly:
 
 ```{python}
 fit.vcov("hetero").tidy()
 ```
 
-For simultaneous intervals on selected coefficients, use `inference_type="simult"`:
+For simultaneous confidence intervals on selected coefficients, pass
+`inference_type="simult"`:
 
 ```{python}
-fit.confint(keep=["X1", "X2"], exact_match=True, inference_type="simult", reps=999, seed=123)
+fit.confint(
+    keep=["X1", "X2"], exact_match=True, inference_type="simult", reps=999, seed=123
+)
 ```
 
-See [wild bootstrap](/reference/estimation.models.feols_.Feols.wildboottest.qmd),
+For resampling and specialized inference, see
+[wild bootstrap](/reference/estimation.models.feols_.Feols.wildboottest.qmd),
 [randomization inference](/reference/estimation.models.feols_.Feols.ritest.qmd),
-[multiple testing](/reference/estimation.post_estimation.multcomp.rwolf.qmd)
-and [sequential inference](/reference/estimation.models.feols_.Feols.evalue.qmd)
-for methods with additional sampling and model requirements. Choose the
-covariance at estimation time when using `lean=True`; the
-[retention guide](/reference-guide/model-storage.qmd) explains which operations
-need retained data.
+[multiple testing](/reference/estimation.post_estimation.multcomp.rwolf.qmd),
+and [sequential inference](/reference/estimation.models.feols_.Feols.evalue.qmd).
+When fitting with `lean=True`, choose your variance estimator at estimation
+time—see [data retention](/reference-guide/model-retention.qmd) for which
+operations need retained state.
 
 ## Decompose a coefficient difference
 
-The Gelbach decomposition explains the change between a short-regression
-coefficient and the coefficient after adding regressors. This example computes
-point estimates; leave `only_coef=False` to include bootstrap inference.
+The Gelbach decomposition explains the change in a focal coefficient between a
+short model and the full model. This example computes point estimates only;
+omit `only_coef=True` (the default is `False`) to include bootstrap inference.
 
 ```{python}
 from pyfixest.utils.dgps import gelbach_data
@@ -170,5 +177,6 @@ decomposition = mediation_fit.decompose(decomp_var="x1", only_coef=True)
 decomposition.tidy(panels="levels")
 ```
 
-See [decompose()](/reference/estimation.models.feols_.Feols.decompose.qmd) for
-grouping regressors, clustering and the returned object's tables and plots.
+See [`fit.decompose()`](/reference/estimation.models.feols_.Feols.decompose.qmd)
+for grouping regressors, clustering, and the tables and plots on the returned
+object.

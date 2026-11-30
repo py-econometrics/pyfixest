@@ -49,14 +49,9 @@ _HAC_KWARGS_HINT = {
 class EstimationOptions:
     """Estimation options a fitted model was built with.
 
-    Access as ``fit.options``.
-
-    Every model class publishes one value as
-    ``fit.options``, so the options a result was produced with can be read
-    back from the result itself. GLM and quantile fits publish the
-    estimator-specific extensions below. The value survives
-    ``store_data=False`` and ``lean=True``, which it describes through
-    `retention`.
+    Stored as `fit.options` on every fitted model (GLM and quantile fits use
+    the estimator-specific subclasses below). Survives `store_data=False` and
+    `lean=True`, which it records via `retention`.
 
     Parameters
     ----------
@@ -138,18 +133,17 @@ class EstimationOptions:
 
     @property
     def retention(self) -> RetentionPolicy:
-        """Storage policy the fitted model was cleaned up under."""
+        """Retention policy applied when cleaning up the fitted model."""
         return RetentionPolicy(store_data=self.store_data, lean=self.lean)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class GlmEstimationOptions(EstimationOptions):
-    """Estimation options of a GLM fit, including the IWLS options.
+    """Estimation options of a GLM fit, including IWLS controls.
 
-    Access as ``fit.options``. Includes the shared fields described by ``EstimationOptions``.
-
-    Published as ``fit.options`` by `feglm()` and `fepois()` fits. The family
-    itself is not an option and is not carried here.
+    Stored as `fit.options` on `feglm()` and `fepois()` fits, inheriting all
+    fields from `EstimationOptions`. The GLM family itself is carried on the
+    model class rather than here.
 
     Parameters
     ----------
@@ -187,9 +181,8 @@ class GlmEstimationOptions(EstimationOptions):
 class QuantregEstimationOptions(EstimationOptions):
     """Estimation options of a quantile-regression fit.
 
-    Access as ``fit.options``. Includes the shared fields described by ``EstimationOptions``.
-
-    Published as ``fit.options`` by `quantreg()` fits.
+    Stored as `fit.options` on `quantreg()` fits, inheriting all fields from
+    `EstimationOptions`.
 
     Parameters
     ----------
@@ -251,14 +244,11 @@ class SampleSplit:
 class ModelDescription:
     """What a fitted model estimates: its formula, estimator, and design names.
 
-    Access as ``fit.model``.
-
-    Every fitted model publishes one value as ``fit.model``. The formula-time
-    fields are known when estimation starts. The matrix-time fields
-    (`depvar`, `fixed_effects`, `interacted_covariates`, and `model_spec`) are
-    only known once the model matrix exists, and are empty (``""``, ``()``,
-    and ``None``) until the description is republished with them. The value
-    survives ``store_data=False`` and ``lean=True``.
+    Stored as `fit.model` on every fitted model. The formula-time fields are
+    known when estimation starts; matrix-time fields (`depvar`,
+    `fixed_effects`, `interacted_covariates`, and `model_spec`) are populated
+    once the model matrix is built. Survives `store_data=False` and
+    `lean=True`.
 
     Parameters
     ----------
@@ -617,20 +607,19 @@ class CollinearityCheck:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class WithinLinearData:
-    """Response and regressors after demeaning by the fixed effects.
+    """Dependent variable and regressors after demeaning by fixed effects.
 
-    Access as ``fit.within_data`` on OLS and quantile-regression fits.
-
-    Without fixed effects, the arrays retain their original values. When
-    observation weights are supplied, demeaning uses those weights.
-    These arrays have not been multiplied by square-root observation weights.
+    Stored as `fit.within_data` on OLS and quantile-regression fits (removed
+    by `lean=True`). Without fixed effects, the arrays keep their original
+    values. When observation weights are supplied, demeaning uses those
+    weights, but the stored arrays are not multiplied by square-root weights.
 
     Parameters
     ----------
     response : NDArray[np.float64]
-        Demeaned response, shape `(n_rows, 1)`.
+        Demeaned dependent variable, shape `(n_rows, 1)`.
     design : NDArray[np.float64]
-        Demeaned regressors after removing collinear columns,
+        Demeaned regressors after removing collinear regressors,
         shape `(n_rows, n_coefficients)`.
 
     Examples
@@ -649,27 +638,25 @@ class WithinLinearData:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class WithinIvData(WithinLinearData):
-    """Response, regressors, and instruments after demeaning by the fixed effects.
+    """Dependent variable, regressors, and instruments after demeaning.
 
-    Access as ``fit.within_data`` on IV fits.
-
-    ``design`` is the design matrix, including the endogenous regressors.
-    ``instruments`` is the instrument matrix, which includes the exogenous
-    regressors.
-    Every array is demeaned using the observation weights when supplied, but
-    is not multiplied by their square roots. Without fixed effects, the
-    arrays retain their original values.
+    Stored as `fit.within_data` on IV fits (removed by `lean=True`).
+    `design` is the design matrix including the endogenous regressors;
+    `instruments` is the instrument matrix including the exogenous regressors.
+    Every array is demeaned with observation weights when supplied, without
+    multiplying by square-root weights. Without fixed effects, the arrays keep
+    their original values.
 
     Parameters
     ----------
     response : NDArray[np.float64]
-        Demeaned response, shape `(n_rows, 1)`.
+        Demeaned dependent variable, shape `(n_rows, 1)`.
     design : NDArray[np.float64]
         Demeaned regressors, including endogenous regressors, after removing
-        collinear columns, shape `(n_rows, n_coefficients)`.
+        collinear regressors, shape `(n_rows, n_coefficients)`.
     instruments : NDArray[np.float64]
-        Demeaned instruments, including exogenous regressors, after removing
-        collinear columns, shape `(n_rows, n_instruments)`.
+        Demeaned instrument matrix, including exogenous regressors, after
+        removing collinear columns, shape `(n_rows, n_instruments)`.
     endogenous : NDArray[np.float64]
         Demeaned endogenous regressor, shape `(n_rows, 1)`.
 
@@ -689,35 +676,33 @@ class WithinIvData(WithinLinearData):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class GlmWorkingState:
-    """Final GLM IWLS state in within scale.
+    """Final demeaned IWLS state of a GLM fit.
 
-    Access as ``fit.working_state`` on GLM and Poisson fits.
-
-    ``working_weights`` are the IWLS weights of the last iteration,
-    ``W_i = w_i / (g'(mu_i)^2 V(mu_i))``, where ``w_i`` is the user-supplied
-    observation weight (one when unweighted). They therefore already contain
-    the observation weights, which live separately and unchanged in
-    ``ObservationWeights``; nothing downstream multiplies by ``w`` again. For
-    the Gaussian family ``W`` equals ``w``. Square-root weighted arrays are
-    solver-local temporaries and deliberately absent.
+    Stored as `fit.working_state` on GLM and Poisson fits (removed by
+    `lean=True`). `working_weights` are the IWLS weights of the final
+    iteration, `W_i = w_i / (g'(mu_i)^2 V(mu_i))`, where `w_i` is the
+    observation weight (1 when unweighted), so they already incorporate the
+    observation weights stored in `ObservationWeights`. For the Gaussian
+    family, `W` equals `w`.
 
     Parameters
     ----------
     working_response_within : NDArray[np.float64]
-        Final within-scale working response, shape `(n_rows,)`.
+        Final demeaned working dependent variable, shape `(n_rows,)`.
     design_within : NDArray[np.float64]
-        Demeaned working regressors after removing collinear columns,
+        Demeaned working regressors after removing collinear regressors,
         shape `(n_rows, n_coefficients)`.
     working_weights : NDArray[np.float64]
-        Final IWLS weights including observation weights, shape `(n_rows,)`.
+        Final IWLS working weights including observation weights, shape `(n_rows,)`.
     eta : NDArray[np.float64]
         Linear predictor including any offset, shape `(n_rows,)`.
     mu : NDArray[np.float64]
-        Response mean, shape `(n_rows,)`.
+        Fitted mean on the response scale, shape `(n_rows,)`.
     response_residuals : NDArray[np.float64]
-        Observed response minus its mean, shape `(n_rows,)`.
+        Dependent variable minus the fitted mean, shape `(n_rows,)`.
     working_residuals : NDArray[np.float64]
-        Within working response minus design times coefficients, shape `(n_rows,)`.
+        Demeaned working dependent variable minus design times coefficients,
+        shape `(n_rows,)`.
 
     Examples
     --------
@@ -772,8 +757,8 @@ class FittedValues:
 class SandwichComponents:
     """Components used to compute a sandwich variance-covariance matrix.
 
-    Access as ``fit.sandwich``. Absent on quantile-regression and fixed-effects-only OLS fits.
-
+    Stored as `fit.sandwich`. Absent on quantile-regression and
+    fixed-effects-only OLS fits, and removed by `lean=True`.
 
     Parameters
     ----------
@@ -1049,9 +1034,9 @@ class FirstStageDiagnostics:
     eff_f : float or None
         Effective F statistic of
         [Olea and Pflueger (2013)](https://doi.org/10.1080/00401706.2013.806694),
-        computed with heteroskedasticity-robust covariance for an iid fit
-        and with the current first-stage covariance otherwise. ``None``
-        until `IV_Diag()` or `eff_F()` computes it.
+        computed with a heteroskedasticity-robust variance-covariance matrix
+        for an `"iid"` fit and with the current first-stage variance-covariance
+        matrix otherwise. `None` until `IV_Diag()` or `eff_F()` computes it.
 
     Examples
     --------
@@ -1088,7 +1073,7 @@ class FirstStage:
     coefficients : NDArray[np.float64]
         First-stage coefficients `pi_hat`, one per first-stage regressor.
     fitted_values : NDArray[np.float64]
-        Within-scale fitted values ``design @ coefficients``, shape `(n_rows,)`.
+        Demeaned fitted values `design @ coefficients`, shape `(n_rows,)`.
     residuals : NDArray[np.float64]
         First-stage residuals `v_hat`, shape `(n_rows,)`.
     model : Feols
@@ -1237,10 +1222,9 @@ class Capabilities:
         ``feols()`` fits without instruments and ``fepois()`` fits support
         it; ``did2s()`` and ``event_study()`` fits do not.
     sherman_morrison_update : bool
-        Whether ``update()`` can append observations to the fit through a
-        Sherman-Morrison update of the OLS coefficients. Only ``feols()``
-        fits without instruments support it; ``did2s()`` and
-        ``event_study()`` fits do not.
+        Whether `update()` can compute Sherman-Morrison coefficient updates for
+        new observations. Only `feols()` fits without instruments support it;
+        `did2s()` and `event_study()` fits do not.
     anytime_valid_inference : bool
         Whether ``evalue()``, ``pvalue_savi()``, and
         ``confint(inference_type="savi")``, safe anytime-valid inference, are
@@ -1279,37 +1263,37 @@ class Capabilities:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RitestStatistics:
-    """Randomization-inference draws, the sample statistic, and the p-value.
+    """Randomization-inference draws, sample statistic, and p-value.
 
-    Access as ``fit.ritest_statistics``. Created by ``ritest(store_ritest_statistics=True)`` for later plotting.
-
-    ``ritest(store_ritest_statistics=True)`` publishes one value as
-    ``fit.ritest_statistics``.
+    Stored as `fit.ritest_statistics` when `ritest(..., store_ritest_statistics=True)`
+    is called, for inspection or plotting with `plot_ritest()`.
 
     Parameters
     ----------
     statistics : NDArray[np.float64]
-        Resampled test statistics, shape `(reps + 1,)`. The first entry is the
-        observed statistic under the original assignment; the remaining
-        ``reps`` entries are the randomization draws.
+        Resampled test statistics across the `reps` randomization draws,
+        shape `(reps,)`.
     sample_stat : float
-        The observed statistic, centered at the null hypothesis value.
+        Observed statistic, centered at the null hypothesis value.
     pvalue : float
         Randomization-inference p-value of the test.
 
     Examples
     --------
     ```{python}
+    import numpy as np
     import pyfixest as pf
 
     fit = pf.feols("Y ~ X1 + X2", pf.get_data())
-    fit.ritest("X1", reps=100, store_ritest_statistics=True)
+    fit.ritest(
+        "X1", reps=100, rng=np.random.default_rng(1), store_ritest_statistics=True
+    )
     fit.ritest_statistics.pvalue
     ```
 
     See Also
     --------
-    [ritest()](/reference/estimation.models.feols_.Feols.ritest.qmd).
+    [fit.ritest()](/reference/estimation.models.feols_.Feols.ritest.qmd).
     """
 
     statistics: NDArray[np.float64]
@@ -1321,11 +1305,8 @@ class RitestStatistics:
 class CoefficientTable:
     """Coefficient estimates with their standard errors, statistics, and bounds.
 
-    Access as ``fit.coeftable``. Refreshed during estimation, by ``vcov()``, and by ``tidy()``.
-
-    Fitting, ``vcov()`` and ``tidy()`` refresh ``fit.coeftable`` from the
-    current ``fit.variance_covariance``; it is the table that fixest's
-    ``coeftable()`` prints, plus the confidence bounds of ``confint()``.
+    Stored as `fit.coeftable` and updated during estimation, by `vcov()`, and
+    by `tidy()` from the current `fit.variance_covariance`.
 
     Parameters
     ----------
@@ -1334,13 +1315,13 @@ class CoefficientTable:
     se : NDArray[np.float64]
         Square roots of the diagonal entries in the variance-covariance matrix.
     tstat : NDArray[np.float64]
-        ``estimate / se``.
+        `estimate / se`.
     pvalue : NDArray[np.float64]
         Two-sided p-values from the model's reference distribution with
-        ``variance_covariance.df_t`` degrees of freedom.
+        `variance_covariance.df_t` degrees of freedom.
     conf_int : NDArray[np.float64]
-        Lower and upper confidence bounds, shape `(2, n_coefficients)`, at
-        level ``1 - alpha``.
+        Lower and upper confidence bounds, shape `(2, n_coefficients)`, with
+        coverage `1 - alpha`.
     alpha : float
         Significance level of the bounds.
 
