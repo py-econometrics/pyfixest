@@ -1,6 +1,6 @@
 ---
 title: "Case Studies & Blog Posts"
-description: "External write-ups on PyFixest in practice, from high-cardinality marketplace modeling at Instacart to community introductions."
+description: "Blog posts, tutorials, and case studies showing how PyFixest is used in practice."
 ---
 
 A curated list of blog posts, tutorials, and case studies that show how pyfixest is used in practice.

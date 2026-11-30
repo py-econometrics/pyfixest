@@ -1,6 +1,6 @@
 ---
 title: Does `PyFixest` match `fixest`?
-description: "Fits the same OLS and Poisson models in both packages and checks that coefficients, standard errors, and p-values agree."
+description: "Comparing OLS and Poisson estimates from R's fixest and PyFixest, plus intentional formula differences."
 aliases:
   - /compare-fixest-pyfixest.html
 toc: true

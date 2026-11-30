@@ -1,6 +1,6 @@
 ---
 title: Changelog
-description: "Release notes for PyFixest, covering new features, behavior changes, deprecations, and bug fixes."
+description: "Release notes and version history for PyFixest."
 freeze: auto
 ---
 

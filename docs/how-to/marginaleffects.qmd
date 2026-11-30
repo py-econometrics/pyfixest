@@ -1,6 +1,6 @@
 ---
 title: Marginal Effects and Hypothesis Tests via `marginaleffects`
-description: "Compute average and subgroup marginal effects and run linear and non-linear hypothesis tests on fitted PyFixest models."
+description: "Use marginaleffects with PyFixest to compute marginal effects and run linear or non-linear hypothesis tests."
 aliases:
   - /marginaleffects.html
 format:

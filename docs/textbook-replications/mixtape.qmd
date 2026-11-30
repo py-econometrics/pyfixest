@@ -1,6 +1,6 @@
 ---
 title: The Mixtape with PyFixest
-description: "The panel data (Chapter 8) and difference-in-differences (Chapter 9) examples from Scott Cunningham's Causal Inference: The Mixtape, rewritten with PyFixest."
+description: "PyFixest translations of the panel data and difference-in-differences examples from Scott Cunningham's Causal Inference: The Mixtape."
 aliases:
   - /mixtape.html
 jupyter: python3
