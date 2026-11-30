@@ -38,22 +38,22 @@ from pyfixest.utils.dev_utils import _find_stack_level
 
 
 class Quantreg(Feols):
-    """Fitted quantile regression returned by `pf.quantreg()`.
+    """Fitted quantile regression model returned by `pf.quantreg()`.
 
-    A list of quantiles returns a `FixestMulti` container instead.
+    Passing multiple quantiles returns a `FixestMulti` container instead.
 
     Attributes
     ----------
     options : QuantregEstimationOptions
-        Access as ``fit.options``: fitted quantile, solver method, tolerance,
-        iteration limit, seed, and shared estimation settings.
+        Fitted quantile, solver variant, tolerance, iteration limit, seed, and
+        shared estimation options.
     solution : QuantregSolution
         Solver coefficients, convergence flag, iteration index, and primal/dual
-        iterates. With ``multi_method="cfm2"``, only the central quantile has
-        a solver solution. Removed by ``lean=True``.
+        iterates. With `multi_method="cfm2"`, only the central quantile retains
+        a solver solution. Removed by `lean=True`.
     fitted_values : FittedValues
-        Fitted conditional quantiles in retained estimation-row order. The
-        ``link`` and ``response`` arrays are identical.
+        Fitted conditional quantiles in estimation-sample order (`link` and
+        `response` are identical). Removed by `lean=True`.
 
     Examples
     --------
@@ -71,18 +71,18 @@ class Quantreg(Feols):
 
     Notes
     -----
-    Fixed effects and weights are unsupported, and the variance estimator is
-    one of ``"nid"``, ``"iid"``, ``"hetero"`` (including the HC aliases), or
-    one-way CRV1. See [model support](/reference-guide/model-support.qmd) for
-    the other operations.
+    Fixed effects and observation weights are unsupported. Supported variance
+    estimators are `"nid"`, `"iid"`, `"hetero"` (and its HC aliases), and
+    one-way `"CRV1"`. See [model support](/reference-guide/model-support.qmd)
+    for other operations.
 
-    The interior-point algorithm follows Portnoy and Koenker (1997),
+    The interior-point solver follows Portnoy and Koenker (1997),
     [Statistical Science](https://doi.org/10.1214/ss/1030037960).
 
     See Also
     --------
-    [quantreg()](/reference/estimation.api.quantreg.quantreg.qmd),
-    [qplot()](/reference/report.qplot.qmd),
+    [pf.quantreg()](/reference/estimation.api.quantreg.quantreg.qmd),
+    [pf.qplot()](/reference/report.qplot.qmd),
     [quantile regression tutorial](/tutorials/quantile-regression.qmd).
     """
 
@@ -451,10 +451,12 @@ class Quantreg(Feols):
 
     @property
     def objective_value(self):
-        """Return the total loss of the quantile regression model.
+        """Return the current objective value of the quantile regression model.
 
-        The current value is not the quantile check loss and can be negative.
-        Unavailable after ``lean=True``.
+        Currently evaluates `sum(|u| * (tau - I(u < 0)))` rather than the
+        standard quantile check loss `sum(u * (tau - I(u < 0)))`, so negative
+        residuals subtract from the total and the value can be negative (#2197).
+        Unavailable after `lean=True`.
         """
         require_retained(self, "objective_value", "_u_hat")
         return np.sum(np.abs(self._u_hat) * (self.options.quantile - (self._u_hat < 0)))
