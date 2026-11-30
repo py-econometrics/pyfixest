@@ -26,6 +26,7 @@ from pyfixest.errors import (
 from pyfixest.estimation import feols, fepois
 from pyfixest.estimation.post_estimation.multcomp import rwolf
 from pyfixest.report.summarize import etable, summary
+from pyfixest.report.visualize import coefplot, iplot, qplot
 from pyfixest.utils.dgps import gelbach_data
 from pyfixest.utils.utils import get_data, ssc
 from tests._capability_fits import capability_fit
@@ -847,6 +848,54 @@ def test_errors_etable():
             },
             coef_fmt="b [se]",
         )
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "match"),
+    [
+        ({"tex": True}, r"argument 'tex'\. Use type=\"tex\""),
+        ({"not_an_option": 1}, r"argument 'not_an_option'\. Accepted .*caption"),
+        ({"df": None}, "unexpected keyword argument 'df'"),
+    ],
+)
+def test_etable_rejects_invalid_arguments(kwargs, match):
+    data = get_data()
+    fits = [feols("Y ~ X1", data=data), feols("Y ~ X1 + X2", data=data)]
+    with pytest.raises(TypeError, match=match):
+        etable(fits, **kwargs)
+
+
+@pytest.mark.parametrize(
+    "argument",
+    ["thousands_sep", "scientific_notation", "scientific_notation_threshold"],
+)
+def test_etable_argument_without_effect_is_deprecated(argument):
+    fit = feols("Y ~ X1", data=get_data())
+    with pytest.warns(PyfixestDeprecationWarning, match=f"`{argument}` argument"):
+        etable(fit, type="df", **{argument: True})
+
+
+@pytest.mark.parametrize(
+    "function", [etable, summary, coefplot, qplot, iplot], ids=lambda f: f.__name__
+)
+def test_models_passed_positionally(function):
+    """A second model passed positionally fails in the next argument slot."""
+    data = get_data()
+    fit1 = feols("Y ~ X1", data=data)
+    fit2 = feols("Y ~ X1 + X2", data=data)
+    name = function.__name__
+    with pytest.raises(TypeError, match=rf"pf\.{name}\(\[fit1, fit2\]\)"):
+        function(fit1, fit2)
+
+
+def test_fixest_multi_passed_positionally():
+    data = get_data()
+    fit1 = feols("Y ~ X1", data=data)
+    multi = feols("Y ~ csw(X1, X2)", data=data)
+    with pytest.raises(
+        TypeError, match=r"pf\.etable\(\[fit1, \*multi\.to_list\(\)\]\)"
+    ):
+        etable(fit1, multi)
 
 
 def test_errors_ccv():

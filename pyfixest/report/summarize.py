@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 from numbers import Real
 from typing import TYPE_CHECKING
 
@@ -7,12 +8,16 @@ import maketables
 import numpy as np
 import pandas as pd
 
+from pyfixest.estimation.api.utils import _warn_argument_without_effect
 from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.internals.literals import InferenceType
 from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
-from pyfixest.report.utils import _post_processing_input_checks
+from pyfixest.report.utils import (
+    _check_positional_model_argument,
+    _post_processing_input_checks,
+)
 
 if TYPE_CHECKING:
     from docx.document import Document
@@ -42,6 +47,56 @@ def _get_estimation_method_name(fxst: Feols) -> str:
     raise ValueError(
         f"summary() does not support {method!r} fits yet; please report this "
         "pyfixest bug."
+    )
+
+
+_ETABLE_TYPES = ("df", "md", "html", "gt", "tex", "typst", "docx")
+
+_ETABLE_ARGUMENTS_WITHOUT_EFFECT = (
+    "thousands_sep",
+    "scientific_notation",
+    "scientific_notation_threshold",
+)
+
+
+def _check_etable_kwargs(kwargs: dict[str, object]) -> None:
+    """Raise TypeError for keyword arguments that maketables does not consume."""
+    # ETable forwards its own **kwargs to MTable, which accepts and ignores
+    # any further keywords, so only the named parameters of the two are used.
+    # ETable sets `df` and `rgroup_display` itself.
+    accepted = {
+        name
+        for init in (maketables.ETable.__init__, maketables.MTable.__init__)
+        for name, parameter in inspect.signature(init).parameters.items()
+        if parameter.kind is not inspect.Parameter.VAR_KEYWORD
+    } - {"self", "df", "rgroup_display"}
+    unexpected = [name for name in kwargs if name not in accepted]
+    if not unexpected:
+        return
+    names = ", ".join(repr(name) for name in unexpected)
+    what = (
+        "an unexpected keyword argument"
+        if len(unexpected) == 1
+        else "unexpected keyword arguments"
+    )
+    hints = [
+        f'Use type="{name}" to choose the output format.'
+        for name in unexpected
+        if name in _ETABLE_TYPES
+    ]
+    named = {
+        name
+        for name, parameter in inspect.signature(etable).parameters.items()
+        if parameter.kind is not inspect.Parameter.VAR_KEYWORD
+    }
+    raise TypeError(
+        " ".join(
+            [
+                f"etable() got {what} {names}.",
+                *hints,
+                f"Accepted keyword arguments: {', '.join(sorted(named | accepted))}.",
+            ]
+        )
     )
 
 
@@ -147,14 +202,6 @@ def etable(
     fe_absent: str, optional
         Symbol to use when a fixed effect is absent from a model. Default is "-".
         Common alternatives include "N", "NO", "✗", "", or any custom string.
-    digits: int
-        The number of digits to round to.
-    thousands_sep: bool, optional
-        The thousands separator. Default is False.
-    scientific_notation: bool, optional
-        Whether to use scientific notation. Default is True.
-    scientific_notation_threshold: int, optional
-        The threshold for using scientific notation. Default is 10_000.
     notes: str, optional
         Custom table notes. Default shows the significance levels and the format of
         the coefficient cell.
@@ -177,6 +224,12 @@ def etable(
         `{"font_name": "Arial", "font_size_pt": 12, "notes_font_size_pt": 9}`.
         See `maketables.MTable.DEFAULT_DOCX_STYLE` for supported options.
         Default is None, which uses maketables' Word style defaults.
+    **kwargs
+        Passed to `maketables.ETable`, for example `model_stats` or `caption`.
+        A keyword that `maketables.ETable` does not accept raises a TypeError.
+        `thousands_sep`, `scientific_notation` and
+        `scientific_notation_threshold` are deprecated and have no effect;
+        passing them emits a `PyfixestDeprecationWarning`.
 
     Returns
     -------
@@ -211,6 +264,14 @@ def etable(
     document.add_paragraph("Additional discussion of the estimates.")
     ```
     """
+    for argument in _ETABLE_ARGUMENTS_WITHOUT_EFFECT:
+        if argument in kwargs:
+            _warn_argument_without_effect(function="etable", argument=argument)
+            del kwargs[argument]
+    _check_etable_kwargs(kwargs)
+
+    _check_positional_model_argument("etable", "type", type)
+
     # Apply pyfixest default for signif_code (different from maketables default)
     if signif_code is None:
         signif_code = [0.001, 0.01, 0.05]
@@ -239,9 +300,10 @@ def etable(
             "For example, pass [0.001, 0.01, 0.05]."
         )
 
-    formats = ("df", "md", "html", "gt", "tex", "typst", "docx")
-    if type not in formats:
-        raise ValueError(f"etable() type must be one of {formats!r}; got {type!r}.")
+    if type not in _ETABLE_TYPES:
+        raise ValueError(
+            f"etable() type must be one of {_ETABLE_TYPES!r}; got {type!r}."
+        )
 
     models_list = _post_processing_input_checks(models)
     n_models = len(models_list)
@@ -372,6 +434,8 @@ def summary(
     pf.summary([fit1, fit2, fit3])
     ```
     """
+    _check_positional_model_argument("summary", "digits", digits)
+
     models = _post_processing_input_checks(models)
 
     for fxst in list(models):
