@@ -16,9 +16,11 @@ website:
       - reference/estimation.models.feols_.Feols.tstat.qmd
       - reference/estimation.models.feols_.Feols.pvalue.qmd
       - reference/estimation.models.feols_.Feols.resid.qmd
+      - reference/estimation.models.feglm_.Feglm.resid.qmd
       section: Inspect fitted models
     - contents:
       - reference/estimation.models.feols_.Feols.predict.qmd
+      - reference/estimation.models.feglm_.Feglm.predict.qmd
       - reference/estimation.models.feols_.Feols.fixef.qmd
       section: Predict and recover fixed effects
     - contents:
@@ -86,7 +88,7 @@ website:
       - reference/estimation.models.feglm_.Feglm.qmd
       - reference/estimation.FixestMulti_.FixestMulti.qmd
       - reference/estimation.quantreg.quantreg_.Quantreg.qmd
-      section: Fitted model objects
+      section: Fitted models
     - contents:
       - reference/estimation.state.EstimationOptions.qmd
       - reference/estimation.state.GlmEstimationOptions.qmd
@@ -131,7 +133,7 @@ website:
     - contents:
       - reference-guide/fitted-models.qmd
       - reference-guide/model-support.qmd
-      - reference-guide/model-storage.qmd
+      - reference-guide/model-retention.qmd
       - reference-guide/example-data.qmd
       - reference-guide/errors.qmd
       section: Reference guides
