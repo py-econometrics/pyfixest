@@ -90,9 +90,7 @@ _PARAMETER_GROUPS = {
 def _has_attr_section(obj) -> bool:
     return bool(
         obj.docstring
-        and any(
-            section.kind.value == "attributes" for section in obj.docstring.parsed
-        )
+        and any(section.kind.value == "attributes" for section in obj.docstring.parsed)
     )
 
 
@@ -320,12 +318,7 @@ class Renderer(MdRenderer):
     def _display_name(self, el: layout.Doc) -> str:
         name = self._short_name(el)
         parent = getattr(el.obj, "parent", None)
-        if (
-            parent
-            and parent.is_class
-            and parent.name == "Feglm"
-            and el.obj.is_function
-        ):
+        if parent and parent.is_class and parent.name == "Feglm" and el.obj.is_function:
             return f"{name} (Feglm)"
         return name
 
@@ -354,7 +347,9 @@ class Renderer(MdRenderer):
                 access = f"Access as `{self._call_name(el)}{suffix}`."
         elif obj.name in pyfixest.__all__:
             if obj.is_function:
-                access = f"Access as `pf.{obj.name}(...)` after `import pyfixest as pf`."
+                access = (
+                    f"Access as `pf.{obj.name}(...)` after `import pyfixest as pf`."
+                )
             else:
                 access = f"Access as `pf.{obj.name}` after `import pyfixest as pf`."
         else:
