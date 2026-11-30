@@ -229,7 +229,7 @@ class GelbachDecomposition:
     bootstrap intervals are computed when `only_coef=False`.
 
     Follows Gelbach (2016), "When do covariates matter? And which ones, and how
-    much?", *Journal of Labor Economics* 34(2), 509–543,
+    much?", *Journal of Labor Economics* 34(2), 509-543,
     [doi:10.1086/683668](https://doi.org/10.1086/683668). Initial implementation
     by [Apoorva Lal](https://gist.github.com/apoorvalal/e7dc9f3e52dcd9d51854b28b3e8a7ba4).
 
