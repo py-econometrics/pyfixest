@@ -613,7 +613,7 @@ def get_twin_data(N_pairs=500, seed=42):
 
     data = pf.get_twin_data()
 
-    # OLS is biased upward by ability; twin-pair FE remove the shared ability.
+    # OLS is biased upward by ability; twin-pair fixed effects absorb shared ability.
     # The third model adds experience as a regressor (true effect: 0.08).
     pf.etable(
         [
@@ -690,11 +690,11 @@ def get_worker_panel(N_workers=500, N_firms=50, N_years=11, seed=42):
     Returns
     -------
     pd.DataFrame
-        `N_workers` * `N_years` rows: identifiers `worker_id`, `firm_id`, `year`;
-        continuous outcome `log_wage`; worker characteristic `female`;
-        regressors `experience`, `tenure`; and true simulated worker and firm
-        effects `worker_fe`, `firm_fe` (which can be compared with recovered
-        effects after accounting for normalization).
+        A `DataFrame` with `N_workers * N_years` rows containing panel
+        identifiers (`worker_id`, `firm_id`, `year`), dependent variable
+        `log_wage`, regressors (`experience`, `tenure`, `female`), and true
+        simulated fixed effects (`worker_fe`, `firm_fe`) for comparison with
+        recovered estimates after normalization.
 
     Examples
     --------
@@ -796,13 +796,13 @@ def get_motherhood_event_study_data(
     Returns
     -------
     pd.DataFrame
-        6 * `n_per_country` * (`end_year` - `start_year` + 1) rows. `unit` identifies
-        individuals, `country` the six countries, and `region` DACH or
-        Scandinavia. `year` is calendar time; `g` is first-birth year (0 if
-        never treated); binary `treat` indicates post-birth observations;
-        `rel_year = year - g` for treated units and -999 otherwise.
-        `log_earnings` is the outcome. Fertility timing is endogenous, so this
-        illustration does not guarantee parallel trends or causal identification.
+        A `DataFrame` with `6 * n_per_country * (end_year - start_year + 1)`
+        rows containing panel unit (`unit`), `country`, `region` (`"DACH"` or
+        `"Scandinavia"`), calendar `year`, first-birth cohort `g` (`0` for
+        never-treated units), post-birth indicator `treat`, event time
+        `rel_year` (`year - g`, or `-999` if never treated), and outcome
+        `log_earnings`. Because fertility timing depends on each unit's
+        earnings trend, this dataset intentionally violates parallel trends.
 
     Examples
     --------
