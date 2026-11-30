@@ -1,5 +1,6 @@
 ---
 title: Learning Econometrics with PyFixest
+description: "Textbooks, university courses, and talks that use PyFixest for teaching econometrics."
 aliases:
   - /resources.html
 format:

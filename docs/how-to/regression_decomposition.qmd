@@ -1,5 +1,6 @@
 ---
 title: How much do Covariates Matter?
+description: "Use a Gelbach decomposition in PyFixest to see how much individual regressors explain the gender wage gap."
 aliases:
   - /regression_decomposition.html
 jupyter: python3

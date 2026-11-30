@@ -1,8 +1,8 @@
 ---
+title: Changelog
+description: "Release notes and version history for PyFixest."
 freeze: auto
 ---
-
-# Changelog
 
 ```{python}
 #| include: false

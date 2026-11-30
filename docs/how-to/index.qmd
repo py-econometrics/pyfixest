@@ -1,6 +1,7 @@
 ---
 title: "Guides"
 subtitle: "Practical recipes and deeper dives for PyFixest practitioners."
+description: "Practical recipes and deeper dives for PyFixest practitioners."
 aliases:
   - /explanation/index.html
 listing:

@@ -1,6 +1,7 @@
 ---
 title: "Textbook Replications"
 subtitle: "Reproduce textbook examples and classic empirical results with PyFixest."
+description: "Reproduce textbook examples and classic empirical results with PyFixest."
 listing:
   type: grid
   contents:
