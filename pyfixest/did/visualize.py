@@ -29,57 +29,70 @@ def panelview(
     ylim: tuple | None = None,
 ) -> plt.Axes:
     r"""
-    Generate a panel view of the treatment variable over time for each unit.
+    Plot panel treatment status or outcome histories across periods for each unit.
 
     Parameters
     ----------
     data : pandas.DataFrame
-        The input dataframe containing the data.
+        Panel `DataFrame` containing the variables to plot.
     unit : str
-        The column name representing the unit identifier.
+        Column name identifying panel units.
     time : str
-        The column name representing the time identifier.
+        Column name identifying calendar periods.
     treat : str
-        Column holding binary treatment status (bool or 0/1), with no missing values.
+        Column holding binary treatment status (boolean or 0/1), with no
+        missing values.
     outcome : str, optional
-        The column name representing the outcome variable. If not `None`, an outcome plot is generated.
+        Column name of an outcome variable. When provided, plots outcome paths
+        instead of the treatment status matrix.
     collapse_to_cohort : bool, optional
-        Whether to collapse units into treatment cohorts. Cannot be combined
-        with `subsamp` or `units_to_plot`. Default is `False`.
+        If `True`, collapse units with identical treatment paths into cohorts.
+        Cannot be combined with `subsamp` or `units_to_plot` (raises
+        `ValueError`). Defaults to `False`.
     subsamp : int, optional
-        The number of samples to draw from data set for display (default is `None`).
-    sort_by_timing : bool, optional
-        Whether to sort the treatment cohorts by the number of treated periods.
-        Only applies to the treatment plot; ignored when `outcome` is given.
-    xlab : str, optional
-        The label for the x-axis. Default is `None`, in which case default labels are used.
-    ylab : str, optional
-        The label for the y-axis. Default is `None`, in which case default labels are used.
-    figsize : tuple, optional
-        The figure size for the treatment or outcome plot, used when `ax` is
-        `None`. Default is `(11, 3)`.
-    noticks : bool, optional
-        Whether to hide the axis ticks of the treatment plot. Default is `False`,
-        which shows them.
-    title : str, optional
-        The title for the plot. Default is `None`, in which case no title is displayed.
-    legend : bool, optional
-        Whether to display a legend. Default is `False` (since binary treatments are
-        self-explanatory).
-    ax : matplotlib.pyplot.Axes, optional
-        The axes on which to draw the plot. Default is `None`, in which case a new figure
-        is created.
-    xlim : tuple, optional
-        Limits for the outcome plot x-axis; ignored for the treatment plot.
-    ylim : tuple, optional
-        Limits for the outcome plot y-axis; ignored for the treatment plot.
+        Number of units to sample randomly for display. Defaults to `None`
+        (plot all units). When combined with `units_to_plot` on an outcome
+        plot, sampling runs after filtering to `units_to_plot`.
     units_to_plot : list, optional
-        Unit identifiers to include in the outcome plot; ignored for the
-        treatment plot. `None` uses all units, subject to `subsamp`.
+        Unit identifiers to include in the outcome plot. Ignored on the
+        treatment plot unless combined with `collapse_to_cohort=True`, which
+        raises `ValueError`. Defaults to `None` (all units, subject to
+        `subsamp`).
+    sort_by_timing : bool, optional
+        If `True`, sort rows (units, or cohorts when `collapse_to_cohort=True`)
+        by first treated period, with never-treated rows last. Applies only to
+        the treatment plot; ignored when `outcome` is given. Defaults to
+        `False`.
+    xlab : str, optional
+        Label for the x-axis. When `None`, defaults to `time` on the outcome
+        plot and leaves the label blank on the treatment plot.
+    ylab : str, optional
+        Label for the y-axis. When `None`, defaults to `outcome` on the outcome
+        plot and leaves the label blank on the treatment plot.
+    figsize : tuple, optional
+        Figure `(width, height)` in inches when `ax` is `None`. Defaults to
+        `(11, 3)`.
+    noticks : bool, optional
+        If `True`, hide axis ticks on the treatment plot (ignored when
+        `outcome` is given). Defaults to `False`.
+    title : str, optional
+        Plot title. When `None`, displays
+        `"Outcome over Time with Treatment Effect"` on the outcome plot and no
+        title on the treatment plot.
+    legend : bool, optional
+        Whether to display a legend. Defaults to `False`.
+    ax : matplotlib.pyplot.Axes, optional
+        Existing Matplotlib axes to draw on. Defaults to `None` (creates a new
+        figure).
+    xlim : tuple, optional
+        Limits for the outcome plot x-axis; ignored on the treatment plot.
+    ylim : tuple, optional
+        Limits for the outcome plot y-axis; ignored on the treatment plot.
 
     Returns
     -------
-    ax : matplotlib.pyplot.Axes
+    matplotlib.pyplot.Axes
+        Axes containing the panel view plot.
 
     Examples
     --------

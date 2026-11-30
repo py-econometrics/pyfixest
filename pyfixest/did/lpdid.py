@@ -12,24 +12,21 @@ from pyfixest.report.visualize import _HAS_LETS_PLOT, _coefplot
 
 class LPDID(DID):
     r"""
-    Fitted local-projections difference-in-differences model.
+    Fitted local-projections difference-in-differences model returned by `pf.lpdid()`.
 
-    Returned by [lpdid()](/reference/did.estimation.lpdid.qmd); use that
-    function to estimate a model. This fitted model has its own small
-    interface: `fit.tidy()` returns the coefficient table, `fit.summary()`
-    returns the same table, and `fit.iplot()` plots it. It is not a `Feols`
-    fit.
+    Unlike `event_study()` and `did2s()`, `lpdid()` does not return a `Feols`
+    fit. Inspect the results with `fit.tidy()`, `fit.summary()`, and
+    `fit.iplot()`; general `Feols` post-estimation methods (predictions,
+    retained-data attributes, and variance-covariance updates) are unavailable,
+    and `fit.vcov()` is an unimplemented stub.
 
     Notes
     -----
-    The coefficient table contains Estimate, Std. Error, t value, Pr(>|t|),
-    2.5%, 97.5%, and N (the observations used for each regression). For a
-    dynamic model its index names event times as `time_to_treatment::<h>`;
-    event time -1 is the omitted reference. A pooled ATT has one row.
-
-    It does not expose fitted-data attributes, predictions, covariance
-    updates, or the general `Feols` post-estimation interface. Its `vcov()`
-    estimator hook is not an operation for retrieving or changing inference.
+    The coefficient table contains `Estimate`, `Std. Error`, `t value`,
+    `Pr(>|t|)`, `2.5%`, `97.5%`, and `N` (observations used in each local
+    projection). For a dynamic model, rows are indexed by event time as
+    `time_to_treatment::<h>` with event time `-1` omitted as the reference; a
+    pooled ATT has one row.
 
     Examples
     --------
@@ -46,7 +43,7 @@ class LPDID(DID):
 
     See Also
     --------
-    [lpdid()](/reference/did.estimation.lpdid.qmd) : Arguments and pooled or dynamic examples.
+    [pf.lpdid()](/reference/did.estimation.lpdid.qmd) : Arguments and pooled or dynamic examples.
     [Difference-in-differences tutorial](/tutorials/difference-in-differences.qmd) : Estimator selection and interpretation.
     """
 
@@ -163,12 +160,12 @@ class LPDID(DID):
         Parameters
         ----------
         alpha : float, optional
-            Must be 0.05 (the default); the plot uses the stored 95% limits
-            `2.5%` and `97.5%`.
+            Must be `0.05` (the default); the plot reads the stored `2.5%` and
+            `97.5%` columns and other values raise `KeyError` (#2201).
         figsize : tuple[int, int], optional
-            Size of the plot (width, height): in pixels for lets-plot, in
-            inches for matplotlib. Defaults to `None`, which uses (500, 300) for
-            lets-plot and `(10, 6)` for matplotlib.
+            Figure `(width, height)` in pixels for `"lets_plot"` or inches for
+            `"matplotlib"`. Defaults to `(500, 300)` for `"lets_plot"` and
+            `(10, 6)` for `"matplotlib"`.
         yintercept : float, optional
             Value at which to draw a horizontal reference line on the y-axis.
             Defaults to `None`.
@@ -181,8 +178,8 @@ class LPDID(DID):
             Title of the plot.
         coord_flip : bool, optional
             Whether to flip the coordinates of the plot. Defaults to `False`.
-        plot_backend: str, optional
-            `lets_plot` if installed, otherwise `matplotlib`.
+        plot_backend : str, optional
+            `"lets_plot"` if installed, otherwise `"matplotlib"`.
 
         Returns
         -------
@@ -258,38 +255,33 @@ def _lpdid_estimate(
     xfml: str | None = None,
 ) -> pd.DataFrame:
     """
-    Estimate a  Difference-in-Differences / Event Study Model via Local Projections.
+    Estimate a difference-in-differences or event-study model via local projections.
 
     Parameters
     ----------
-    data: pandas.DataFrame
-        The `DataFrame` containing all variables.
-    yname: str
-        The name of the dependent variable.
-    idname: str
-        The name of the id variable.
-    tname: str
-        Variable name for calendar period.
-    pre_window: int
-        The number of periods before the treatment to include in the
-        estimation. Default is `None`, which means that the `pre_window` is set to
-        the minimum event time in the data.
-    post_window: int
-        The number of periods after the treatment to include in the
-        estimation. Default is `None`, which means that the `post_window` is set to
-        the maximum event time in the data.
-    att: bool
-        Whether to estimate the average treatment effect on the treated (ATT)
-        or a canonical event study design with all leads and lags.
-        Default is `True`.
-    vcov: VcovTypeOptions, dict[str, str], None
-        The name of the cluster variable. If `None`, then defaults to `{"CRV1": idname}`.
-        Either `iid`, `hetero`, or a dictionary, e.g. `{"CRV1": idname}` or
-        {`CRV3`: "idname"}. You can pass anything that is accepted by the vcov
-        argument of feols.
-    xfml: str
-        Optional formula for the regressors, e.g. "X1 + X2 + X3". Added to
-        every local projection regression.
+    data : pandas.DataFrame
+        Prepared panel `DataFrame` containing lagged outcomes and treatment
+        differences.
+    yname : str
+        Name of the outcome variable.
+    idname : str
+        Name of the panel unit column.
+    tname : str
+        Name of the calendar period column.
+    pre_window : int
+        Positive number of pre-treatment horizons to estimate (required).
+    post_window : int
+        Non-negative number of post-treatment horizons to estimate (required).
+    att : bool, optional
+        If `True` (default), estimate a pooled ATT; if `False`, estimate one
+        coefficient per event time.
+    vcov : VcovTypeOptions | dict[str, str] | None, optional
+        Variance estimator passed directly to `feols()` (e.g. `"iid"`,
+        `"hetero"`, `{"CRV1": idname}`, or `{"CRV3": idname}`). Defaults to
+        `None` (`LPDID.__init__` supplies `{"CRV1": idname}`).
+    xfml : str | None, optional
+        Optional formula for additional regressors, e.g. `"X1 + X2"`, added to
+        every local projection model.
 
     Returns
     -------

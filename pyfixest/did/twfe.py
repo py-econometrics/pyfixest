@@ -11,8 +11,7 @@ class TWFE(DID):
     r"""
     Internal wrapper for a static two-way fixed-effects treatment model.
 
-    Internal; use [event_study()](/reference/did.estimation.event_study.qmd)
-    to fit a model.
+    Use [pf.event_study()](/reference/did.estimation.event_study.qmd) to fit a model.
     """
 
     def __init__(
