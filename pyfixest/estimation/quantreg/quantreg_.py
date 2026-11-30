@@ -445,6 +445,9 @@ class Quantreg(Feols):
 
     @property
     def objective_value(self):
-        "Compute the total loss of the quantile regression model."
+        "Compute the total check loss of the quantile regression model: sum(rho_q(u))."
         require_retained(self, "objective_value", "_u_hat")
-        return np.sum(np.abs(self._u_hat) * (self.options.quantile - (self._u_hat < 0)))
+        # rho_q(u) = u * (q - 1(u < 0)) requires the signed residuals: with
+        # |u|, negative residuals would contribute -(1 - q) * |u| instead of
+        # (1 - q) * |u| and the sum could even be negative.
+        return np.sum(self._u_hat * (self.options.quantile - (self._u_hat < 0)))
