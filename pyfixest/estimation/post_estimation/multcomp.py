@@ -18,16 +18,14 @@ def bonferroni(models: ModelInputType, param: str) -> pd.DataFrame:
     """
     Compute Bonferroni adjusted p-values for multiple testing.
 
-    Call as `pf.bonferroni(models, param=...)` after `import pyfixest as pf`.
-    For each model, it is assumed that tests to adjust are of the form
-    `param = 0`.
+    Tests `param = 0` across all supplied models without resampling.
 
     Parameters
     ----------
     models : Feols or FixestMulti or list
         A fitted model with ordinary coefficient p-values, a list of such
-        models, or a `FixestMulti` container. Includes supported OLS, IV,
-        Poisson, other GLM and quantile fits. No resampling is performed.
+        models, or a `FixestMulti` container. Supports OLS, IV, Poisson, other
+        GLM, and quantile fits.
 
     param : str
         Coefficient name present in every model. Each hypothesis tests that
@@ -53,16 +51,15 @@ def bonferroni(models: ModelInputType, param: str) -> pd.DataFrame:
 
     Notes
     -----
-    Adjusted p-values equal `min(1, number_of_models * pvalue)`. This method
-    controls the family-wise error rate under arbitrary dependence between
-    tests, provided each model's underlying p-value is valid.
+    Adjusted p-values equal `min(1, number_of_models * pvalue)`. Controls the
+    family-wise error rate under arbitrary dependence between tests, provided
+    each model's underlying p-value is valid.
 
     See Also
     --------
-    Compare [pf.rwolf()](/reference/estimation.post_estimation.multcomp.rwolf.qmd) and
-    [pf.wyoung()](/reference/estimation.post_estimation.multcomp.wyoung.qmd).
-    [fit.wildboottest()](/reference/estimation.models.feols_.Feols.wildboottest.qmd)
-    and [fit.ritest()](/reference/estimation.models.feols_.Feols.ritest.qmd) document the resampling methods.
+    [pf.rwolf()](/reference/estimation.post_estimation.multcomp.rwolf.qmd) and
+    [pf.wyoung()](/reference/estimation.post_estimation.multcomp.wyoung.qmd)
+    provide resampling-based multiple-testing adjustments.
     """
     models = _post_processing_input_checks(models)
     all_model_stats = pd.DataFrame()
@@ -95,39 +92,34 @@ def rwolf(
     """
     Compute Romano-Wolf adjusted p-values for multiple testing.
 
-    Call as `pf.rwolf(models, param=...)` after `import pyfixest as pf`.
-    For each model, it is assumed that tests to adjust are of the form
-    `param = 0`. The resampled statistics come from the `wildboottest()`
-    method (`sampling_method="wild-bootstrap"`, the default) or from the
-    `ritest()` method (`sampling_method="ri"`), so each model must support
-    the chosen method:
+    Tests `param = 0` across all supplied models using resampled statistics
+    from `wildboottest()` (`sampling_method="wild-bootstrap"`, default) or
+    `ritest()` (`sampling_method="ri"`). Each model must support the chosen
+    resampling procedure:
 
-    - `"wild-bootstrap"`: unweighted `Feols` fits only. `Feiv`, `Fepois`,
-      `Feglm`, `Quantreg` and weighted `Feols` fits raise a
-      `NotImplementedError`.
-    - `"ri"`: unweighted `Feols` fits without instruments and `Fepois` fits.
-      `Feiv`, `Feglm`, `Quantreg` and weighted fits raise a
-      `NotImplementedError`.
+    - `"wild-bootstrap"`: unweighted `Feols` fits without varying slopes or
+      DiD wrappers (`Feiv`, `Fepois`, `Feglm`, `Quantreg`, varying-slope,
+      `did2s()`, and weighted fits raise `NotImplementedError`).
+    - `"ri"`: unweighted `Feols` fits (without IV, varying slopes, or DiD
+      wrappers) and unweighted `Fepois` fits (`Feiv`, other `Feglm` fits,
+      `Quantreg`, and weighted fits raise `NotImplementedError`).
 
     Parameters
     ----------
     models : Feols, Fepois, list or FixestMulti
-        A fitted model, a list of fitted models, or a `FixestMulti` object.
+        A fitted model, a list of fitted models, or a `FixestMulti` container.
     param : str
         Coefficient name present in every model. Each hypothesis tests that
         coefficient against zero; the family contains one test per model.
-
     reps : int
-        The number of bootstrap replications (`"wild-bootstrap"`) or random
-        permutations (`"ri"`). Use a common one-way cluster structure across
-        clustered models. If `reps` exceeds `2**G` for `G` clusters, wild
-        bootstrap uses all `2**G` sign vectors and warns.
+        Number of bootstrap replications (`"wild-bootstrap"`) or random
+        permutations (`"ri"`). If `reps` exceeds `2 ** n_clusters`, the wild
+        bootstrap enumerates all `2 ** n_clusters` sign vectors and warns.
     seed : int
-        The seed for the random number generator.
+        Random seed shared across models to preserve dependence between tests.
     sampling_method : str, optional
-        Sampling method for computing resampled statistics: `"wild-bootstrap"`
-        (default) for a wild (cluster) bootstrap or `"ri"` for randomization
-        inference.
+        Resampling procedure: `"wild-bootstrap"` (default) or `"ri"`
+        (randomization inference).
 
     Returns
     -------
@@ -149,25 +141,25 @@ def rwolf(
 
     Notes
     -----
-    Resampling uses the same seed across models to preserve dependence
-    between tests. Use compatible observations and row order across models;
-    the function does not align samples for you. Wild bootstrap requires
-    the optional `wildboottest` package and supports at most one cluster
-    dimension. With randomization inference, the supplied parameter is the
-    variable permuted by `fit.ritest()`; that assignment mechanism must be
-    appropriate for the application.
+    Use compatible observations, row order, and one-way cluster variables
+    across models; `rwolf()` does not align samples automatically. Wild
+    bootstrap requires the optional `wildboottest` package and supports at most
+    one cluster variable. With `sampling_method="ri"`, `param` is the variable
+    permuted by `fit.ritest()`, so that assignment mechanism must match the
+    study design.
 
-    Methods may need retained model data; see the
-    [storage guide](/reference-guide/model-storage.qmd). RI writes each
-    fitted model's `ritest_statistics` state. These routines do not adjust
-    coefficients or their confidence intervals.
+    Both resampling procedures require retained model data (see
+    [data retention](/reference-guide/model-retention.qmd)). With
+    `sampling_method="ri"`, permutation draws are stored on each fit's
+    `ritest_statistics` attribute. Only p-values are adjusted; coefficient
+    estimates and confidence intervals are left unchanged.
 
     See Also
     --------
-    Compare [pf.bonferroni()](/reference/estimation.post_estimation.multcomp.bonferroni.qmd) and
+    [pf.bonferroni()](/reference/estimation.post_estimation.multcomp.bonferroni.qmd) and
     [pf.wyoung()](/reference/estimation.post_estimation.multcomp.wyoung.qmd).
     [fit.wildboottest()](/reference/estimation.models.feols_.Feols.wildboottest.qmd)
-    and [fit.ritest()](/reference/estimation.models.feols_.Feols.ritest.qmd) document the resampling methods.
+    and [fit.ritest()](/reference/estimation.models.feols_.Feols.ritest.qmd) document the underlying resampling procedures.
     """
     return _multcomp_resample("rwolf", models, param, reps, seed, sampling_method)
 
@@ -232,41 +224,36 @@ def wyoung(
     sampling_method: str = "wild-bootstrap",
 ) -> pd.DataFrame:
     """
-    Compute the Westfall-Young adjusted p-values for multiple testing.
+    Compute Westfall-Young adjusted p-values for multiple testing.
 
-    Call as `pf.wyoung(models, param=...)` after `import pyfixest as pf`.
-    For each model, it is assumed that tests to adjust are of the form
-    `param = 0`. The resampled statistics come from the `wildboottest()`
-    method (`sampling_method="wild-bootstrap"`, the default) or from the
-    `ritest()` method (`sampling_method="ri"`), so each model must support
-    the chosen method:
+    Tests `param = 0` across all supplied models using resampled statistics
+    from `wildboottest()` (`sampling_method="wild-bootstrap"`, default) or
+    `ritest()` (`sampling_method="ri"`). Each model must support the chosen
+    resampling procedure:
 
-    - `"wild-bootstrap"`: unweighted `Feols` fits only. `Feiv`, `Fepois`,
-      `Feglm`, `Quantreg` and weighted `Feols` fits raise a
-      `NotImplementedError`.
-    - `"ri"`: unweighted `Feols` fits without instruments and `Fepois` fits.
-      `Feiv`, `Feglm`, `Quantreg` and weighted fits raise a
-      `NotImplementedError`.
+    - `"wild-bootstrap"`: unweighted `Feols` fits without varying slopes or
+      DiD wrappers (`Feiv`, `Fepois`, `Feglm`, `Quantreg`, varying-slope,
+      `did2s()`, and weighted fits raise `NotImplementedError`).
+    - `"ri"`: unweighted `Feols` fits (without IV, varying slopes, or DiD
+      wrappers) and unweighted `Fepois` fits (`Feiv`, other `Feglm` fits,
+      `Quantreg`, and weighted fits raise `NotImplementedError`).
 
     Parameters
     ----------
     models : Feols, Fepois, list or FixestMulti
-        A fitted model, a list of fitted models, or a `FixestMulti` object.
+        A fitted model, a list of fitted models, or a `FixestMulti` container.
     param : str
         Coefficient name present in every model. Each hypothesis tests that
         coefficient against zero; the family contains one test per model.
-
     reps : int
-        The number of bootstrap replications (`"wild-bootstrap"`) or random
-        permutations (`"ri"`). Use a common one-way cluster structure across
-        clustered models. If `reps` exceeds `2**G` for `G` clusters, wild
-        bootstrap uses all `2**G` sign vectors and warns.
+        Number of bootstrap replications (`"wild-bootstrap"`) or random
+        permutations (`"ri"`). If `reps` exceeds `2 ** n_clusters`, the wild
+        bootstrap enumerates all `2 ** n_clusters` sign vectors and warns.
     seed : int
-        The seed for the random number generator.
+        Random seed shared across models to preserve dependence between tests.
     sampling_method : str, optional
-        Sampling method for computing resampled statistics: `"wild-bootstrap"`
-        (default) for a wild (cluster) bootstrap or `"ri"` for randomization
-        inference.
+        Resampling procedure: `"wild-bootstrap"` (default) or `"ri"`
+        (randomization inference).
 
     Returns
     -------
@@ -288,25 +275,25 @@ def wyoung(
 
     Notes
     -----
-    Resampling uses the same seed across models to preserve dependence
-    between tests. Use compatible observations and row order across models;
-    the function does not align samples for you. Wild bootstrap requires
-    the optional `wildboottest` package and supports at most one cluster
-    dimension. With randomization inference, the supplied parameter is the
-    variable permuted by `fit.ritest()`; that assignment mechanism must be
-    appropriate for the application.
+    Use compatible observations, row order, and one-way cluster variables
+    across models; `wyoung()` does not align samples automatically. Wild
+    bootstrap requires the optional `wildboottest` package and supports at most
+    one cluster variable. With `sampling_method="ri"`, `param` is the variable
+    permuted by `fit.ritest()`, so that assignment mechanism must match the
+    study design.
 
-    Methods may need retained model data; see the
-    [storage guide](/reference-guide/model-storage.qmd). RI writes each
-    fitted model's `ritest_statistics` state. These routines do not adjust
-    coefficients or their confidence intervals.
+    Both resampling procedures require retained model data (see
+    [data retention](/reference-guide/model-retention.qmd)). With
+    `sampling_method="ri"`, permutation draws are stored on each fit's
+    `ritest_statistics` attribute. Only p-values are adjusted; coefficient
+    estimates and confidence intervals are left unchanged.
 
     See Also
     --------
-    Compare [pf.bonferroni()](/reference/estimation.post_estimation.multcomp.bonferroni.qmd) and
+    [pf.bonferroni()](/reference/estimation.post_estimation.multcomp.bonferroni.qmd) and
     [pf.rwolf()](/reference/estimation.post_estimation.multcomp.rwolf.qmd).
     [fit.wildboottest()](/reference/estimation.models.feols_.Feols.wildboottest.qmd)
-    and [fit.ritest()](/reference/estimation.models.feols_.Feols.ritest.qmd) document the resampling methods.
+    and [fit.ritest()](/reference/estimation.models.feols_.Feols.ritest.qmd) document the underlying resampling procedures.
     """
     return _multcomp_resample("wyoung", models, param, reps, seed, sampling_method)
 

@@ -24,40 +24,41 @@ PANEL_ALIASES = {
 
 @dataclass
 class GelbachResults:
-    """Coefficient decomposition and contributions returned by Gelbach estimation.
+    """Coefficient decomposition and mediator contributions returned by Gelbach estimation.
 
-    Access as ``gb.results`` after ``gb = fit.decompose(...)``. Field names
-    are historical: ``direct_effect`` is the focal coefficient in the short
-    regression, while ``full_effect`` is its coefficient in the long regression.
+    Stored on `gb.results` after calling `gb = fit.decompose(...)`. Field names
+    are historical: `direct_effect` is the focal coefficient in the short
+    model, while `full_effect` is its coefficient in the long model.
 
     Attributes
     ----------
     direct_effect : float
-        Focal coefficient in the short model, including ``x1_vars`` if supplied.
+        Focal coefficient in the short model (including `x1_vars` if supplied).
     full_effect : float
         Focal coefficient in the long model with all regressors.
     explained_effect : float
-        Sum of the mediator/group contributions, which equals the
-        short-minus-long coefficient change.
+        Sum of mediator/group contributions, equal to the short-minus-long
+        coefficient change.
     unexplained_effect : float
-        ``direct_effect - explained_effect``, which equals the long-model
+        `direct_effect - explained_effect`, equal to the long-model
         coefficient up to numerical tolerance.
     mediator_effects : dict[str, float]
         Contributions keyed by regressor or group name.
     absolute : dict[str, float]
-        The four named effects followed by mediator contributions in their units.
+        The four core effects followed by mediator contributions, in
+        coefficient units.
     relative_to_explained : dict[str, float]
-        All effects divided by ``explained_effect``; all ``NaN`` when it is zero.
+        All effects divided by `explained_effect`; all `NaN` when it is zero.
     relative_to_direct : dict[str, float]
-        All effects divided by the short-model coefficient ``direct_effect``;
-        all ``NaN`` when it is zero.
+        All effects divided by the short-model coefficient (`direct_effect`);
+        all `NaN` when it is zero.
     all_effect_names : list[str]
         Core effect names followed by mediator names, in dictionary order.
 
     See Also
     --------
     [GelbachDecomposition](/reference/estimation.post_estimation.decomposition.GelbachDecomposition.qmd),
-    [decompose()](/reference/estimation.models.feols_.Feols.decompose.qmd).
+    [fit.decompose()](/reference/estimation.models.feols_.Feols.decompose.qmd).
     """
 
     direct_effect: float
@@ -78,9 +79,8 @@ class GelbachResults:
     def absolute(self) -> dict[str, float]:
         """Return core effects and mediator contributions in coefficient units.
 
-        Keys are ``direct_effect``, ``full_effect``, ``explained_effect``,
-        ``unexplained_effect``, followed by mediator names. A new dictionary is
-        returned; the stored result is unchanged.
+        Keys are `direct_effect`, `full_effect`, `explained_effect`, and
+        `unexplained_effect`, followed by mediator names.
         """
         return {
             "direct_effect": self.direct_effect,
@@ -92,9 +92,9 @@ class GelbachResults:
 
     @property
     def relative_to_explained(self) -> dict[str, float]:
-        """Return all effects divided by ``explained_effect``.
+        """Return all effects divided by `explained_effect`.
 
-        Returns ``NaN`` for every entry when ``explained_effect`` is zero.
+        Returns `NaN` for every entry when `explained_effect` is zero.
         """
         if self.explained_effect == 0:
             return {name: np.nan for name in self.absolute}
@@ -106,8 +106,8 @@ class GelbachResults:
     def relative_to_direct(self) -> dict[str, float]:
         """Return all effects divided by the short-model focal coefficient.
 
-        The denominator is the historically named ``direct_effect`` field.
-        Returns ``NaN`` for every entry when that denominator is zero.
+        The denominator is the historically named `direct_effect` field.
+        Returns `NaN` for every entry when that denominator is zero.
         """
         if self.direct_effect == 0:
             return {name: np.nan for name in self.absolute}
@@ -117,7 +117,7 @@ class GelbachResults:
 
     @property
     def all_effect_names(self) -> list[str]:
-        """Return core effect names followed by mediator names in storage order."""
+        """Return core effect names followed by mediator names in dictionary order."""
         return list(self.absolute.keys())
 
     def to_dict(self, relative_to: str | None = None) -> dict[str, float]:
@@ -126,15 +126,15 @@ class GelbachResults:
         Parameters
         ----------
         relative_to : str, optional
-            ``None`` returns absolute effects. ``"explained"`` divides by
-            ``explained_effect``; ``"direct"`` divides by the short-model
-            coefficient. Other values raise ``ValueError``.
+            `None` returns absolute effects. `"explained"` divides by
+            `explained_effect`; `"direct"` divides by the short-model
+            coefficient. Other values raise `ValueError`.
 
         Returns
         -------
         dict[str, float]
-            Core effects and mediator contributions. Normalization by zero gives
-            ``NaN`` for every entry. The stored results are unchanged.
+            Core effects and mediator contributions. Division by zero produces
+            `NaN` for every entry.
 
         See Also
         --------
@@ -156,57 +156,59 @@ class GelbachResults:
 class GelbachDecomposition:
     """Fitted Gelbach decomposition returned by `fit.decompose()`.
 
-    Access as ``gb = fit.decompose(decomp_var="X", ...)`` on a supported
-    OLS fit. The method compares the focal coefficient in a short model
-    with its coefficient in the original long model. Contributions sum to
-    the short-minus-long coefficient change. This algebraic decomposition
-    does not by itself establish causal mediation.
+    Construct this object through `fit.decompose(decomp_var="X", ...)` on a
+    supported OLS fit rather than instantiating it directly.
 
-    Use ``gb.tidy()`` for numerical results, ``gb.etable()`` for a formatted
-    table, and ``gb.coefplot()`` for a waterfall plot. Construct this object
-    through ``fit.decompose()`` rather than fitting its internal arrays directly.
+    The Gelbach decomposition accounts for the change in a focal coefficient
+    between a short model and the original long model, assigning a contribution
+    to each omitted regressor (or group) so the contributions sum to the
+    short-minus-long difference. This is an algebraic decomposition and does
+    not by itself establish causal mediation. Inspect the results with
+    `gb.tidy()`, `gb.etable()`, or `gb.coefplot()`.
 
     Parameters
     ----------
     decomp_var : str
         Focal coefficient to decompose.
     coefnames : list[str]
-        Names of the long-model design columns, in their array order.
+        Names of the long-model design columns, in array order.
     depvarname : str
         Dependent-variable name for reporting.
     nthreads : int, optional
-        Bootstrap workers. Default -1 uses all available cores.
+        Bootstrap workers; default `-1` uses all available cores.
     x1_vars : list[str], optional
-        Other regressors retained in both short and long models; default `None`.
+        Other regressors kept in both the short and long models (default `None`).
     cluster_df : pd.Series, optional
-        Bootstrap cluster identifiers aligned with retained rows; default `None`
-        uses independent-row resampling.
+        Cluster identifiers aligned with estimation-sample rows (default `None`
+        resamples rows independently).
     combine_covariates : dict[str, list[str]], optional
-        Mediator groups; default `None` reports each regressor separately.
-        Mediators that no group lists are reported together as ``"Other"``.
+        Mediator groups; default `None` reports each regressor separately. Any
+        unlisted mediators are grouped together as `"Other"`.
     agg_first : bool, optional
-        Aggregate contributions before auxiliary regressions; default `False`.
+        Aggregate contributions before auxiliary regressions. The internal
+        constructor defaults to `False`; `fit.decompose()` defaults to `True`
+        whenever `combine_covariates` is supplied.
     only_coef : bool, optional
-        Whether to skip inference. The internal constructor defaults to `True`;
-        ``fit.decompose()`` defaults to `False` and runs inference with a
-        bootstrap that resamples rows, or clusters when ``cluster_df`` is set.
+        Whether to skip bootstrap inference. The internal constructor defaults
+        to `True`; `fit.decompose()` defaults to `False` and runs a row or
+        cluster bootstrap (when `cluster_df` is set).
     atol : float, optional
-        Stopping tolerance passed to the short- and long-model least-squares
-        solves; default `1e-6`. Auxiliary contribution regressions use the
-        solver defaults instead.
+        Stopping tolerance for the short- and long-model least-squares solves.
+        The internal constructor defaults to `1e-6`, while `fit.decompose()`
+        passes `1e-12`; auxiliary regressions use the solver default (`1e-6`).
     btol : float, optional
-        Stopping tolerance passed to the short- and long-model least-squares
-        solves; default `1e-6`. Auxiliary contribution regressions use the
-        solver defaults instead.
+        Second stopping tolerance for the short- and long-model least-squares
+        solves. The internal constructor defaults to `1e-6`, while
+        `fit.decompose()` passes `1e-12`; auxiliary regressions use `1e-6`.
 
     Attributes
     ----------
     results : GelbachResults
-        Access as ``gb.results``. ``direct_effect`` is the short-model coefficient,
-        ``full_effect`` is the long-model coefficient, and ``explained_effect``
-        sums the mediator/group contributions, which equals short minus long.
-        ``unexplained_effect`` therefore equals the long coefficient up to
-        numerical tolerance. These names are historical.
+        Stored as `gb.results`. `direct_effect` is the short-model coefficient,
+        `full_effect` is the long-model coefficient, and `explained_effect`
+        sums the mediator contributions (equal to short minus long), so
+        `unexplained_effect` equals the long coefficient up to numerical
+        tolerance. These field names are historical.
 
     Examples
     --------
@@ -221,23 +223,21 @@ class GelbachDecomposition:
 
     Notes
     -----
-    The ``share_full`` panel divides by the short-model coefficient, despite
-    its label "Share of Full Effect". ``share_explained`` divides by
-    ``explained_effect``. A zero denominator produces ``NaN`` shares.
-    Inference uses percentile bootstrap intervals when the decomposition was
-    created with ``only_coef=False``. Small example replication counts only
-    illustrate usage; use more replications for analysis.
+    The `share_full` panel divides by the short-model coefficient despite its
+    label `"Share of Full Effect"`, while `share_explained` divides by
+    `explained_effect`; a zero denominator produces `NaN` shares. Percentile
+    bootstrap intervals are computed when `only_coef=False`.
 
-    The method follows Gelbach (2016), "When do covariates matter? And which
-    ones, and how much?", Journal of Labor Economics 34(2), 509-543,
+    Follows Gelbach (2016), "When do covariates matter? And which ones, and how
+    much?", *Journal of Labor Economics* 34(2), 509–543,
     [doi:10.1086/683668](https://doi.org/10.1086/683668). Initial implementation
     by [Apoorva Lal](https://gist.github.com/apoorvalal/e7dc9f3e52dcd9d51854b28b3e8a7ba4).
 
     See Also
     --------
-    [decompose()](/reference/estimation.models.feols_.Feols.decompose.qmd),
+    [fit.decompose()](/reference/estimation.models.feols_.Feols.decompose.qmd),
     [regression decomposition guide](/how-to/regression_decomposition.qmd),
-    [fitted-model overview](/reference-guide/fitted-models.qmd).
+    [working with fitted models](/reference-guide/fitted-models.qmd).
     """
 
     decomp_var: str
@@ -650,24 +650,25 @@ class GelbachDecomposition:
         Parameters
         ----------
         alpha : float, optional
-            Significance level, default 0.05. With inference, must lie in (0, 1)
-            and yields percentile bootstrap bounds at level ``1 - alpha``.
-            Ignored for ``only_coef=True`` results.
+            Significance level for percentile bootstrap intervals (`1 - alpha`
+            coverage), between 0 and 1. Defaults to `0.05` and is ignored when
+            `only_coef=True`.
         panels : str, optional
-            ``"all"`` (default), ``"levels"``, ``"share_full"``, or
-            ``"share_explained"``. Full panel labels are also accepted. The
-            ``share_full`` denominator is the short-model coefficient;
-            ``share_explained`` uses ``explained_effect``.
+            `"all"` (default), `"levels"`, `"share_full"`, or
+            `"share_explained"` (full panel labels are also accepted).
+            `"share_full"` divides by the short-model coefficient;
+            `"share_explained"` divides by `explained_effect`.
 
         Returns
         -------
         pandas.DataFrame
-            Index named ``effect`` contains four core effects and then mediators.
-            Columns are ``coefficients`` and ``panels``, plus ``ci_lower`` and
-            ``ci_upper`` when bootstrap inference was run. ``"all"`` stacks levels,
-            shares of the short-model coefficient, then shares of
-            ``explained_effect``; the effect index repeats across panels. Shares are
-            fractions, not percentages. The stored result is unchanged.
+            A DataFrame indexed by `effect` (the four core effects followed by
+            the mediators) with columns `coefficients` and `panels`, plus
+            `ci_lower` and `ci_upper` when bootstrap inference was run. With
+            `panels="all"`, the three panels are stacked in order (levels,
+            shares of the short-model coefficient, shares of `explained_effect`)
+            and the effect index repeats across panels. Shares are fractions,
+            not percentages.
 
         Examples
         --------
@@ -682,7 +683,7 @@ class GelbachDecomposition:
 
         See Also
         --------
-        [decompose()](/reference/estimation.models.feols_.Feols.decompose.qmd),
+        [fit.decompose()](/reference/estimation.models.feols_.Feols.decompose.qmd),
         [regression decomposition guide](/how-to/regression_decomposition.qmd).
         """
         absolute_df = self._dict_to_df(self.results.absolute)
@@ -866,35 +867,37 @@ class GelbachDecomposition:
 
         Parameters
         ----------
-        panels : str, optional
-            ``"all"`` (default), ``"levels"``, ``"share_full"``, or
-            ``"share_explained"``. A list of the short names is also accepted.
-            See ``tidy()`` for the share denominators.
+        panels : str or list[str], optional
+            `"all"` (default), `"levels"`, `"share_full"`, or
+            `"share_explained"`, or a list of those short names. See `tidy()`
+            for the share denominators.
         caption : str, optional
             Table caption; default `None`.
         column_heads : list[str], optional
             Three display headings for short-model coefficient, long-model
             coefficient, and explained effect, in that order. `None` uses
-            "Initial Difference", "Adjusted Difference", "Explained Difference".
+            `"Initial Difference"`, `"Adjusted Difference"`, and
+            `"Explained Difference"`.
         panel_heads : list[str], optional
             Replacement panel labels, one per displayed panel; default `None`.
         rgroup_sep : str, optional
-            Row-group separator passed to ``MTable``. `None` uses ``"t"``; choices
-            include ``"tb"``, ``"t"``, ``"b"``, and ``""``.
+            Row-group separator passed to `MTable`. `None` uses `"t"`; choices
+            include `"tb"`, `"t"`, `"b"`, and `""`.
         add_notes : str, optional
             Text appended to the generated table notes; default `None`.
         **kwargs
-            Formatting arguments passed to ``maketables.MTable``, such as ``digits``.
-            ``type`` selects output: ``"gt"`` (default), ``"df"``, ``"tex"``,
-            ``"html"``, or ``"md"``. Unrecognized types fall back to ``"gt"``.
+            Formatting arguments passed to `maketables.MTable`, such as
+            `digits`. `type` selects output: `"gt"` (default), `"df"`, `"tex"`,
+            `"html"`, or `"md"`. Unrecognized types fall back to `"gt"`.
 
         Returns
         -------
         object
-            ``"gt"`` returns a Great Tables object. ``"df"`` returns the formatted
-            `DataFrame`; ``"tex"`` and ``"html"`` return the corresponding MTable
-            output. ``"md"`` prints Markdown and returns `None`. Confidence intervals
-            use the default 95% level when bootstrap inference was run.
+            `"gt"` returns a Great Tables object; `"df"` returns a formatted
+            `DataFrame`; `"tex"` and `"html"` return the corresponding `MTable`
+            output; `"md"` prints Markdown and returns `None`. Confidence
+            intervals use the default 95% coverage when bootstrap inference was
+            run.
 
         Examples
         --------
@@ -1095,30 +1098,35 @@ class GelbachDecomposition:
         Parameters
         ----------
         annotate_shares : bool, optional
-            Annotate percentage shares of the short-model coefficient and the
-            explained effect, where defined; default `True`.
+            Annotate percentage shares of the short-model coefficient and
+            explained effect; default `True`.
         title : str, optional
-            Plot title; `None` derives a title from the decomposition variable.
+            Plot title; `None` builds a title from the dependent variable and
+            `decomp_var`.
         figsize : tuple[int, int], optional
-            Matplotlib figure width and height in inches; `None` uses (12, 8).
+            Matplotlib figure `(width, height)` in inches; `None` uses `(12, 8)`.
         keep : list[str] or str, optional
-            Patterns selecting mediator names before relabeling; default `None` keeps
-            all. Regular expressions are used unless ``exact_match=True``.
+            Patterns selecting mediator names before relabeling; default `None`
+            keeps all. Regular expressions are used unless `exact_match=True`.
         drop : list[str] or str, optional
-            Patterns excluding mediator names, after ``keep`` and before relabeling;
-            default `None` excludes none. Filtering changes the displayed bars.
+            Patterns excluding mediator names after `keep` and before
+            relabeling; default `None` excludes none. Excluded mediators are
+            omitted from both the bars and the spanner total.
         exact_match : bool, optional
-            Use exact names for ``keep`` and ``drop`` instead of regex; default `False`.
+            Use exact names for `keep` and `drop` instead of regex; default
+            `False`.
         labels : dict[str, str], optional
-            Display names keyed by original mediator names, applied after filtering.
+            Display names keyed by original mediator names, applied after
+            filtering.
         notes : str, optional
-            Text below the chart; `None` supplies decomposition information.
+            Text below the chart. When `None`, adds a share-legend note if
+            `annotate_shares=True` and omits notes otherwise.
 
         Returns
         -------
         None
-            Displays a Matplotlib plot via ``plt.show()``. The current figure can
-            be obtained with ``matplotlib.pyplot.gcf()`` after the call.
+            Displays the Matplotlib waterfall plot via `plt.show()` and returns
+            `None`.
 
         Examples
         --------
