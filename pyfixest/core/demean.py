@@ -52,29 +52,31 @@ def demean(
     r"""
     Demean an array.
 
-    Workhorse for demeaning an input array `x` based on the specified fixed
-    effects and weights via the alternating projections algorithm.
+    Workhorse for demeaning an input array `x` by fixed effects and weights via
+    the method of alternating projections (MAP).
 
     Parameters
     ----------
     x : numpy.ndarray
-        Finite numeric array of shape `(n_samples, n_features)`, converted to float64.
+        Finite numeric array of shape `(n_samples, n_features)`, converted to
+        `float64`.
     flist : numpy.ndarray
-        Nonnegative integer group identifiers, shape `(n_samples, n_factors)`.
-        Encode categories as integers before calling; missing values are unsupported.
+        Nonnegative integer fixed-effect level codes, shape
+        `(n_samples, n_fixed_effects)`. Encode categories as integers before
+        calling; missing values are unsupported.
     weights : numpy.ndarray
-        Finite, positive observation weights, shape `(n_samples,)`.
-        Use ones for unweighted demeaning; rows must align with x and flist.
+        Finite, positive observation weights, shape `(n_samples,)`. Use ones
+        for unweighted demeaning; rows must align with `x` and `flist`.
     tol : float, optional
-        Tolerance criterion for convergence. Defaults to 1e-06.
+        Convergence tolerance. Defaults to `1e-06`.
     maxiter : int, optional
-        Maximum number of iterations. Defaults to 10_000.
+        Maximum number of iterations. Defaults to `10_000`.
 
     Returns
     -------
     tuple[numpy.ndarray, bool]
         A tuple containing the demeaned array of shape `(n_samples, n_features)`
-        and a boolean indicating whether the algorithm converged successfully.
+        and a boolean indicating whether the demeaner converged.
 
     Examples
     --------
