@@ -55,65 +55,62 @@ def feols(
     fsplit: str | None = None,
 ) -> Feols | FixestMulti:
     """
-    Estimate ordinary or instrumental-variables least squares with fixed effects.
+    Estimate linear OLS or 2SLS models with high-dimensional fixed effects.
 
-    Call as `pf.feols(...)` after `import pyfixest as pf`. Put absorbed fixed
-    effects after `|` and an IV/2SLS instrument block inside `[D ~ Z]`.
+    Put fixed effects after `|` and an IV/2SLS instrument block inside
+    `[endogenous ~ instruments]`.
 
     Parameters
     ----------
     fml : str
-        A formula. The part before the
-        first `|` holds the dependent variable and the regressors; an optional
-        second part after `|` lists the fixed effects, e.g.
-        `"Y ~ X1 + X2 | FE1 + FE2"`. Instrumental variables are written in
-        brackets inside the regressor part, e.g. `"Y ~ X2 + [X1 ~ Z1] | FE1 + FE2"`,
-        where `X1` is the endogenous regressor and `Z1` the instrument.
-        Special syntax includes stepwise regressions (`sw()`, `sw0()`),
-        cumulative stepwise regressions (`csw()`, `csw0()`), multiple
-        dependent variables (`sw(Y1, Y2) ~ X1`), interaction of variables
-        (`i(X1, X2)`), interacted fixed effects (`fe1:fe2`), and varying
-        slopes: `FE1[Z]` adds a slope on `Z` for every level of `FE1`, and
-        `FE1[[Z]]` adds only the slopes. See the
+        A model formula. The part before `|` holds the dependent variable and
+        regressors; an optional part after `|` lists the fixed effects, e.g.
+        `"Y ~ X1 + X2 | FE1 + FE2"`. Write instrumental variables in brackets
+        on the right-hand side, e.g. `"Y ~ X2 + [X1 ~ Z1] | FE1 + FE2"`,
+        where `X1` is the endogenous regressor and `Z1` is the instrument.
+        Special syntax includes stepwise operators (`sw()`, `sw0()`, `csw()`,
+        `csw0()`, `mvsw()`), multiple dependent variables (`sw(Y1, Y2) ~ X1`),
+        categorical interactions (`i(X1, X2)`), interacted fixed effects
+        (`fe1:fe2`), and varying slopes (`FE1[Z]` for slopes plus level
+        intercepts; `FE1[[Z]]` for slopes only). See the
         [formula syntax tutorial](/tutorials/formula-syntax.qmd).
 
     data : DataFrameType
-        A pandas or polars dataframe containing the variables in the formula.
+        A pandas or polars DataFrame containing the variables in the formula.
 
     vcov : VcovTypeOptions | dict[str, str] | None, optional
-        Type of variance-covariance matrix for inference. Options include `iid`,
-        `hetero`, `HC1`, `HC2`, `HC3`, `NW` for Newey-West HAC standard errors,
-        `DK` for Driscoll-Kraay HAC standard errors, or a dictionary for CRV1/CRV3 inference,
-        e.g. `{"CRV1": "f1"}`. For multiway clustering, join the cluster variables
-        with `+`, e.g. `{"CRV1": "f1 + f2"}` or `{"CRV1": "f1 + f2 + f3"}`.
-        `HC2` and `HC3` are only available for models without fixed effects
-        and without instruments. `nid` is only supported by `quantreg()`. If `None`, `iid` is used.
-        Note that NW and DK require to pass additional keyword arguments via the `vcov_kwargs` argument.
-        For time-series HAC, you need to pass the `"time_id"` column. For panel-HAC, you need to
-        pass both `"time_id"` and `"panel_id"`. See `vcov_kwargs` for details.
+        Variance estimator for inference. Options include `"iid"` (default when
+        `None`), `"hetero"`, `"HC1"`, `"HC2"`, `"HC3"`, `"NW"` (Newey-West HAC),
+        `"DK"` (Driscoll-Kraay HAC), or a dict for cluster-robust inference,
+        e.g. `{"CRV1": "f1"}` or `{"CRV3": "f1"}`. For multiway clustering,
+        join cluster variables with `+`, e.g. `{"CRV1": "f1 + f2"}`.
+        `"HC2"` and `"HC3"` require no fixed effects and no instruments;
+        `"CRV3"` is unavailable for IV fits and varying slopes; `"NW"` and
+        `"DK"` reject `weights_type="fweights"` and require `vcov_kwargs`
+        (`"time_id"`, plus `"panel_id"` for panel HAC). `"nid"` is supported
+        only by `quantreg()`.
 
     vcov_kwargs : dict[str, str | int] | None, optional
-        Additional keyword arguments to pass to the vcov function. These keywords include
-        "lag" for the number of lags to use in the Newey-West (NW) and Driscoll-Kraay (DK) HAC standard errors,
-        `"time_id"` for the time ID used for NW and DK standard errors, and `"panel_id"` for the panel
-        identifier used for NW and DK standard errors. Currently, the time difference between consecutive time
-        periods is always treated as 1. More flexible time-step selection is work in progress.
+        Additional keyword arguments for HAC variance estimators (`"NW"` and
+        `"DK"`): `"lag"` (number of lags), `"time_id"` (period column), and
+        `"panel_id"` (panel unit column). Consecutive periods are currently
+        assumed to be one unit apart.
 
     weights : str | None, optional
-        Default is `None`. Name of the column in `data` that contains the
-        observation weights. If `None`, all observations are weighted equally.
+        Name of the column in `data` containing observation weights. Defaults
+        to `None` (equal weights).
 
     ssc : Ssc | Mapping[str, Any] | None, optional
-        Small sample correction for inference, created with
-        [ssc()](/reference/utils.utils.ssc.qmd). If `None`, uses the default
-        settings of `pf.ssc()`.
+        Small-sample correction for inference, created with
+        [pf.ssc()](/reference/utils.utils.ssc.qmd). If `None`, uses the
+        defaults of `pf.ssc()`.
 
     fixef_rm : FixedRmOptions, optional
         Use `"singleton"` (default) to drop rows in singleton levels or `"none"`
         to retain them. This can affect standard errors.
 
     collin_tol : float, optional
-        Tolerance for collinearity check, by default 1e-09.
+        Tolerance for collinearity check, by default `1e-09`.
 
     drop_intercept : bool, optional
         Whether to drop the intercept column after the model matrix is built, by
@@ -127,39 +124,35 @@ def feols(
         changes in the input data.
 
     store_data : bool, optional
-        Keep the data and model matrix on the fitted model. Defaults
-        to `True`. If `False`, operations that require them raise
-        `MissingModelDataError`; ordinary predictions on supplied `newdata` can
-        still work for supported models. See the
-        [retention guide](/reference-guide/model-storage.qmd) for operation-specific
-        requirements.
+        Keep the estimation sample and model matrix on the fitted model
+        (default `True`). When `False`, operations that need them raise
+        `MissingModelDataError`, though point predictions on `newdata` still
+        work when no fixed effects need to be recovered. See
+        [data retention](/reference-guide/model-retention.qmd).
 
     lean : bool, optional
-        Discard the data, large estimation arrays, residuals, fitted values,
-        and solver state after fitting. Defaults to `False`. Coefficients and
-        inference remain available; operations requiring discarded state raise
-        `MissingModelDataError`. See the [retention guide](/reference-guide/model-storage.qmd).
+        Drop the estimation sample, large arrays, residuals, fitted values,
+        and solver state after fitting (default `False`). Coefficients and
+        inference remain available; operations that need dropped state raise
+        `MissingModelDataError`. See
+        [data retention](/reference-guide/model-retention.qmd).
 
     weights_type : WeightsTypeOptions, optional
-        How to interpret `weights`: `aweights` for analytic (precision) weights or
-        `fweights` for frequency weights, which suit data in which identical
-        observations are aggregated into one row. Default is `aweights`. For details
-        see this blog post: https://notstatschat.rbind.io/2020/08/04/weights-in-statistics/.
+        How to interpret `weights`: `"aweights"` (default) for analytic weights
+        or `"fweights"` for frequency weights (aggregated identical
+        observations). See [this blog post](https://notstatschat.rbind.io/2020/08/04/weights-in-statistics/).
 
     solver : SolverOptions, optional
-        The solver to use for the regression. Can be `"np.linalg.lstsq"`,
-        `"np.linalg.solve"`, `"scipy.linalg.solve"` and `"scipy.sparse.linalg.lsqr"`.
-        Defaults to `"scipy.linalg.solve"`.
+        Linear solver: `"np.linalg.lstsq"`, `"np.linalg.solve"`,
+        `"scipy.linalg.solve"` (default), or `"scipy.sparse.linalg.lsqr"`.
 
     demeaner : AnyDemeaner | None, optional
-        Typed demeaner configuration. Controls the fixed-effects demeaning
-        backend, tolerance, and iteration limits. Accepts a `MapDemeaner`
-        or `LsmrDemeaner` instance. Defaults to `LsmrDemeaner()` with the
-        `within` backend, `preconditioner="auto"`, `fixef_atol=1e-8`,
-        `fixef_btol=1e-8`, and `fixef_maxiter=1_000`.
-        For other options - including the optional Numba backend and the
-        torch-based LSMR backends - see the
-        [Demeaner Backends vignette](/how-to/demeaner-backends.qmd).
+        Demeaner configuration (`MapDemeaner` or `LsmrDemeaner`) controlling
+        the demeaner backend, tolerance, and iteration limits. Defaults to
+        `LsmrDemeaner()` with backend `"within"`, `preconditioner="auto"`,
+        `fixef_atol=1e-8`, `fixef_btol=1e-8`, and `fixef_maxiter=1_000`.
+        See [choosing a demeaner backend](/how-to/demeaner-backends.qmd) for
+        the optional Numba and PyTorch demeaner backends.
 
     use_compression : bool, optional
         Deprecated and no longer supported. Passing `use_compression=True`
@@ -185,29 +178,35 @@ def feols(
         `PyfixestDeprecationWarning`.
 
     split : str | None, optional
-        A column name, e.g. `split="var"`. If provided, the sample is split according to the
-        variable and one estimation is performed for each value of that variable. If you also want
-        to include the estimation for the full sample, use the argument fsplit instead.
+        Column name for a sample split, e.g. `split="var"`: fits one model per
+        distinct value of that column. Use `fsplit` to include the full sample
+        as well.
 
     fsplit : str | None, optional
-        This argument is the same as split but also includes the full sample as the first estimation.
+        Like `split`, but also includes the full sample as the first model.
 
     Returns
     -------
     `Feols` | `Feiv` | `FixestMulti`
         A [Feols](/reference/estimation.models.feols_.Feols.qmd) fitted model
-        for a single OLS specification, or
+        for a single OLS model, or
         [Feiv](/reference/estimation.models.feiv_.Feiv.qmd) for IV/2SLS.
-        Multiple specifications or sample splitting with `split`/`fsplit`
-        return [FixestMulti](/reference/estimation.FixestMulti_.FixestMulti.qmd);
-        use `fits.to_list()` or `fits.fetch_model(0)` to access individual fits.
+        Multiple models or sample splits (`split`/`fsplit`) return a
+        [FixestMulti](/reference/estimation.FixestMulti_.FixestMulti.qmd)
+        container; use `fits.to_list()` or `fits.fetch_model(0)` to extract
+        individual fits.
 
     Notes
     -----
-    See [fitted models](/reference-guide/fitted-models.qmd) for common operations,
-    [model support](/reference-guide/model-support.qmd) for the methods each estimator
-    supports, and [data retention](/reference-guide/model-storage.qmd) for
-    retained-data requirements.
+    For post-estimation operations, estimator capabilities, and
+    `store_data`/`lean` trade-offs, see
+    [working with fitted models](/reference-guide/fitted-models.qmd),
+    [model support](/reference-guide/model-support.qmd), and
+    [data retention](/reference-guide/model-retention.qmd).
+
+    Varying slopes such as `f1[X2]` and `f1[[X2]]` carry the restrictions
+    listed under
+    [let slopes vary by fixed-effect level](/how-to/estimation-examples.qmd#let-slopes-vary-by-fixed-effect-level).
 
     Examples
     --------
@@ -246,11 +245,12 @@ def feols(
 
     See Also
     --------
-    [pf.fepois()](/reference/estimation.api.fepois.fepois.qmd) fits count models;
+    [pf.fepois()](/reference/estimation.api.fepois.fepois.qmd) fits Poisson models;
+    [pf.feglm()](/reference/estimation.api.feglm.feglm.qmd) fits GLMs;
     [pf.quantreg()](/reference/estimation.api.quantreg.quantreg.qmd) fits conditional quantiles.
     See [formula syntax](/tutorials/formula-syntax.qmd) for multiple models and interactions,
     and [estimation examples](/how-to/estimation-examples.qmd) for custom transforms,
-    prediction and post-estimation workflows.
+    prediction, and post-estimation workflows.
     """
     ssc = _resolve_ssc(ssc)
     vcov_spec = _resolve_vcov(vcov, vcov_kwargs)
