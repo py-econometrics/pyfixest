@@ -89,10 +89,10 @@ for example ``"Y ~ `my regressor` | firm"``.
 ### Varying slopes
 
 Use `f1[X2]` to let the slope on `X2` vary across levels of `f1`, or
-`f1[[X2]]` to include only the slopes. After `|`, `a[b]` is reserved for
-varying-slope syntax. Separate several slopes with commas, as in
-`f1[X2, Z1]`. Slopes also work with interacted groups (`f1:f2[X2]`) and
-arithmetic expressions (`f1[X2**2]`).
+`f1[[X2]]` to include only the slopes. Separate several slopes with commas,
+as in `f1[X2, Z1]`. Slopes also work with interacted groups (`f1:f2[X2]`)
+and arithmetic expressions (`f1[X2**2]`). After `|`, `a[b]` is reserved for
+varying-slope syntax.
 
 ```{python}
 fit_slopes = pf.feols("Y ~ X1 | f1[X2] + f2", data=data)
