@@ -273,7 +273,7 @@ class SaturatedEventStudy(DID):
         Tests the joint null that all cohort-specific coefficients at event
         times greater than `0` equal zero (event time `0` is excluded). Despite
         its name, this tests whether post-treatment effects are jointly zero,
-        not whether effects are equal across cohorts (#1746; for equal-cohort
+        not whether effects are equal across cohorts (for equal-cohort
         testing, see Lal 2025, [arXiv](https://arxiv.org/abs/2503.05125)).
 
         Returns
