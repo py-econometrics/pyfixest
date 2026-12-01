@@ -50,6 +50,13 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `i()` validates its arguments and raises a `ValueError` that names the
+  unsupported form: `bin` or `bin2` that is not a dict (such as `"bin::2"` or a
+  list), a third positional argument, `keep=`, `ref=True`, and `ref2` or `bin2`
+  without a second variable. Before, these failed with an `AttributeError`,
+  formulaic's `TreatmentContrasts` message or a `TypeError`, and `ref2` or
+  `bin2` without a second variable was silently ignored
+  ([#1805](https://github.com/py-econometrics/pyfixest/issues/1805)).
 - Reading a statsmodels result attribute on a fitted model, such as `fit.params`,
   `fit.bse` or `fit.nobs`, still raises an `AttributeError`, and the message now
   names the pyfixest spelling, such as `fit.coef()`, `fit.se()` or

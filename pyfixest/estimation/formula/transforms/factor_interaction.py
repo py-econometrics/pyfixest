@@ -18,11 +18,12 @@ if TYPE_CHECKING:
 def factor_interaction(
     data: Any,
     var2: Any = None,
-    *,
+    *args: Any,
     ref: Hashable | None = None,
     ref2: Hashable | None = None,
     bin: dict | None = None,
     bin2: dict | None = None,
+    **kwargs: Any,
 ) -> FactorValues:
     """
     Fixest-style i() operator for categorical encoding with interactions.
@@ -95,6 +96,12 @@ def factor_interaction(
         model_spec: ModelSpec,
     ) -> FactorValues:
         """Run encoder callback during materialization."""
+        # Validated here rather than at the call: formulaic wraps an error raised
+        # while evaluating `i(...)` in a FactorEvaluationError, hiding the
+        # ValueError from the caller.
+        _validate_i_arguments(
+            args=args, kwargs=kwargs, var2=var2, ref2=ref2, bin=bin, bin2=bin2
+        )
         return _encode_i(
             values=values,
             factor_name=factor_name,
@@ -124,6 +131,52 @@ def factor_interaction(
         spans_intercept=spans_intercept,
         encoder=encoder,
     )
+
+
+def _validate_i_arguments(
+    args: tuple[Any, ...],
+    kwargs: dict[str, Any],
+    var2: Any,
+    ref2: Hashable | None,
+    bin: Any,
+    bin2: Any,
+) -> None:
+    """Reject unsupported `i()` forms with an error that names the supported ones."""
+    supported = "i(var, var2, ref=, ref2=, bin=, bin2=)"
+    if args:
+        raise ValueError(
+            f"i() takes at most two positional arguments, `var` and `var2`; got "
+            f"{len(args) + 2}. Pass the reference level by keyword, as in "
+            f"`i(f, X, ref='a2')`. The supported form is `{supported}`."
+        )
+    if kwargs:
+        names = ", ".join(f"`{name}`" for name in kwargs)
+        hint = (
+            " `keep` is not supported; drop levels with `ref`, `bin` or a "
+            "subsample instead."
+            if "keep" in kwargs
+            else ""
+        )
+        raise ValueError(
+            f"i() does not support the argument(s) {names}.{hint} "
+            f"The supported form is `{supported}`."
+        )
+    for name, value in (("bin", bin), ("bin2", bin2)):
+        if value is not None and not isinstance(value, Mapping):
+            raise ValueError(
+                f"`{name}` of i() must be a dict that maps each new level to the "
+                f"values it bins, as in `{name}={{'low': ['a', 'b']}}`; got "
+                f"{value!r}. Strings such as 'bin::2' and lists of levels are not "
+                "supported."
+            )
+    if var2 is None:
+        for name, value in (("ref2", ref2), ("bin2", bin2)):
+            if value is not None:
+                raise ValueError(
+                    f"`{name}` of i() applies to the second variable, but no "
+                    f"`var2` was supplied. Use `i(var, var2, {name}=...)`, or "
+                    f"`{name[:-1]}` to refer to `var`."
+                )
 
 
 def _get_series_name(data: Any, default: str = "var") -> str:
@@ -222,6 +275,7 @@ def _encode_i(
             reduced_rank=False,
             encoder_state=encoder_state,
             model_spec=model_spec,
+            ref_name="ref2",
         )
         interacted = pd.DataFrame(
             _interact_dummies(
@@ -277,8 +331,19 @@ def _encode_factor(
     reduced_rank: bool,
     encoder_state: dict[str, Any],
     model_spec: ModelSpec,
+    ref_name: str = "ref",
 ) -> pd.DataFrame:
     contrasts_state = get_or_create_contrast_state(encoder_state, str(data.name))
+    if (
+        isinstance(ref, bool | np.bool_)
+        and "levels" not in contrasts_state
+        and ref not in data.cat.categories
+    ):
+        raise ValueError(
+            f"`{ref_name}={ref}` of i() is not a level of `{data.name}`. fixest's "
+            f"`{ref_name}=TRUE` is not supported; name the level to omit, as in "
+            f"`{ref_name}='a2'`."
+        )
     dummies = encode_contrasts_with_state(
         data,
         ref=ref,
