@@ -2679,3 +2679,37 @@ def test_vcov_robust_names_hetero(data):
     with pytest.raises(ValueError, match="got 'sandwich'") as exc:
         pf.feols("Y ~ X1", data, vcov="sandwich")
     assert "Heteroskedasticity-robust" not in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    ("col", "fml"),
+    [
+        ("i", "Y ~ i(f1) | i"),
+        ("log", "Y ~ log(X2 + 10)"),
+        ("C", "Y ~ C(f1)"),
+        ("I", "Y ~ I(X2 ** 2)"),
+    ],
+)
+def test_formula_function_shadowed_by_data_column(data, col, fml):
+    """Data columns that replace i/log/C/I raise a clear ValueError (#1797)."""
+    d = data.assign(**{col: data["f2"]})
+    with pytest.raises(ValueError, match=re.escape(repr(col))) as exc:
+        pf.feols(fml, d)
+    message = str(exc.value)
+    assert "shadow" in message
+    assert f"{col}()" in message
+    assert "Rename" in message
+
+
+def test_fixed_effect_column_named_i_without_i_call_is_allowed(data):
+    """A unit id named `i` is fine when the formula only looks it up as an FE."""
+    d = data.assign(i=data["f1"])
+    fit = pf.feols("Y ~ X1 | i", d)
+    assert fit.coef().shape[0] >= 1
+
+
+def test_unused_transform_named_column_is_allowed(data):
+    """A column named like a transform is allowed when that transform is unused."""
+    d = data.assign(log=data["X1"], C=data["f1"], I=data["X2"])
+    fit = pf.feols("Y ~ X1", d)
+    assert fit.coef().shape[0] >= 1

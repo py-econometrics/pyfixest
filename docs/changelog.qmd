@@ -50,6 +50,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- A data column named `i`, `log`, `C`, or `I` that the formula also calls as a
+  function now raises a `ValueError` naming the shadowing column, instead of
+  formulaic's `'Series' object is not callable`
+  ([#1797](https://github.com/py-econometrics/pyfixest/issues/1797)).
 - Reading a statsmodels result attribute on a fitted model, such as `fit.params`,
   `fit.bse` or `fit.nobs`, still raises an `AttributeError`, and the message now
   names the pyfixest spelling, such as `fit.coef()`, `fit.se()` or

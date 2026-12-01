@@ -14,6 +14,7 @@ import pandas as pd
 from formulaic.model_matrix import ModelMatrices
 from formulaic.parser import DefaultFormulaParser
 from formulaic.parser.types import Factor, Term
+from formulaic.utils.variables import Variable, get_expression_variables
 from numpy.typing import NDArray
 from within import Effect
 
@@ -688,6 +689,7 @@ def create_model_matrix(
     formula_formulaic = _get_formulaic_formula(
         formula=formula, data=data, weights=weights, offset=offset
     )
+    _raise_if_columns_shadow_formula_functions(formula_formulaic, data)
     evaluation_context = FORMULAIC_TRANSFORMS | {**capture_context(context)}
     model_matrix = formula_formulaic.get_model_matrix(
         data=data,
@@ -718,6 +720,49 @@ def _dropped_rows(kept: pd.Index, n_observations: int) -> frozenset[int]:
     is_kept = np.zeros(n_observations, dtype=bool)
     is_kept[kept.to_numpy()] = True
     return frozenset(np.flatnonzero(~is_kept).tolist())
+
+
+def _callable_names_in_formula(formula_formulaic: formulaic.Formula) -> set[str]:
+    """Names the formula invokes as callables, excluding the FE encoder."""
+    names: set[str] = set()
+    # formulaic internal: `_flatten()` yields each leaf SimpleFormula. Callables
+    # such as log/C/I are missing from Factor.required_variables, so walk the
+    # expression AST instead.
+    for leaf in formula_formulaic._flatten():
+        for term in leaf:
+            for factor in term.factors:
+                if factor.eval_method is not Factor.EvalMethod.PYTHON:
+                    continue
+                for variable in get_expression_variables(factor.expr):
+                    if Variable.Role.CALLABLE not in variable.roles:
+                        continue
+                    name = str(variable)
+                    if name != "__fixed_effect__":
+                        names.add(name)
+    return names
+
+
+def _raise_if_columns_shadow_formula_functions(
+    formula_formulaic: formulaic.Formula, data: pd.DataFrame
+) -> None:
+    """Reject data columns that would replace formula transforms such as i()."""
+    shadowed = sorted(
+        name
+        for name in _callable_names_in_formula(formula_formulaic)
+        if name in data.columns
+    )
+    if not shadowed:
+        return
+    if len(shadowed) == 1:
+        name = shadowed[0]
+        raise ValueError(
+            f"Data column {name!r} shadows the formula function {name}(). "
+            f"Rename the column so {name}() can resolve to the transform."
+        )
+    raise ValueError(
+        f"Data columns {shadowed} shadow formula functions of the same name. "
+        "Rename those columns so the functions can resolve to their transforms."
+    )
 
 
 def _get_formulaic_formula(
