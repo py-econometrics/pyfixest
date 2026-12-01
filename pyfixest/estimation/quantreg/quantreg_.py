@@ -455,7 +455,7 @@ class Quantreg(Feols):
 
         Currently evaluates `sum(|u| * (tau - I(u < 0)))` rather than the
         standard quantile check loss `sum(u * (tau - I(u < 0)))`, so negative
-        residuals subtract from the total and the value can be negative (#2197).
+        residuals subtract from the total and the value can be negative.
         Unavailable after `lean=True`.
         """
         require_retained(self, "objective_value", "_u_hat")
