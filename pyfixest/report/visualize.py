@@ -134,7 +134,7 @@ def iplot(
     cat_template: str, optional
         Template to relabel categorical variables (default `None`). Currently
         has no effect on `i()` coefficients because they already use `::`
-        names rather than `C(...)` / `[...]` syntax (#2202).
+        names rather than `C(...)` / `[...]` syntax.
     joint: str or bool, optional
         Whether to plot simultaneous confidence intervals instead of pointwise
         ones. Pass `True` for simultaneous intervals only, `"both"` to overlay
@@ -443,7 +443,7 @@ def qplot(
         Figure `(width, height)` in inches. Defaults to `(10, 6)`.
     rename_models : dict, optional
         Mapping of original model names to display names. Currently has no
-        effect on the plot (#2203).
+        effect on the plot.
     ncol : int, optional
         Number of columns of subplots. Default is `None`. Note: cannot be set jointly with nrow argument.
     nrow : int, optional
