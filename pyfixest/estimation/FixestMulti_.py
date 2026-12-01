@@ -280,7 +280,7 @@ class FixestMulti(TidyColumnAccessors):
 
         See [Feols.wildboottest()](/reference/estimation.models.feols_.Feols.wildboottest.qmd)
         for options and supported estimators. Currently raises `ValueError`
-        when combining per-model results (#2196); call `fit.wildboottest()` on
+        when combining per-model results; call `fit.wildboottest()` on
         each fit from `to_list()` as a workaround.
 
         Parameters

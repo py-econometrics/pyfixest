@@ -64,7 +64,7 @@ def event_study(
     att : bool, optional
         Defaults to `True`. Currently has no effect: every estimator ignores
         it, and `att=False` does not produce an event study with leads and
-        lags (#330).
+        lags.
 
     Returns
     -------

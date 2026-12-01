@@ -1711,8 +1711,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             If `True`, skip bootstrap inference and return point estimates
             only. Defaults to `False`.
         digits : int, optional
-            Currently has no effect; results are not rounded (#2198). Defaults
-            to 4.
+            Currently has no effect; results are not rounded. Defaults to 4.
 
         Returns
         -------
