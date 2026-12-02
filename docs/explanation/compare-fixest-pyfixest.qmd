@@ -6,13 +6,13 @@ toc: true
 toc-title: "On this page"
 ---
 
-This guide compares `pyfixest` with R's `fixest`: first a side-by-side syntax reference, then intentional formula differences, and finally numerical comparisons via the `rpy2` package.
+This guide starts with a side-by-side syntax comparison between `pyfixest` and R's `fixest`, notes a few intentional formula differences, and then checks numerical agreement via `rpy2`.
 
 ## Syntax comparison
 
-The tables below map common `fixest` syntax to `pyfixest` (assuming `import pyfixest as pf` in Python, `library(fixest)` in R, and a DataFrame `dat`). For a Stata-oriented reference, see [Translating Stata to PyFixest](../how-to/stata-2-pyfixest.qmd); for deeper formula details, see [Formula Syntax](../tutorials/formula-syntax.qmd).
+All examples below assume `import pyfixest as pf`, `library(fixest)`, and a dataset called `dat`. Coming from Stata instead? See [Translating Stata to PyFixest](../how-to/stata-2-pyfixest.qmd). For more on formulas, see the [Formula Syntax](../tutorials/formula-syntax.qmd) tutorial.
 
-Where `fixest` offers formula-level macros (`.[ctrls]`), regex wildcards (`..(...)`), or panel operators (`l()`, `f()`, `d()`), `pyfixest` relies on standard Python f-strings, list comprehensions, and pandas/polars DataFrame transforms.
+`pyfixest` does not have formula macros (`.[ctrls]`), regex wildcards (`..(...)`), or panel operators (`l()`, `f()`, `d()`). Use Python f-strings, list comprehensions, and pandas or polars column operations instead.
 
 ### Models
 
@@ -21,7 +21,7 @@ Where `fixest` offers formula-level macros (`.[ctrls]`), regex wildcards (`..(..
 | Simple OLS | `pf.feols("wage ~ educ + age", data=dat)` | `feols(wage ~ educ + age, data = dat)` |
 | Categorical regressor | `pf.feols("wage ~ educ + i(treat)", data=dat)` (or `C(treat)`) | `feols(wage ~ educ + i(treat), data = dat)` |
 | Categorical regressor (reference level) | `pf.feols("wage ~ educ + i(treat, ref=1)", data=dat)` | `feols(wage ~ educ + i(treat, ref = 1), data = dat)` |
-| Fixed effects (iid SEs) | `pf.feols("wage ~ educ | countyfips", data=dat, vcov="iid")` | `feols(wage ~ educ | countyfips, data = dat, vcov = "iid")` |
+| Fixed effects (IID SEs) | `pf.feols("wage ~ educ | countyfips", data=dat, vcov="iid")` | `feols(wage ~ educ | countyfips, data = dat, vcov = "iid")` |
 | Fixed effects (clustered SEs) | `pf.feols("wage ~ educ | countyfips", data=dat, vcov={"CRV1": "countyfips"})` | `feols(wage ~ educ | countyfips, data = dat, vcov = ~countyfips)` |
 | Observation weights | `pf.feols("wage ~ educ + i(treat)", data=dat, weights="w")` | `feols(wage ~ educ + i(treat), data = dat, weights = ~w)` |
 | Instrumental variables (2SLS) | `pf.feols("wage ~ marr + [educ ~ age] | countyfips", data=dat)` | `feols(wage ~ marr | countyfips | educ ~ age, data = dat)` |
@@ -32,10 +32,10 @@ Where `fixest` offers formula-level macros (`.[ctrls]`), regex wildcards (`..(..
 | Stepwise estimation | `pf.feols("wage ~ educ + sw(age, marr)", data=dat)` (also `sw0`, `mvsw`) | `feols(wage ~ educ + sw(age, marr), data = dat)` (also `sw0`, `mvsw`) |
 | Cumulative stepwise estimation | `pf.feols("wage ~ educ + csw(age, marr)", data=dat)` (also `csw0`) | `feols(wage ~ educ + csw(age, marr), data = dat)` (also `csw0`) |
 | Cumulative stepwise fixed effects | `pf.feols("wage ~ educ | csw(year, statefips)", data=dat)` | `feols(wage ~ educ | csw(year, statefips), data = dat)` |
-| Macros (emulated via f-string) | `ctrls = ["age", "black", "hisp", "marr"]`<br>`pf.feols(f"wage ~ educ + {' + '.join(ctrls)}", data=dat)` | `ctrls = c("age", "black", "hisp", "marr")`<br>`feols(wage ~ educ + .[ctrls], data = dat)` |
-| Wildcards: starts with (emulated) | `pf.feols(f"wage ~ educ + {' + '.join(c for c in dat.columns if c.startswith('x'))}", data=dat)` | `feols(wage ~ educ + ..("^x"), data = dat)` |
-| Wildcards: ends with (emulated) | `pf.feols(f"wage ~ educ + {' + '.join(c for c in dat.columns if c.endswith('sp'))}", data=dat)` | `feols(wage ~ educ + ..("sp$"), data = dat)` |
-| Wildcards: contains (emulated) | `pf.feols(f"wage ~ educ + {' + '.join(c for c in dat.columns if 'ac' in c)}", data=dat)` | `feols(wage ~ educ + ..("ac"), data = dat)` |
+| Macros | `ctrls = ["age", "black", "hisp", "marr"]`<br>`pf.feols(f"wage ~ educ + {' + '.join(ctrls)}", data=dat)` | `ctrls = c("age", "black", "hisp", "marr")`<br>`feols(wage ~ educ + .[ctrls], data = dat)` |
+| Wildcards (starts with) | `pf.feols(f"wage ~ educ + {' + '.join(c for c in dat.columns if c.startswith('x'))}", data=dat)` | `feols(wage ~ educ + ..("^x"), data = dat)` |
+| Wildcards (ends with) | `pf.feols(f"wage ~ educ + {' + '.join(c for c in dat.columns if c.endswith('sp'))}", data=dat)` | `feols(wage ~ educ + ..("sp$"), data = dat)` |
+| Wildcards (contains) | `pf.feols(f"wage ~ educ + {' + '.join(c for c in dat.columns if 'ac' in c)}", data=dat)` | `feols(wage ~ educ + ..("ac"), data = dat)` |
 
 ### Interactions
 
@@ -55,7 +55,7 @@ Where `fixest` offers formula-level macros (`.[ctrls]`), regex wildcards (`..(..
 | Varying slopes (with level intercepts) | `pf.feols("wage ~ educ | statefips[year]", data=dat)` | `feols(wage ~ educ | statefips[year], data = dat)` |
 | Varying slopes (slopes only) | `pf.feols("wage ~ educ | statefips[[year]]", data=dat)` | `feols(wage ~ educ | statefips[[year]], data = dat)` |
 
-In `pyfixest`, a numeric second variable in `i(treat, hisp)` is treated as continuous unless wrapped in `C()`, and arithmetic powers inside `I(...)` use Python's `**` operator (see [Powers on the right-hand side](#covariate-powers) below).
+Two things to watch out for: if `hisp` is numeric, `i(treat, hisp)` treats it as continuous unless you wrap it in `C(hisp)`. And inside `I(...)`, powers use Python's `**` rather than `^` (see [Powers on the right-hand side](#covariate-powers) below).
 
 ### Standard errors
 
@@ -63,27 +63,27 @@ In `pyfixest`, a numeric second variable in `i(treat, hisp)` is treated as conti
 |---|---|---|
 | IID | `pf.feols("wage ~ educ", data=dat, vcov="iid")` (default) | `feols(wage ~ educ, data = dat, vcov = "iid")` (default) |
 | Heteroskedasticity-robust (HC1) | `pf.feols("wage ~ educ", data=dat, vcov="HC1")` (or `"hetero"`) | `feols(wage ~ educ, data = dat, vcov = "HC1")` (or `"hetero"`) |
-| Heteroskedasticity-robust (HC3) | `pf.feols("wage ~ educ", data=dat, vcov="HC3")` (without absorbed FE) | `feols(wage ~ educ, data = dat, vcov = "hc3")` |
+| Heteroskedasticity-robust (HC3) | `pf.feols("wage ~ educ", data=dat, vcov="HC3", ssc=pf.ssc(k_adj=False))` (without absorbed FE) | `feols(wage ~ educ, data = dat, vcov = "hc3")` |
 | HAC (Newey-West) | `pf.feols("wage ~ educ", data=dat, vcov="NW", vcov_kwargs={"time_id": "year", "panel_id": "unit"})` | `feols(wage ~ educ, data = dat, vcov = "NW", panel.id = ~unit + year)` |
 | HAC (Driscoll-Kraay) | `pf.feols("wage ~ educ", data=dat, vcov="DK", vcov_kwargs={"time_id": "year", "panel_id": "unit"})` | `feols(wage ~ educ, data = dat, vcov = "DK", panel.id = ~unit + year)` |
 | One-way clustered | `pf.feols("wage ~ educ | countyfips", data=dat, vcov={"CRV1": "countyfips"})` | `feols(wage ~ educ | countyfips, data = dat, vcov = ~countyfips)` |
 | Two-way clustered | `pf.feols("wage ~ educ | countyfips + year", data=dat, vcov={"CRV1": "countyfips + year"})` | `feols(wage ~ educ | countyfips + year, data = dat, vcov = ~countyfips + year)` |
-| Interacted clustering (emulated) | `pf.feols("wage ~ educ | countyfips:year", data=dat.assign(cy=dat["countyfips"].astype(str) + "_" + dat["year"].astype(str)), vcov={"CRV1": "cy"})` | `feols(wage ~ educ | countyfips^year, data = dat, vcov = ~countyfips^year)` |
+| Interacted clustering | `pf.feols("wage ~ educ | countyfips:year", data=dat.assign(cy=dat["countyfips"].astype(str) + "_" + dat["year"].astype(str)), vcov={"CRV1": "cy"})` | `feols(wage ~ educ | countyfips^year, data = dat, vcov = ~countyfips^year)` |
 | Conley spatial SEs | Not supported | `feols(wage ~ educ, data = dat, vcov = conley("25 mi"))` |
 
-For time-series Newey-West standard errors without a panel dimension, omit `"panel_id"` from `vcov_kwargs` and pass `"lag"`, which is then required.
+With `vcov="HC3"`, `pyfixest` applies its default `k_adj=True` small-sample scaling (`N / (N - k)`), while `fixest` does not; pass `ssc=pf.ssc(k_adj=False)` to match `fixest`. For a single time series (no panel), drop `"panel_id"` from `vcov_kwargs` and pass `"lag"` explicitly.
 
 ### Panel
 
-`pyfixest` does not provide built-in formula panel operators (`l()`, `f()`, `d()`). Instead, sort the DataFrame by unit and period (`dat = dat.sort_values(["unit", "year"])`) and construct lagged, lead, or differenced columns before estimation:
+`pyfixest` does not have built-in lag, lead, or difference operators (`l()`, `f()`, `d()`). Sort by unit and time first (`dat = dat.sort_values(["unit", "year"])`) and create those columns in pandas before fitting:
 
-| Task | `pyfixest` (emulated via pandas) | `fixest` |
+| Task | `pyfixest` (using pandas) | `fixest` |
 |---|---|---|
 | Lag (1 period) | `dat["wage_l1"] = dat.groupby("unit")["wage"].shift(1)`<br>`pf.feols("wage ~ educ + wage_l1", data=dat)` | `feols(wage ~ educ + l(wage, 1), data = dat, panel.id = ~unit + year)` |
 | Lead (1 period) | `dat["wage_f1"] = dat.groupby("unit")["wage"].shift(-1)`<br>`pf.feols("wage ~ educ + wage_f1", data=dat)` | `feols(wage ~ educ + f(wage, 1), data = dat, panel.id = ~unit + year)` |
 | First difference | `dat["wage_d1"] = dat.groupby("unit")["wage"].diff()`<br>`pf.feols("wage ~ educ + wage_d1", data=dat)` | `feols(wage ~ educ + d(wage), data = dat, panel.id = ~unit + year)` |
 
-These `.shift()` and `.diff()` expressions assume contiguous periods within each unit; if a panel has time gaps, reindex the time grid before shifting.
+Note that `.shift()` and `.diff()` assume consecutive time periods with no gaps. If your panel has missing periods, reindex to a full time grid before shifting.
 
 ## Intentional formula differences
 
