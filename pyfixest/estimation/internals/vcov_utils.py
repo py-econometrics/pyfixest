@@ -18,7 +18,6 @@ from pyfixest.core.nw import (
     nw_meat_time as _nw_meat_time_rs,
 )
 from pyfixest.errors import NanInClusterVarError
-from pyfixest.utils.dev_utils import _narwhals_to_pandas
 from pyfixest.utils.utils import Ssc
 
 
@@ -83,15 +82,16 @@ class ClusterPrep:
 
 def prepare_cluster_state(
     *,
-    data: pd.DataFrame,
-    clustervar: list[str],
+    cluster_df: pd.DataFrame,
     ssc: Ssc,
     fixef: tuple[str, ...],
     fe: pd.DataFrame | np.ndarray | None,
     n_levels_by_fe: tuple[int, ...],
 ) -> ClusterPrep:
-    """Build cluster_df, int-factorized cluster array, G, and nested-FE counts."""
-    cluster_df = _get_cluster_df(data=data, clustervar=clustervar)
+    """Build the int-factorized cluster array, G, and nested-FE counts.
+
+    `cluster_df` holds one column per cluster variable.
+    """
     _check_cluster_df(cluster_df=cluster_df)
 
     cluster_df, vcov_signs = _prepare_multiway_clustering(cluster_df=cluster_df)
@@ -131,17 +131,6 @@ def prepare_cluster_state(
         k_fe_nested=k_fe_nested,
         n_fe_fully_nested=n_fe_fully_nested,
     )
-
-
-def _get_cluster_df(data: pd.DataFrame, clustervar: list[str]):
-    data_pandas = _narwhals_to_pandas(data)
-    missing = [column for column in clustervar if column not in data_pandas.columns]
-    if missing:
-        raise ValueError(
-            f"Clustering columns {missing!r} are absent from the model's estimation sample. "
-            "Pass existing columns to vcov() or refit with those columns included."
-        )
-    return data_pandas[clustervar].copy()
 
 
 def _check_cluster_df(cluster_df: pd.DataFrame):

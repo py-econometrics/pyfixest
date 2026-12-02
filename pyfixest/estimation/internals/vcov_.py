@@ -170,7 +170,7 @@ def meat_crv1(
     )
 
 
-def _jackknife_vcov(beta_jack: np.ndarray, beta_center: np.ndarray) -> np.ndarray:
+def jackknife_vcov(beta_jack: np.ndarray, beta_center: np.ndarray) -> np.ndarray:
     "Aggregate leave-one-cluster-out coefficients into a CRV3 vcov."
     vcov_mat = np.zeros((beta_jack.shape[1], beta_jack.shape[1]))
     for ixg in range(beta_jack.shape[0]):
@@ -210,4 +210,4 @@ def vcov_crv3_fast(
         tXgyg = Xg.T @ Yg
         beta_jack[ixg, :] = (np.linalg.pinv(tXX - tXgXg) @ (tXy - tXgyg)).flatten()
 
-    return _jackknife_vcov(beta_jack=beta_jack, beta_center=beta_hat)
+    return jackknife_vcov(beta_jack=beta_jack, beta_center=beta_hat)
