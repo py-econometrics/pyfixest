@@ -169,6 +169,12 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   decomposition methods now show the value they received. Messages use
   consistent terms, such as "cluster variable" and "observation weights"
   ([#2166](https://github.com/py-econometrics/pyfixest/issues/2166)).
+- `feglm(family="probit")` no longer fails with "Step-halving failed" when a
+  linear predictor exceeds about 8.3, where the fitted probability rounded to
+  exactly one and the deviance became NaN. The inverse link now keeps fitted
+  probabilities in `[eps, 1 - eps]`. Probit fits whose linear predictors stay
+  within ±8.1259 do not change
+  ([#2215](https://github.com/py-econometrics/pyfixest/pull/2215)).
 
 ## PyFixest 0.70.0
 
