@@ -21,28 +21,41 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Ssc:
-    """Small-sample correction options.
+    r"""
+    Small-sample correction options.
 
     Parameters
     ----------
     k_adj : bool, default True
-        Apply the ``(N - 1) / (N - k)`` adjustment (``N / (N - k)`` for
-        heteroskedasticity-robust estimators).
+        Apply the `(N - 1) / (N - k)` adjustment (`N / (N - k)` for
+        heteroskedasticity-robust variance estimators).
     k_fixef : {"nonnested", "full", "none"}, default "nonnested"
-        Which fixed-effect parameters count toward ``k``.
+        Which fixed-effect parameters count toward `k`: `"none"` (no
+        fixed-effect parameters), `"full"` (all fixed-effect levels, minus one
+        for each fixed effect after the first), or `"nonnested"` (as `"full"`,
+        excluding fixed effects nested within a cluster variable).
     G_adj : bool, default True
-        Apply the ``G / (G - 1)`` cluster adjustment.
+        Apply the `G / (G - 1)` adjustment for clustered and HAC errors,
+        where `G` is the number of clusters (or periods for HAC).
     G_df : {"min", "conventional"}, default "min"
-        Whether multiway clustering adjusts every dimension with the smallest
-        cluster count or with its own.
+        For multiway clustering: `"min"` adjusts every dimension using the
+        smallest cluster count; `"conventional"` adjusts each dimension using
+        its own cluster count.
 
     Examples
     --------
     ```{python}
     import pyfixest as pf
 
-    pf.ssc(k_adj=False)
+    options = pf.ssc(k_adj=False)
+    options.k_adj, options.k_fixef, options.G_df
     ```
+
+    See Also
+    --------
+    [ssc()](/reference/utils.utils.ssc.qmd) : Configure estimator small-sample corrections.
+    [get_ssc()](/reference/utils.utils.get_ssc.qmd) : Compute a correction from model counts.
+    [Small-sample corrections](/explanation/ssc.qmd) : Formulas and defaults.
     """
 
     k_adj: bool = True
@@ -79,7 +92,11 @@ class Ssc:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DegreesOfFreedomCounts:
-    """Model counts that enter the small-sample correction.
+    r"""
+    Model counts that enter the small-sample correction.
+
+    Counts passed to `get_ssc()`, usually computed by the estimator.
+    For direct calculations, import this class from `pyfixest.utils`.
 
     Parameters
     ----------
@@ -101,6 +118,22 @@ class DegreesOfFreedomCounts:
     G : int or float
         Number of clusters; the number of time periods for HAC and ``N``
         for heteroskedasticity-robust inference.
+
+    Examples
+    --------
+    ```{python}
+    from pyfixest.utils import DegreesOfFreedomCounts, get_ssc, ssc
+
+    counts = DegreesOfFreedomCounts(N=1000, k=3, k_fe=0, n_fe=0, G=20)
+    correction = get_ssc(ssc(), counts, vcov_type="CRV")
+    correction.adj, correction.df_t
+    ```
+
+    See Also
+    --------
+    [ssc()](/reference/utils.utils.ssc.qmd) : Configure estimator small-sample corrections.
+    [get_ssc()](/reference/utils.utils.get_ssc.qmd) : Compute a correction from model counts.
+    [Small-sample corrections](/explanation/ssc.qmd) : Formulas and defaults.
     """
 
     N: int | float
@@ -115,7 +148,11 @@ class DegreesOfFreedomCounts:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SmallSampleCorrection:
-    """Result of ``get_ssc()``.
+    r"""
+    Result returned by `pf.get_ssc()`.
+
+    Exposes `.adj`, `.df_k`, and `.df_t`; you do not need to instantiate this
+    class directly.
 
     Parameters
     ----------
@@ -125,6 +162,23 @@ class SmallSampleCorrection:
         Parameters counted by the ``k_adj`` adjustment.
     df_t : int or float
         Degrees of freedom of the t reference distribution.
+
+    Examples
+    --------
+    ```{python}
+    import pyfixest as pf
+    from pyfixest.utils import DegreesOfFreedomCounts
+
+    counts = DegreesOfFreedomCounts(N=100, k=2, k_fe=0, n_fe=0, G=10)
+    correction = pf.get_ssc(pf.ssc(), counts, vcov_type="CRV")
+    correction.adj, correction.df_k, correction.df_t
+    ```
+
+    See Also
+    --------
+    [ssc()](/reference/utils.utils.ssc.qmd) : Configure estimator small-sample corrections.
+    [get_ssc()](/reference/utils.utils.get_ssc.qmd) : Compute a correction from model counts.
+    [Small-sample corrections](/explanation/ssc.qmd) : Formulas and defaults.
     """
 
     adj: float
@@ -139,13 +193,13 @@ def ssc(
     G_df: GDfOptions = "min",
     **kwargs: Any,
 ) -> Ssc:
-    """
+    r"""
     Choose a small-sample correction for inference.
 
     Parameters
     ----------
     k_adj : bool, default True
-        If True, multiply the variance-covariance matrix by
+        If `True`, multiply the variance-covariance matrix by
         `(N - 1) / (N - df_k)`, or by `N / (N - df_k)` for
         heteroskedasticity-robust errors. `N` is the number of observations
         (the sum of the weights under frequency weights). `df_k` counts the
@@ -154,9 +208,9 @@ def ssc(
     k_fixef : {"nonnested", "full", "none"}, default "nonnested"
         Which fixed-effect parameters count toward `df_k`. "none" leaves out
         the fixed-effect levels, "full" counts them, and "nonnested" reduces
-        the count for fixed effects nested in a cluster variable. See Details.
+        the count for fixed effects nested in a cluster variable. See Notes.
     G_adj : bool, default True
-        If True, multiply cluster-robust and HAC variance-covariance matrices
+        If `True`, multiply cluster-robust and HAC variance-covariance matrices
         by `G / (G - 1)`. `G` is the number of clusters, or the number of time
         periods for HAC errors. It has no effect on iid or
         heteroskedasticity-robust errors.
@@ -171,10 +225,11 @@ def ssc(
         Each takes the same values as its replacement and emits a
         `PyfixestDeprecationWarning`. Any other keyword raises a `ValueError`.
 
-    Details
-    -------
-    The small-sample correction choices mimic fixest's behavior. For details, see
-    https://cran.r-project.org/web/packages/fixest/vignettes/standard_errors.html.
+    Notes
+    -----
+    See [Small-sample corrections](/explanation/ssc.qmd) for the formulas and
+    the [fixest vignette](https://cran.r-project.org/web/packages/fixest/vignettes/standard_errors.html)
+    for background.
 
     The variance-covariance matrix is multiplied by the product of the `k_adj`
     and `G_adj` factors. A factor that is turned off or does not apply equals
@@ -198,10 +253,10 @@ def ssc(
 
     Under two-way clustering, the variance-covariance matrix combines the
     matrices clustered by the first variable, the second variable and their
-    intersection, `V = V_1 + V_2 - V_12`. With `G_adj=True` and
-    `G_df="conventional"`, each term `V_i` is multiplied by `G_i / (G_i - 1)`,
-    where `G_i` is its own cluster count. With `G_df="min"`, every term is
-    multiplied by `min(G) / (min(G) - 1)`. Clustering on more variables
+    intersection, $V = V_1 + V_2 - V_{12}$. With `G_adj=True` and
+    `G_df="conventional"`, each term $V_i$ is multiplied by $G_i / (G_i - 1)$,
+    where $G_i$ is its own cluster count. With `G_df="min"`, every term is
+    multiplied by $\min(G) / (\min(G) - 1)$. Clustering on more variables
     follows the same pattern.
 
     The degrees of freedom of the t reference distribution are `N - df_k` for
@@ -213,7 +268,7 @@ def ssc(
     Returns
     -------
     Ssc
-        The validated options; see [Ssc](/reference/utils.utils.Ssc.qmd).
+        The validated options; see [Ssc](/reference/utils.utils.ssc.qmd#pyfixest.utils.utils.Ssc).
 
     Examples
     --------
@@ -231,8 +286,10 @@ def ssc(
     pf.etable([fit, fit_no_adj])
     ```
 
-    Defaults follow `fixest`. See
-    [Small-sample corrections](/explanation/ssc.qmd) for details.
+    See Also
+    --------
+    [get_ssc()](/reference/utils.utils.get_ssc.qmd) : Compute a correction from model counts.
+    [Small-sample corrections](/explanation/ssc.qmd) : Formulas and defaults.
     """
     deprecated_mapping = {
         "adj": "k_adj",
@@ -272,17 +329,20 @@ def get_ssc(
     *,
     vcov_type: str,
 ) -> SmallSampleCorrection:
-    """
+    r"""
     Compute the adjustment factor and the degrees of freedom.
 
     Parameters
     ----------
     ssc_options : Ssc
-        The options created via the ssc() function.
+        The options created via the `ssc()` function.
     counts : DegreesOfFreedomCounts
         Observation, coefficient, fixed-effect, and cluster counts.
     vcov_type : str
-        The variance estimator: "iid", "hetero", "HAC", or "CRV".
+        Variance estimator kind: `iid`, `hetero`, `HAC`, "HAC-TS", or `CRV`.
+        "HAC-TS" uses `df_t = N - df_k` without a cluster adjustment. The
+        t distribution uses `df_t = N - df_k` for `iid` and `hetero`, and
+        `df_t = G - 1` for `CRV` (G clusters) and `HAC` (G time periods).
 
     Returns
     -------
@@ -307,6 +367,11 @@ def get_ssc(
 
     Configure the behaviour with [ssc()](/reference/utils.utils.ssc.qmd). See
     [Small-sample corrections](/explanation/ssc.qmd) for the formulas.
+
+    See Also
+    --------
+    [ssc()](/reference/utils.utils.ssc.qmd) : Configure estimator small-sample corrections.
+    [Small-sample corrections](/explanation/ssc.qmd) : Formulas and defaults.
     """
     N, k, k_fe, n_fe = counts.N, counts.k, counts.k_fe, counts.n_fe
     k_fe_nested, n_fe_fully_nested = counts.k_fe_nested, counts.n_fe_fully_nested
@@ -352,7 +417,7 @@ def get_ssc(
 
 
 def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
-    """
+    r"""
     Create a random example data set.
 
     Parameters
@@ -362,22 +427,30 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
     seed : int, optional
         Seed for the random number generator. Default is 1234.
     beta_type : str, optional
-        Type of beta coefficients. Must be one of '1', '2', or '3'. Default is '1'.
+        Distribution of the beta coefficients: `'1'` for N(0, 1), `'2'` for
+        N(0, 5) (standard deviation 5), or `'3'` for lognormal. Default is `'1'`.
     error_type : str, optional
-        Type of error term. Must be one of '1', '2', or '3'. Default is '1'.
+        Distribution of the error term: `'1'` for N(0, 1), `'2'` for N(0, 5)
+        (standard deviation 5), or `'3'` for lognormal. Default is `'1'`.
     model : str, optional
-        Type of the DGP. Must be either 'Feols' or 'Fepois'. Default is 'Feols'.
+        DGP type: `"Feols"` (default) or `"Fepois"`.
 
     Returns
     -------
     pandas.DataFrame
-        A pandas DataFrame with simulated data.
+        A `DataFrame` with `N` rows containing dependent variables (`Y`, `Y2`),
+        regressors (`X1`, `X2`), fixed effects (`f1`, `f2`, `f3`), cluster
+        variable (`group_id`), instruments (`Z1`, `Z2`), and positive
+        observation `weights`. Row 0 has missing `Y`, row 1 has missing `X1`
+        and `Z1`, and row 2 has missing `f1`. With `model="Fepois"`, `Y` and
+        `Y2` are count variables and rows 10-12 (0-indexed) introduce singleton
+        fixed-effect levels.
 
     Raises
     ------
     ValueError
-        If beta_type is not '1', '2', or '3', or if error_type is not '1', '2', or '3',
-        or if model is not 'Feols' or 'Fepois'.
+        If `beta_type` or `error_type` is not `"1"`, `"2"`, or `"3"`, or if
+        `model` is not `"Feols"` or `"Fepois"`.
 
     Examples
     --------
@@ -388,13 +461,17 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
     data.head()
     ```
 
-    The data contain a continuous dependent variable `Y`, regressors `X1`
-    and `X2`, fixed effects `f1`, `f2`, and `f3`, an instrument `Z1`, and
-    some missing values. Set `model="Fepois"` to generate counts for `Y`.
+    Set `model="Fepois"` to generate count dependent variables:
 
     ```{python}
     pf.get_data(model="Fepois")["Y"].head()
     ```
+
+    See Also
+    --------
+    [feols()](/reference/estimation.api.feols.feols.qmd) : Fit a linear model to the data.
+    [fepois()](/reference/estimation.api.fepois.fepois.qmd) : Fit a Poisson model to the count data.
+    [Example data](/reference-guide/example-data.qmd) : Choose data for a specific workflow.
     """
     rng = np.random.default_rng(seed)
     G = rng.choice(list(range(10, 20))).astype("int64")
