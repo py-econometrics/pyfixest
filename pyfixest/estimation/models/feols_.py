@@ -1263,7 +1263,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         if not run_heteroskedastic and cluster_list[0] not in self._data.columns:
             raise ValueError(
                 f"wildboottest() cluster={cluster_list[0]!r} is absent from the model's "
-                "estimation sample. Pass an existing cluster column or refit with it included."
+                "estimation sample. Pass an existing cluster variable or refit with it included."
             )
 
         try:
@@ -1468,7 +1468,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         if cluster not in self._data.columns:
             raise ValueError(
                 f"ccv() cluster={cluster!r} is absent from the model's estimation sample. "
-                "Pass an existing cluster column or refit with it included."
+                "Pass an existing cluster variable or refit with it included."
             )
 
         # Abadie et al. (2023): the cluster component in the CCV mixture and

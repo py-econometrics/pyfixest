@@ -392,7 +392,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
         except EmptyVcovError:
             warnings.warn(
                 "Empty variance-covariance matrix detected. This fit estimated no coefficients, "
-                "so tidy() has no coefficient inference to report.",
+                "so there is no coefficient inference to report.",
                 UserWarning,
                 stacklevel=_find_stack_level(),
             )
