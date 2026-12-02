@@ -171,7 +171,7 @@ def _preprocess_fixest_instrumental_variable(formula: str) -> str:
     elif iv_lacks_two_top_level_sides:
         reason = (
             "The legacy IV separator `~` must be outside brackets. "
-            "Bracketed IV syntax belongs before `|`, alongside the covariates."
+            "Bracketed IV syntax belongs before `|`, alongside the regressors."
         )
     elif iv_has_empty_side:
         reason = "Specify endogenous regressors before `~` and instruments after it."
