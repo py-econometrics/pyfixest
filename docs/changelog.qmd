@@ -124,7 +124,10 @@ and warning messages clearer across the library and fixed several bugs from
 - Calling `vcov()` on a fixed-effects-only fit like `Y ~ 1 | f1` (or on a
   multiple estimation that includes one) no longer raises `AttributeError`; it
   leaves the fit unchanged since there are no coefficients to recompute
-  ([#2054](https://github.com/py-econometrics/pyfixest/pull/2054)).
+  ([#2054](https://github.com/py-econometrics/pyfixest/pull/2054)), while still
+  raising `ValueError` if a cluster variable, `time_id`, or `panel_id` is
+  missing from the estimation sample
+  ([#2214](https://github.com/py-econometrics/pyfixest/pull/2214)).
 - Mixing IV and non-IV models in a multiple-estimation formula (such as
   `Y ~ X1 + sw([X2 ~ Z1], Z2)`) now raises `FormulaSyntaxError` naming both
   groups instead of trying to fit everything as IV and crashing with
@@ -148,10 +151,11 @@ and warning messages clearer across the library and fixed several bugs from
   running or returning `NaN`/`inf` statistics
   ([#2106](https://github.com/py-econometrics/pyfixest/issues/2106),
   [#2104](https://github.com/py-econometrics/pyfixest/issues/2104)).
-- `collin_tol=nan` and `iwls_tol=nan` now raise `ValueError`, and Boolean
-  `maxiter` / `iwls_maxiter` values in `quantreg()`, `feglm()`, and `fepois()`
-  raise `TypeError`
-  ([#2107](https://github.com/py-econometrics/pyfixest/issues/2107)).
+- `collin_tol=nan`, `iwls_tol=nan`, and `NaN` tolerances in `MapDemeaner` and
+  `LsmrDemeaner` now raise `ValueError`, and Boolean `maxiter` / `iwls_maxiter`
+  values in `quantreg()`, `feglm()`, and `fepois()` raise `TypeError`
+  ([#2107](https://github.com/py-econometrics/pyfixest/issues/2107),
+  [#2214](https://github.com/py-econometrics/pyfixest/pull/2214)).
 - `feols()`, `feglm()`, and `fepois()` now raise `TypeError` when `demeaner` is
   not `None`, a `MapDemeaner`, or an `LsmrDemeaner` (for example
   `demeaner="rust"`), instead of silently ignoring it or failing with
