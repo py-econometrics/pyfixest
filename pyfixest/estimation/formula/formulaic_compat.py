@@ -110,7 +110,7 @@ def _iv_block(
     """Preserve multistage formula terms without generating `_hat` placeholders."""
     if isinstance(lhs, Structured) or isinstance(rhs, Structured):
         raise FormulaSyntaxError(
-            "Nested instrumental-variable specifications are not supported. "
+            "Nested instrument blocks are not supported. "
             "Use a single `[endogenous ~ instruments]` block."
         )
     return Structured(lhs, deps=(Structured(lhs=lhs, rhs=rhs),))

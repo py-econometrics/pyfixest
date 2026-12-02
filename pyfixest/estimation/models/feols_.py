@@ -146,115 +146,97 @@ def _fixed_effect_counts(model_matrix: ModelMatrix) -> FixedEffectCounts:
 
 
 class Feols(ResultAccessorMixin, DeprecatedAttributes):
-    """
-    Non user-facing class to estimate a linear regression via OLS.
+    """Fitted linear model returned by `pf.feols()`.
 
-    Users should not directly instantiate this class,
-    but rather use the [feols()](/reference/estimation.api.feols.feols.qmd)
-    function. This class constructs within-scale arrays through a shared
-    ``DemeanCache``; the estimation runner supplies that cache for reuse across
-    multiple fits.
+    Multiple models in one call return a `FixestMulti` container instead, and
+    an IV formula returns the `Feiv` subclass.
 
-    Parameters
-    ----------
-    FixestFormula : Formula
-        Parsed fixest formula of the model to fit.
-    data : pd.DataFrame
-        Estimation data, already converted to pandas and reindexed.
-    options : EstimationOptions
-        Every estimation option the fit is built with, as built by the
-        estimation function.
-    lookup_demeaned_data : dict[frozenset[int], DemeanedData]
-        Demeaning cache shared across the models of one cache block.
-    lookup_preconditioner : Optional[dict[frozenset[int], Preconditioner]]
-        Preconditioner cache shared across the models of one cache block.
-    sample_split : SampleSplit or None
-        The variable and value by which the estimation sample was split.
-        ``None`` if the model was fit on the entire input data set (minus
-        dropping of missings etc). For all model classes.
+    Use `fit.tidy()` for coefficient inference, `fit.predict()` for
+    predictions, and `fit.fitstat` for fit statistics. The
+    [fitted-model overview](/reference-guide/fitted-models.qmd) groups common
+    operations by task.
 
     Attributes
     ----------
     model : ModelDescription
-        What the model estimates: its formula, the estimation function and its
-        inference distribution, the sample split, the dependent variable, the
-        absorbed fixed effects, the `i()` interaction coefficients, and the
-        formulaic model specification.
-    model_matrix : ModelMatrix
-        Model matrix with the dependent variable, regressors, and other model inputs.
-    within_data : WithinLinearData
-        Dependent variable and regressors after demeaning and removing
-        collinear regressor columns, without multiplication by square-root weights.
-    _X_is_empty : bool
-        Indicates whether the X array is empty.
+        Model formula, estimator, dependent variable, absorbed fixed effects,
+        interaction names, and sample-split metadata.
     options : EstimationOptions
-        The estimation options the model was built with: the small-sample
-        correction, the sample, weight, and offset options, the collinearity
-        tolerance, the solver, the demeaner, the storage policy, and the
-        formulaic context.
-    _coefnames : list
-        Names of the coefficients (of the design matrix X).
-    collinearity : CollinearityCheck
-        Names and column mask of the regressors dropped by the rank check,
-        set in get_fit().
-    observation_weights : ObservationWeights
-        User-scale weights and their analytic or frequency interpretation.
-    sample_info : EstimationSample
-        Observation counts and the dropped rows, by position and by stage.
-    fixef_counts : FixedEffectCounts
-        Level counts of the fixed effects in the estimation sample and the
-        counts derived from them for inference.
-    sandwich : SandwichComponents
-        Weighted scores, Hessian, and bread of the sandwich variance-covariance matrix, set in
-        get_fit().
-    _k : int
-        Number of regressors.
-    capabilities : Capabilities
-        Inference and post-estimation features this model class supports.
-    _beta_hat : np.ndarray
-        Estimated regression coefficients.
-    fitted_values : FittedValues
-        In-sample predictions on the link and the response scale, set in
-        get_fit().
-    _u_hat : np.ndarray
-        Residuals of the regression model.
-    variance_covariance : VarianceCovariance
-        The adjusted variance-covariance matrix, sandwich meat when available,
-        adjustment factors, degrees of freedom, variance estimator, and cluster
-        variables published by `vcov()`.
-    wald : WaldTest
-        Wald test published by `wald_test()`: the statistic of the reference
-        distribution used, its p-value, both scalings of the quadratic form,
-        and the degrees of freedom.
-    ritest_statistics : RitestStatistics
-        Randomization-inference draws, the centered sample statistic, and the
-        p-value, set by `ritest(store_ritest_statistics=True)`.
+        Estimation options and retention policy.
     coeftable : CoefficientTable
-        Coefficient table published by `get_inference()`: estimates, standard
-        errors, t-statistics, p-values, and confidence bounds.
-    fixef_estimates : FixedEffectEstimates
-        Fixed-effect estimates published by `fixef()`: the coefficient records
-        grouped by fixed effect, the dummy-coded solution `alpha`, and the
-        per-observation fixed-effect contribution `sumFE`.
+        Coefficient arrays and confidence bounds, updated during estimation,
+        by `vcov()`, and by `tidy()`. Prefer `tidy()` for labeled output.
     fitstat : FitStatistics
-        Goodness-of-fit measures computed by `_fit_statistics()` and published
-        right after get_fit(); ``NaN`` where the estimator defines none.
-    _data: pd.DataFrame
-        The data frame used in the estimation. Absent when the fit was built
-        with `lean=True` or `store_data=False`.
-    _model_name_plot: str
-        The name of the model used when plotting and summarizing models. Usually identical to
-        `model.model_name`. This might be different when pf.summary() or pf.coefplot() are called
-        and models with identical model names are passed. In this case,
-        the _model_name_plot attribute will be modified.
+        Fit statistics; unavailable measures are `NaN`.
+    sample_info : EstimationSample
+        Estimation sample counts and dropped row positions/counts.
+    collinearity : CollinearityCheck
+        Retained coefficient names and collinear regressors dropped during
+        estimation.
+    fixef_counts : FixedEffectCounts
+        Counts of absorbed fixed-effect levels, intercepts, and varying slopes
+        used in inference.
+    variance_covariance : VarianceCovariance
+        Current variance-covariance matrix, variance estimator, small-sample
+        correction, and degrees of freedom. Updated by `vcov()`.
+    capabilities : Capabilities
+        Operations supported by this fit. Individual methods can also require
+        specific weights, fixed effects, or retained data.
+    fitted_values : FittedValues
+        Fitted values in estimation-sample order. Removed by `lean=True`.
+    model_matrix : ModelMatrix
+        Formula-derived model matrix. Removed by `store_data=False` or
+        `lean=True`.
+    within_data : WithinLinearData
+        Demeaned dependent variable and regressors after collinear regressors
+        are dropped (not multiplied by square-root weights). Removed by
+        `lean=True`.
+    observation_weights : ObservationWeights
+        Observation weights and their interpretation (`aweights` or `fweights`).
+        Removed by `lean=True`.
+    sandwich : SandwichComponents
+        Scores, Hessian, and bread for the variance-covariance matrix. Absent
+        on fixed-effects-only fits; removed by `lean=True`.
+    wald : WaldTest
+        Latest Wald test. Non-IV OLS fits with coefficients run the joint test
+        automatically; `wald_test()` updates this attribute.
+    fixef_estimates : FixedEffectEstimates
+        Populated by `fixef()`: fixed-effect estimates and their per-row
+        contribution `sumFE`.
+    ritest_statistics : RitestStatistics
+        Populated by `ritest(store_ritest_statistics=True)` for inspection or
+        plotting with `plot_ritest()`.
+    preconditioner : Preconditioner or None
+        Within-backend preconditioner used in demeaning, when available. Can
+        be reused on a later fit over the same design.
+
+    Examples
+    --------
+    ```{python}
+    import pyfixest as pf
+
+    fit = pf.feols("Y ~ X1 + X2 | f1", pf.get_data())
+    fit.tidy()
+    fit.fitstat.r2_within
+    ```
 
     Notes
     -----
+    Retention options remove attributes rather than setting them to `None`;
+    see [data retention](/reference-guide/model-retention.qmd). Subclasses
+    inherit these methods but do not support every operation; see
+    [model support](/reference-guide/model-support.qmd).
+
     The private attributes of PyFixest 0.60, such as `_se`, `_vcov`, or `_N`,
-    now live in the typed components above. Names read by table and
+    now live on the structured attributes above. Names read by table and
     marginal-effects integrations remain as compatibility aliases; other 0.60
-    private attributes raise an `AttributeError`; see
+    private attributes raise `AttributeError`; see
     [Migrating Fitted-Model Attributes](/how-to/migrate-fit-attributes.qmd).
+
+    See Also
+    --------
+    [pf.feols()](/reference/estimation.api.feols.feols.qmd),
+    [FixestMulti](/reference/estimation.FixestMulti_.FixestMulti.qmd).
     """
 
     collinearity: CollinearityCheck
@@ -648,41 +630,53 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         vcov_kwargs: dict[str, str | int] | None = None,
         data: DataFrameType | None = None,
     ) -> Feols:
-        """
-        Update the variance-covariance matrix of a fitted model.
+        """Update a fitted model's variance-covariance matrix and inference in place.
+
+        Returns the same fitted model without refitting coefficients, updating
+        `variance_covariance` and `coeftable`.
 
         Parameters
         ----------
-        vcov : Union[str, dict[str, str]]
-            A string or dictionary specifying the variance estimator.
-            If a string, it can be one of "iid", "hetero", "HC1", "HC2", "HC3", "NW", "DK".
-            If a dictionary, it should have the format {"CRV1": "clustervar"} for
-            CRV1 inference or {"CRV3": "clustervar"}
-            for CRV3 inference. Note that CRV3 inference is currently not supported
-            for IV estimation.
-        vcov_kwargs : Optional[dict[str, any]]
-             Additional options for the variance estimator.
-        data : Optional[DataFrameType], optional
-            No longer supported; passing a frame raises `ValueError`. The
-            variance-covariance matrix uses the estimation sample retained by the fitted model.
+        vcov : str or dict[str, str]
+            Variance estimator: `"iid"`, `"hetero"`, `"HC1"`, `"HC2"`, `"HC3"`,
+            `"NW"` (Newey-West), or `"DK"` (Driscoll-Kraay); quantile
+            regression fits also accept `"nid"`. For cluster-robust inference,
+            pass a dict such as `{"CRV1": "clustervar"}` or
+            `{"CRV3": "clustervar"}` (join multiple cluster variables with
+            `+`, e.g. `{"CRV1": "f1 + f2"}`).
+            Unsupported choices raise an error: `"HC2"` and `"HC3"` reject
+            fixed effects and IV; `"CRV3"` rejects IV, non-Poisson GLMs,
+            varying slopes, and quantile regression; HAC rejects quantile
+            regression, varying slopes, and `weights_type="fweights"`; quantile
+            regression rejects multiway clustering; `did2s()` rejects `vcov()`
+            entirely. See `fit.capabilities`.
+        vcov_kwargs : dict[str, str | int], optional
+            Additional arguments for HAC variance estimators: `"lag"` (number
+            of lags; required for time-series Newey-West), `"time_id"`
+            (required for `"NW"` and `"DK"`), and `"panel_id"` (required for
+            `"DK"` and panel Newey-West).
+        data : DataFrameType, optional
+            No longer supported; passing a DataFrame raises `ValueError`.
+            `vcov()` uses the estimation sample retained on the fitted model.
             This argument will be removed in a future release.
 
         Notes
         -----
-        Cluster and time variables are read from the stored estimation sample,
-        so they need not appear in the formula. Models fitted with
-        `store_data=False` or `lean=True` do not keep this sample; pass `vcov`
-        when fitting them instead.
+        All `vcov()` updates—including `"iid"` and `"hetero"`—require the
+        retained estimation sample (`store_data=True, lean=False`). Cluster and
+        time variables are read from that sample, so they need not appear in
+        the formula. When fitting with `store_data=False` or `lean=True`,
+        choose `vcov` at estimation time instead.
 
         Returns
         -------
         Feols
-            An instance of class [Feols](/reference/estimation.models.feols_.Feols.qmd) with updated inference.
+            The same fitted model (preserving its subclass), with updated
+            inference.
 
         Examples
         --------
-        Updates the variance estimator of a fitted model without refitting it.
-        The fitted model is modified in place and returned.
+        Update the variance estimator in place and inspect the new table:
 
         ```{python}
         import pyfixest as pf
@@ -696,8 +690,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         fit.vcov({"CRV1": "f1"}).tidy()
         ```
 
-        See [Small-sample corrections](/explanation/ssc.qmd) for how the
-        `ssc` adjustments interact with each estimator.
+        See [Small-sample corrections](/explanation/ssc.qmd) for how `ssc`
+        interacts with each variance estimator.
         """
         if data is not None:
             raise ValueError(
@@ -714,10 +708,29 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         spec = VcovSpec.from_user_input(vcov, vcov_kwargs)
         if self._X_is_empty:
             # Fixed-effects-only model: no coefficients, so there is no
-            # covariance to compute; estimation skips this step as well.
+            # covariance to compute; estimation skips this step as well, after
+            # rejecting cluster and HAC columns that are not in the data.
+            self._check_vcov_columns(spec)
             return self
         self._check_vcov_support(spec)
         return self._vcov_from_spec(spec)
+
+    def _check_vcov_columns(self, spec: VcovSpec) -> None:
+        """Reject cluster and HAC columns absent from a retained estimation sample."""
+        if not hasattr(self, "_data"):
+            return
+        columns = (*spec.clustervar, spec.time_id, spec.panel_id)
+        missing = [
+            column
+            for column in columns
+            if column is not None and column not in self._data.columns
+        ]
+        if missing:
+            raise ValueError(
+                f"vcov() columns {missing!r} are absent from the model's estimation "
+                "sample. Pass existing columns to vcov() or refit with those "
+                "columns included."
+            )
 
     def _check_vcov_support(self, spec: VcovSpec) -> None:
         """Reject a variance estimator this model cannot compute.
@@ -1024,10 +1037,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         q: float | np.ndarray | None = None,
         distribution: WaldDistributionOptions = "F",
     ) -> WaldTest:
-        """
-        Conduct Wald test.
+        """Conduct Wald test.
 
-        Compute a Wald test for a linear hypothesis of the form R * beta = q.
+        Compute a Wald test for a linear hypothesis of the form `R * beta = q`.
         where R is m x k matrix, beta is a k x 1 vector of coefficients,
         and q is m x 1 vector.
         By default, tests the joint null hypothesis that all coefficients are zero.
@@ -1036,15 +1048,15 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         ----------
         R : array-like, optional
             The matrix R of the linear hypothesis.
-            If None, defaults to an identity matrix.
+            If `None`, defaults to an identity matrix.
         q : array-like, optional
             The vector q of the linear hypothesis.
-            If None, defaults to a vector of zeros.
+            If `None`, defaults to a vector of zeros.
         distribution : str, optional
-            The distribution to use for the p-value. Can be either "F" or "chi2".
-            Defaults to "F". The F distribution is only used for the joint null
+            The distribution to use for the p-value. Can be either `F` or `chi2`.
+            Defaults to `F`. The F distribution is only used for the joint null
             that all coefficients are zero; any other restriction falls back to
-            "chi2" with a warning.
+            `chi2` with a warning.
 
         Returns
         -------
@@ -1071,6 +1083,12 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         print(f"Python statistic: {wald.stat}")
         print(f"Python p-value: {wald.pvalue}")
         ```
+
+        Notes
+        -----
+        Stores the result on `fit.wald`. Columns of `R` must follow
+        `fit.coef().index` order, and the test uses the model's current
+        variance-covariance matrix.
         """
         _validate_literal_argument(
             distribution, WaldDistributionOptions, name="distribution"
@@ -1133,82 +1151,82 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         parallel: bool = False,
         return_bootstrapped_t_stats=False,
     ):
-        """
-        Run a wild cluster bootstrap based on an object of type "Feols".
+        """Run a wild bootstrap test for one coefficient.
+
+        Requires the optional `wildboottest` package. Only unweighted OLS fits
+        without varying slopes support the wild bootstrap; IV, GLM, Poisson,
+        quantile regression, varying-slope, `did2s()`, and weighted fits raise
+        `NotImplementedError`.
 
         Parameters
         ----------
         reps : int
-            The number of bootstrap iterations to run.
-        cluster : Union[str, None], optional
-            The variable used for clustering. Defaults to None. If None, then
-            uses the variable specified in the model's `clustervar` attribute.
-            If the model is not clustered, runs a heteroskedasticity-
-            robust bootstrap.
-        param : Union[str, None], optional
-            A string of length one, containing the test parameter of interest.
-            Defaults to None.
+            Number of bootstrap replications.
+        cluster : str or list[str], optional
+            Cluster variable. Defaults to `None`, which uses the fit's cluster
+            variable (`fit.variance_covariance.spec.clustervar`) if clustered,
+            or runs a heteroskedastic wild bootstrap otherwise. Only one
+            cluster variable is supported.
+        param : str
+            Name of the coefficient to test (null: coefficient equals zero).
+            Required; passing `None` raises `ValueError`.
         weights_type : str, optional
-            The type of bootstrap weights. Options are 'rademacher', 'mammen',
-            'webb', or 'normal'. Defaults to 'rademacher'.
+            Bootstrap weights: `"rademacher"` (default), `"mammen"`, `"webb"`,
+            or `"norm"`. The heteroskedastic bootstrap supports only
+            `"rademacher"` and `"norm"`.
         impose_null : bool, optional
-            Indicates whether to impose the null hypothesis on the bootstrap DGP.
-            Defaults to True.
+            Whether to impose the null hypothesis on the bootstrap DGP.
+            Defaults to `True`.
         bootstrap_type : str, optional
-            A string of length one to choose the bootstrap type.
-            Options are '11', '31', '13', or '33'. Defaults to '11'.
-        seed : Union[int, None], optional
-            An option to provide a random seed. Defaults to None.
+            Bootstrap type following MacKinnon, Nielsen, and Webb (2023):
+            `"11"` (default) or `"31"`; the heteroskedastic bootstrap also
+            accepts `"21"`.
+        seed : int, optional
+            Random seed for reproducibility. Defaults to `None`.
         k_adj : bool, optional
-            Indicates whether to apply a small-sample correction for the number
-            of observations and regressors. Defaults to True.
+            Whether to apply the small-sample correction for observations and
+            regressors (cluster bootstrap only). Defaults to `True`.
         G_adj : bool, optional
-            Indicates whether to apply a small-sample correction for the number
-            of clusters. Defaults to True.
+            Whether to apply the small-sample correction for the number of
+            clusters (cluster bootstrap only). Defaults to `True`.
         parallel : bool, optional
-            Indicates whether to run the bootstrap in parallel. Defaults to False.
-        seed : Union[str, None], optional
-            An option to provide a random seed. Defaults to None.
-        return_bootstrapped_t_stats : bool, optional:
-            If True, the method returns a tuple of the regular output and the
-            bootstrapped t-stats. Defaults to False.
+            Whether to run the bootstrap in parallel. Defaults to `False`.
+        return_bootstrapped_t_stats : bool, optional
+            If `True`, return a tuple of the summary `Series` and the
+            bootstrapped t-statistics. Defaults to `False`.
 
         Returns
         -------
-        pd.DataFrame
-            A DataFrame with the original, non-bootstrapped t-statistic and
-            bootstrapped p-value, along with the bootstrap type, inference type
-            (HC vs CRV), and whether the null hypothesis was imposed on the
-            bootstrap DGP. If `return_bootstrapped_t_stats` is True, the method
-            returns a tuple of the regular output and the bootstrapped t-stats.
+        pd.Series
+            A `Series` with entries `param`, `t value` (non-bootstrapped
+            t-statistic), `Pr(>|t|)` (bootstrapped p-value), `bootstrap_type`,
+            `inference` (`"HC"` or `"CRV(<cluster>)"`), `impose_null`, and
+            `ssc`. Returns `(Series, bootstrapped_t_stats)` when
+            `return_bootstrapped_t_stats=True`.
 
         Examples
         --------
         ```{python}
-        #| echo: true
-        #| results: asis
-        #| include: true
-
-        import re
         import pyfixest as pf
 
         data = pf.get_data()
         fit = pf.feols("Y ~ X1 + X2 | f1", data)
 
-        fit.wildboottest(
-            param = "X1",
-            reps=1000,
-            seed = 822
-        )
-
-        fit.wildboottest(
-            param = "X1",
-            reps=1000,
-            seed = 822,
-            bootstrap_type = "31"
-        )
-
+        fit.wildboottest(param="X1", reps=99, seed=822)
         ```
+
+        A wild cluster bootstrap with the WCR31 bootstrap type:
+
+        ```{python}
+        fit.wildboottest(
+            param="X1", reps=99, seed=822, cluster="group_id", bootstrap_type="31"
+        )
+        ```
+
+        Notes
+        -----
+        Install the optional package with `pip install wildboottest`. Leaves
+        the fitted model's stored inference unchanged.
         """
         if param is not None and param not in self._coefnames:
             raise ValueError(
@@ -1264,7 +1282,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         if not run_heteroskedastic and cluster_list[0] not in self._data.columns:
             raise ValueError(
                 f"wildboottest() cluster={cluster_list[0]!r} is absent from the model's "
-                "estimation sample. Pass an existing cluster column or refit with it included."
+                "estimation sample. Pass an existing cluster variable or refit with it included."
             )
 
         try:
@@ -1360,33 +1378,31 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         pk: float = 1,
         qk: float = 1,
     ) -> pd.DataFrame:
-        """
-        Compute the Causal Cluster Variance following Abadie et al (QJE 2023).
+        """Compute the causal cluster variance following Abadie et al. (QJE 2023).
 
         Parameters
         ----------
-        treatment: str
-            The name of the treatment variable.
-        cluster : str
-            The name of the cluster variable. None by default.
-            If None, uses the cluster variable from the model fit.
+        treatment : str
+            Name of the binary (0/1) treatment regressor.
+        cluster : str, optional
+            Name of the cluster variable. Defaults to `None`, which uses the
+            fit's cluster variable.
         seed : int, optional
-            An integer to set the random seed. Defaults to None.
+            Random seed for cross-fitting splits. Defaults to `None`.
         n_splits : int, optional
-            The number of splits to use in the cross-fitting procedure. Defaults to 8.
-        pk: float, optional
-            The proportion of sampled clusters. Defaults to 1, which
-            corresponds to all clusters of the population being sampled.
-        qk: float, optional
-            The proportion of sampled observations within each cluster.
-            Defaults to 1, which corresponds to all observations within
-            each cluster being sampled.
+            Number of cross-fitting splits. Defaults to 8.
+        pk : float, optional
+            Proportion of population clusters sampled. Defaults to 1.
+        qk : float, optional
+            Proportion of observations sampled within each cluster. Defaults
+            to 1.
 
         Returns
         -------
         pd.DataFrame
-            A DataFrame with inference based on the "Causal Cluster Variance"
-            and "regular" CRV1 inference.
+            A `DataFrame` with two rows (`CCV` and `CRV1`) comparing causal
+            cluster variance and standard CRV1 estimates, standard errors,
+            test statistics, p-values, and 95% confidence bounds.
 
         Examples
         --------
@@ -1395,12 +1411,20 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         import numpy as np
 
         data = pf.get_data()
-        rng = np.random.default_rng(1)
+        rng = np.random.default_rng(123)
         data["D"] = rng.choice([0, 1], size=data.shape[0])
 
         fit = pf.feols("Y ~ D", data=data, vcov={"CRV1": "group_id"})
         fit.ccv(treatment="D", pk=0.05, qk=0.5, n_splits=8, seed=123).head()
         ```
+
+        Notes
+        -----
+        Requires an unweighted OLS fit without fixed effects and retained data
+        (`store_data=True, lean=False`). `treatment` must be a binary (0/1)
+        regressor in the model; see
+        [model support](/reference-guide/model-support.qmd). Leaves the fit's
+        stored inference unchanged.
         """
         if not self.capabilities.cluster_causal_variance:
             raise NotImplementedError(
@@ -1463,7 +1487,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         if cluster not in self._data.columns:
             raise ValueError(
                 f"ccv() cluster={cluster!r} is absent from the model's estimation sample. "
-                "Pass an existing cluster column or refit with it included."
+                "Pass an existing cluster variable or refit with it included."
             )
 
         # Abadie et al. (2023): the cluster component in the CCV mixture and
@@ -1653,65 +1677,65 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         only_coef: bool = False,
         digits=4,
     ) -> GelbachDecomposition:
-        """
-        Implement the Gelbach (2016) decomposition method for mediation analysis.
+        """Implement the Gelbach (2016) decomposition method for mediation analysis.
 
-        Compare the coefficient on `param` in a model with just that regressor
-        and in the full model from the original `feols()` call.
+        Compares a short model of the dependent variable on `decomp_var` (and
+        `x1_vars`) with the long model specified in the original `feols()` call.
 
         For details, take a look at
         "When do covariates matter?" by Gelbach (2016, JoLe). You can find
         an ungated version of the paper on SSRN under the following link:
         https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1425737 .
 
-        When the initial regression is weighted, weights are interpreted as frequency
-        weights. Inference is not yet supported for weighted models.
+        Weighted fits are supported only with frequency weights
+        (`weights_type="fweights"`) and only with `only_coef=True`; analytic
+        weights raise a `NotImplementedError`.
 
         Parameters
         ----------
-        param : str
-            The name of the focal regressor whose effect is to be decomposed into direct
-            and indirect components with respect to the rest of the right-hand side.
-        x1_vars : list[str]
-            A list of regressors that are included in both the baseline and the full
-            regressions.
+        param : str, optional
+            Deprecated alias of `decomp_var`; passing it emits a
+            `PyfixestDeprecationWarning`. Use `decomp_var` instead.
+        x1_vars : list[str] or str, optional
+            Regressors that are included in both the short and the long
+            regression, as a list or as a `"+"`-separated string.
         decomp_var : str
             The name of the focal regressor whose effect is to be decomposed into direct
             and indirect components with respect to the rest of the right-hand side.
+            Required unless the deprecated `param` is passed.
         type : str, optional
-            The type of decomposition method to use. Defaults to "gelbach", which
+            The type of decomposition method to use. Defaults to `gelbach`, which
             currently is the only supported option.
-        cluster: Optional
-            The name of the cluster variable for the bootstrap. If None, uses the
+        cluster : str, optional
+            The name of the cluster variable for the bootstrap. If `None`, uses the
             cluster variable from the model fit. Only one-way clustering is
             supported; a fit with multiway clustering raises ``ValueError`` unless
-            a single cluster variable is passed here. Defaults to None.
-        combine_covariates: Optional.
-            A dictionary that specifies which regressors to combine into groups.
-            See the example for how to use this argument. Defaults to None.
+            a single cluster variable is passed here. Defaults to `None`.
+        combine_covariates : dict[str, list[str] | re.Pattern], optional
+            A dictionary that maps group names to the regressors combined into
+            that group, given as a list of names or as a compiled regular
+            expression. See the examples. Defaults to `None`.
         reps : int, optional
             The number of bootstrap iterations to run. Defaults to 1000.
         seed : int, optional
-            An integer to set the random seed. Defaults to None.
+            An integer to set the random seed. Defaults to `None`.
         nthreads : int, optional
-            The number of threads to use for the bootstrap. Defaults to None.
-            If None, uses all available threads minus one.
+            The number of threads to use for the bootstrap. Defaults to `None`,
+            which uses all available cores.
         agg_first : bool, optional
-            If True, use the 'aggregate first' algorithm described in Gelbach (2016).
-            False by default, unless combine_covariates is provided.
-            Recommended to set to True if combine_covariates is argument is provided.
-            As a rule of thumb, the more regressors are combined, the larger the performance
-            improvement.
+            If `True`, use the aggregate-first solver from Gelbach (2016).
+            Defaults to `True` when `combine_covariates` is provided and
+            `False` otherwise. Recommended when combining many regressors.
         only_coef : bool, optional
-            Indicates whether to compute inference for the decomposition. Defaults to False.
-            If True, skips the inference step and only returns the decomposition results.
+            If `True`, skip bootstrap inference and return point estimates
+            only. Defaults to `False`.
         digits : int, optional
-            The number of digits to round the results to. Defaults to 4.
+            Currently has no effect; results are not rounded. Defaults to 4.
 
         Returns
         -------
         GelbachDecomposition
-            A GelbachDecomposition object with the decomposition results.
+            A `GelbachDecomposition` object with the decomposition results.
             Use `tidy()` and `etable()` to access the decomposition results.
 
         Examples
@@ -1721,25 +1745,56 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         import pyfixest as pf
         from pyfixest.utils.dgps import gelbach_data
 
-        data = gelbach_data(nobs = 1000)
+        data = gelbach_data(nobs=200)
         fit = pf.feols("y ~ x1 + x21 + x22 + x23", data=data)
 
-        # simple decomposition
-        gb = fit.decompose(decomp_var = "x1", reps = 10, nthreads = 1)
-        type(gb)
-
+        gb = fit.decompose(decomp_var="x1", reps=10, nthreads=1, seed=1)
         gb.tidy()
-        gb = fit.decompose(decomp_var = "x1", reps = 10, nthreads = 1, x1_vars = ["x21"])
-        # combine covariates
-        gb = fit.decompose(decomp_var = "x1", reps = 10, nthreads = 1, combine_covariates = {"g1": ["x21", "x22"], "g2": ["x23"]})
-        # suppress inference
-        gb = fit.decompose(decomp_var = "x1", reps = 10, nthreads = 1, combine_covariates = {"g1": ["x21", "x22"], "g2": ["x23"]}, only_coef = True)
-        # print results
-        gb.etable()
-
-        # group covariates via regex
-        res = fit.decompose(decomp_var="x1", combine_covariates={"g1": re.compile("x2[1-2]"), "g2": re.compile("x23")})
         ```
+
+        Keep `x21` in both the short and the long model:
+
+        ```{python}
+        gb = fit.decompose(decomp_var="x1", x1_vars=["x21"], reps=10, nthreads=1, seed=1)
+        gb.tidy()
+        ```
+
+        Combine regressors into groups, and skip inference:
+
+        ```{python}
+        gb = fit.decompose(
+            decomp_var="x1",
+            combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]},
+            only_coef=True,
+        )
+        gb.etable(type="df")
+        ```
+
+        Groups can also be given as regular expressions:
+
+        ```{python}
+        gb = fit.decompose(
+            decomp_var="x1",
+            combine_covariates={"g1": re.compile("x2[1-2]"), "g2": re.compile("x23")},
+            reps=10,
+            nthreads=1,
+            seed=1,
+        )
+        gb.tidy()
+        ```
+
+        Notes
+        -----
+        Requires `lean=False` on all fits, and `store_data=True` when the fit
+        has fixed effects or clustering (including a `cluster` passed here);
+        see [data retention](/reference-guide/model-retention.qmd). When
+        `combine_covariates` lists only a subset of mediators, unlisted
+        mediators are grouped under `"Other"`. The small bootstrap counts above
+        are for illustration only; use more replications in applied work.
+
+        See Also
+        --------
+        [GelbachDecomposition](/reference/estimation.post_estimation.decomposition.GelbachDecomposition.qmd).
         """
         self._require_capability(capability="decomposition", method="decompose")
 
@@ -1857,59 +1912,134 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         return med
 
     def summary(self, **kwargs):
-        """Print a summary of this model. See [`pyfixest.summary`](report.summary.qmd) for the arguments."""
+        """Print a model summary.
+
+        Parameters
+        ----------
+        **kwargs
+            Keyword arguments forwarded to `pf.summary()` with this fit as
+            `models`.
+
+        Returns
+        -------
+        None
+            Prints the summary to standard output.
+
+        See Also
+        --------
+        [pf.summary()](/reference/report.summary.qmd).
+        """
         from pyfixest.report import summary
 
         return summary(models=self, **kwargs)
 
     def etable(self, **kwargs):
-        """Create a regression table. See [`pyfixest.etable`](report.etable.qmd) for the arguments."""
+        """Create a regression table.
+
+        Parameters
+        ----------
+        **kwargs
+            Keyword arguments forwarded to `pf.etable()` with this fit as
+            `models`.
+
+        Returns
+        -------
+        pandas.DataFrame, GT, Document, str, or None
+            Output selected by `type`: Great Tables object, `DataFrame`,
+            document, or text (Markdown prints and returns `None`). See
+            [pf.etable()](/reference/report.etable.qmd) for output formats and
+            options.
+
+        See Also
+        --------
+        [pf.etable()](/reference/report.etable.qmd).
+        """
         from pyfixest.report import etable
 
         return etable(models=self, **kwargs)
 
     def coefplot(self, **kwargs):
-        """Plot the coefficients. See [`pyfixest.coefplot`](report.coefplot.qmd) for the arguments."""
+        """Plot model coefficients.
+
+        Parameters
+        ----------
+        **kwargs
+            Keyword arguments forwarded to `pf.coefplot()` with this fit as
+            `models`.
+
+        Returns
+        -------
+        matplotlib.figure.Figure or lets_plot.plot.core.PlotSpec
+            Plot object from the selected backend. See
+            [pf.coefplot()](/reference/report.coefplot.qmd) for options and
+            saving examples.
+
+        See Also
+        --------
+        [pf.coefplot()](/reference/report.coefplot.qmd).
+        """
         from pyfixest.report import coefplot
 
         return coefplot(models=self, **kwargs)
 
     def iplot(self, **kwargs):
-        """Plot the `i()` interaction coefficients. See [`pyfixest.iplot`](report.iplot.qmd) for the arguments."""
+        """Plot coefficients generated by `i()` terms.
+
+        Parameters
+        ----------
+        **kwargs
+            Keyword arguments forwarded to `pf.iplot()` with this fit as
+            `models`.
+
+        Returns
+        -------
+        matplotlib.figure.Figure or lets_plot.plot.core.PlotSpec
+            Plot object from the selected backend. See
+            [pf.iplot()](/reference/report.iplot.qmd) for options and saving
+            examples.
+
+        See Also
+        --------
+        [pf.iplot()](/reference/report.iplot.qmd).
+        """
         from pyfixest.report import iplot
 
         return iplot(models=self, **kwargs)
 
     def fixef(self, atol: float = 1e-06, btol: float = 1e-06) -> pd.DataFrame:
-        """
-        Compute the coefficients of (swept out) fixed effects for a regression model.
+        """Recover fixed-effect estimates for a fitted model.
 
-        Publishes the estimates as `fixef_estimates`, a `FixedEffectEstimates`
-        value holding the coefficient records, the dummy-coded solution
+        Stores the result on `fit.fixef_estimates` (`FixedEffectEstimates`),
+        including the per-effect coefficient tables, the dummy-coded solution
         `alpha`, and the per-observation contribution `sumFE`.
+
+        For GLM and Poisson fits, fixed-effect estimates are on the link scale.
 
         Parameters
         ----------
-        atol : Float, default 1e-6
-            Stopping tolerance for scipy.sparse.linalg.lsqr().
-            See https://docs.scipy.org/doc/
-                scipy/reference/generated/scipy.sparse.linalg.lsqr.html
-        btol : Float, default 1e-6
-            Another stopping tolerance for scipy.sparse.linalg.lsqr().
-            See https://docs.scipy.org/doc/
-                scipy/reference/generated/scipy.sparse.linalg.lsqr.html
+        atol : float, default 1e-6
+            Stopping tolerance for `scipy.sparse.linalg.lsqr()`.
+            See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
+        btol : float, default 1e-6
+            Second stopping tolerance for `scipy.sparse.linalg.lsqr()`.
+            See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
 
         Returns
         -------
         pd.DataFrame
-            A tidy DataFrame with columns `variable`, `code`, `level`, and
-            `coefficient` containing the estimated fixed effects.
+            A tidy `DataFrame` with columns `variable`, `code`, `level`, and
+            `coefficient` containing the fixed-effect estimates.
 
         Raises
         ------
+        ValueError
+            If the model has no fixed effects.
+        NotImplementedError
+            For models that do not support fixed-effect recovery (IV, varying
+            slopes, quantile regression, and DID2S).
         NonConvergenceError
-            If LSQR stops at its iteration limit or because the problem is
-            too ill-conditioned, before meeting `atol` and `btol`.
+            If LSQR reaches its iteration limit or stops on an ill-conditioned
+            system before meeting `atol` and `btol`.
 
         Examples
         --------
@@ -1920,6 +2050,16 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         fixed_effects = fit.fixef()
         fixed_effects.head()
         ```
+
+        Notes
+        -----
+        Requires absorbed fixed effects and the retained model matrix
+        (`store_data=True, lean=False`). IV, varying-slope, quantile, and
+        DID2S fits do not support recovery. With two or more fixed effects,
+        the solver sets the smallest observed level of the second and each
+        later fixed effect to zero; individual level estimates depend on this
+        normalization, while their per-row sum `sumFE` does not. See
+        [FixedEffectEstimates](/reference/estimation.state.FixedEffectEstimates.qmd).
         """
         if not self.model.has_fixef:
             raise ValueError(
@@ -1982,54 +2122,52 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         interval: PredictionErrorOptions | None = None,
         alpha: float = 0.05,
     ) -> np.ndarray | pd.DataFrame:
-        """
-        Predict values of the model on new data.
+        """Compute fitted values or out-of-sample predictions.
 
-        Return a flat np.array with predicted values of the regression model.
-        If new fixed effect levels are introduced in `newdata`, predicted values
-        for such observations will be set to NaN.
+        Without `newdata`, returns fitted values in estimation-sample order.
+        With `newdata`, aligns with its row order and returns `NaN` for rows
+        with missing regressor or fixed-effect values or unseen levels. For
+        GLMs and Poisson fits, see
+        [Feglm.predict()](/reference/estimation.models.feglm_.Feglm.predict.qmd).
 
         Parameters
         ----------
         newdata : DataFrameType, optional
-            A narwhals compatible DataFrame (polars, pandas, duckdb, etc).
-            If None (default), the data used for fitting the model is used.
+            A Narwhals-compatible DataFrame (pandas, polars, etc.). Defaults
+            to `None` (fitted values on the estimation sample).
+        atol : float, default 1e-6
+            Stopping tolerance for `scipy.sparse.linalg.lsqr()`.
+            See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
+        btol : float, default 1e-6
+            Second stopping tolerance for `scipy.sparse.linalg.lsqr()`.
+            See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
         type : str, optional
-            The type of prediction to be computed.
-            Can be either "response" (default) or "link". For linear models, both are
-            identical.
-        atol : Float, default 1e-6
-            Stopping tolerance for scipy.sparse.linalg.lsqr().
-            See https://docs.scipy.org/doc/
-                scipy/reference/generated/scipy.sparse.linalg.lsqr.html
-        btol : Float, default 1e-6
-            Another stopping tolerance for scipy.sparse.linalg.lsqr().
-            See https://docs.scipy.org/doc/
-                scipy/reference/generated/scipy.sparse.linalg.lsqr.html
-        type:
-            The type of prediction to be made. Can be either 'link' or 'response'.
-             Defaults to 'link'. 'link' and 'response' lead
-            to identical results for linear models.
-        se_fit: Optional[bool], optional
-            If True, compute prediction standard errors. Supported only for OLS
-            models without weights or fixed effects. Defaults to False.
-        interval: str, optional
-            The type of interval to compute. Can be either 'prediction' or None.
-            Prediction intervals have the same support limits as ``se_fit``.
-        alpha: float, optional
-            The alpha level for the confidence interval. Defaults to 0.05. Only
-            used if interval = "prediction" is not None.
+            Prediction scale: `"link"` (default) or `"response"`. Both are
+            identical for linear and quantile models; for GLMs, see
+            [Feglm.predict()](/reference/estimation.models.feglm_.Feglm.predict.qmd).
+        se_fit : bool, optional
+            If `True`, return prediction standard errors instead of point
+            predictions. Requires unweighted OLS without fixed effects
+            (unsupported for fixed effects, weighted fits, GLMs, and quantile
+            regression). Defaults to `False`.
+        interval : str, optional
+            `"prediction"` or `None` (default). Prediction intervals require
+            unweighted OLS without fixed effects (unsupported for fixed
+            effects, weighted fits, GLMs, and quantile regression).
+        alpha : float, optional
+            Significance level for prediction intervals (default `0.05`). Only
+            used when `interval="prediction"`.
 
         Returns
         -------
-        Union[np.ndarray, pd.DataFrame]
-            Returns a pd.Dataframe with columns "fit", "se_fit" and CIs if argument "interval=prediction".
-            Otherwise, returns a np.ndarray with the predicted values of the model or the prediction
-            standard errors if argument "se_fit=True".
+        np.ndarray | pd.DataFrame
+            With `interval="prediction"`, a `DataFrame` with columns `fit`,
+            `se_fit`, `ci_low`, and `ci_high`. Otherwise a flat array of
+            predictions (or prediction standard errors when `se_fit=True`).
 
         Examples
         --------
-        In-sample predictions:
+        Fitted values on the estimation sample:
 
         ```{python}
         import pyfixest as pf
@@ -2039,12 +2177,18 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         fit.predict()[:5]
         ```
 
-        Pass `newdata` to predict out of sample. Fixed effect levels that do not
-        appear in the estimation sample return missing values.
+        Pass `newdata` to predict out of sample (unseen fixed-effect levels
+        return `NaN`):
 
         ```{python}
         fit.predict(newdata=data.head())
         ```
+
+        Notes
+        -----
+        IV, varying-slope, and DID2S fits do not support prediction. Retention
+        options limit which predictions remain available; see
+        [data retention](/reference-guide/model-retention.qmd).
         """
         self._require_capability(capability="prediction", method="predict")
 
@@ -2183,75 +2327,94 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         store_ritest_statistics: bool = False,
         level: float = 0.95,
     ) -> pd.Series:
-        """
-        Conduct Randomization Inference (RI) test against a null hypothesis of
-        `resampvar = 0`.
+        """Run a randomization inference test for one coefficient.
+
+        Supported for unweighted `feols()` fits (without IV, varying slopes,
+        or DiD wrappers) and unweighted `fepois()` fits; unsupported or
+        weighted fits raise `NotImplementedError`.
 
         Each draw permutes the observed values of `resampvar` across
-        observations, or across clusters if `cluster` is provided, so it keeps
-        the number of treated units of the actual assignment.
+        observations, or across clusters when `cluster` is given, keeping the
+        number of treated units fixed.
 
         Parameters
         ----------
         resampvar : str
-            The name of the variable to be resampled.
+            Variable to resample, optionally with a null hypothesis: `"X1"`
+            tests `X1 = 0`, `"X1=0.5"` tests `X1 = 0.5` (two-sided), and
+            `"X1>0"` or `"X1<0"` run one-sided tests.
         cluster : str, optional
-            The name of the cluster variable in case of cluster random assignment.
-            If provided, `resampvar` must be constant within each `cluster`,
-            and its cluster-level values are permuted across clusters.
-            Defaults to None.
+            Cluster variable for cluster random assignment. When provided,
+            `resampvar` must be constant within each cluster and its
+            cluster-level values are permuted across clusters. Defaults to
+            `None`.
         reps : int, optional
-            The number of randomization iterations. Defaults to 100.
-        type: str
-            The type of the randomization inference test.
-            Can be "randomization-c" or "randomization-t". Note that
-            the "randomization-c" is much faster, while the
-            "randomization-t" is recommended by Wu & Ding (JASA, 2021).
+            Number of randomization draws. Defaults to 100.
+        type : str, optional
+            Test statistic: `"randomization-c"` (default, faster) or
+            `"randomization-t"` (studentized, recommended by Wu and Ding,
+            JASA 2021).
         rng : np.random.Generator, optional
-            A random number generator. Defaults to None.
-        choose_algorithm: str, optional
-            The algorithm to use for the computation. Defaults to "auto".
-            The alternatives are "fast" and "slow". The fast algorithm requires
-            the optional `numba` extra (install via `pip install pyfixest[numba]`);
-            without it, the fast path raises an `ImportError`. The slow path
-            does not require numba.
-        store_ritest_statistics: bool, optional
-            Whether to store the simulated statistics of the RI procedure.
-            Defaults to False. If True, publishes the draws, the centered
-            sample statistic, and the p-value as a `RitestStatistics` value
-            in the model's `ritest_statistics` attribute, which `plot_ritest()`
-            plots.
-        level: float, optional
-            The level for the confidence interval of the randomization inference
-            p-value. Defaults to 0.95.
+            Random number generator. Defaults to `None`.
+        choose_algorithm : str, optional
+            Computation path: `"auto"` (default), `"fast"`, or `"slow"`.
+            `"auto"` uses the fast path when `numba` is installed
+            (`pip install pyfixest[numba]`) and the slow path otherwise;
+            `"fast"` without `numba` raises `ImportError`. `"randomization-t"`,
+            `fepois()` fits, and formulas where other terms or the dependent
+            variable reference `resampvar` always use the slow path.
+        store_ritest_statistics : bool, optional
+            If `True`, store the permutation draws, centered sample statistic,
+            and p-value on `fit.ritest_statistics` (`RitestStatistics`) for
+            plotting with `plot_ritest()`. Defaults to `False`.
+        level : float, optional
+            Confidence level for the confidence interval around the
+            randomization inference p-value. Defaults to `0.95`.
 
         Returns
         -------
-        A pd.Series with the regression coefficient of `resampvar` and the p-value
-        of the RI test. Additionally, reports the standard error and the confidence
-        interval of the p-value.
+        pd.Series
+            Null hypothesis (`H0`), test type, estimated coefficient on
+            `resampvar`, randomization p-value, its standard error and
+            confidence interval, and `Cluster` if `cluster` was given.
 
         Examples
         --------
         ```{python}
-
-        #| echo: true
-        #| results: asis
-        #| include: true
-
+        import numpy as np
         import pyfixest as pf
+
         data = pf.get_data()
         fit = pf.feols("Y ~ X1 + X2", data=data)
 
-        # Conduct a randomization inference test for the coefficient of X1
-        fit.ritest("X1", reps=1000)
-
-        # use randomization-t instead of randomization-c
-        fit.ritest("X1", reps=1000, type="randomization-t")
-
-        # store statistics for plotting
-        fit.ritest("X1", reps=1000, store_ritest_statistics=True)
+        fit.ritest("X1", reps=99, rng=np.random.default_rng(1))
         ```
+
+        Use randomization-t instead of randomization-c:
+
+        ```{python}
+        fit.ritest("X1", reps=99, type="randomization-t", rng=np.random.default_rng(1))
+        ```
+
+        Store the statistics for `plot_ritest()`:
+
+        ```{python}
+        fit.ritest(
+            "X1", reps=99, store_ritest_statistics=True, rng=np.random.default_rng(1)
+        )
+        fit.ritest_statistics.pvalue
+        ```
+
+        Notes
+        -----
+        Requires the retained estimation sample (`store_data=True, lean=False`).
+        Leaves the fit's stored inference unchanged; with
+        `store_ritest_statistics=True`, also saves draws on
+        `fit.ritest_statistics` for `plot_ritest()`.
+
+        See Also
+        --------
+        [fit.plot_ritest()](/reference/estimation.models.feols_.Feols.plot_ritest.qmd).
         """
         from pyfixest.estimation.post_estimation.ritest import (
             _HAS_NUMBA,
@@ -2450,19 +2613,38 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         return res
 
     def plot_ritest(self, plot_backend="lets_plot"):
-        """
-        Plot the distribution of the Randomization Inference Statistics.
+        """Plot the distribution of stored randomization inference statistics.
 
         Parameters
         ----------
         plot_backend : str, optional
-            The plotting backend to use. Defaults to "lets_plot". Alternatively,
-            "matplotlib" is available.
+            Plotting backend: `"lets_plot"` (default) or `"matplotlib"`.
 
         Returns
         -------
-        A lets_plot or matplotlib figure with the distribution of the Randomization
-        Inference Statistics.
+        None
+            Displays the density plot directly and returns `None`.
+
+        Examples
+        --------
+        ```{python}
+        import numpy as np
+        import pyfixest as pf
+
+        fit = pf.feols("Y ~ X1 + X2", pf.get_data(N=100))
+        fit.ritest("X1", reps=99, rng=np.random.default_rng(1),
+                   store_ritest_statistics=True)
+        fit.plot_ritest(plot_backend="matplotlib")
+        ```
+
+        Notes
+        -----
+        Call `ritest(..., store_ritest_statistics=True)` first; otherwise this
+        method raises `ValueError`.
+
+        See Also
+        --------
+        [fit.ritest()](/reference/estimation.models.feols_.Feols.ritest.qmd).
         """
         from pyfixest.estimation.post_estimation.ritest import _plot_ritest_pvalue
 
@@ -2486,8 +2668,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def update(
         self, X_new: np.ndarray, y_new: np.ndarray, inplace: bool = False
     ) -> np.ndarray:
-        """
-        Update coefficients for new observations using Sherman-Morrison formula.
+        """Update coefficients for new observations using Sherman-Morrison formula.
 
         Parameters
         ----------
@@ -2498,7 +2679,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             Dependent-variable values for new observations.
         inplace : bool, optional
             Must be `False`. In-place updates are unsupported because appending
-            design rows cannot reconstruct the complete fitted-result state.
+            design rows cannot reconstruct the complete fitted-model state.
 
         Returns
         -------
@@ -2508,9 +2689,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Notes
         -----
         Updates the coefficients in closed form via the Sherman-Morrison
-        identity instead of refitting on the full sample. `X_new` has to include
-        the intercept column. The returned coefficients do not mutate the fitted
-        result. Models with fixed effects are not supported.
+        identity without mutating the fitted model. Columns of `X_new` must
+        follow `fit.coef().index` order and include the intercept column. Only
+        unweighted OLS fits without fixed effects are supported, and the fit
+        must retain its demeaned data (`lean=False`).
 
         Examples
         --------

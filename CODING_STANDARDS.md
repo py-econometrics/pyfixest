@@ -95,6 +95,9 @@ Rules that ruff or ty enforce are not repeated here.
   the nearest user guide rather than adding a vignette per change.
 - Add a concise changelog entry for features, behavior or default changes, bug
   fixes, deprecations, performance changes, and new contributor tooling. Skip
-  internal refactors, guidance edits, CI tweaks, and typo fixes.
+  internal refactors, guidance edits, CI tweaks, and typo fixes. The changelog
+  describes the difference from the last release: skip a fix to something
+  that has not been released, and edit the existing entry only if the fix
+  makes it wrong.
 - Preserve stable public behavior or use an agreed deprecation path; a cleanup
   is not permission to break it.

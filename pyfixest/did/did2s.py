@@ -18,41 +18,14 @@ from pyfixest.estimation.post_estimation.fixed_effects import build_fixed_effect
 
 
 class DID2S(DID):
-    """
-    Difference-in-Differences estimation using Gardner(2021) two-step DID2S estimator.
+    r"""
+    Internal wrapper for a static two-stage difference-in-differences model.
 
-    Multiple parts of this code are direct translations of Kyle Butt's R code
-    `did2s`, published under MIT license: https://github.com/kylebutts/did2s/tree/main.
+    Parts of the implementation translate Kyle Butts' MIT-licensed R
+    `did2s` code: https://github.com/kylebutts/did2s/tree/main.
 
-    Attributes
-    ----------
-    data : pandas.DataFrame
-        The DataFrame containing all variables.
-    yname : str
-        The name of the dependent variable.
-    idname : str
-        The name of the identifier variable.
-    tname : str
-        Variable name for calendar period. Must be an integer in the format
-        YYYYMMDDHHMMSS, i.e. it must be possible to compare two dates via '>'.
-        Datetime variables are currently not accepted.
-    gname : str
-        unit-specific time of initial treatment. Must be an integer in the format
-        YYYYMMDDHHMMSS, i.e. it must be possible to compare two dates via '>'.
-        Datetime variables are currently not accepted. Never treated units
-        must have a value of 0.
-    xfml : str
-        The formula for the regressors.
-    att : str
-        Whether to estimate the pooled average treatment effect on the treated
-        (ATT) or the canonical event study design with all leads and lags / the
-        ATT for each period. Default is True.
-    cluster : str
-        The name of the cluster variable.
-    weights : Optional[str].
-        Default is None. Weights for WLS estimation. If None, all observations
-        are weighted equally. If a string, the name of the column in `data` that
-        contains the weights.
+    Use [pf.event_study()](/reference/did.estimation.event_study.qmd) or
+    [pf.did2s()](/reference/did.estimation.did2s.qmd) to fit a model.
     """
 
     def __init__(
@@ -187,7 +160,7 @@ def _did2s_estimate(
     if cluster not in data.columns:
         raise ValueError(
             f"The cluster variable {cluster} is not in the data. "
-            "Pass the name of an existing cluster column to did2s()."
+            "Pass the name of an existing cluster variable to did2s()."
         )
     if data[cluster].isna().any():
         raise NanInClusterVarError(

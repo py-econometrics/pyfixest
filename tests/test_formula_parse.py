@@ -1101,7 +1101,7 @@ class TestEdgeCases:
     )
     def test_reject_nested_multistage_formulas(self, formula):
         """An IV block cannot contain another IV block on either side."""
-        with pytest.raises(FormulaSyntaxError, match="Nested instrumental-variable"):
+        with pytest.raises(FormulaSyntaxError, match="Nested instrument blocks"):
             Formula.parse(formula)
 
     @pytest.mark.parametrize(
