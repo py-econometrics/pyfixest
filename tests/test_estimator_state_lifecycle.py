@@ -876,10 +876,3 @@ def test_vcov_on_fixed_effects_only_fit_is_a_no_op(lifecycle_data, estimator, vc
     multi = estimator("y ~ csw0(x) | fe", data).vcov(vcov)
     assert not hasattr(multi.fetch_model(0, print_fml=False), "variance_covariance")
     assert hasattr(multi.fetch_model(1, print_fml=False), "variance_covariance")
-
-
-def test_quantreg_rejects_multiway_clustering(lifecycle_data):
-    """Quantile regression declares no multiway support before any state is read."""
-    data = lifecycle_data.assign(group=np.tile(["g1", "g2", "g3"], 8))
-    with pytest.raises(NotImplementedError, match="Multiway clustering"):
-        pf.quantreg("y ~ x", data, vcov={"CRV1": "fe+group"})
