@@ -4,11 +4,13 @@
 returns the fit, as fixest users expect from `summary(fit, vcov = ...)`. It
 replaces every component that depends on the variance-covariance matrix,
 including the coefficient table, the joint Wald test where the fit has one,
-and an IV model's first stage, and it does so only after all of them are computed, so a failed update
-changes nothing (ADR 0001). Every other method returns its result and stores
-nothing on the fit. Returning a copy from `vcov()` was rejected: after
-`fit.vcov("hetero"); fit.summary()` the summary would silently report the old
-inference.
+and an IV model's first stage, and it does so only after all of them are
+computed, so a failed update changes nothing (ADR 0001). Every other method
+returns its result and stores nothing on the fit. Post-estimation operations
+that need a different variance estimator already compute it on a local refit
+(ADR 0007); this decision extends that to every method. Returning a copy from
+`vcov()` was rejected: after `fit.vcov("hetero"); fit.summary()` the summary
+would silently report the old inference.
 
 ## Consequences
 
