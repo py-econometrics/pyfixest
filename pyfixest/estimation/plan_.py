@@ -190,10 +190,7 @@ def build_all_splits(
     if not run_split:
         return [None]
     if splitvar is None:
-        raise RuntimeError(
-            "internal error: sample splitting was requested without a split "
-            "variable; please report this pyfixest bug."
-        )
+        raise RuntimeError("Sample splitting was requested without a split column.")
     all_splits: list[SampleSplit | None] = []
     if run_full:
         all_splits.append(SampleSplit(var=splitvar, value=None))
