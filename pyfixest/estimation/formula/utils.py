@@ -195,8 +195,53 @@ def _preprocess_fixest_instrumental_variable(formula: str) -> str:
     return formula
 
 
+_UNSUPPORTED_LHS_OPERATOR_PATTERN = re.compile(r"^(sw0|csw|csw0|mvsw|c)\s*\(")
+_SW_CALL_PATTERN = re.compile(r"^sw\s*\(")
+_LHS_SYNTAX_HINT = (
+    "Use `sw(Y, Y2)` for multiple dependent variables and "
+    "`I(...)` for dependent-variable arithmetic, for example `I(Y - 1)`."
+)
+_SW_TOP_LEVEL_ERROR = (
+    "`sw()` must be the entire left-hand side, with one dependent-variable "
+    "expression per argument. " + _LHS_SYNTAX_HINT
+)
+
+
+def _validate_single_dependent(dependent: str) -> None:
+    """Reject unsupported LHS operators and bare formula algebra on one dependent variable."""
+    expression = dependent.strip()
+    if match := _UNSUPPORTED_LHS_OPERATOR_PATTERN.match(expression):
+        raise FormulaSyntaxError(
+            f"`{match.group(1)}()` is not supported on the left-hand side. "
+            + _LHS_SYNTAX_HINT
+        )
+    if _SW_CALL_PATTERN.match(expression):
+        raise FormulaSyntaxError(_SW_TOP_LEVEL_ERROR)
+
+    tokens = list(tokenize(expression))
+    if not tokens or any(
+        token.kind in (Token.Kind.OPERATOR, Token.Kind.VALUE) for token in tokens
+    ):
+        raise FormulaSyntaxError(
+            f"Invalid dependent expression `{dependent}`: bare formula operators "
+            "and constant dependent variables are not supported on the left-hand side. "
+            + _LHS_SYNTAX_HINT
+        )
+    if any(
+        token.kind is Token.Kind.PYTHON
+        and _MULTIPLE_ESTIMATION_PATTERN.search(token.token)
+        for token in tokens
+    ):
+        raise FormulaSyntaxError(
+            "Stepwise operators cannot be nested inside a dependent-variable "
+            "transform. " + _LHS_SYNTAX_HINT
+        )
+
+
 def _preprocess_fixest_multiple_dependents(formula: str) -> str:
-    """Convert multiple dependent variables to multiple estimation syntax.
+    """Validate the dependent variables and convert them to multiple estimation syntax.
+
+    Each dependent-variable expression is checked for unsupported operators.
     Y + Y2 ~ X1 + X2 will be converted to sw(Y, Y2) ~ X1 + X2.
     """
     if "~" not in formula:
@@ -205,9 +250,26 @@ def _preprocess_fixest_multiple_dependents(formula: str) -> str:
             "'y ~ x | group'. See https://pyfixest.org/tutorials/formula-syntax.html#basic-syntax"
         )
     dependent, rest = re.split(r"\s*~\s*", formula, maxsplit=1)
+    expression = dependent.strip()
+    if not expression:
+        return formula
+    if _SW_CALL_PATTERN.match(expression):
+        try:
+            start, end = _get_position_of_first_parenthesis_pair(string=expression)
+        except ValueError:
+            # Unbalanced parentheses: leave the error to Formulaic's parser.
+            return formula
+        if end != len(expression) - 1:
+            raise FormulaSyntaxError(_SW_TOP_LEVEL_ERROR)
+        for argument in _str_split_by_sep(string=expression[start:end], separator=","):
+            _validate_single_dependent(argument)
+        return formula
+
     # Only a top-level `+` separates dependents: `I(Y + Y2)` is a single
     # transformed dependent, not two.
     dependents = _str_split_by_sep(dependent, separator="+")
+    for part in dependents:
+        _validate_single_dependent(part)
     if len(dependents) > 1:
         formula_old = formula
         formula = f"{_MultipleEstimationType.sw.name}({', '.join(dependents)}) ~ {rest}"

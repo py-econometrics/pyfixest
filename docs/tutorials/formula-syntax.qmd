@@ -209,6 +209,9 @@ fit_multi_dep = pf.feols("sw(Y, Y2) ~ X1 + X2", data=data)
 pf.etable(fit_multi_dep)
 ```
 
+Wrap dependent-variable arithmetic in `I(...)`, such as `I(Y - 1)` or
+`sw(Y, I(Y2 - 1))`.
+
 ### `sw()`: stepwise alternatives
 
 `y ~ x1 + sw(x2, x3)` expands to `y ~ x1 + x2` and `y ~ x1 + x3`.

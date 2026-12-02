@@ -545,6 +545,31 @@ def test_misplaced_iv_syntax_errors(estimator, fml, reason):
     )
 
 
+@pytest.mark.parametrize(
+    "dependent, reason",
+    [
+        (
+            "sw0(Y, Y2)",
+            "`sw0()` is not supported on the left-hand side. Use `sw(Y, Y2)` "
+            "for multiple dependent variables and `I(...)` for "
+            "dependent-variable arithmetic",
+        ),
+        ("Y - 1", "Invalid dependent expression"),
+        ("sw(Y, Y2 - 1)", "Invalid dependent expression"),
+        ("sw(Y, Y2) - 1", "`sw()` must be the entire left-hand side"),
+        ("sw(Y, sw(Y2, Y))", "`sw()` must be the entire left-hand side"),
+        ("log(sw(Y, Y2))", "cannot be nested"),
+    ],
+)
+def test_unsupported_dependent_syntax_errors(dependent, reason):
+    # Missing formula columns ensure rejection before any model is fitted.
+    data = pd.DataFrame({"unused": [1.0, 2.0]})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", PyfixestDeprecationWarning)
+        with pytest.raises(FormulaSyntaxError, match=re.escape(reason)):
+            feols(fml=f"{dependent} ~ X1 + [X2 ~ Z1] | f1", data=data)
+
+
 @pytest.mark.skip("Not yet implemented.")
 def test_poisson_devpar_count():
     """Check that the dependent variable is a count variable."""

@@ -210,6 +210,34 @@ expanded models are fitted.
 
 **Status:** Intentional extension for 0.70.0
 
+### Dependent-variable syntax
+
+**pyfixest:** Requires `sw()` for multiple dependent variables and explicit
+expressions such as `I(...)` for arithmetic; rejects LHS `sw0()`, `csw()`,
+`csw0()`, `mvsw()`, `c()`, and bare operators such as `Y - 1` with
+`FormulaSyntaxError`.
+
+**`fixest`:** `fixest` 0.14.0 accepts LHS `c()`, `sw0()`, `csw()`, and `csw0()`
+for separate dependent variables, `mvsw()` for combinations, and bare arithmetic
+such as `Y - 1` as one dependent variable.
+
+**Rationale:** Keeps multiple dependent variables explicit and prevents
+right-hand-side stepwise rules or formula algebra from silently changing the
+dependent variable; maintainer decision in
+[#1795](https://github.com/py-econometrics/pyfixest/issues/1795), with
+[user documentation](../explanation/compare-fixest-pyfixest.qmd#dependent-variables).
+
+**Tests:** `tests/test_errors.py::test_unsupported_dependent_syntax_errors`;
+`tests/test_formula_parse.py::TestEdgeCases::test_transformed_dependent_matches_precomputed_column`.
+Reproduction with `fixest` 0.14.0 on any data frame `d` with columns `Y`, `Y2`
+and `X1`: `feols(c(Y, Y2) ~ X1, d)`, and the same call with `sw0()`, `csw()` or
+`csw0()`, returns a `fixest_multi` with the two models `Y` and `Y2`;
+`feols(mvsw(Y, Y2) ~ X1, d)` returns the three models `Y`, `Y2` and `Y + Y2`;
+`feols(Y - 1 ~ X1, d)` returns one model with the `X1` coefficient of
+`feols(Y ~ X1, d)` and an intercept lower by 1.
+
+**Status:** Intentional; documented for 0.70.1
+
 ### Gaussian GLM inference
 
 **pyfixest:** `feglm(family="gaussian")` matches `feols()`, base R `lm`, base R

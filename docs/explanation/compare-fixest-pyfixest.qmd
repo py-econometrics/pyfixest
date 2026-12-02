@@ -47,6 +47,23 @@ Inside `I(...)`, expressions follow Python arithmetic: `**`
 means exponentiation, while `^` means bitwise XOR. Use `I(X1**2)` when
 translating R's `I(X1^2)`.
 
+### Dependent variables
+
+PyFixest requires `sw()` for multiple dependent variables and `I(...)` for
+dependent-variable arithmetic ([#1795](https://github.com/py-econometrics/pyfixest/issues/1795)):
+
+| Intent | PyFixest syntax | `fixest` 0.14.0 syntax |
+|---|---|---|
+| Separate models for `Y` and `Y2` | `sw(Y, Y2) ~ X1` | `c(Y, Y2) ~ X1`; also LHS `sw`, `sw0`, `csw`, `csw0` |
+| Models for `Y`, `Y2`, and their sum | `sw(Y, Y2, I(Y + Y2)) ~ X1` | `mvsw(Y, Y2) ~ X1` |
+| Shifted dependent variable | `I(Y - 1) ~ X1` | `Y - 1 ~ X1` |
+| Summed dependent variable | `I(Y + Y2) ~ X1` | `Y + Y2 ~ X1` |
+
+Stepwise operators other than `sw()` and bare formula operators on the
+left-hand side raise `FormulaSyntaxError`. Legacy `Y + Y2 ~ X1` still fits separate models
+with a `PyfixestDeprecationWarning`, where `fixest` fits one summed dependent
+variable.
+
 ## Setup
 
 
