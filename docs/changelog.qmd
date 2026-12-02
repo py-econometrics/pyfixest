@@ -54,6 +54,9 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `LPDID.iplot()` no longer raises `KeyError: 'Coefficient'` for a pooled ATT
+  (`lpdid(att=True)`). Its coefficient table is now indexed by `Coefficient`,
+  as the dynamic table already was.
 - Reading a statsmodels result attribute on a fitted model, such as `fit.params`,
   `fit.bse` or `fit.nobs`, still raises an `AttributeError`, and the message now
   names the pyfixest spelling, such as `fit.coef()`, `fit.se()` or
