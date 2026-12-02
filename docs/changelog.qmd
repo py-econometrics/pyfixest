@@ -130,6 +130,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   `weights` column now raises `ValueError` instead of `AssertionError`, and an
   unknown `event_study()` estimator raises `ValueError` instead of
   `NotImplementedError` ([#2041](https://github.com/py-econometrics/pyfixest/pull/2041)).
+- A fixed-effect column missing from `data` or `newdata` now raises an error
+  that names the column. `factor()` in a formula gets a hint with the pyfixest
+  spelling, and the deprecated-spelling warnings link to the formula syntax
+  guide ([#2042](https://github.com/py-econometrics/pyfixest/pull/2042)).
 - The `wald_test()` fallback warning no longer claims that `q` is non-zero
   when a non-identity `R` alone triggered the switch to chi2; it now names
   only the restriction that actually applied
