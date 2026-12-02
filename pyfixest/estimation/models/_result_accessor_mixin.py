@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
-from pyfixest.errors import EmptyVcovError
+from pyfixest.errors import EmptyVcovError, PyfixestDeprecationWarning
 from pyfixest.estimation.internals.model_state import CoefficientTable
 from pyfixest.estimation.internals.retention import require_retained
 
@@ -37,14 +37,15 @@ class TidyColumnAccessors:
 
     def coef(self) -> pd.Series:
         """
-        Estimated coefficients as a pandas Series.
+        Estimated coefficients as a pandas `Series`.
 
         Returns the `Estimate` column of `tidy()`.
 
         Returns
         -------
         pandas.Series
-            Point estimates, indexed by coefficient name.
+            Point estimates, indexed by coefficient name. On a
+            `FixestMulti`, the index has the levels `fml` and `Coefficient`.
 
         Examples
         --------
@@ -54,12 +55,17 @@ class TidyColumnAccessors:
         fit = pf.feols("Y ~ X1 + X2 | f1", pf.get_data())
         fit.coef()
         ```
+
+        See Also
+        --------
+        [fit.tidy()](/reference/estimation.models.feols_.Feols.tidy.qmd) returns the full coefficient table;
+        [fit.confint()](/reference/estimation.models.feols_.Feols.confint.qmd) returns confidence intervals.
         """
         return self.tidy()["Estimate"]
 
     def se(self) -> pd.Series:
         """
-        Coefficient standard errors as a pandas Series.
+        Coefficient standard errors as a pandas `Series`.
 
         Returns the `Std. Error` column of `tidy()`. The values depend on the
         variance estimator of the model, which can be changed via `vcov()`.
@@ -67,7 +73,8 @@ class TidyColumnAccessors:
         Returns
         -------
         pandas.Series
-            Standard errors, indexed by coefficient name.
+            Standard errors, indexed by coefficient name. On a
+            `FixestMulti`, the index has the levels `fml` and `Coefficient`.
 
         Examples
         --------
@@ -77,12 +84,17 @@ class TidyColumnAccessors:
         fit = pf.feols("Y ~ X1 + X2 | f1", pf.get_data())
         fit.se()
         ```
+
+        See Also
+        --------
+        [fit.tidy()](/reference/estimation.models.feols_.Feols.tidy.qmd) returns the full coefficient table;
+        [fit.confint()](/reference/estimation.models.feols_.Feols.confint.qmd) returns confidence intervals.
         """
         return self.tidy()["Std. Error"]
 
     def tstat(self) -> pd.Series:
         """
-        Coefficient t-statistics as a pandas Series.
+        Coefficient t-statistics as a pandas `Series`.
 
         Returns the `t value` column of `tidy()`, i.e. each estimate divided by
         its standard error.
@@ -90,7 +102,8 @@ class TidyColumnAccessors:
         Returns
         -------
         pandas.Series
-            t-statistics, indexed by coefficient name.
+            t-statistics, indexed by coefficient name. On a
+            `FixestMulti`, the index has the levels `fml` and `Coefficient`.
 
         Examples
         --------
@@ -100,12 +113,17 @@ class TidyColumnAccessors:
         fit = pf.feols("Y ~ X1 + X2 | f1", pf.get_data())
         fit.tstat()
         ```
+
+        See Also
+        --------
+        [fit.tidy()](/reference/estimation.models.feols_.Feols.tidy.qmd) returns the full coefficient table;
+        [fit.confint()](/reference/estimation.models.feols_.Feols.confint.qmd) returns confidence intervals.
         """
         return self.tidy()["t value"]
 
     def pvalue(self) -> pd.Series:
         """
-        Coefficient p-values as a pandas Series.
+        Coefficient p-values as a pandas `Series`.
 
         Returns the `Pr(>|t|)` column of `tidy()`, for the two-sided null that a
         coefficient is zero.
@@ -113,7 +131,8 @@ class TidyColumnAccessors:
         Returns
         -------
         pandas.Series
-            p-values, indexed by coefficient name.
+            p-values, indexed by coefficient name. On a
+            `FixestMulti`, the index has the levels `fml` and `Coefficient`.
 
         Examples
         --------
@@ -123,6 +142,11 @@ class TidyColumnAccessors:
         fit = pf.feols("Y ~ X1 + X2 | f1", pf.get_data())
         fit.pvalue()
         ```
+
+        See Also
+        --------
+        [fit.tidy()](/reference/estimation.models.feols_.Feols.tidy.qmd) returns the full coefficient table;
+        [fit.confint()](/reference/estimation.models.feols_.Feols.confint.qmd) returns confidence intervals.
         """
         return self.tidy()["Pr(>|t|)"]
 
@@ -130,7 +154,6 @@ class TidyColumnAccessors:
 class ResultAccessorMixin(TidyColumnAccessors):
     """Mixin providing result-accessor methods for fitted models."""
 
-    # Type declarations for attributes provided by the host class (Feols).
     variance_covariance: "VarianceCovariance"
     coeftable: CoefficientTable
     _beta_hat: np.ndarray
@@ -149,28 +172,33 @@ class ResultAccessorMixin(TidyColumnAccessors):
         self: "Feols",
         mixture_precision: float = 1.0,
     ) -> pd.Series:
-        """Compute coefficient-wise SAVI e-values.
+        """
+        Compute coefficient-wise asymptotic SAVI e-values.
 
         Parameters
         ----------
         mixture_precision : float, optional
             Positive mixture precision fixed before sequential monitoring.
-            Defaults to 1. Use `pyfixest.optimal_mixture_precision()` to
+            Defaults to 1. Use `pf.optimal_mixture_precision()` to
             minimize confidence-sequence width at a target sample size.
 
         Returns
         -------
         pd.Series
-            One e-value per coefficient.
+            One e-value for each two-sided null that a coefficient equals zero,
+            indexed by coefficient name, with `Series` name `"e_value"`.
 
         Notes
         -----
         SAVI currently supports unweighted, non-IV `feols` models without
-        absorbed fixed effects. The covariance estimator must be iid or
+        absorbed fixed effects. The variance estimator must be iid or
         heteroskedasticity robust (`hetero`, `HC1`, `HC2`, or `HC3`). Note that
         for `HC2`/`HC3`, pyfixest's default small-sample correction scales the
         variance by `n / (n - k)` while the R implementation in `avlm` does not.
-        Inference is pointwise / by coefficient.
+        Inference is coefficient-wise, without multiplicity adjustment. Fix
+        `mixture_precision` before monitoring. Values of at least `1 / alpha`
+        reject the zero-coefficient null at significance level `alpha` under
+        the asymptotic SAVI approximation (not a finite-sample bound).
 
         Examples
         --------
@@ -181,6 +209,13 @@ class ResultAccessorMixin(TidyColumnAccessors):
         fit = pf.feols("Y ~ X1 + X2", data=data, vcov="hetero")
         fit.evalue()
         ```
+
+        See Also
+        --------
+        [fit.pvalue_savi()](/reference/estimation.models.feols_.Feols.pvalue_savi.qmd) reports `min(1, 1 / evalue)`.
+        [fit.confint()](/reference/estimation.models.feols_.Feols.confint.qmd) supports `inference_type="savi"`.
+        [pf.optimal_mixture_precision()](/reference/estimation.post_estimation.savi.optimal_mixture_precision.qmd)
+        connects planning, tuning and inference in a working example.
         """
         from pyfixest.estimation.post_estimation.savi import (
             _evalue,
@@ -194,15 +229,25 @@ class ResultAccessorMixin(TidyColumnAccessors):
         self: "Feols",
         mixture_precision: float = 1.0,
     ) -> pd.Series:
-        """Compute coefficient-wise SAVI sequential p-values.
+        """
+        Compute coefficient-wise asymptotic SAVI sequential p-values.
 
-        The sequential-p-value analogue of `evalue`. See `evalue` for the
-        `mixture_precision` argument and the supported-model restrictions.
+        Returns `min(1, 1 / evalue)` for each two-sided zero-coefficient null.
+        See [fit.evalue()](/reference/estimation.models.feols_.Feols.evalue.qmd)
+        for the interpretation and supported-model restrictions.
+
+        Parameters
+        ----------
+        mixture_precision : float, optional
+            Positive mixture precision fixed before sequential monitoring.
+            Defaults to 1. Use `pf.optimal_mixture_precision()` to
+            minimize confidence-sequence width at a target sample size.
 
         Returns
         -------
         pd.Series
-            One sequential p-value per coefficient.
+            Sequential p-values indexed by coefficient name, with `Series` name
+            `"Pr(>|t|)"`. There is no adjustment across coefficients.
 
         Examples
         --------
@@ -213,6 +258,13 @@ class ResultAccessorMixin(TidyColumnAccessors):
         fit = pf.feols("Y ~ X1 + X2", data=data, vcov="HC1")
         fit.pvalue_savi()
         ```
+
+        See Also
+        --------
+        [fit.evalue()](/reference/estimation.models.feols_.Feols.evalue.qmd) returns the underlying e-values;
+        [fit.pvalue()](/reference/estimation.models.feols_.Feols.pvalue.qmd) returns ordinary fixed-sample p-values.
+        [pf.optimal_mixture_precision()](/reference/estimation.post_estimation.savi.optimal_mixture_precision.qmd)
+        shows tuning at a planned sample size.
         """
         from pyfixest.estimation.post_estimation.savi import (
             _pvalue_savi,
@@ -224,7 +276,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
 
     def get_inference(self, alpha: float = 0.05) -> None:
         """
-        Publish `coeftable`, the coefficient table of the current covariance.
+        Publish `coeftable`, the coefficient table under the current variance estimator.
 
         Parameters
         ----------
@@ -252,7 +304,6 @@ class ResultAccessorMixin(TidyColumnAccessors):
         se = np.sqrt(np.diagonal(covariance.vcov))
         tstat = beta_hat / se
         pvalue = dist.pvalue(tstat, covariance.df_t)
-        # fixest_CI_factor: beta +- q(1 - alpha / 2) * se at df_t degrees of freedom
         z_se = dist.crit_val(alpha, covariance.df_t) * se
         self.coeftable = CoefficientTable(
             estimate=beta_hat,
@@ -271,14 +322,14 @@ class ResultAccessorMixin(TidyColumnAccessors):
         """
         Tidy model outputs.
 
-        Return a tidy pd.DataFrame with the point estimates, standard errors,
-        t-statistics, and p-values.
+        Return a pandas `DataFrame` with the point estimates, standard errors,
+        t-statistics, p-values and confidence intervals.
 
         Parameters
         ----------
-        alpha: Optional[float]
-            The significance level for the confidence intervals. If None,
-            computes a 95% confidence interval (`alpha = 0.05`).
+        alpha : float, optional
+            The significance level for the confidence intervals. Defaults to
+            0.05, which gives a 95% confidence interval.
         inference_type : {"regular"}, optional
             Type of coefficient-wise inference to report. Only `"regular"` is
             currently available. Defaults to `"regular"`.
@@ -286,8 +337,10 @@ class ResultAccessorMixin(TidyColumnAccessors):
         Returns
         -------
         tidy_df : pd.DataFrame
-            A tidy pd.DataFrame containing the regression results, including point
-            estimates, standard errors, t-statistics, and p-values.
+            A data frame indexed by `Coefficient`, with the columns `Estimate`,
+            `Std. Error`, `t value`, `Pr(>|t|)` and the lower and upper
+            confidence bounds (e.g. `2.5%` and `97.5%` for `alpha=0.05`). Fits
+            estimated with `split` or `fsplit` add a `Sample` column.
 
         Examples
         --------
@@ -304,6 +357,19 @@ class ResultAccessorMixin(TidyColumnAccessors):
         ```{python}
         fit.vcov("hetero").tidy()
         ```
+
+        Notes
+        -----
+        Uses the current variance estimator and refreshes `fit.coeftable`
+        with the requested `alpha`. For simultaneous intervals or SAVI
+        confidence sequences, use `fit.confint(inference_type=...)` instead.
+
+        See Also
+        --------
+        [fit.coef()](/reference/estimation.models.feols_.Feols.coef.qmd) and
+        [fit.se()](/reference/estimation.models.feols_.Feols.se.qmd) extract individual columns.
+        [fit.vcov()](/reference/estimation.models.feols_.Feols.vcov.qmd) changes inference;
+        [pf.etable()](/reference/report.etable.qmd) compares fitted models.
         """
         inference_type = self._normalize_inference_type(inference_type)
         if inference_type == "simult":
@@ -313,7 +379,8 @@ class ResultAccessorMixin(TidyColumnAccessors):
             )
         if inference_type == "savi":
             raise NotImplementedError(
-                "inference_type='savi' is not available in tidy() yet."
+                "inference_type='savi' is not available in tidy(). "
+                "Use confint(inference_type='savi') for confidence sequences."
             )
 
         ub, lb = 1 - alpha / 2, alpha / 2
@@ -324,7 +391,8 @@ class ResultAccessorMixin(TidyColumnAccessors):
             conf_int = table.conf_int
         except EmptyVcovError:
             warnings.warn(
-                "Empty variance-covariance matrix detected",
+                "Empty variance-covariance matrix detected. This fit estimated no coefficients, "
+                "so tidy() has no coefficient inference to report.",
                 UserWarning,
                 stacklevel=_find_stack_level(),
             )
@@ -350,18 +418,18 @@ class ResultAccessorMixin(TidyColumnAccessors):
         self, inference_type: InferenceType, joint: bool = False
     ) -> InferenceType:
         """Validate `inference_type` and fold the deprecated `joint` flag into it."""
-        _validate_literal_argument(inference_type, InferenceType)
+        _validate_literal_argument(inference_type, InferenceType, name="inference_type")
 
         if joint:
             warnings.warn(
                 "joint=True is deprecated. Use inference_type='simult' instead.",
-                FutureWarning,
+                PyfixestDeprecationWarning,
                 stacklevel=3,
             )
             if inference_type not in ("regular", "simult"):
                 raise ValueError(
                     "joint=True cannot be combined with "
-                    f"inference_type={inference_type!r}."
+                    f"inference_type={inference_type!r}. Remove joint or use inference_type='simult'."
                 )
             inference_type = "simult"
 
@@ -381,88 +449,110 @@ class ResultAccessorMixin(TidyColumnAccessors):
         mixture_precision: float = 1.0,
     ) -> pd.DataFrame:
         r"""
-        Fitted model confidence intervals.
+        Compute pointwise, simultaneous or SAVI confidence intervals.
 
         Parameters
         ----------
         alpha : float, optional
             The significance level for confidence intervals. Defaults to 0.05.
-            keep: str or list of str, optional
         joint : bool, optional
             Deprecated. Use `inference_type="simult"` instead. Whether to
             compute simultaneous confidence intervals for the joint null of the
-            parameters selected by `keep` and `drop`. Defaults to False. See
+            parameters selected by `keep` and `drop`. Defaults to `False`. See
             https://www.causalml-book.org/assets/chapters/CausalML_chap_4.pdf,
             Remark 4.4.1 for details.
-        keep: str or list of str, optional
+        keep : str or list of str, optional
             The pattern for retaining coefficient names. You can pass a string (one
             pattern) or a list (multiple patterns). Default is keeping all coefficients.
-            You should use regular expressions to select coefficients.
-                "age",            # would keep all coefficients containing age
-                r"^tr",           # would keep all coefficients starting with tr
-                r"\\d$",          # would keep all coefficients ending with number
+            Patterns are regular expressions; see the Notes for examples.
             Output will be in the order of the patterns.
-        drop: str or list of str, optional
+        drop : str or list of str, optional
             The pattern for excluding coefficient names. You can pass a string (one
             pattern) or a list (multiple patterns). Syntax is the same as for `keep`.
             Default is keeping all coefficients. Parameter `keep` and `drop` can be
             used simultaneously.
-        exact_match: bool, optional
-            Whether to use exact match for `keep` and `drop`. Default is False.
-            If True, the pattern will be matched exactly to the coefficient name
+        exact_match : bool, optional
+            Whether to use exact match for `keep` and `drop`. Default is `False`.
+            If `True`, the pattern will be matched exactly to the coefficient name
             instead of using regular expressions.
         reps : int, optional
-            The number of bootstrap iterations to run for joint confidence intervals.
-            Defaults to 10_000. Only used if `joint` is True.
+            The number of simulation draws for the simultaneous confidence
+            intervals. Defaults to 10_000. Only used when
+            `inference_type="simult"`.
         seed : int, optional
-            The seed for the random number generator. Defaults to None. Only used
+            The seed for the random number generator. Defaults to `None`. Only used
             when `inference_type="simult"`.
         inference_type : {"regular", "simult", "savi"}, optional
-            Type of confidence interval to compute. "regular" returns pointwise
-            intervals; "simult" returns simultaneous (joint) intervals for the
-            coefficients selected by `keep` and `drop`; "savi" returns
+            Type of confidence interval to compute. `regular` returns pointwise
+            intervals; `simult` returns simultaneous intervals for the
+            coefficients selected by `keep` and `drop`; `savi` returns
             coefficient-wise asymptotic SAVI confidence sequences. Defaults to
-            "regular". Supersedes the deprecated `joint` argument.
-        mixture_precision: float, optional
-            Only relevant for `inference_type="savi"`. Controls the mixing weight of the
-            prior in the SAVI e-value. Larger values produce wider confidence
-            sequences early on but narrow faster as the sample grows. Defaults to 1. Use
-            `pyfixest.optimal_mixture_precision()`
-            to minimize confidence-sequence width at a target sample size.
+            `regular`. Supersedes the deprecated `joint` argument.
+        mixture_precision : float, optional
+            Positive mixture precision for `inference_type="savi"`, fixed before
+            monitoring begins. Defaults to 1. Choose it with
+            `pf.optimal_mixture_precision()` at a planned sample size;
+            do not retune it after inspecting the data.
 
         Returns
         -------
         pd.DataFrame
-            A pd.DataFrame with confidence intervals of the estimated regression model
-            for the selected coefficients.
+            Lower and upper bounds, indexed by selected coefficient name.
+            Columns are labeled by the tail probabilities, e.g. `"2.5%"` and
+            `"97.5%"` at `alpha=0.05`. Selected coefficients follow `keep`
+            pattern order; `drop` then excludes matches. Simultaneous coverage
+            is for the selected family, while SAVI is coefficient-wise.
 
         Notes
         -----
         SAVI currently supports unweighted, non-IV `feols` models without
-        absorbed fixed effects. The covariance estimator must be iid or
+        absorbed fixed effects. The variance estimator must be iid or
         heteroskedasticity robust (`hetero`, `HC1`, `HC2`, or `HC3`). With
         `HC2`/`HC3`, pyfixest's default small-sample correction scales the
         variance by `n / (n - k)`. You need to pass `ssc(k_adj=False)` to reproduce `avlm`,
         which applies no such correction.
 
+        `keep` and `drop` take regular expressions, for example:
+
+        ```python
+        "age"  # keeps all coefficients containing "age"
+
+        r"^tr"  # keeps all coefficients starting with "tr"
+        r"\d$"  # keeps all coefficients ending with a digit
+        ```
+
         Examples
         --------
         ```{python}
-        #| echo: true
-        #| results: asis
-        #| include: true
+        import pyfixest as pf
 
-        from pyfixest.utils import get_data
-        from pyfixest.estimation import feols
-
-        data = get_data()
-        fit = feols("Y ~ C(f1)", data=data)
-        fit.confint(alpha=0.10).head()
-        fit.confint(alpha=0.10, inference_type="simult", reps=9999).head()
-
-        savi_fit = feols("Y ~ X1 + X2", data=data, vcov="hetero")
-        savi_fit.confint(alpha=0.10, inference_type="savi").head()
+        data = pf.get_data()
+        fit = pf.feols("Y ~ X1 + X2", data=data, vcov="hetero")
+        fit.confint(alpha=0.10)
         ```
+
+        Simultaneous intervals for the two slopes:
+
+        ```{python}
+        fit.confint(
+            keep=["X1", "X2"], exact_match=True, inference_type="simult",
+            reps=999, seed=123,
+        )
+        ```
+
+        Asymptotic SAVI confidence sequences with a fixed mixture precision:
+
+        ```{python}
+        fit.confint(inference_type="savi", mixture_precision=1.0)
+        ```
+
+        See Also
+        --------
+        [fit.tidy()](/reference/estimation.models.feols_.Feols.tidy.qmd) returns regular inference in one table.
+        [fit.evalue()](/reference/estimation.models.feols_.Feols.evalue.qmd) and
+        [fit.pvalue_savi()](/reference/estimation.models.feols_.Feols.pvalue_savi.qmd)
+        report SAVI tests. [pf.optimal_mixture_precision()](/reference/estimation.post_estimation.savi.optimal_mixture_precision.qmd)
+        shows how to tune the confidence-sequence width before monitoring.
         """
         inference_type = self._normalize_inference_type(inference_type, joint=joint)
         if inference_type == "savi":
@@ -506,7 +596,6 @@ class ResultAccessorMixin(TidyColumnAccessors):
                 f"{(1 - alpha / 2) * 100:.1f}%": ub,
             }
         )
-        # df = pd.DataFrame({f"{alpha / 2}%": lb, f"{1-alpha / 2}%": ub})
         df.index = coefnames
 
         return df
@@ -517,12 +606,18 @@ class ResultAccessorMixin(TidyColumnAccessors):
 
         Residuals are stored and returned on the scale of the original dependent
         variable. Observation weights are applied only where an estimating
-        equation or diagnostic requires them.
+        equation or diagnostic requires them. GLM fits override this method
+        with a `type` argument that selects residuals or working residuals; see
+        [Feglm.resid()](/reference/estimation.models.feglm_.Feglm.resid.qmd).
 
         Returns
         -------
         np.ndarray
-            A np.ndarray with the residuals of the estimated regression model.
+            A one-dimensional array of length `fit.sample_info.n_rows`, in
+            estimation-sample order after all dropped rows (missing or infinite
+            values, zero weights, singletons, and GLM separation) are removed.
+            Not padded to the original input length, and not rescaled by
+            observation weights.
 
         Examples
         --------
@@ -532,6 +627,15 @@ class ResultAccessorMixin(TidyColumnAccessors):
         fit = pf.feols("Y ~ X1 + X2 | f1", pf.get_data())
         fit.resid()[:5]
         ```
+
+        Notes
+        -----
+        Residuals are unavailable with `lean=True`.
+
+        See Also
+        --------
+        [fit.predict()](/reference/estimation.models.feols_.Feols.predict.qmd) returns fitted or new-data predictions.
+        [EstimationSample](/reference/estimation.state.EstimationSample.qmd) records sample alignment.
         """
         require_retained(self, "resid", "_u_hat")
         return self._u_hat.flatten()

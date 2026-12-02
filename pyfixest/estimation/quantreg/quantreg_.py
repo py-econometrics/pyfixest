@@ -38,46 +38,52 @@ from pyfixest.utils.dev_utils import _find_stack_level
 
 
 class Quantreg(Feols):
-    """
-    Quantile regression model.
+    """Fitted quantile regression model returned by `pf.quantreg()`.
 
-    Returned by
-    [quantreg()](/reference/estimation.api.quantreg.quantreg.qmd). Fits the
-    conditional quantile of the outcome instead of the conditional mean, which
-    allows the effect of a covariate to differ across the outcome distribution.
-    Estimated via the interior point algorithm of Portnoy and Koenker (1997),
-    [Statistical Science](https://doi.org/10.1214/ss/1030037960).
+    Passing multiple quantiles returns a `FixestMulti` container instead.
+
+    Attributes
+    ----------
+    options : QuantregEstimationOptions
+        Fitted quantile, solver variant, tolerance, iteration limit, seed, and
+        shared estimation options.
+    solution : QuantregSolution
+        Solver coefficients, convergence flag, iteration index, and primal/dual
+        iterates. With `multi_method="cfm2"`, only the central quantile retains
+        a solver solution. Removed by `lean=True`.
+    fitted_values : FittedValues
+        Fitted conditional quantiles in estimation-sample order (`link` and
+        `response` are identical). Removed by `lean=True`.
 
     Examples
     --------
     ```{python}
     import pyfixest as pf
 
-    data = pf.get_data()
-
-    fit = pf.quantreg("Y ~ X1 + X2", data, quantile=0.5)
+    fit = pf.quantreg("Y ~ X1 + X2", pf.get_data(), quantile=0.5)
     fit.tidy()
     ```
 
-    Several quantiles can be estimated in one call.
-    [qplot()](/reference/report.qplot.qmd) plots the resulting coefficients.
-
     ```{python}
-    fits = pf.quantreg("Y ~ X1 + X2", data, quantile=[0.25, 0.5, 0.75])
+    fits = pf.quantreg("Y ~ X1 + X2", pf.get_data(), quantile=[0.25, 0.5, 0.75])
     pf.etable(fits)
     ```
 
-    See the [quantile regression tutorial](/tutorials/quantile-regression.qmd)
-    for details.
+    Notes
+    -----
+    Fixed effects and observation weights are unsupported. Supported variance
+    estimators are `"nid"`, `"iid"`, `"hetero"` (and its HC aliases), and
+    one-way `"CRV1"`. See [model support](/reference-guide/model-support.qmd)
+    for other operations.
 
-    Attributes
-    ----------
-    solution : QuantregSolution
-        Output of the interior point solver: coefficients, convergence flag,
-        number of iterations, and final primal and dual iterates. With
-        `multi_method="cfm2"`, the solver runs only for the central quantile;
-        the other quantiles get a single Newton step and have no solution.
-        Dropped by `lean=True`.
+    The interior-point solver follows Portnoy and Koenker (1997),
+    [Statistical Science](https://doi.org/10.1214/ss/1030037960).
+
+    See Also
+    --------
+    [pf.quantreg()](/reference/estimation.api.quantreg.quantreg.qmd),
+    [pf.qplot()](/reference/report.qplot.qmd),
+    [quantile regression tutorial](/tutorials/quantile-regression.qmd).
     """
 
     options: QuantregEstimationOptions
@@ -100,7 +106,6 @@ class Quantreg(Feols):
         anytime_valid_inference=False,
     )
 
-    # Set in get_fit().
     solution: QuantregSolution
 
     def __init__(
@@ -154,7 +159,9 @@ class Quantreg(Feols):
             self._fit = self._method_map[method]
         except KeyError as exc:
             valid = ", ".join(self._method_map)
-            raise ValueError(f"`method` must be one of {{{valid}}}") from exc
+            raise ValueError(
+                f"`method` must be one of {{{valid}}}; got {method!r}."
+            ) from exc
 
     def _describe_model(self, **kwargs: Any) -> ModelDescription:
         """Name the quantile solver and append the quantile to the model name."""
@@ -174,7 +181,7 @@ class Quantreg(Feols):
     def drop_multicol_vars(self):
         """Remove collinear regressors using the same rank check as OLS.
 
-        Quantile models do not support fixed effects, so within_data holds
+        Quantile models do not support fixed effects, so `within_data` holds
         the original response and regressor arrays without demeaning.
         """
         self._set_within_data(self._drop_multicollinear_within_data(self.within_data))
@@ -188,7 +195,9 @@ class Quantreg(Feols):
 
         if self.model_matrix.fixed_effects is not None:
             raise NotImplementedError(
-                "Fixed effects are not yet supported for Quantile Regression."
+                "Fixed effects are not yet supported for Quantile Regression. "
+                "Remove the fixed-effects part after '|' from the quantreg() "
+                "formula. See https://pyfixest.org/tutorials/quantile-regression.html"
             )
 
     def get_fit(self) -> None:
@@ -229,7 +238,6 @@ class Quantreg(Feols):
         if maxiter is None:
             maxiter = N
 
-        # compute cholesky once outside of FN loop
         _chol, _ = cho_factor(X.T @ X, lower=True, check_finite=False)
         _chol = np.atleast_2d(_chol)
         _P = solve_triangular(_chol, X.T, lower=True, check_finite=False)
@@ -250,7 +258,12 @@ class Quantreg(Feols):
 
         if not solution.has_converged:
             warnings.warn(
-                f"The Frisch-Newton Interior Point solver has not converged after {solution.iterations} iterations.",
+                f"The Frisch-Newton solver for quantile={self.options.quantile:g} "
+                "has not converged "
+                f"after {solution.iterations} iterations (tol={tol:g}, maxiter={maxiter}). "
+                "Check regressor scales. With method='fn', increase maxiter if the "
+                "solver needs more iterations. "
+                "See https://pyfixest.org/tutorials/quantile-regression.html#solvers",
                 RuntimeWarning,
                 stacklevel=_find_stack_level(),
             )
@@ -290,14 +303,12 @@ class Quantreg(Feols):
         has_converged = False
         compute_beta_init = beta_init is None
 
-        # m constant should be set by user
         m = 0.8
         n_init = int(np.ceil((k * N) ** (eta)))
         M = int(np.maximum(N, np.ceil(m * n_init)))
 
         while not has_converged:
             if compute_beta_init:
-                # get initial sample
                 idx_init = rng.choice(N, size=n_init, replace=False)
                 beta_hat_init = self.fit_qreg_fn(
                     X[idx_init, :], Y[idx_init], q=q, tol=tol, maxiter=maxiter
@@ -333,13 +344,11 @@ class Quantreg(Feols):
                     X_sub = np.concatenate([X_sub, X_pos.reshape(1, self._k)], axis=0)
                     Y_sub = np.concatenate([Y_sub, Y_pos.reshape((1, 1))], axis=0)
 
-                # solve the modified problem
                 solution = self.fit_qreg_fn(X=X_sub, Y=Y_sub, q=q)
                 beta_hat = solution.beta
 
                 r = Y.flatten() - X @ beta_hat
 
-                # count wrong predictions and get their indices
                 mis_L = JL & (r > 0)
                 mis_H = JH & (r < 0)
                 n_bad = np.sum(mis_L) + np.sum(mis_H)
@@ -349,7 +358,9 @@ class Quantreg(Feols):
                     break
                 elif n_bad > 0.1 * M:
                     warnings.warn(
-                        "Too many bad fixups. Doubling m.",
+                        f"Quantile {self.options.quantile:g} preprocessing "
+                        f"misclassified {n_bad} observations. "
+                        "Retrying with a larger initialization sample.",
                         RuntimeWarning,
                         stacklevel=_find_stack_level(),
                     )
@@ -365,7 +376,11 @@ class Quantreg(Feols):
 
         if not has_converged:
             warnings.warn(
-                "The Frisch-Newton Interior Point solver with preprocessing has not converged after 3 bad fixups.",
+                f"Quantile {self.options.quantile:g} preprocessing failed after "
+                f"{n_bad_fixups} retries. "
+                "The returned coefficients did not pass the preprocessing checks. "
+                "Check regressor scales or use method='fn' to fit without preprocessing. "
+                "See https://pyfixest.org/tutorials/quantile-regression.html#solvers",
                 RuntimeWarning,
                 stacklevel=_find_stack_level(),
             )
@@ -436,6 +451,12 @@ class Quantreg(Feols):
 
     @property
     def objective_value(self):
-        "Compute the total loss of the quantile regression model."
+        """Return the current objective value of the quantile regression model.
+
+        Currently evaluates `sum(|u| * (tau - I(u < 0)))` rather than the
+        standard quantile check loss `sum(u * (tau - I(u < 0)))`, so negative
+        residuals subtract from the total and the value can be negative.
+        Unavailable after `lean=True`.
+        """
         require_retained(self, "objective_value", "_u_hat")
         return np.sum(np.abs(self._u_hat) * (self.options.quantile - (self._u_hat < 0)))

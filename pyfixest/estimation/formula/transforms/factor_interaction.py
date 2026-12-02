@@ -24,67 +24,94 @@ def factor_interaction(
     bin: dict | None = None,
     bin2: dict | None = None,
 ) -> FactorValues:
-    """
-    Fixest-style i() operator for categorical encoding with interactions.
+    r"""
+    Encode categorical regressors and interactions with `i()` in a model formula.
+
+    Write `i(...)` inside a formula passed to `pf.feols()` or another
+    estimation function rather than calling `factor_interaction()` directly.
 
     Parameters
     ----------
     data : array-like
-        The categorical variable to encode.
+        Categorical variable to encode.
     var2 : array-like, optional
-        Optional second variable to interact with. A numeric `var2` gives
-        continuous slopes; a non-numeric `var2` is a factor. Wrap a numeric
-        `var2` in `C()`, as in `i(f, C(k))`, to treat it as a factor.
+        Optional second variable to interact with. A numeric or Boolean `var2`
+        gives continuous slopes; any other `var2` is encoded categorically.
+        Wrap a numeric or Boolean `var2` in `C()`, as in `i(f, C(k))`, to
+        encode it categorically.
     ref : Hashable, optional
-        Reference level to drop from `data`.
+        Reference level to drop from the first variable after any binning.
+        Without an explicit reference, contrast coding depends on the intercept
+        and whether an interaction is present.
     ref2 : Hashable, optional
-        Reference level to drop from a factor `var2`. Raises `ValueError` for a
-        continuous `var2`.
-    bin : dict, optional
-        Mapping of `new_level -> [old_levels]` for binning `data`.
-    bin2 : dict, optional
-        Mapping of `new_level -> [old_levels]` for binning a factor `var2`.
+        Reference level to drop from a categorical `var2`, after any binning.
         Raises `ValueError` for a continuous `var2`.
+    bin : dict, optional
+        Mapping `{new_level: [old_levels]}` combining levels in the first
+        variable. Unlisted values stay unchanged; `ref` refers to the binned
+        labels.
+    bin2 : dict, optional
+        Same binning rule for a categorical `var2`. Raises `ValueError` for a
+        continuous `var2`.
 
     Returns
     -------
     FactorValues
-        The encoded factor values, ready for use in a formulaic model matrix.
+        Encoded categorical values for Formulaic model-matrix construction.
 
     Examples
     --------
-    Implements the `i()` operator and is used by writing `i(...)` in a formula
-    rather than by calling it directly. Expands a categorical variable into
-    indicators, optionally dropping a reference level and interacting it with a
-    second variable. Commonly used for event study specifications. See the
-    [formula syntax tutorial](/tutorials/formula-syntax.qmd).
+    Create level indicators with an explicit reference level (see the
+    [formula syntax tutorial](/tutorials/formula-syntax.qmd) for event-study
+    patterns):
 
     ```{python}
     import pyfixest as pf
 
-    data = pf.get_data()
+    data = pf.get_data(seed=1234)
 
     fit = pf.feols("Y ~ i(f1, ref=0)", data)
     fit.tidy().head()
     ```
 
-    Interacting with a continuous variable gives group-specific slopes.
+    Interacting with a continuous variable gives level-specific slopes:
 
     ```{python}
     pf.feols("Y ~ i(f1, X2, ref=0)", data).tidy().head()
     ```
 
+    Categorical interactions can specify reference levels on both variables:
+
+    ```{python}
+    # C() marks the numeric column as categorical.
+    data["group"] = data["f2"] % 2
+    pf.feols("Y ~ i(X1, C(group), ref=0, ref2=0)", data).tidy()
+    ```
+
+    Bin the first variable before constructing indicators:
+
+    ```{python}
+    pf.feols("Y ~ i(X1, ref='low', bin={'low': [0, 1]})", data).tidy()
+    ```
+
     Notes
     -----
-    Naming convention (matches R fixest)::
+    Generated column names follow the pattern:
 
-        i(cyl)            -> cyl::4, cyl::6, cyl::8
-        i(cyl, ref=4)     -> cyl::6, cyl::8
-        i(cyl, wt)        -> cyl::4:wt, cyl::6:wt, cyl::8:wt
-        i(cyl, wt, ref=4) -> cyl::6:wt, cyl::8:wt
-        i(cyl, C(gear))   -> cyl::4:gear::3, ..., cyl::8:gear::5
+        i(f1)            -> f1::<level>
+        i(f1, X2)        -> f1::<level>:X2
+        i(f1, C(f2))     -> f1::<level>:f2::<level>
+
+    Passing `ref` or `ref2` drops those reference levels before estimation;
+    otherwise, the intercept and collinearity checks determine which level or
+    interaction is omitted.
+
+    See Also
+    --------
+    [pf.iplot()](/reference/report.iplot.qmd) : Plot coefficients created by `i()`.
+    [Formula syntax](/tutorials/formula-syntax.qmd) : Indicator references, interactions, and event studies.
+    [create_model_matrix()](/reference/estimation.formula.model_matrix.create_model_matrix.qmd) : Inspect materialized coefficient columns.
     """
-    # Try to get variable names from Series.name attribute
     factor_name = _get_series_name(data, default="factor")
     var2_name = _get_series_name(var2, default="var") if var2 is not None else None
 
@@ -187,9 +214,7 @@ def _encode_i(
         encoder_state=encoder_state,
         model_spec=model_spec,
     )
-    # Three options: (i) no interaction, (ii) interaction with continuous variable, (ii) factor-factor interaction
     if var2 is None:
-        # (i) No interaction: return categorical encoding of single variable
         dummies = dummies.rename(
             columns={level: f"{factor_name}::{level}" for level in dummies.columns}
         )
@@ -200,10 +225,9 @@ def _encode_i(
             # (i.e., ref is None and reduced_rank is False)
             spans_intercept=(ref is None and not reduced_rank),
             column_names=tuple(dummies.columns),
-            format="{field}",  # Use column names directly
+            format="{field}",
         )
     elif var2_is_numeric:
-        # (ii) interaction with continuous variable
         result = dummies.multiply(var2.to_numpy(dtype=np.float64), axis=0)
         result = result.rename(
             columns={
@@ -219,7 +243,6 @@ def _encode_i(
             format="{field}",
         )
     else:
-        # (iii) factor-factor interaction
         assert var2_name is not None
         dummies2 = _encode_factor(
             data=var2,
@@ -257,7 +280,7 @@ def _encode_i(
             kind="categorical",
             spans_intercept=spans_intercept and not reduced_rank,
             column_names=tuple(interacted.columns),
-            format="{field}",  # Use column names directly
+            format="{field}",
         )
 
 
@@ -284,8 +307,6 @@ def _encode_factor(
     model_spec: ModelSpec,
 ) -> pd.DataFrame:
     contrasts_state = get_or_create_contrast_state(encoder_state, str(data.name))
-    # Drop a level if: (1) model has intercept (reduced_rank=True), OR (2) ref is explicitly specified
-    # This replicates the old monkey-patched behavior: drop=reduced_rank or ref is not None
     dummies = encode_contrasts_with_state(
         data,
         ref=ref,
@@ -305,11 +326,7 @@ def _encode_factor(
 
 
 def _interact_dummies(left: np.ndarray, right: np.ndarray) -> np.ndarray:
-    # Compute all pairwise products using broadcasting
-    # arr1[:, :, None] has shape (n_rows, n_levels1, 1)
-    # arr2[:, None, :] has shape (n_rows, 1, n_levels2)
     return np.reshape(
-        # Product has shape (n_rows, n_levels1, n_levels2)
         left[:, :, None] * right[:, None, :],
         (len(left), -1),
     )
@@ -364,7 +381,8 @@ def _apply_binning(series: pd.Series, bins: dict, state: dict) -> pd.Series:
             if not old_levels:
                 raise ValueError(
                     f"The binning of i() assigns no values of the variable "
-                    f"`{series.name}` to the bin {new_level!r}."
+                    f"`{series.name}` to the bin {new_level!r}. "
+                    "Supply at least one observed level for that bin."
                 )
             for old in old_levels:
                 if old in mapping and old not in duplicated:
@@ -381,7 +399,8 @@ def _apply_binning(series: pd.Series, bins: dict, state: dict) -> pd.Series:
         if unmatched:
             raise ValueError(
                 f"The binning of i() names values that do not occur in the "
-                f"variable `{series.name}`. No match was found for {unmatched!r}."
+                f"variable `{series.name}`. No match was found for {unmatched!r}. "
+                "Correct these entries or remove levels you do not wish to bin."
             )
         state[bin_key] = mapping
     return series.replace(state[bin_key])

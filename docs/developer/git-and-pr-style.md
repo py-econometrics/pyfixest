@@ -24,6 +24,17 @@ that outcome. A pre-existing bug does not automatically become a prerequisite.
 In an invariant refactor, preserve behavior and separate newly discovered
 numerical fixes. Identify independent follow-ups; open issues when authorized.
 
+A behavior change is an input that returned a result on the parent branch and
+now raises, raised and now returns a result, or returns a different result.
+For example, `tol=float("nan")` was accepted and is now rejected. An input
+that failed before and still fails, with a clearer error, is not a behavior
+change.
+
+A PR changes only the behavior its title names. When a requested finding asks
+for both a clearer error and a fix, the fix goes in its own PR. If a new check
+also rejects inputs that used to work, narrow it so they still work and
+propose the stricter rule separately.
+
 Prefer a local simplification over a new framework, registry, or compatibility
 layer unless the latter solves a concrete problem. Conversely, do not reduce
 line count by hiding the algorithm or dropping necessary support and evidence.
@@ -85,8 +96,10 @@ often explains more than a list of files. Use a short paragraph or a few
 bullets, then the applicable parts of the repository PR template. Scale detail
 to the change; omit implementation diaries and internal workflow checklists.
 
-Include only material compatibility differences, support limits, numerical
-references, tolerance decisions, performance effects, and verification gaps.
+List every behavior change, each with one input that shows it, including
+changes that do not fit the title. Beyond that, include only material
+compatibility differences, support limits, numerical references, tolerance
+decisions, performance effects, and verification gaps.
 Link tests or longer explanations instead of copying a support matrix. Follow
 [verification reporting](testing.md#verification-reporting) for a compact check
 summary. If scope changes, rewrite the title and body around the final diff.
@@ -98,3 +111,5 @@ Use at most two short sentences unless the user asks for more: the concrete
 problem or proposed change, then the desired outcome and relevant issue/PR
 link. Omit headings, checklists, implementation plans, and background stories;
 do not move overflow into comments. Include a reproduction when requested.
+State the outcome, not the work: tests, ledger entries, and where docs go
+follow the repository policies.

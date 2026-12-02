@@ -65,7 +65,13 @@ Rules that ruff or ty enforce are not repeated here.
   values where they help diagnose the failure. For internal failures, identify
   the violated invariant and preserve the underlying exception when wrapping
   it. Link directly to a maintained documentation section when it explains
-  how to resolve the problem.
+  how to resolve the problem. If a public call can reach a check, write its
+  message for the user: refer to the arguments they pass (`ssc(k_fixef=...)`,
+  `lean`, `vcov`) rather than internal names (`fe`, "codes", "state"), and only
+  blame an option or suggest a fix after reproducing it (`lean=True`, for
+  instance, raises `MissingModelDataError` before most checks run). If no
+  public call can reach a check, treat it as an invariant and either delete it
+  or tell the user to report a pyfixest bug.
 - Guard optional imports, and raise an error naming the pip extra when the
   path that needs one is used.
 - Never mutate user input except through the documented `copy_data=False`
@@ -82,6 +88,8 @@ Rules that ruff or ty enforce are not repeated here.
   Parameters and Returns, executable `{python}` examples, root-relative `.qmd`
   links, and linked papers. New public entries need exports and quartodoc
   registration; explain how users obtain a result object.
+- State a rule once, where the decision is made. Add one sentence to the
+  nearest user guide only when it changes what users do.
 - Describe behavior plainly. "As in fixest" belongs in tests and the ledger;
   explain a difference to users only where it affects their choices. Extend
   the nearest user guide rather than adding a vignette per change.
