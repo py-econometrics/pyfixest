@@ -84,7 +84,7 @@ pf.feols("Y ~ i(f3, C(f2), ref=0, ref2=1)", data)  # f3-by-f2 dummies: f3::1.0:f
   `f3::k:X2` are differences from it. `i(f3) + i(f3, X2)` gives one slope per
   level instead.
 - `keep=` is not an `i()` argument; filter rows or merge levels with `bin=`.
-- Event studies: `i(rel_year, treated, ref=-1)` interacts relative time with
+- Event studies: `i(rel_year, treated, ref=-1)` interacts event time with
   a treatment dummy; `pf.iplot(fit)` plots the `i()` coefficients.
 
 ## Fixed effects
@@ -161,7 +161,7 @@ print(list(multi.all_fitted_models))  # 'Y ~ 1 + X1', 'Y ~ X1 | f1', ...
 pf.feols("Y ~ csw(X1, X2) + sw(Z1, Z2)", data)  # every combination: 4 models
 pf.feols("Y ~ csw(X1, X2):Z1", data)  # X1:Z1; X1:Z1 + X2:Z1 (each step grouped)
 pf.feols("Y ~ X1 + sw0(X2) | f1", data)  # one argument: with and without X2
-pf.feols("Y ~ X2 + [X1 ~ sw(Z1, Z2)]", data)  # operators work inside the IV block
+pf.feols("Y ~ X2 + [X1 ~ sw(Z1, Z2)]", data)  # operators work inside the instrument block
 pf.feols("Y ~ X1 | f1", data, split="f3")  # one model per value of f3
 pf.feols("Y ~ X1 | f1", data, fsplit="f3")  # full sample first, then each value
 ```

@@ -4,7 +4,7 @@ body-classes: docs-home
 toc: false
 ---
 
-![](figures/pyfixest-logo.png)
+![](figures/pyfixest-logo.png){fig-alt="PyFixest logo"}
 
 # PyFixest: Fast High-Dimensional Fixed Effects Regression in Python
 
@@ -176,7 +176,7 @@ For a full list of software packages and papers that have influenced PyFixest, p
 
 We thank all institutions that have funded or supported work on PyFixest!
 
-<img src="figures/aai-institute-logo.svg" width="185">
+![](figures/aai-institute-logo.svg){width=185 fig-alt="AAI Institute logo"}
 
 ## How to Cite
 

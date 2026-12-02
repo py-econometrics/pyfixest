@@ -66,9 +66,9 @@ def _check_y_binary(Y: np.ndarray) -> None:
             "The dependent variable must have two unique values. "
             "Logit and probit need both 0 and 1 in the estimation sample; "
             f"found only {Y_unique.tolist()!r}. Rows with missing values, rows "
-            "removed by `subset`, and observations dropped for separation are "
-            "excluded before this check. Confirm that the dependent variable contains "
-            "both 0 and 1 after filtering."
+            "outside the current `split` or `fsplit` sample, and rows dropped for "
+            "separation are excluded before this check. Confirm that the dependent "
+            "variable contains both 0 and 1 after filtering."
         )
     if len(Y_unique) > 2:
         raise ValueError(
