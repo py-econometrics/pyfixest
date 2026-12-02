@@ -897,6 +897,12 @@ def test_vcov_on_fixed_effects_only_fit_rejects_absent_columns(
         fit.vcov(vcov, vcov_kwargs=vcov_kwargs)
 
 
+def test_vcov_on_lean_fixed_effects_only_fit_stays_a_no_op(lifecycle_data):
+    """Without a retained estimation sample there are no columns to check."""
+    fit = pf.feols("y ~ 1 | fe", lifecycle_data, lean=True)
+    assert fit.vcov({"CRV1": "fe"}) is fit
+
+
 def test_quantreg_rejects_multiway_clustering(lifecycle_data):
     """Quantile regression declares no multiway support before any state is read."""
     data = lifecycle_data.assign(group=np.tile(["g1", "g2", "g3"], 8))
