@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from itertools import combinations
 
@@ -19,7 +19,7 @@ from pyfixest.core.nw import (
 )
 from pyfixest.errors import NanInClusterVarError
 from pyfixest.utils.dev_utils import _narwhals_to_pandas
-from pyfixest.utils.utils import DegreesOfFreedomCounts, Ssc, get_ssc
+from pyfixest.utils.utils import Ssc
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -130,55 +130,6 @@ def prepare_cluster_state(
         vcov_signs=vcov_signs,
         k_fe_nested=k_fe_nested,
         n_fe_fully_nested=n_fe_fully_nested,
-    )
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ClusterSmallSampleCorrection:
-    """Result of ``get_ssc_cluster()``.
-
-    Attributes
-    ----------
-    adj : np.ndarray
-        Small-sample factor per cluster combination, positive for odd-sized
-        combinations and negative for even-sized combinations.
-    df_k : int
-        Parameters counted by the ``k_adj`` adjustment.
-    df_t : int
-        Degrees of freedom of the t reference distribution: the smallest
-        ``G - 1`` over the dimensions.
-    """
-
-    adj: np.ndarray
-    df_k: int
-    df_t: int
-
-
-def get_ssc_cluster(
-    *,
-    prep: ClusterPrep,
-    ssc_options: Ssc,
-    dof_counts: Callable[..., DegreesOfFreedomCounts],
-) -> ClusterSmallSampleCorrection:
-    "Small-sample factors per cluster dimension, ``df_k``, and ``df_t``."
-    ssc_arr = np.zeros(prep.n_dimensions)
-    df_t_full = np.zeros(prep.n_dimensions)
-    df_k = 0
-    for x in range(prep.n_dimensions):
-        correction = get_ssc(
-            ssc_options,
-            dof_counts(
-                G=prep.G[x],
-                k_fe_nested=prep.k_fe_nested,
-                n_fe_fully_nested=prep.n_fe_fully_nested,
-            ),
-            vcov_type="CRV",
-        )
-        ssc_arr[x] = correction.adj * prep.vcov_signs[x]
-        df_k = correction.df_k
-        df_t_full[x] = correction.df_t
-    return ClusterSmallSampleCorrection(
-        adj=ssc_arr, df_k=df_k, df_t=int(np.min(df_t_full))
     )
 
 

@@ -186,9 +186,9 @@ class Feglm(Feols):
 
         return model_matrix
 
-    def _dof_counts(self, **kwargs: Any) -> DegreesOfFreedomCounts:
+    def _dof_counts(self) -> DegreesOfFreedomCounts:
         "Count only fixed effects with several levels once separation dropped rows."
-        counts = super()._dof_counts(**kwargs)
+        counts = super()._dof_counts()
         if self._n_fe_after_separation is None:
             return counts
         return replace(counts, n_fe=self._n_fe_after_separation)
