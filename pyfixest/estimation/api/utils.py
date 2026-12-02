@@ -175,7 +175,7 @@ def _estimation_input_checks(
         if column not in data.columns:
             raise ValueError(
                 f"The variable {column!r} is not in the data. "
-                "Pass an existing clustering column, for example "
+                "Pass an existing cluster variable, for example "
                 f"vcov={{{vcov.vcov_type_detail!r}: '<column>'}}."
                 + _bare_column_hint(column)
             )

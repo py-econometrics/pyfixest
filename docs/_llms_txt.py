@@ -160,6 +160,33 @@ SECTIONS = {
             "Intentional formula differences from R's fixest, and side-by-side OLS and Poisson results.",
         ),
     ],
+    "API reference: guides": [
+        (
+            "reference-guide/fitted-models",
+            "Working with fitted models",
+            "Choose an estimator, inspect a fitted model, compare models, and find common post-estimation operations.",
+        ),
+        (
+            "reference-guide/model-support",
+            "Model support for post-estimation",
+            "Live capability table and design, weight, fixed-effect, and variance-estimator restrictions.",
+        ),
+        (
+            "reference-guide/model-retention",
+            "Retaining data in fitted models",
+            "What `store_data=False` and `lean=True` remove, and which operations still work.",
+        ),
+        (
+            "reference-guide/example-data",
+            "Choose an example dataset",
+            "Simulated datasets for fixed effects, IV, panels, and event studies.",
+        ),
+        (
+            "reference-guide/errors",
+            "Errors and remedies",
+            "Common formula, inference, convergence, and retention errors and how to fix them.",
+        ),
+    ],
     "API reference: estimation": [
         (
             "reference/index",

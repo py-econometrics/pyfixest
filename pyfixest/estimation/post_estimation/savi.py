@@ -96,34 +96,67 @@ def _savi_confidence_radius(
 def optimal_mixture_precision(
     nobs: float, number_of_coefficients: float, alpha: float
 ) -> float:
-    """Compute the mixture precision that minimizes SAVI sequence width
-    at a specified sample size `nobs`.
+    """
+    Choose mixture precision for a SAVI confidence sequence at a planned sample size.
+
+    Pick the precision before looking at the data or starting sequential
+    monitoring, and reuse that same value each time you inspect the
+    accumulating sample.
 
     Parameters
     ----------
     nobs : float
-        Target number of observations.
+        Planned number of observations, strictly greater than
+        `number_of_coefficients`. Choose this before inspecting the data; do
+        not retune it after fitting.
+
     number_of_coefficients : float
-        Number of estimated coefficients, including the intercept.
+        Positive number of estimated coefficients, including the intercept.
+
     alpha : float
-        Significance level between zero and one.
+        Significance level between 0 and 1.
 
     Returns
     -------
     float
-        Mixture precision optimized for the target sample size.
+        Mixture precision optimized for the planned sample size.
 
     Examples
     --------
+    Plan a model with an intercept and two slopes, then reuse its chosen precision:
+
     ```{python}
     import pyfixest as pf
 
-    pf.optimal_mixture_precision(
-        nobs=100,
-        number_of_coefficients=3,
-        alpha=0.05,
+    precision = pf.optimal_mixture_precision(
+        nobs=1000, number_of_coefficients=3, alpha=0.05
     )
+    data = pf.get_data(seed=1234)
+    fit = pf.feols("Y ~ X1 + X2", data=data, vcov="hetero")
+    fit.confint(inference_type="savi", mixture_precision=precision)
+    fit.evalue(mixture_precision=precision)
+    fit.pvalue_savi(mixture_precision=precision)
     ```
+
+    Raises
+    ------
+    ValueError
+        If inputs are outside their valid ranges or no finite optimum exists
+        for the given `nobs`, `number_of_coefficients`, and `alpha`.
+
+    Notes
+    -----
+    SAVI supports unweighted OLS without instruments or fixed effects, using
+    `"iid"`, `"hetero"`, `"HC1"`, `"HC2"`, or `"HC3"` variance estimators.
+    SAVI confidence sequences, e-values, and sequential p-values are asymptotic
+    and hold per coefficient; they do not adjust for testing multiple
+    coefficients at once.
+
+    See Also
+    --------
+    [fit.confint()](/reference/estimation.models.feols_.Feols.confint.qmd) computes SAVI confidence sequences.
+    [fit.evalue()](/reference/estimation.models.feols_.Feols.evalue.qmd) and
+    [fit.pvalue_savi()](/reference/estimation.models.feols_.Feols.pvalue_savi.qmd) test zero-coefficient nulls.
     """
     nobs = _validate_positive_float(nobs, "nobs")
     number_of_coefficients = _validate_positive_float(

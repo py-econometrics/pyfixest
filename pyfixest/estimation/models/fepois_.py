@@ -12,56 +12,51 @@ from pyfixest.estimation.models.feglm_ import Feglm
 
 
 class Fepois(Feglm):
-    """
-    Estimate a Poisson regression model.
+    """Fitted Poisson model returned by `pf.fepois()`.
 
-    Non user-facing class to estimate a Poisson regression model via Iterated
-    Weighted Least Squares (IWLS).
-
-    Inherits from the Feglm class. Users should not directly instantiate this class,
-    but rather use the [fepois()](/reference/estimation.api.fepois.fepois.qmd) function.
-    IWLS demeaning is orchestrated by ``Feglm`` through ``DemeanCache``,
-    reusing preconditioners while projecting with each solve's current weights.
-
-    The method implements the algorithm from Stata's `ppmlhdfe` module.
+    `pf.feglm(..., family="poisson")` returns the same class. Fitted with
+    IWLS.
 
     Attributes
     ----------
-    model_matrix : ModelMatrix
-        Model matrix with the dependent variable, regressors, and other model inputs.
-    observation_weights : ObservationWeights
-        User-scale observation weights.
-    working_state : GlmWorkingState
-        Final IWLS design and working dependent variable after demeaning, plus
-        working weights, predictors, and residuals.
-    fitted_values : FittedValues
-        The linear predictor and the response mean of the final IWLS iteration.
-    sandwich : SandwichComponents
-        IWLS scores, the Hessian X' W X with the final working weights, and its inverse.
-    coefnames : list[str]
-        Names of the coefficients in the design matrix X.
     options : GlmEstimationOptions
-        The estimation options the model was built with, including the IWLS
-        `maxiter` and `tol`, the separation check, and the offset.
-    _data: pd.DataFrame
-        The data frame used in the estimation. None if arguments `lean = True` or
-        `store_data = False`.
+        Estimation options, IWLS controls, separation check, acceleration, and
+        offset expression.
+    working_state : GlmWorkingState
+        Final IWLS design, working dependent variable, working weights,
+        predictors, and residuals. Removed by `lean=True`.
+    fitted_values : FittedValues
+        Linear predictor and fitted mean in estimation-sample order. Removed by
+        `lean=True`.
+    sandwich : SandwichComponents
+        IWLS scores, weighted Hessian, and its inverse. Removed by `lean=True`.
+    fitstat : FitStatistics
+        Deviance, likelihood measures, and Pearson statistic. Null likelihood
+        and pseudo R-squared are unavailable for weighted fits.
+    convergence : bool
+        Whether IWLS converged.
 
     Examples
     --------
-    `Fepois` is returned by
-    [fepois()](/reference/estimation.api.fepois.fepois.qmd) and is not
-    constructed directly. Post-estimation methods are inherited from
-    [Feols](/reference/estimation.models.feols_.Feols.qmd).
-
     ```{python}
     import pyfixest as pf
 
-    data = pf.get_data(model="Fepois")
-    fit = pf.fepois("Y ~ X1 + X2 | f1", data)
-
+    fit = pf.fepois("Y ~ X1 + X2 | f1", pf.get_data(model="Fepois"))
     fit.tidy()
+    fit.predict(type="response")[:3]
     ```
+
+    Notes
+    -----
+    Use `fit.coef().index` for coefficient names. Supported operations are
+    listed in [model support](/reference-guide/model-support.qmd). Predictions
+    and fixed-effect estimates are on the link scale by default. Prediction
+    standard errors and prediction intervals raise `NotImplementedError`.
+
+    See Also
+    --------
+    [pf.fepois()](/reference/estimation.api.fepois.fepois.qmd),
+    [Feglm](/reference/estimation.models.feglm_.Feglm.qmd).
     """
 
     _family: ClassVar[GlmFamily] = POISSON

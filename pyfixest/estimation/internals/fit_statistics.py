@@ -11,6 +11,8 @@ from scipy.special import gammaln
 class FitStatistics:
     """Goodness-of-fit measures of a fitted model.
 
+    Access as ``fit.fitstat``.
+
     Every field is a float, and ``NaN`` marks a measure the estimator does not
     define, as R ``fixest::fitstat()`` returns ``NA``. ``FitStatistics()`` is
     the all-``NaN`` value carried by IV and quantile regression fits.

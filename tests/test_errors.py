@@ -1767,7 +1767,7 @@ def test_glm_errors():
     with pytest.raises(
         ValueError,
         match=(
-            r"found only \[1\.0\].*`subset`.*"
+            r"found only \[1\.0\].*`split` or `fsplit`.*"
             r"the dependent variable contains both 0 and 1 after filtering"
         ),
     ):

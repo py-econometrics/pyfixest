@@ -7,6 +7,14 @@ from pyfixest.estimation.models.feglm_ import Feglm
 
 
 class Feprobit(Feglm):
-    "Class for the estimation of a fixed-effects probit model."
+    """Fitted probit GLM returned by `pf.feglm(..., family="probit")`.
+
+    Inherits its methods and attributes from `Feglm`.
+
+    See Also
+    --------
+    [pf.feglm()](/reference/estimation.api.feglm.feglm.qmd),
+    [Feglm](/reference/estimation.models.feglm_.Feglm.qmd).
+    """
 
     _family: ClassVar[GlmFamily] = PROBIT
