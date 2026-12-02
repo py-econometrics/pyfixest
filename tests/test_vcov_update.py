@@ -157,11 +157,17 @@ def _assert_same_inference(updated: Any, fitted: Any) -> None:
     assert actual.G == expected.G
     assert actual.df_k == expected.df_k
     assert actual.df_t == expected.df_t
-    np.testing.assert_array_equal(actual.ssc, expected.ssc)
-    np.testing.assert_array_equal(actual.vcov, expected.vcov)
+    assert (actual.meat is None) == (expected.meat is None)
+    for name in ("ssc", "vcov", "meat"):
+        if getattr(expected, name) is not None:
+            np.testing.assert_array_equal(
+                getattr(actual, name), getattr(expected, name), err_msg=name
+            )
     for column in ("se", "tstat", "pvalue", "conf_int"):
         np.testing.assert_array_equal(
-            getattr(updated.coeftable, column), getattr(fitted.coeftable, column)
+            getattr(updated.coeftable, column),
+            getattr(fitted.coeftable, column),
+            err_msg=column,
         )
 
 
@@ -232,6 +238,7 @@ def test_hac_is_invariant_to_row_order(
         fit_shuffled.variance_covariance.vcov,
         fit.variance_covariance.vcov,
         rtol=1e-10,
+        err_msg="vcov",
     )
 
 
@@ -258,8 +265,14 @@ def test_hac_without_lags_on_an_unbalanced_panel(panel: pd.DataFrame) -> None:
 
     scores = newey_west.sandwich.scores
     np.testing.assert_allclose(
-        unadjusted_meat(newey_west), scores.T @ scores, rtol=1e-12
+        unadjusted_meat(newey_west),
+        scores.T @ scores,
+        rtol=1e-12,
+        err_msg="Newey-West meat",
     )
     np.testing.assert_allclose(
-        unadjusted_meat(driscoll_kraay), unadjusted_meat(by_period), rtol=1e-12
+        unadjusted_meat(driscoll_kraay),
+        unadjusted_meat(by_period),
+        rtol=1e-12,
+        err_msg="Driscoll-Kraay meat",
     )
