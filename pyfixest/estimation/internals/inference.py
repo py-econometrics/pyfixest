@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from itertools import compress
-from typing import Literal, cast
+from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -14,6 +14,7 @@ from numpy.typing import NDArray
 from pyfixest.estimation.internals.literals import (
     HacVcovTypeOptions,
     HeteroVcovTypeOptions,
+    IidRuleOptions,
 )
 from pyfixest.estimation.internals.model_state import (
     FixedEffectCounts,
@@ -72,7 +73,7 @@ def vcov_columns(*, spec: VcovSpec, data: pd.DataFrame) -> VcovColumns:
                 f"Clustering columns {missing!r} are absent from the model's estimation sample. "
                 "Pass existing columns to vcov() or refit with those columns included."
             )
-        return VcovColumns(clusters=data_pandas[list(spec.clustervar)].copy())
+        return VcovColumns(clusters=data_pandas[list(spec.clustervar)])
     if spec.vcov_type == "HAC":
         for option, column in (("time_id", spec.time_id), ("panel_id", spec.panel_id)):
             if column is not None and column not in data.columns:
@@ -100,16 +101,18 @@ class SandwichVcovInputs:
     design : NDArray[np.float64]
         Demeaned design, shape (N, k), not multiplied by any weights. HC2 and
         HC3 take their leverage from it.
-    iid_rule : {"residual_variance", "bread"}
+    iid_rule : IidRuleOptions
         The iid estimator: the bread times the residual variance, or the
         bread alone where the Hessian already carries the variance (GLMs).
     residuals : NDArray[np.float64]
-        Residuals of the residual-variance rule.
+        Residuals, read by the residual-variance rule only. A Gaussian GLM
+        passes its working residuals, which the identity link makes equal to
+        the residuals.
     observation_weights : NDArray[np.float64] or None
         The user's observation weights.
     frequency_weighted : bool
         Whether the observation weights are frequency weights.
-    leverage_weights : NDArray[np.float64] or None
+    normal_equation_weights : NDArray[np.float64] or None
         Row weights of the normal equations solved with `design`: the
         observation weights for OLS, the final IWLS weights for GLMs.
     response : NDArray[np.float64] or None
@@ -121,8 +124,10 @@ class SandwichVcovInputs:
         estimator supports no CRV3 inference.
     fixef_names : tuple[str, ...]
         Names of the model's fixed effects.
-    fixef_codes : pd.DataFrame or None
-        Their integer codes, one column per fixed effect.
+    fixef_codes : Callable
+        Returns their integer codes, one column per fixed effect, or ``None``
+        without fixed effects. Only clustered inference calls it: reading the
+        codes copies them.
     fixef_counts : FixedEffectCounts
         Their level counts.
     """
@@ -130,15 +135,15 @@ class SandwichVcovInputs:
     sandwich: SandwichComponents
     coefficients: NDArray[np.float64]
     design: NDArray[np.float64]
-    iid_rule: Literal["residual_variance", "bread"]
+    iid_rule: IidRuleOptions
     residuals: NDArray[np.float64]
     observation_weights: NDArray[np.float64] | None
     frequency_weighted: bool
-    leverage_weights: NDArray[np.float64] | None
+    normal_equation_weights: NDArray[np.float64] | None
     response: NDArray[np.float64] | None
     leave_cluster_out: Callable[[NDArray[np.bool_]], NDArray[np.float64]] | None
     fixef_names: tuple[str, ...]
-    fixef_codes: pd.DataFrame | None
+    fixef_codes: Callable[[], pd.DataFrame | None]
     fixef_counts: FixedEffectCounts
 
 
@@ -177,13 +182,12 @@ def compute_variance_covariance(
         # Only level intercepts can be nested in clusters; every
         # varying-slope coefficient counts.
         has_intercept = inputs.fixef_counts.has_intercept_by_fe
+        fixef_codes = inputs.fixef_codes()
         cluster = prepare_cluster_state(
             cluster_df=columns.clusters,
             ssc=ssc_options,
             fixef=tuple(compress(inputs.fixef_names, has_intercept)),
-            fe=None
-            if inputs.fixef_codes is None
-            else inputs.fixef_codes.loc[:, list(has_intercept)],
+            fe=None if fixef_codes is None else fixef_codes.loc[:, list(has_intercept)],
             n_levels_by_fe=tuple(
                 compress(inputs.fixef_counts.n_levels_by_fe, has_intercept)
             ),
@@ -192,7 +196,7 @@ def compute_variance_covariance(
             spec=spec, counts=counts, ssc_options=ssc_options, cluster=cluster
         )
         terms = [
-            _cluster_term(
+            cluster_term(
                 inputs=inputs,
                 clustid=clustid,
                 cluster_col=cluster_col,
@@ -203,9 +207,9 @@ def compute_variance_covariance(
     else:
         n_periods: int | None = None
         if spec.vcov_type == "iid":
-            term = _iid_term(inputs=inputs, N=counts.N)
+            term = iid_term(inputs=inputs, N=counts.N)
         elif spec.vcov_type == "hetero":
-            term = _hetero_term(
+            term = hetero_term(
                 inputs=inputs,
                 vcov_type_detail=cast(HeteroVcovTypeOptions, spec.vcov_type_detail),
             )
@@ -215,17 +219,20 @@ def compute_variance_covariance(
                     "HAC inference needs the time column. "
                     "Please report this pyfixest bug."
                 )
-            term = _hac_term(
+            term = hac_term(
                 inputs=inputs, spec=spec, time=columns.time, panel=columns.panel
             )
             n_periods = np.unique(np.asarray(columns.time)).shape[0]
         else:
-            raise ValueError(f"Unknown vcov type {spec.vcov_type!r}.")
+            raise ValueError(
+                f"The variance estimator family {spec.vcov_type!r} has no "
+                "sandwich estimator. Please report this pyfixest bug."
+            )
         correction = small_sample_correction(
             spec=spec, counts=counts, ssc_options=ssc_options, n_periods=n_periods
         )
         terms = [term]
-    term = combine_terms(terms, correction.adj)
+    term = combine_terms(terms=terms, ssc=correction.adj)
 
     return VarianceCovariance(
         vcov=term.vcov,
@@ -238,12 +245,14 @@ def compute_variance_covariance(
     )
 
 
-def _sandwich(*, inputs: SandwichVcovInputs, meat: np.ndarray) -> VcovTerm:
+def sandwich_term(*, inputs: SandwichVcovInputs, meat: np.ndarray) -> VcovTerm:
+    "Put `meat` between the fit's bread."
     bread = inputs.sandwich.bread
     return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
 
 
-def _iid_term(*, inputs: SandwichVcovInputs, N: int | float) -> VcovTerm:
+def iid_term(*, inputs: SandwichVcovInputs, N: int | float) -> VcovTerm:
+    "Compute the iid term by the fit's iid rule."
     bread = inputs.sandwich.bread
     if inputs.iid_rule == "bread":
         return VcovTerm(vcov=vcov_iid_glm(bread=bread), meat=None)
@@ -256,9 +265,10 @@ def _iid_term(*, inputs: SandwichVcovInputs, N: int | float) -> VcovTerm:
     return VcovTerm(vcov=vcov, meat=None)
 
 
-def _hetero_term(
+def hetero_term(
     *, inputs: SandwichVcovInputs, vcov_type_detail: HeteroVcovTypeOptions
 ) -> VcovTerm:
+    "Compute the HC1, HC2, or HC3 term."
     observation_weights = inputs.observation_weights
     meat = meat_hetero(
         sandwich=inputs.sandwich,
@@ -268,19 +278,20 @@ def _hetero_term(
             if observation_weights is not None and inputs.frequency_weighted
             else None
         ),
-        normal_equation_weights=inputs.leverage_weights,
+        normal_equation_weights=inputs.normal_equation_weights,
         vcov_type_detail=vcov_type_detail,
     )
-    return _sandwich(inputs=inputs, meat=meat)
+    return sandwich_term(inputs=inputs, meat=meat)
 
 
-def _hac_term(
+def hac_term(
     *,
     inputs: SandwichVcovInputs,
     spec: VcovSpec,
     time: pd.Series,
     panel: pd.Series | None,
 ) -> VcovTerm:
+    "Compute the Newey-West or Driscoll-Kraay term after checking the time column."
     time_id, panel_id = spec.time_id, spec.panel_id
     detail = cast(HacVcovTypeOptions, spec.vcov_type_detail)
     try:
@@ -315,10 +326,10 @@ def _hac_term(
         time_id=time_id,
         panel_id=panel_id,
     )
-    return _sandwich(inputs=inputs, meat=meat)
+    return sandwich_term(inputs=inputs, meat=meat)
 
 
-def _cluster_term(
+def cluster_term(
     *,
     inputs: SandwichVcovInputs,
     clustid: np.ndarray,
@@ -330,7 +341,7 @@ def _cluster_term(
         meat = meat_crv1(
             scores=inputs.sandwich.scores, clustid=clustid, cluster_col=cluster_col
         )
-        return _sandwich(inputs=inputs, meat=meat)
+        return sandwich_term(inputs=inputs, meat=meat)
 
     if inputs.response is not None:
         vcov = vcov_crv3_fast(

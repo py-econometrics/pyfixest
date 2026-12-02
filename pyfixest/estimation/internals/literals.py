@@ -5,6 +5,7 @@ VcovTypeOptions = Literal["iid", "hetero", "HC1", "HC2", "HC3", "NW", "DK", "nid
 VcovFamilyOptions = Literal["iid", "hetero", "HAC", "CRV", "nid"]
 HeteroVcovTypeOptions = Literal["hetero", "HC1", "HC2", "HC3"]
 HacVcovTypeOptions = Literal["NW", "DK"]
+IidRuleOptions = Literal["residual_variance", "bread"]
 WeightsTypeOptions = Literal["aweights", "fweights"]
 FixedRmOptions = Literal["singleton", "none"]
 DropStageOptions = Literal[

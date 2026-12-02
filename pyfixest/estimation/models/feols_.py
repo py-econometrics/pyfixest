@@ -806,13 +806,13 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             residuals=self._u_hat,
             observation_weights=observation_weights,
             frequency_weighted=self.options.weights_type == "fweights",
-            leverage_weights=observation_weights,
+            normal_equation_weights=observation_weights,
             response=self.within_data.response if closed_form_crv3 else None,
             leave_cluster_out=self._leave_cluster_out_coefficients
             if self.capabilities.crv3_inference
             else None,
             fixef_names=tuple(self.model.fixed_effects),
-            fixef_codes=self.model_matrix.fixed_effects,
+            fixef_codes=lambda: self.model_matrix.fixed_effects,
             fixef_counts=self.fixef_counts,
         )
 

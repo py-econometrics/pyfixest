@@ -88,7 +88,7 @@ def prepare_cluster_state(
     fe: pd.DataFrame | np.ndarray | None,
     n_levels_by_fe: tuple[int, ...],
 ) -> ClusterPrep:
-    """Build the int-factorized cluster array, G, and nested-FE counts.
+    """Build the integer cluster codes, the cluster counts, and the nested fixed-effect counts.
 
     `cluster_df` holds one column per cluster variable.
     """
@@ -258,6 +258,7 @@ def _prepare_multiway_clustering(
     Odd-sized subsets enter positively and even-sized subsets negatively.
     Factorize tuples so labels containing separators cannot collide.
     """
+    cluster_df = cluster_df.copy()
     clustervar = list(cluster_df.columns)
     vcov_signs = [1] * len(clustervar)
     for size in range(2, len(clustervar) + 1):

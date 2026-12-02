@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar
 
 import numpy as np
 import pandas as pd
@@ -15,6 +15,7 @@ from pyfixest.estimation.internals.families import GlmFamily
 from pyfixest.estimation.internals.fit_glm_ import fit_glm_irls
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import SandwichVcovInputs
+from pyfixest.estimation.internals.literals import IidRuleOptions
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
     FittedValues,
@@ -84,7 +85,7 @@ class Feglm(Feols):
 
     options: GlmEstimationOptions
     # The Hessian of a GLM already carries the variance function.
-    _iid_rule: ClassVar[Literal["residual_variance", "bread"]] = "bread"
+    _iid_rule: ClassVar[IidRuleOptions] = "bread"
     # Iterative IRLS fit: no single least-squares solve to shortcut.
     _closed_form_ols = False
     # Link, variance, deviance, and method name; each subclass declares one.
@@ -283,13 +284,13 @@ class Feglm(Feols):
             residuals=working_state.working_residuals,
             observation_weights=self.observation_weights.values,
             frequency_weighted=self.options.weights_type == "fweights",
-            leverage_weights=working_state.working_weights,
+            normal_equation_weights=working_state.working_weights,
             response=None,
             leave_cluster_out=self._leave_cluster_out_coefficients
             if self.capabilities.crv3_inference
             else None,
             fixef_names=tuple(self.model.fixed_effects),
-            fixef_codes=self.model_matrix.fixed_effects,
+            fixef_codes=lambda: self.model_matrix.fixed_effects,
             fixef_counts=self.fixef_counts,
         )
 
