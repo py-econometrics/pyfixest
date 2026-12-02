@@ -16,7 +16,7 @@ fit2 = pf.feols("Y ~ X1 + X2", data = df)
 fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 ```
 
-## Unreleased
+## PyFixest 0.70.1
 
 ### Deprecations
 
@@ -27,6 +27,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Documentation
 
+- Rewrote the docstrings of the estimation, fitted-model, post-estimation,
+  difference-in-differences, formula, reporting and error APIs, and added
+  checks for reference links and documented parameters
+  ([#2194](https://github.com/py-econometrics/pyfixest/pull/2194)).
 - Reorganized the function reference by task with an alphabetical index,
   linked shared methods to one main page, and added reference guides for
   fitted models, model support, data retention, example data, and errors
