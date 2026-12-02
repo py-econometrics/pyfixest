@@ -275,20 +275,22 @@ GLM_DEVIANCE_ATOL = 1e-7
 GLM_MAXITER = 100
 
 
+# Separated slope cells leave the weighted likelihood nearly flat in X1: the
+# coefficient moves by about 5e-5 between stopping tolerances of 1e-8 and 1e-12
+# in fixest and pyfixest alike, and the two agree to 1e-5 at 1e-10.
+GLM_STOPPING_ERROR_COEF_ATOL = {("Y ~ X1 | f1:f2[X2]", "probit", "weights"): 1e-4}
+
 GLM_FAILURE_ISSUE = "https://github.com/py-econometrics/pyfixest/issues/2001"
 # pyfixest fails where fixest converges. The test asserts each failure, so a
 # fix fails the test until its entry is removed.
 GLM_KNOWN_FAILURES = {
     ("Y ~ X1 | f1:f2[X2]", "logit"): (RuntimeError, "Step-halving failed"),
-    ("Y ~ X1 | f1:f2[X2]", "probit"): (RuntimeError, "Step-halving failed"),
     ("Y ~ X1 | f1:f2[[X2]]", "logit"): (RuntimeError, "Step-halving failed"),
-    ("Y ~ X1 | f1:f2[[X2]]", "probit"): (ValueError, "invalid solver input"),
     ("Y ~ X1 | f1:f2[[X2, Z1]]", "poisson"): (
         ValueError,
         r"weight at index \d+ must be finite",
     ),
     ("Y ~ X1 | f1:f2[[X2, Z1]]", "logit"): (RuntimeError, "Step-halving failed"),
-    ("Y ~ X1 | f1:f2[[X2, Z1]]", "probit"): (RuntimeError, "Step-halving failed"),
 }
 
 
@@ -380,7 +382,10 @@ def test_varying_slopes_glm_against_fixest(data_glm, case, family, vcov, weights
         pytest.xfail(GLM_FAILURE_ISSUE)
     fit = fit_glm()
 
-    _assert_matches_fixest(fit, fit_r, coef_atol=GLM_COEF_ATOL, se_atol=GLM_SE_ATOL)
+    coef_atol = GLM_STOPPING_ERROR_COEF_ATOL.get(
+        (case.fml, family, weights), GLM_COEF_ATOL
+    )
+    _assert_matches_fixest(fit, fit_r, coef_atol=coef_atol, se_atol=GLM_SE_ATOL)
     if family != "gaussian":
         np.testing.assert_allclose(
             fit.fitstat.deviance,

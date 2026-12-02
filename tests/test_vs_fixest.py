@@ -761,6 +761,61 @@ def test_fe_separation_at_outcome_bounds(family, separation_check, weights):
 
 
 @pytest.mark.against_r_core
+@pytest.mark.parametrize("weights", [None, "weights"])
+@pytest.mark.parametrize("fml", ["Y ~ X1 + X2", "Y ~ X1 + X2 | f1"])
+def test_probit_with_fitted_probabilities_at_machine_precision(fml, weights):
+    """Fit a probit whose linear predictor leaves the range `norm.cdf` resolves.
+
+    Nothing is separated, but `X2` moves the linear predictor past 8.13 in
+    absolute value, where the fitted probability rounds to exactly one.
+    """
+    data = pf.get_data(N=2000, seed=11).dropna().reset_index(drop=True)
+    data["Y"] = (data["Y"] > 0).astype(int)
+
+    fit = pf.feglm(
+        fml=fml,
+        data=data,
+        family="probit",
+        vcov="hetero",
+        weights=weights,
+        iwls_tol=1e-10,
+        iwls_maxiter=100,
+    )
+    reference = fixest.feglm(
+        ro.Formula(fml),
+        data=data,
+        family=stats.binomial(link="probit"),
+        vcov="hetero",
+        weights=ro.NULL if weights is None else ro.Formula(f"~{weights}"),
+        glm_tol=1e-10,
+        glm_iter=100,
+    )
+
+    assert np.abs(fit.predict(type="link")).max() > 8.13
+    np.testing.assert_allclose(
+        fit.coef(),
+        np.asarray(stats.coef(reference)),
+        rtol=0,
+        atol=1e-8,
+        err_msg="Coefficients differ from R fixest::feglm",
+    )
+    np.testing.assert_allclose(
+        fit.variance_covariance.vcov,
+        np.asarray(stats.vcov(reference)),
+        rtol=0,
+        atol=1e-8,
+        err_msg="Heteroskedastic covariance differs from R fixest::feglm",
+    )
+    np.testing.assert_allclose(
+        fit.fitstat.deviance,
+        float(np.asarray(reference.rx2("deviance"))[0]),
+        rtol=0,
+        atol=1e-8,
+        err_msg="Deviance differs from R fixest::feglm",
+    )
+
+
+@pytest.mark.against_r_core
 def test_feglm_gaussian_reference_behavior():
     """Lock in pyfixest's Gaussian-GLM compatibility decision."""
     data = pf.get_data(N=500, seed=76540251, model="Feols").dropna()

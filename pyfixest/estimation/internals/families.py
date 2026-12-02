@@ -178,11 +178,21 @@ LOGIT = GlmFamily(
     outcome_bounds=(0.0, 1.0),
 )
 
+# Beyond this linear predictor `norm.cdf` rounds to exactly 0 or 1, where the
+# deviance and the IWLS working weights are no longer finite. The bound keeps
+# the mean in [eps, 1 - eps].
+_PROBIT_ETA_BOUND = float(-norm.ppf(np.finfo(float).eps))
+
+
+def _probit_inv_link(eta: np.ndarray) -> np.ndarray:
+    return norm.cdf(np.clip(eta, -_PROBIT_ETA_BOUND, _PROBIT_ETA_BOUND))
+
+
 PROBIT = GlmFamily(
     name="probit",
     method="feglm-probit",
     link=norm.ppf,
-    inv_link=norm.cdf,
+    inv_link=_probit_inv_link,
     gprime=lambda mu: 1 / norm.pdf(norm.ppf(mu)),
     variance=lambda mu: mu * (1 - mu),
     deviance=_probit_deviance,
