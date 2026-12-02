@@ -328,23 +328,6 @@ def _plotted_intervals(fig):
     return np.array([[seg[0][1], seg[1][1]] for seg in segments])
 
 
-def test_lpdid_iplot_default_alpha_matches_tidy():
-    data = pf.get_motherhood_event_study_data(n_per_country=8, seed=2026)
-    fit = pf.lpdid(
-        data,
-        yname="log_earnings",
-        idname="unit",
-        tname="year",
-        gname="g",
-        pre_window=-3,
-        post_window=3,
-        att=False,
-    )
-    fig = fit.iplot(plot_backend="matplotlib")
-    expected = fit.tidy()[["2.5%", "97.5%"]].to_numpy(dtype=float)
-    np.testing.assert_allclose(_plotted_intervals(fig), expected, rtol=1e-12)
-
-
 def test_lpdid_iplot_alpha_matches_direct_refit():
     data = pf.get_motherhood_event_study_data(n_per_country=8, seed=2026)
     fit = pf.lpdid(
@@ -357,6 +340,11 @@ def test_lpdid_iplot_alpha_matches_direct_refit():
         post_window=3,
         att=False,
     )
+    default = fit.tidy()[["2.5%", "97.5%"]].to_numpy(dtype=float)
+    np.testing.assert_allclose(
+        _plotted_intervals(fit.iplot(plot_backend="matplotlib")), default, rtol=1e-12
+    )
+
     fig = fit.iplot(alpha=0.1, plot_backend="matplotlib")
     row = list(fit.tidy().index).index("time_to_treatment::2")
 

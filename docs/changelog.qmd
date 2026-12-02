@@ -54,6 +54,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `LPDID.iplot(alpha=...)` now draws confidence intervals at the requested
+  level, using each local projection's own critical value. Before, any
+  `alpha` other than `0.05` raised a `KeyError`
+  ([#2201](https://github.com/py-econometrics/pyfixest/issues/2201)).
 - Reading a statsmodels result attribute on a fitted model, such as `fit.params`,
   `fit.bse` or `fit.nobs`, still raises an `AttributeError`, and the message now
   names the pyfixest spelling, such as `fit.coef()`, `fit.se()` or
