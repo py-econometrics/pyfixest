@@ -108,7 +108,7 @@ def _import_torch() -> ModuleType:
 
 @dataclass(frozen=True, slots=True)
 class BaseDemeaner:
-    """
+    r"""
     Base configuration shared by all fixed-effects demeaners.
 
     Holds the settings shared by all backends, currently `fixef_maxiter`. This
@@ -119,6 +119,13 @@ class BaseDemeaner:
     [Choosing a Demeaner Backend](/how-to/demeaner-backends.qmd) for a
     comparison.
 
+    Parameters
+    ----------
+    fixef_maxiter : int, optional
+        Positive iteration limit shared by concrete demeaner backends. Defaults
+        to `10_000` here and on `MapDemeaner`; `LsmrDemeaner` defaults to
+        `1_000`.
+
     Examples
     --------
     ```{python}
@@ -126,6 +133,12 @@ class BaseDemeaner:
 
     pf.MapDemeaner(), pf.LsmrDemeaner()
     ```
+
+    See Also
+    --------
+    [MapDemeaner](/reference/demeaners.MapDemeaner.qmd) : Alternating projections configuration.
+    [LsmrDemeaner](/reference/demeaners.LsmrDemeaner.qmd) : Sparse least-squares configuration.
+    [Choosing a demeaner backend](/how-to/demeaner-backends.qmd) : Demeaner backend selection and optional dependencies.
     """
 
     fixef_maxiter: int = 10_000
@@ -137,7 +150,7 @@ class BaseDemeaner:
 
 @dataclass(frozen=True, slots=True)
 class MapDemeaner(BaseDemeaner):
-    """
+    r"""
     Method of Alternating Projections (MAP) demeaner.
 
     Projects out the fixed effects using the method of alternating
@@ -145,16 +158,32 @@ class MapDemeaner(BaseDemeaner):
     [Choosing a Demeaner Backend](/how-to/demeaner-backends.qmd) for when to use
     which backend.
 
+    Parameters
+    ----------
+    fixef_maxiter : int, optional
+        Positive maximum number of projection sweeps. Defaults to `10_000`.
+    fixef_tol : float, optional
+        Convergence tolerance, strictly between 0 and 1. Defaults to `1e-6`.
+    backend : {"rust", "numba"}, optional
+        Demeaner backend for alternating projections. Defaults to `"rust"`.
+        `"numba"` requires `pip install pyfixest[numba]`.
+
     Examples
     --------
     ```{python}
     import pyfixest as pf
 
-    data = pf.get_data()
+    data = pf.get_data(seed=1234)
 
     fit = pf.feols("Y ~ X1 | f1 + f2", data, demeaner=pf.MapDemeaner(fixef_tol=1e-08))
     fit.tidy()
     ```
+
+    See Also
+    --------
+    [LsmrDemeaner](/reference/demeaners.LsmrDemeaner.qmd) : Sparse least-squares alternative.
+    [pf.feols()](/reference/estimation.api.feols.feols.qmd) : Pass the configuration via `demeaner=`.
+    [Choosing a demeaner backend](/how-to/demeaner-backends.qmd) : Compare demeaner backends.
     """
 
     fixef_tol: float = 1e-06
@@ -186,10 +215,11 @@ class MapDemeaner(BaseDemeaner):
         weights: np.ndarray | None = None,
         cached_preconditioner: Preconditioner | None = None,
     ) -> tuple[np.ndarray, bool, Preconditioner | None]:
-        """Demean `x` by the fixed effects in `flist` via MAP.
+        r"""
+        Demean `x` by the fixed effects in `flist` via MAP.
 
         `cached_preconditioner` is accepted for interface uniformity with
-        :meth:`LsmrDemeaner.demean` and ignored: MAP does not use a
+        [LsmrDemeaner](/reference/demeaners.LsmrDemeaner.qmd) and ignored: MAP does not use a
         preconditioner, so the third return value is always `None`. MAP requires
         a group-code array and raises `TypeError` for explicit `within.Effect`
         objects.
@@ -219,75 +249,96 @@ class MapDemeaner(BaseDemeaner):
 
 @dataclass(frozen=True, slots=True)
 class LsmrDemeaner(BaseDemeaner):
-    """Sparse LSMR demeaner.
+    r"""
+    Configure sparse LSMR demeaning of fixed effects.
 
-    Solves the demeaning problem as a single sparse least squares system with
-    LSMR instead of alternating projections. See
-    [Choosing a Demeaner Backend](/how-to/demeaner-backends.qmd) for when to use
-    which backend.
+    Pass an instance via `demeaner=` to an estimation function. The default
+    `"within"` demeaner backend solves a sparse least-squares system with
+    modified LSMR and adaptive preconditioning. A single fixed effect without
+    varying slopes uses MAP instead.
+
+    Parameters
+    ----------
+    fixef_maxiter : int, optional
+        Positive maximum number of iterations. Defaults to `1_000`.
+    backend : {"within", "torch"}, optional
+        Demeaner backend. Defaults to `"within"`. `"torch"` requires
+        `pip install pyfixest[torch]`. Varying slopes such as `f1[z]` and
+        `f1[[z]]` require `"within"`.
+    precision : {"float32", "float64"}, optional
+        Floating-point precision for `"torch"` (default `"float64"`). Ignored
+        by `"within"`, which always uses `float64`. An explicit `"mps"` device
+        requires `"float32"`.
+    device : {"auto", "cpu", "mps", "cuda"}, optional
+        Device for `"torch"` (default `"auto"`, preferring CUDA, then MPS when
+        `precision="float32"`, otherwise CPU). Ignored by `"within"`, which
+        runs on CPU.
+    fixef_atol : float, optional
+        Absolute tolerance, strictly between 0 and 1 (default `1e-8`). See
+        Notes.
+    fixef_btol : float, optional
+        Relative tolerance, strictly between 0 and 1 (default `1e-8`). See
+        Notes.
+    warn_on_cpu_fallback : bool, optional
+        Validated and stored for backwards compatibility, but currently
+        ignored by the `"torch"` demeaner backend: setting this to `False` does
+        not suppress CPU-fallback warnings. Defaults to `True`.
+    preconditioner : {"auto", "adaptive", "off", "additive", "diagonal"} or Preconditioner, optional
+        Preconditioner for the LSMR solve (default `"auto"`, which chooses
+        `"adaptive"` for `"within"` and `"diagonal"` for `"torch"`). See Notes
+        for the supported options and prebuilt
+        [Preconditioner](/reference/core.demean.Preconditioner.qmd) reuse.
+    local_size : int or None, optional
+        Reorthogonalization window for `"within"` (default `None` uses the
+        solver default). A positive integer can help on ill-conditioned designs
+        at the cost of extra memory. Ignored by `"torch"`.
+
+    Notes
+    -----
+    Both demeaner backends receive `max(fixef_atol, fixef_btol)` as a single
+    stopping tolerance. It controls solver convergence rather than the error in
+    each demeaned value or derived statistic.
+
+    Preconditioner choices:
+
+    - `"auto"`: `"adaptive"` on `"within"`, `"diagonal"` on `"torch"`.
+    - `"adaptive"` (`"within"` only): starts with `"diagonal"` and escalates to
+      `"additive"` (additive Schwarz) if convergence stalls.
+    - `"additive"` / `"off"` (`"within"` only): additive Schwarz or no
+      preconditioning.
+    - `"diagonal"` (`"within"` and `"torch"`): Jacobi diagonal scaling.
+    - `Preconditioner` (`"within"` only): reuse `fit.preconditioner` from a
+      previous fit with the same fixed-effect design and observation weights
+      (raises `ValueError` on `"torch"`).
+
+    An incompatible preconditioner string warns at solve time and falls back to
+    the backend default. Single fixed-effect fits use MAP and build no
+    preconditioner. In `fepois()` and `feglm()`, IWLS reuses the initial
+    preconditioner across iterations with updated working weights (and reuses
+    the additive replacement if `"adaptive"` escalates).
 
     Examples
     --------
     ```{python}
     import pyfixest as pf
 
-    data = pf.get_data()
-
+    data = pf.get_data(seed=1234)
     fit = pf.feols("Y ~ X1 | f1 + f2", data, demeaner=pf.LsmrDemeaner())
     fit.tidy()
     ```
 
-    Notes
-    -----
-    The `within`` backend takes a single tolerance, so `fixef_atol` and
-    `fixef_btol` are collapsed to `max(fixef_atol, fixef_btol)` for that
-    backend. The `torch` backend uses both tolerances independently
-    (SciPy LSMR convention).
+    Inspect the preconditioner built for this two-way fixed-effect fit:
 
-    Both tolerances default to `1e-8`, matching `within`'s default. They
-    control solver convergence, not the error in each demeaned value or
-    derived statistic.
+    ```{python}
+    preconditioner = fit.preconditioner
+    preconditioner.config, preconditioner.nrows, preconditioner.ncols
+    ```
 
-    The `local_size` field only applies to `backend="within"`; the
-    `torch` backend ignores it.
-
-    The `precision``, `device``, and `warn_on_cpu_fallback`` fields are
-    only relevant for the `torch` backend. The `within` backend always
-    runs on CPU in float64 and ignores these fields.
-
-    `preconditioner` selects the preconditioner. Supported values:
-
-    - `"auto"` (default): selects different preconditioners for different
-      backend implementations: `"adaptive"` for `"within"`; `"diagonal"`
-      for `"torch"`.
-    - `"off"`: disables preconditioning. Supported by `"within"`; not
-      supported by `"torch"`.
-    - `"adaptive"`: starts with the diagonal preconditioner and escalates to
-      additive Schwarz only when convergence stalls. Only supported by the
-      `"within"` backend.
-    - `"additive"`: additive Schwarz preconditioner. Only supported by the
-      `"within"` backend.
-    - `"diagonal"`: diagonal (Jacobi) preconditioner. Supported by
-      `"within"` and `"torch"`.
-    - A :class:`pyfixest.Preconditioner` instance: a previously built
-      preconditioner (typically obtained via `fit.preconditioner` or
-      pickled across sessions). Only supported by `backend='within'`;
-      preconditioners are only computed and applied for two or more
-      fixed-effect factors because single-factor problems run MAP as the within algo
-      provides no benefits. Passing a preconditioner to any other backend raises `ValueError`
-      at construction time.
-
-    Varying slopes such as `f1[z]` and `f1[[z]]` require `backend="within"`.
-
-    In ``fepois`` and ``feglm``, IWLS reuses the first preconditioner while
-    solving each projection with its current working weights. If an adaptive
-    solve escalates, subsequent iterations reuse the additive replacement.
-
-    If a *string* value is incompatible with the chosen backend, a
-    `UserWarning` is emitted at solve time and the backend's default is
-    used. A `Preconditioner` paired with a non-`within` backend is
-    rejected eagerly with `ValueError` because there is no sensible
-    fallback for a prebuilt object.
+    See Also
+    --------
+    [MapDemeaner](/reference/demeaners.MapDemeaner.qmd) : Alternating projections alternative.
+    [Preconditioner](/reference/core.demean.Preconditioner.qmd) : Inspect and reuse a built preconditioner.
+    [Choosing a demeaner backend](/how-to/demeaner-backends.qmd) : Demeaner backend performance, convergence, and reuse.
     """
 
     fixef_maxiter: int = 1_000
