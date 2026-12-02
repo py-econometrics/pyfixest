@@ -321,3 +321,55 @@ def test_event_study_unsupported_estimator(data):
             gname="g",
             estimator="unsupported",  # Unsupported estimator
         )
+
+
+def _plotted_intervals(fig):
+    segments = fig.axes[0].containers[0].lines[2][0].get_segments()
+    return np.array([[seg[0][1], seg[1][1]] for seg in segments])
+
+
+def test_lpdid_iplot_default_alpha_matches_tidy():
+    data = pf.get_motherhood_event_study_data(n_per_country=8, seed=2026)
+    fit = pf.lpdid(
+        data,
+        yname="log_earnings",
+        idname="unit",
+        tname="year",
+        gname="g",
+        pre_window=-3,
+        post_window=3,
+        att=False,
+    )
+    fig = fit.iplot(plot_backend="matplotlib")
+    expected = fit.tidy()[["2.5%", "97.5%"]].to_numpy(dtype=float)
+    np.testing.assert_allclose(_plotted_intervals(fig), expected, rtol=1e-12)
+
+
+def test_lpdid_iplot_alpha_matches_direct_refit():
+    data = pf.get_motherhood_event_study_data(n_per_country=8, seed=2026)
+    fit = pf.lpdid(
+        data,
+        yname="log_earnings",
+        idname="unit",
+        tname="year",
+        gname="g",
+        pre_window=-3,
+        post_window=3,
+        att=False,
+    )
+    fig = fit.iplot(alpha=0.1, plot_backend="matplotlib")
+    row = list(fit.tidy().index).index("time_to_treatment::2")
+
+    # Refit the h = 2 local projection directly and read its 90% interval.
+    prepared = fit._data.copy()
+    by_unit = prepared.groupby("unit")
+    prepared["Dy"] = by_unit["log_earnings"].shift(-2) - prepared["log_earnings_lag"]
+    sample = (prepared["treat_diff"] == 1) | (by_unit["treat"].shift(-2) == 0)
+    refit = pf.feols(
+        "Dy ~ treat_diff | year", data=prepared[sample], vcov={"CRV1": "unit"}
+    )
+    expected = refit.tidy(alpha=0.1).loc["treat_diff", ["5.0%", "95.0%"]]
+
+    np.testing.assert_allclose(
+        _plotted_intervals(fig)[row], expected.to_numpy(dtype=float), rtol=1e-10
+    )
