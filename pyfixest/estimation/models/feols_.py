@@ -708,10 +708,29 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         spec = VcovSpec.from_user_input(vcov, vcov_kwargs)
         if self._X_is_empty:
             # Fixed-effects-only model: no coefficients, so there is no
-            # covariance to compute; estimation skips this step as well.
+            # covariance to compute; estimation skips this step as well, after
+            # rejecting cluster and HAC columns that are not in the data.
+            self._check_vcov_columns(spec)
             return self
         self._check_vcov_support(spec)
         return self._vcov_from_spec(spec)
+
+    def _check_vcov_columns(self, spec: VcovSpec) -> None:
+        """Reject cluster and HAC columns absent from a retained estimation sample."""
+        if not hasattr(self, "_data"):
+            return
+        columns = (*spec.clustervar, spec.time_id, spec.panel_id)
+        missing = [
+            column
+            for column in columns
+            if column is not None and column not in self._data.columns
+        ]
+        if missing:
+            raise ValueError(
+                f"vcov() columns {missing!r} are absent from the model's estimation "
+                "sample. Pass existing columns to vcov() or refit with those "
+                "columns included."
+            )
 
     def _check_vcov_support(self, spec: VcovSpec) -> None:
         """Reject a variance estimator this model cannot compute.

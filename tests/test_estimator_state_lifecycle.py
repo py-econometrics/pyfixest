@@ -878,6 +878,25 @@ def test_vcov_on_fixed_effects_only_fit_is_a_no_op(lifecycle_data, estimator, vc
     assert hasattr(multi.fetch_model(1, print_fml=False), "variance_covariance")
 
 
+@pytest.mark.parametrize(
+    "vcov, vcov_kwargs",
+    [
+        ({"CRV1": "absent"}, None),
+        ("NW", {"time_id": "absent", "lag": 1}),
+    ],
+)
+def test_vcov_on_fixed_effects_only_fit_rejects_absent_columns(
+    lifecycle_data, vcov, vcov_kwargs
+):
+    """The no-op still rejects columns that estimation would reject."""
+    fit = pf.feols("y ~ 1 | fe", lifecycle_data)
+    with pytest.raises(
+        ValueError,
+        match=r"vcov\(\) columns \['absent'\] are absent from the model's estimation",
+    ):
+        fit.vcov(vcov, vcov_kwargs=vcov_kwargs)
+
+
 def test_quantreg_rejects_multiway_clustering(lifecycle_data):
     """Quantile regression declares no multiway support before any state is read."""
     data = lifecycle_data.assign(group=np.tile(["g1", "g2", "g3"], 8))
