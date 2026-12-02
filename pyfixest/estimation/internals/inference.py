@@ -75,8 +75,8 @@ def small_sample_correction(
         df_k = 0
         for x in range(cluster.n_dimensions):
             correction = get_ssc(
-                ssc_options,
-                replace(
+                ssc_options=ssc_options,
+                counts=replace(
                     counts,
                     G=cluster.G[x],
                     k_fe_nested=cluster.k_fe_nested,
@@ -107,8 +107,13 @@ def small_sample_correction(
             )
         vcov_type, G = "HAC", n_periods
     else:
-        raise ValueError(f"Unknown vcov type {spec.vcov_type!r}.")
-    correction = get_ssc(ssc_options, replace(counts, G=G), vcov_type=vcov_type)
+        raise ValueError(
+            f"The variance estimator family {spec.vcov_type!r} has no small-sample "
+            "correction. Please report this pyfixest bug."
+        )
+    correction = get_ssc(
+        ssc_options=ssc_options, counts=replace(counts, G=G), vcov_type=vcov_type
+    )
     return VcovSmallSampleCorrection(
         adj=np.array([correction.adj]),
         df_k=correction.df_k,
