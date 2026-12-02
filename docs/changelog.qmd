@@ -169,11 +169,6 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   decomposition methods now show the value they received. Messages use
   consistent terms, such as "cluster variable" and "observation weights"
   ([#2166](https://github.com/py-econometrics/pyfixest/issues/2166)).
-- The error for a logit or probit dependent variable with one unique value
-  names `split` and `fsplit` instead of a `subset` argument that does not exist,
-  and the warning for a fit without coefficients no longer names `tidy()` when
-  `se()` or `pvalue()` raised it
-  ([#2213](https://github.com/py-econometrics/pyfixest/pull/2213)).
 
 ## PyFixest 0.70.0
 
