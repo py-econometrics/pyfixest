@@ -1106,6 +1106,59 @@ def test_i_bin_invalid_values(fml, match):
         feols(fml, data)
 
 
+@pytest.mark.parametrize(
+    "fml, match",
+    [
+        # fixest's "bin::n" string and a list of levels are not dicts.
+        (
+            "Y ~ i(k, bin='bin::2')",
+            r"`bin` of i\(\) must be a dict.*bin::2.*not supported",
+        ),
+        (
+            "Y ~ i(a, bin=['a1', 'a2'])",
+            r"`bin` of i\(\) must be a dict.*\['a1', 'a2'\]",
+        ),
+        (
+            "Y ~ i(a, k, bin2=['a1'])",
+            r"`bin2` of i\(\) must be a dict",
+        ),
+        # fixest accepts ref=TRUE; pyfixest takes a level of the variable.
+        ("Y ~ i(a, ref=True)", r"`ref=True` of i\(\).*not a level of `a`"),
+        # A third positional argument is fixest's ref; pyfixest wants ref=.
+        ("Y ~ i(a, X2, 'a2')", r"at most two positional arguments.*ref='a2'"),
+        # fixest's keep= is not implemented.
+        ("Y ~ i(a, keep=['a1', 'a2'])", r"does not support.*`keep`"),
+        ("Y ~ i(a, foo=1)", r"does not support the argument\(s\) `foo`"),
+        # ref2 and bin2 need a second variable.
+        ("Y ~ i(a, ref2='b2')", r"`ref2` of i\(\).*no `var2`"),
+        ("Y ~ i(a, bin2={'x': [1]})", r"`bin2` of i\(\).*no `var2`"),
+    ],
+)
+def test_i_unsupported_arguments(fml, match):
+    """Unsupported i() forms raise a ValueError that names the argument."""
+    rng = np.random.default_rng(1)
+    n = 300
+    data = pd.DataFrame(
+        {
+            "Y": rng.normal(size=n),
+            "X2": rng.normal(size=n),
+            "a": rng.choice(["a1", "a2", "a3"], n),
+            "k": rng.choice([1, 2, 3, 4, 5], n),
+        }
+    )
+    with pytest.raises(ValueError, match=match):
+        feols(fml, data)
+
+
+@pytest.mark.parametrize("ref", ["True", "False"])
+def test_i_boolean_reference_level_still_works(ref):
+    """`ref=True` stays valid when the variable has a boolean level."""
+    rng = np.random.default_rng(2)
+    data = pd.DataFrame({"Y": rng.normal(size=100), "d": rng.random(100) > 0.5})
+    fit = feols(f"Y ~ i(d, ref={ref})", data)
+    assert list(fit.coef().index) == ["Intercept", f"d::{ref != 'True'}"]
+
+
 def test_plot_error():
     df = get_data()
     fit = feols("Y ~ X1", data=df)
