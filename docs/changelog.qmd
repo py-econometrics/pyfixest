@@ -121,6 +121,11 @@ and warning messages clearer across the library and fixed several bugs from
 
 ### Bug Fixes
 
+- `quantreg(vcov="hetero")` now uses observation-level Gaussian kernel weights
+  in the heteroskedasticity-robust sandwich covariance, matching R
+  `quantreg::summary.rq(se="ker")` instead of collapsing algebraically to IID
+  standard errors
+  ([#1744](https://github.com/py-econometrics/pyfixest/issues/1744)).
 - Missing `time_id` values in time-series Newey–West inference no longer abort
   the Python process; they now raise a `ValueError` naming the column and the
   number of affected rows, while HAC errors name the `time_id` and `panel_id`
