@@ -23,46 +23,6 @@ def _check_label_keys_in_covars(label_keys: list[str], covariate_names: list[str
             )
 
 
-def _relabel_expvar(
-    varname: str, labels: dict, interaction_symbol: str, cat_template=""
-):
-    """
-    Relabel a variable name using the labels dictionary
-    Also automatically relabel interaction terms using the labels of the individual variables
-    and categorical variables using the cat_template.
-
-    Parameters
-    ----------
-    varname: str
-        The varname in the regression.
-    labels: dict
-        A dictionary to relabel the variables. The keys are the original variable names and the values the new names.
-    interaction_symbol: str
-        The symbol to use for displaying the interaction term.
-    cat_template: str
-        Template to relabel categorical variables. When empty, the function will not relabel categorical variables.
-        You can use {variable}, {value}, or {value_int} placeholders.
-        e.g. "{variable}::{value_int}" if you want to force integer format when possible.
-
-    Returns
-    -------
-    str
-        The relabeled variable
-    """
-    warnings.warn(
-        "The function `_relabel_expvar` is deprecated, please rely on the `labels` and `cat_template` arguments of `pf.etable()` instead. ",
-        DeprecationWarning,
-        stacklevel=2,
-    )
-
-    if not labels and cat_template != "" and ("C(" in varname or "[" in varname):
-        v = _rename_categorical(varname, template=cat_template, labels=labels)
-    else:
-        v = labels.get(varname, varname)
-
-    return v.replace(interaction_symbol, ":")
-
-
 def _rename_categorical(
     col_name, template="{variable}::{value}", labels: dict | None = None
 ):
@@ -90,6 +50,13 @@ def _rename_categorical(
         stacklevel=2,
     )
 
+    return _format_categorical_coefficient(col_name, template=template, labels=labels)
+
+
+def _format_categorical_coefficient(
+    col_name: str, *, template: str, labels: dict | None = None
+) -> str:
+    """Format the variable and level in a categorical coefficient name."""
     # Here two patterns are used to extract the variable and level
     # Note the second pattern matches the notation when the variable is categorical at the outset
     if col_name.startswith("C("):

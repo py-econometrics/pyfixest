@@ -44,6 +44,16 @@ def fit_multi(data):
     return feols(fml="Y + Y2 ~ i(f2, X1)", data=data)
 
 
+@pytest.mark.filterwarnings("error::DeprecationWarning")
+@pytest.mark.parametrize("plot", [pf.coefplot, pf.iplot])
+@pytest.mark.parametrize("plot_backend", ["matplotlib", "lets_plot"])
+def test_coefficient_plots_without_deprecation_warnings(fit4, plot, plot_backend):
+    if plot_backend == "lets_plot" and not _HAS_LETS_PLOT:
+        pytest.skip("lets-plot is not installed")
+
+    plot(fit4, plot_backend=plot_backend)
+
+
 @pytest.mark.extended
 @pytest.mark.parametrize(
     argnames="figsize",
