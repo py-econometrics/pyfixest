@@ -1,7 +1,9 @@
-# Feols.predict
+# fit.predict()
+
+Access as `fit.predict(...)`.
 
 ``` python
-predict(
+fit.predict(
     newdata=None,
     atol=1e-06,
     btol=1e-06,
@@ -12,32 +14,13 @@ predict(
 )
 ```
 
-Predict values of the model on new data.
+Compute fitted values or out-of-sample predictions.
 
-Return a flat np.array with predicted values of the regression model. If new fixed effect levels are introduced in `newdata`, predicted values for such observations will be set to NaN.
+Without `newdata`, returns fitted values in estimation-sample order. With `newdata`, aligns with its row order and returns `NaN` for rows with missing regressor or fixed-effect values or unseen levels. For GLMs and Poisson fits, see [Feglm.predict()](../reference/estimation.models.feglm_.Feglm.predict.llms.md).
 
-## Parameters
+## Quick example
 
-| Name | Type | Description | Default |
-|----|----|----|----|
-| newdata | DataFrameType | A narwhals compatible DataFrame (polars, pandas, duckdb, etc). If None (default), the data used for fitting the model is used. | `None` |
-| type | str | The type of prediction to be computed. Can be either “response” (default) or “link”. For linear models, both are identical. | `'link'` |
-| atol | Float | Stopping tolerance for scipy.sparse.linalg.lsqr(). See https://docs.scipy.org/doc/ scipy/reference/generated/scipy.sparse.linalg.lsqr.html | `1e-6` |
-| btol | Float | Another stopping tolerance for scipy.sparse.linalg.lsqr(). See https://docs.scipy.org/doc/ scipy/reference/generated/scipy.sparse.linalg.lsqr.html | `1e-6` |
-| type | PredictionType | The type of prediction to be made. Can be either ‘link’ or ‘response’. Defaults to ‘link’. ‘link’ and ‘response’ lead to identical results for linear models. | `'link'` |
-| se_fit | bool \| None | If True, compute prediction standard errors. Supported only for OLS models without weights or fixed effects. Defaults to False. | `False` |
-| interval | PredictionErrorOptions \| None | The type of interval to compute. Can be either ‘prediction’ or None. Prediction intervals have the same support limits as `se_fit`. | `None` |
-| alpha | float | The alpha level for the confidence interval. Defaults to 0.05. Only used if interval = “prediction” is not None. | `0.05` |
-
-## Returns
-
-| Name | Type | Description |
-|----|----|----|
-|  | Union\[np.ndarray, pd.DataFrame\] | Returns a pd.Dataframe with columns “fit”, “se_fit” and CIs if argument “interval=prediction”. Otherwise, returns a np.ndarray with the predicted values of the model or the prediction standard errors if argument “se_fit=True”. |
-
-## Examples
-
-In-sample predictions:
+Fitted values on the estimation sample:
 
 ``` python
 import pyfixest as pf
@@ -49,10 +32,34 @@ fit.predict()[:5]
 
     array([ 1.84475454, -0.17106206,  0.46970178, -0.74191438, -1.52651336])
 
-Pass `newdata` to predict out of sample. Fixed effect levels that do not appear in the estimation sample return missing values.
+## Parameters
+
+| Name | Type | Description | Default |
+|----|----|----|----|
+| newdata | DataFrameType | A Narwhals-compatible DataFrame (pandas, polars, etc.). Defaults to `None` (fitted values on the estimation sample). | `None` |
+| atol | float | Stopping tolerance for `scipy.sparse.linalg.lsqr()`. See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html | `1e-6` |
+| btol | float | Second stopping tolerance for `scipy.sparse.linalg.lsqr()`. See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html | `1e-6` |
+| type | str | Prediction scale: `"link"` (default) or `"response"`. Both are identical for linear and quantile models; for GLMs, see [Feglm.predict()](../reference/estimation.models.feglm_.Feglm.predict.llms.md). | `'link'` |
+| se_fit | bool | If `True`, return prediction standard errors instead of point predictions. Requires unweighted OLS without fixed effects (unsupported for fixed effects, weighted fits, GLMs, and quantile regression). Defaults to `False`. | `False` |
+| interval | str | `"prediction"` or `None` (default). Prediction intervals require unweighted OLS without fixed effects (unsupported for fixed effects, weighted fits, GLMs, and quantile regression). | `None` |
+| alpha | float | Significance level for prediction intervals (default `0.05`). Only used when `interval="prediction"`. | `0.05` |
+
+## Returns
+
+| Name | Type | Description |
+|----|----|----|
+|  | np.ndarray \| pd.DataFrame | With `interval="prediction"`, a `DataFrame` with columns `fit`, `se_fit`, `ci_low`, and `ci_high`. Otherwise a flat array of predictions (or prediction standard errors when `se_fit=True`). |
+
+## Examples
+
+Pass `newdata` to predict out of sample (unseen fixed-effect levels return `NaN`):
 
 ``` python
 fit.predict(newdata=data.head())
 ```
 
     array([ 1.80731416,         nan,         nan,  1.84475484, -0.17106194])
+
+## Notes
+
+IV, varying-slope, and DID2S fits do not support prediction. Retention options limit which predictions remain available; see [data retention](../reference-guide/model-retention.llms.md).

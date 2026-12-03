@@ -1,20 +1,16 @@
-# Feols.pvalue_savi
+# fit.pvalue_savi()
+
+Access as `fit.pvalue_savi(...)`.
 
 ``` python
-pvalue_savi(mixture_precision=1.0)
+fit.pvalue_savi(mixture_precision=1.0)
 ```
 
-Compute coefficient-wise SAVI sequential p-values.
+Compute coefficient-wise asymptotic SAVI sequential p-values.
 
-The sequential-p-value analogue of `evalue`. See `evalue` for the `mixture_precision` argument and the supported-model restrictions.
+Returns `min(1, 1 / evalue)` for each two-sided zero-coefficient null. See [fit.evalue()](../reference/estimation.models.feols_.Feols.evalue.llms.md) for the interpretation and supported-model restrictions.
 
-## Returns
-
-| Name | Type      | Description                             |
-|------|-----------|-----------------------------------------|
-|      | pd.Series | One sequential p-value per coefficient. |
-
-## Examples
+## Quick example
 
 ``` python
 import pyfixest as pf
@@ -28,3 +24,19 @@ fit.pvalue_savi()
     X1           1.879119e-30
     X2           4.056323e-13
     Name: Pr(>|t|), dtype: float64
+
+## Parameters
+
+| Name | Type | Description | Default |
+|----|----|----|----|
+| mixture_precision | float | Positive mixture precision fixed before sequential monitoring. Defaults to 1. Use `pf.optimal_mixture_precision()` to minimize confidence-sequence width at a target sample size. | `1.0` |
+
+## Returns
+
+| Name | Type | Description |
+|----|----|----|
+|  | pd.Series | Sequential p-values indexed by coefficient name, with `Series` name `"Pr(>|t|)"`. There is no adjustment across coefficients. |
+
+## See Also
+
+[fit.evalue()](../reference/estimation.models.feols_.Feols.evalue.llms.md) returns the underlying e-values; [fit.pvalue()](../reference/estimation.models.feols_.Feols.pvalue.llms.md) returns ordinary fixed-sample p-values. [pf.optimal_mixture_precision()](../reference/estimation.post_estimation.savi.optimal_mixture_precision.llms.md) shows tuning at a planned sample size.

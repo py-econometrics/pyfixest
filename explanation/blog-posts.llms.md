@@ -1,5 +1,7 @@
 # Case Studies & Blog Posts
 
+Blog posts, tutorials, and case studies showing how PyFixest is used in practice.
+
 A curated list of blog posts, tutorials, and case studies that show how pyfixest is used in practice. Please let us know if you have written about use cases of PyFixest =)
 
 ## Marketplace Experiments

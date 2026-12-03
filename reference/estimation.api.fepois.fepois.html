@@ -80,7 +80,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-4a0610749eeff5ab924a4729b5181608.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-739820889637912ae7e84db58e97c720.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-77229d6cf674c6a6bc24b822007b3e61.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -191,7 +191,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
         <li><hr class="dropdown-divider"></li>
         <li>
     <a class="dropdown-item" href="../skills.html">
- <span class="dropdown-text">Skills.md</span></a>
+ <span class="dropdown-text">Agent Skill</span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../llms.txt">
@@ -217,7 +217,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../reference/estimation.api.feols.feols.html">Estimation</a></li><li class="breadcrumb-item"><a href="../reference/estimation.api.fepois.fepois.html">fepois</a></li></ol></nav>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../reference/estimation.api.feols.feols.html">Estimate models</a></li><li class="breadcrumb-item"><a href="../reference/estimation.api.fepois.fepois.html">pf.fepois()</a></li></ol></nav>
         <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
     </div>
@@ -238,7 +238,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
             <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true">
- <span class="menu-text">Estimation</span></a>
+ <span class="menu-text">Estimate models</span></a>
           <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
@@ -247,54 +247,296 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/estimation.api.feols.feols.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">feols</span></a>
+ <span class="menu-text">pf.feols()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/estimation.api.fepois.fepois.html" class="sidebar-item-text sidebar-link active">
- <span class="menu-text">fepois</span></a>
+ <span class="menu-text">pf.fepois()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/estimation.api.feglm.feglm.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">feglm</span></a>
+ <span class="menu-text">pf.feglm()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/estimation.api.quantreg.quantreg.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">quantreg</span></a>
+ <span class="menu-text">pf.quantreg()</span></a>
   </div>
 </li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true">
- <span class="menu-text">Difference-in-Differences</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="false">
+ <span class="menu-text">Inspect fitted models</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
       </div>
-      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 show">  
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.tidy.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.tidy()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.coef.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.coef()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.se.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.se()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.tstat.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.tstat()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.pvalue.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.pvalue()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.resid.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.resid()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feglm_.Feglm.resid.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.resid() (Feglm)</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="false">
+ <span class="menu-text">Predict and recover fixed effects</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.predict.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.predict()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feglm_.Feglm.predict.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.predict() (Feglm)</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.fixef.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.fixef()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="false">
+ <span class="menu-text">Inference and hypothesis tests</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.confint.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.confint()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.vcov.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.vcov()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.wald_test.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.wald_test()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.wildboottest.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.wildboottest()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.ritest.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.ritest()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.plot_ritest.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.plot_ritest()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.ccv.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.ccv()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.utils.ssc.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.ssc()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.utils.get_ssc.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_ssc()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feiv_.Feiv.IV_Diag.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.IV_Diag()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.post_estimation.multcomp.bonferroni.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.bonferroni()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.post_estimation.multcomp.rwolf.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.rwolf()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.post_estimation.multcomp.wyoung.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.wyoung()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="false">
+ <span class="menu-text">Tables and plots</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/report.summary.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.summary()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/report.etable.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.etable()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/report.coefplot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.coefplot()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/report.iplot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.iplot()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/report.qplot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.qplot()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.summary.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.summary()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.etable.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.etable()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.coefplot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.coefplot()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.iplot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.iplot()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="false">
+ <span class="menu-text">Difference in differences</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth1 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/did.estimation.event_study.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">event_study</span></a>
+ <span class="menu-text">pf.event_study()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/did.estimation.did2s.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">did2s</span></a>
+ <span class="menu-text">pf.did2s()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/did.estimation.lpdid.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">lpdid</span></a>
+ <span class="menu-text">pf.lpdid()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/did.visualize.panelview.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.panelview()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -305,56 +547,161 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/did.saturated_twfe.EventStudyDesign.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">EventStudyDesign</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/did.visualize.panelview.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">panelview</span></a>
+  <a href="../reference/did.lpdid.LPDID.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">LPDID</span></a>
   </div>
 </li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true">
- <span class="menu-text">Multiple Hypothesis Testing</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="false">
+ <span class="menu-text">Decomposition</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
       </div>
-      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 show">  
+      <ul id="quarto-sidebar-section-7" class="collapse list-unstyled sidebar-section depth1 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.post_estimation.multcomp.bonferroni.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">bonferroni</span></a>
+  <a href="../reference/estimation.models.feols_.Feols.decompose.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.decompose()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.post_estimation.multcomp.rwolf.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">rwolf</span></a>
+  <a href="../reference/estimation.post_estimation.decomposition.GelbachDecomposition.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">GelbachDecomposition</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.post_estimation.multcomp.wyoung.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">wyoung</span></a>
+  <a href="../reference/estimation.post_estimation.decomposition.GelbachResults.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">GelbachResults</span></a>
   </div>
 </li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true">
- <span class="menu-text">Estimation Classes</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" role="navigation" aria-expanded="false">
+ <span class="menu-text">Sequential inference</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
       </div>
-      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth1 show">  
+      <ul id="quarto-sidebar-section-8" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.evalue.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.evalue()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.pvalue_savi.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.pvalue_savi()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.post_estimation.savi.optimal_mixture_precision.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.optimal_mixture_precision()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" role="navigation" aria-expanded="false">
+ <span class="menu-text">Computation and retention</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-9" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/demeaners.MapDemeaner.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">MapDemeaner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/demeaners.LsmrDemeaner.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">LsmrDemeaner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.update.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.update()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" role="navigation" aria-expanded="false">
+ <span class="menu-text">Example data</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-10" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.utils.get_data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_data()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.dgps.get_ivf_data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_ivf_data()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.dgps.get_bartik_data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_bartik_data()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.dgps.get_encouragement_data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_encouragement_data()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.dgps.get_twin_data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_twin_data()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.dgps.get_worker_panel.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_worker_panel()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.dgps.get_motherhood_event_study_data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_motherhood_event_study_data()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" role="navigation" aria-expanded="false">
+ <span class="menu-text">Fitted models</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-11" class="collapse list-unstyled sidebar-section depth1 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/estimation.models.feols_.Feols.html" class="sidebar-item-text sidebar-link">
@@ -363,14 +710,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.fepois_.Fepois.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Fepois</span></a>
+  <a href="../reference/estimation.models.feiv_.Feiv.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Feiv</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feiv_.Feiv.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feiv</span></a>
+  <a href="../reference/estimation.models.fepois_.Fepois.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Fepois</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -395,226 +742,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true">
- <span class="menu-text">Post-Estimation Methods</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-12" role="navigation" aria-expanded="false">
+ <span class="menu-text">Fitted state</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-12" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
       </div>
-      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth1 show">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.tidy.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.tidy</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.coef.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.coef</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.se.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.se</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.tstat.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.tstat</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.pvalue.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.pvalue</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.confint.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.confint</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.resid.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.resid</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.vcov.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.vcov</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.predict.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.predict</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.fixef.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.fixef</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.wald_test.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.wald_test</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.wildboottest.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.wildboottest</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.ritest.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.ritest</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.ccv.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.ccv</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.decompose.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.decompose</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.update.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.update</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.evalue.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.evalue</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.pvalue_savi.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.pvalue_savi</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-        <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true">
- <span class="menu-text">Summarize and Visualize</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true" aria-label="Toggle section">
-            <i class="bi bi-chevron-right ms-2"></i>
-          </a> 
-      </div>
-      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth1 show">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/report.summary.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">summary</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/report.etable.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">etable</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/report.coefplot.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">coefplot</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/report.iplot.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">iplot</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/report.qplot.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">qplot</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-        <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="true">
- <span class="menu-text">Data Sets</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="true" aria-label="Toggle section">
-            <i class="bi bi-chevron-right ms-2"></i>
-          </a> 
-      </div>
-      <ul id="quarto-sidebar-section-7" class="collapse list-unstyled sidebar-section depth1 show">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.utils.get_data.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_data</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.dgps.get_ivf_data.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_ivf_data</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.dgps.get_bartik_data.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_bartik_data</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.dgps.get_encouragement_data.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_encouragement_data</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.dgps.get_twin_data.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_twin_data</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.dgps.get_worker_panel.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_worker_panel</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.dgps.get_motherhood_event_study_data.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_motherhood_event_study_data</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-        <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" role="navigation" aria-expanded="true">
- <span class="menu-text">Fitted State</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" role="navigation" aria-expanded="true" aria-label="Toggle section">
-            <i class="bi bi-chevron-right ms-2"></i>
-          </a> 
-      </div>
-      <ul id="quarto-sidebar-section-8" class="collapse list-unstyled sidebar-section depth1 show">  
+      <ul id="quarto-sidebar-section-12" class="collapse list-unstyled sidebar-section depth1 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/estimation.state.EstimationOptions.html" class="sidebar-item-text sidebar-link">
@@ -777,109 +911,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">Capabilities</span></a>
   </div>
 </li>
-      </ul>
-  </li>
-        <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" role="navigation" aria-expanded="true">
- <span class="menu-text">Formula Parsing &amp; Model Matrix</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" role="navigation" aria-expanded="true" aria-label="Toggle section">
-            <i class="bi bi-chevron-right ms-2"></i>
-          </a> 
-      </div>
-      <ul id="quarto-sidebar-section-9" class="collapse list-unstyled sidebar-section depth1 show">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.formula.parse.Formula.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Formula</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.formula.model_matrix.create_model_matrix.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">create_model_matrix</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.formula.transforms.factor_interaction.factor_interaction.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">factor_interaction</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-        <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" role="navigation" aria-expanded="true">
- <span class="menu-text">Demeaning</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" role="navigation" aria-expanded="true" aria-label="Toggle section">
-            <i class="bi bi-chevron-right ms-2"></i>
-          </a> 
-      </div>
-      <ul id="quarto-sidebar-section-10" class="collapse list-unstyled sidebar-section depth1 show">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.demean.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">demean</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/demeaners.BaseDemeaner.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">BaseDemeaner</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/demeaners.MapDemeaner.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">MapDemeaner</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/demeaners.LsmrDemeaner.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">LsmrDemeaner</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/core.demean.Preconditioner.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Preconditioner</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-        <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" role="navigation" aria-expanded="true">
- <span class="menu-text">Misc / Utilities</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" role="navigation" aria-expanded="true" aria-label="Toggle section">
-            <i class="bi bi-chevron-right ms-2"></i>
-          </a> 
-      </div>
-      <ul id="quarto-sidebar-section-11" class="collapse list-unstyled sidebar-section depth1 show">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/core.detect_singletons.detect_singletons.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">detect_singletons</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.utils.ssc.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">ssc</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.utils.Ssc.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ssc</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.utils.get_ssc.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_ssc</span></a>
+  <a href="../reference/did.saturated_twfe.EventStudyDesign.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">EventStudyDesign</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -894,10 +929,98 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">SmallSampleCorrection</span></a>
   </div>
 </li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" role="navigation" aria-expanded="false">
+ <span class="menu-text">Advanced formula and numerical APIs</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-13" class="collapse list-unstyled sidebar-section depth1 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.post_estimation.savi.optimal_mixture_precision.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">optimal_mixture_precision</span></a>
+  <a href="../reference/estimation.formula.parse.Formula.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Formula</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.formula.model_matrix.create_model_matrix.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">create_model_matrix()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.formula.transforms.factor_interaction.factor_interaction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">i()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.demean.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">demean()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/demeaners.BaseDemeaner.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">BaseDemeaner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/core.demean.Preconditioner.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Preconditioner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/core.detect_singletons.detect_singletons.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">detect_singletons()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-14" role="navigation" aria-expanded="false">
+ <span class="menu-text">Reference guides</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-14" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-14" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference-guide/fitted-models.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Working with fitted models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference-guide/model-support.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Model support for post-estimation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference-guide/model-retention.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Retaining data in fitted models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference-guide/example-data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Choose an example dataset</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference-guide/errors.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Errors and remedies</span></a>
   </div>
 </li>
       </ul>
@@ -912,19 +1035,28 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#parameters" id="toc-parameters" class="nav-link active" data-scroll-target="#parameters">Parameters</a></li>
+  <li><a href="#quick-example" id="toc-quick-example" class="nav-link active" data-scroll-target="#quick-example">Quick example</a></li>
+  <li><a href="#parameters" id="toc-parameters" class="nav-link" data-scroll-target="#parameters">Parameters</a>
+  <ul class="collapse">
+  <li><a href="#model-and-data" id="toc-model-and-data" class="nav-link" data-scroll-target="#model-and-data">Model and data</a></li>
+  <li><a href="#inference" id="toc-inference" class="nav-link" data-scroll-target="#inference">Inference</a></li>
+  <li><a href="#multiple-estimation" id="toc-multiple-estimation" class="nav-link" data-scroll-target="#multiple-estimation">Multiple estimation</a></li>
+  <li><a href="#computation" id="toc-computation" class="nav-link" data-scroll-target="#computation">Computation</a></li>
+  <li><a href="#data-and-retention" id="toc-data-and-retention" class="nav-link" data-scroll-target="#data-and-retention">Data and retention</a></li>
+  </ul></li>
   <li><a href="#returns" id="toc-returns" class="nav-link" data-scroll-target="#returns">Returns</a></li>
   <li><a href="#notes" id="toc-notes" class="nav-link" data-scroll-target="#notes">Notes</a></li>
   <li><a href="#examples" id="toc-examples" class="nav-link" data-scroll-target="#examples">Examples</a></li>
+  <li><a href="#see-also" id="toc-see-also" class="nav-link" data-scroll-target="#see-also">See Also</a></li>
   </ul>
 </nav>
     </div>
 <!-- main -->
 <main class="content" id="quarto-document-content">
 
-<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../reference/estimation.api.feols.feols.html">Estimation</a></li><li class="breadcrumb-item"><a href="../reference/estimation.api.fepois.fepois.html">fepois</a></li></ol></nav>
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../reference/estimation.api.feols.feols.html">Estimate models</a></li><li class="breadcrumb-item"><a href="../reference/estimation.api.fepois.fepois.html">pf.fepois()</a></li></ol></nav>
 <div class="quarto-title">
-<h1 class="title">fepois</h1>
+<h1 class="title">pf.fepois()</h1>
 </div>
 
 
@@ -941,7 +1073,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </header>
 
 
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>fepois(</span>
+<p><span id="pyfixest.estimation.api.fepois.fepois"></span></p>
+<p>Access as <code>pf.fepois(...)</code> after <code>import pyfixest as pf</code>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>pf.fepois(</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    fml,</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    data,</span>
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>    vcov<span class="op">=</span><span class="va">None</span>,</span>
@@ -966,216 +1100,20 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a>    fsplit<span class="op">=</span><span class="va">None</span>,</span>
 <span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a>    accelerate<span class="op">=</span><span class="va">True</span>,</span>
 <span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Estimate Poisson regression model with fixed effects using the <code>ppmlhdfe</code> algorithm.</p>
-<section id="parameters" class="level2 doc-section doc-section-parameters">
-<h2 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters">Parameters</h2>
-<table class="caption-top table">
-<thead>
-<tr class="header">
-<th>Name</th>
-<th>Type</th>
-<th>Description</th>
-<th>Default</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>fml</td>
-<td>str</td>
-<td>A two-sided formula string using fixest formula syntax. Syntax: “Y ~ X1 + X2 | FE1 + FE2”. “|” separates left-hand side and fixed effects. Special syntax includes: - Stepwise regressions (sw, sw0) - Cumulative stepwise regression (csw, csw0) - Multiple dependent variables (Y1 + Y2 ~ X) - Interaction of variables (i(X1,X2)) - Interacted fixed effects (fe1:fe2) - Varying slopes (fe1[x], fe1[[x]]) Compatible with formula parsing via the formulaic module.</td>
-<td><em>required</em></td>
-</tr>
-<tr class="even">
-<td>data</td>
-<td>DataFrameType</td>
-<td>A pandas or polars dataframe containing the variables in the formula.</td>
-<td><em>required</em></td>
-</tr>
-<tr class="odd">
-<td>vcov</td>
-<td>Union[VcovTypeOptions, dict[str, str]]</td>
-<td>Type of variance-covariance matrix for inference. Options include “iid”, “hetero”, “HC1”, “HC2”, “HC3”, “NW” for Newey-West HAC standard errors, “DK” for Driscoll-Kraay HAC standard errors, or a dictionary for CRV1/CRV3 inference. Note that NW and DK require to pass additional keyword arguments via the <code>vcov_kwargs</code> argument. For time-series HAC, you need to pass the ‘time_id’ column. For panel-HAC, you need to add pass both ‘time_id’ and ‘panel_id’. See <code>vcov_kwargs</code> for details.</td>
-<td><code>None</code></td>
-</tr>
-<tr class="even">
-<td>vcov_kwargs</td>
-<td>Optional[dict[str, any]]</td>
-<td>Additional keyword arguments to pass to the vcov function. These keywoards include “lag” for the number of lag to use in the Newey-West (NW) and Driscoll-Kraay (DK) HAC standard errors. “time_id” for the time ID used for NW and DK standard errors, and “panel_id” for the panel identifier used for NW and DK standard errors. Currently, the the time difference between consecutive time periods is always treated as 1. More flexible time-step selection is work in progress.</td>
-<td><code>None</code></td>
-</tr>
-<tr class="odd">
-<td>weights</td>
-<td>Union[None, str], optional.</td>
-<td>Default is None. Weights for weighted Poisson regression. If None, all observations are weighted equally. If a string, the name of the column in <code>data</code> that contains the weights.</td>
-<td><code>None</code></td>
-</tr>
-<tr class="even">
-<td>weights_type</td>
-<td>WeightsTypeOptions</td>
-<td>Options include <code>aweights</code> or <code>fweights</code>. <code>aweights</code> implement analytic or precision weights, while <code>fweights</code> implement frequency weights. Frequency weights are useful for compressed count data where identical observations are aggregated. For details see this blog post: https://notstatschat.rbind.io/2020/08/04/weights-in-statistics/.</td>
-<td><code>'aweights'</code></td>
-</tr>
-<tr class="odd">
-<td>offset</td>
-<td>str | None</td>
-<td>Default is None. Formulaic expression that evaluates to one numeric column in <code>data</code>. The offset is added to the linear predictor with its coefficient fixed at 1. This is useful for modeling rates when exposure differs across observations, e.g.&nbsp;<code>offset="log(population)"</code>.</td>
-<td><code>None</code></td>
-</tr>
-<tr class="even">
-<td>ssc</td>
-<td>str</td>
-<td>A ssc object specifying the small sample correction for inference.</td>
-<td><code>None</code></td>
-</tr>
-<tr class="odd">
-<td>fixef_rm</td>
-<td>FixedRmOptions</td>
-<td>Specifies whether to drop singleton fixed effects. Can be equal to “singletons” (default) or “none”. “singletons” will drop singleton fixed effects. This will not impact point estimates but it will impact standard errors.</td>
-<td><code>'singleton'</code></td>
-</tr>
-<tr class="even">
-<td>iwls_tol</td>
-<td>Optional[float]</td>
-<td>Tolerance for IWLS convergence, by default 1e-08.</td>
-<td><code>1e-08</code></td>
-</tr>
-<tr class="odd">
-<td>iwls_maxiter</td>
-<td>Optional[float]</td>
-<td>Maximum number of iterations for IWLS convergence, by default 25.</td>
-<td><code>25</code></td>
-</tr>
-<tr class="even">
-<td>collin_tol</td>
-<td>float</td>
-<td>Tolerance for collinearity check, by default 1e-10.</td>
-<td><code>1e-09</code></td>
-</tr>
-<tr class="odd">
-<td>separation_check</td>
-<td>list[str] | None</td>
-<td>Methods to identify and drop separated observations. Either “fe” or “ir”. Executes “fe” by default (when None).</td>
-<td><code>None</code></td>
-</tr>
-<tr class="even">
-<td>solver</td>
-<td>SolverOptions, optional.</td>
-<td>The solver to use for the regression. Can be “np.linalg.lstsq”, “np.linalg.solve”, “scipy.linalg.solve” and “scipy.sparse.linalg.lsqr”. Defaults to “scipy.linalg.solve”.</td>
-<td><code>'scipy.linalg.solve'</code></td>
-</tr>
-<tr class="odd">
-<td>demeaner</td>
-<td>AnyDemeaner | None</td>
-<td>Typed demeaner configuration. Controls the fixed-effects demeaning backend, tolerance, and iteration limits. Accepts a <code>MapDemeaner</code> or <code>LsmrDemeaner</code> instance. Defaults to <code>LsmrDemeaner()</code> (within LSMR, auto preconditioning, tol=1e-8, maxiter=1_000). For other options - including the optional Numba backend and the torch-based LSMR backends - see the <a href="../../how-to/demeaner-backends.qmd">Demeaner Backends vignette</a>.</td>
-<td><code>None</code></td>
-</tr>
-<tr class="even">
-<td>drop_intercept</td>
-<td>bool</td>
-<td>Whether to drop the intercept from the model, by default False.</td>
-<td><code>False</code></td>
-</tr>
-<tr class="odd">
-<td>copy_data</td>
-<td>bool</td>
-<td>Whether to copy the data before estimation, by default True. If set to False, the data is not copied, which can save memory but may lead to unintended changes in the input data outside of <code>fepois</code>. For example, the input data set is re-index within the function. As far as I know, the only other relevant case is when using interacted fixed effects, in which case you’ll find a column with interacted fixed effects in the data set.</td>
-<td><code>True</code></td>
-</tr>
-<tr class="even">
-<td>store_data</td>
-<td>bool</td>
-<td>Whether to store the data in the model object, by default True. If set to False, the data is not stored in the model object, which can improve performance and save memory. However, it will no longer be possible to access the data via the <code>data</code> attribute of the model object. This has impact on post-estimation capabilities that rely on the data, e.g.&nbsp;<code>predict()</code> or <code>vcov()</code>. Such methods raise a <code>MissingModelDataError</code>.</td>
-<td><code>True</code></td>
-</tr>
-<tr class="odd">
-<td>lean</td>
-<td>bool</td>
-<td>False by default. If True, then all large objects are removed from the returned result: this will save memory but will block the possibility to use many methods, which raise <code>MissingModelDataError</code> when required attributes were removed. It is recommended to use the argument vcov to obtain the appropriate standard-errors at estimation time, since obtaining different SEs won’t be possible afterwards.</td>
-<td><code>False</code></td>
-</tr>
-<tr class="even">
-<td>context</td>
-<td>int or Mapping[str, Any]</td>
-<td>A dictionary containing additional context variables to be used by formulaic during the creation of the model matrix. This can include custom factorization functions, transformations, or any other variables that need to be available in the formula environment.</td>
-<td><code>None</code></td>
-</tr>
-<tr class="odd">
-<td>split</td>
-<td>str | None</td>
-<td>A character string, i.e.&nbsp;‘split = var’. If provided, the sample is split according to the variable and one estimation is performed for each value of that variable. If you also want to include the estimation for the full sample, use the argument fsplit instead.</td>
-<td><code>None</code></td>
-</tr>
-<tr class="even">
-<td>fsplit</td>
-<td>str | None</td>
-<td>This argument is the same as split but also includes the full sample as the first estimation.</td>
-<td><code>None</code></td>
-</tr>
-<tr class="odd">
-<td>accelerate</td>
-<td>bool</td>
-<td>Whether to use acceleration tricks developed in the ppmlhdfe paper (warm start and adaptive fixed effects tolerance). Produces numerically identical results faster, so we recommend to always set it to True.</td>
-<td><code>True</code></td>
-</tr>
-</tbody>
-</table>
-</section>
-<section id="returns" class="level2 doc-section doc-section-returns">
-<h2 class="doc-section doc-section-returns anchored" data-anchor-id="returns">Returns</h2>
-<table class="caption-top table">
-<thead>
-<tr class="header">
-<th>Name</th>
-<th>Type</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td></td>
-<td>object</td>
-<td>An instance of the <a href="../reference/estimation.models.fepois_.Fepois.html">Fepois</a> class or an instance of class <a href="../reference/estimation.FixestMulti_.FixestMulti.html">FixestMulti</a> for multiple models specified via <code>fml</code>.</td>
-</tr>
-</tbody>
-</table>
-</section>
-<section id="notes" class="level2 doc-section doc-section-notes">
-<h2 class="doc-section doc-section-notes anchored" data-anchor-id="notes">Notes</h2>
-<p><code>Fepois</code> inherits from <a href="../reference/estimation.models.feglm_.Feglm.html">Feglm</a>, which inherits from <a href="../reference/estimation.models.feols_.Feols.html">Feols</a>. A Poisson fit therefore supports the same post-estimation methods as an OLS fit, among them <code>vcov()</code>, <code>tidy()</code>, <code>coef()</code>, <code>confint()</code>, <code>predict()</code>, <code>fixef()</code>, <code>wildboottest()</code> and <code>ritest()</code>. See the Post-Estimation Methods section of the function reference for the full list.</p>
-<p><code>predict()</code> does not support <code>se_fit=True</code> for Poisson models.</p>
-<p>Varying slopes such as <code>f1[X2]</code> and <code>f1[[X2]]</code> are supported with the default <code>within</code> demeaner, with the same restrictions as in <a href="../reference/estimation.api.feols.feols.html">feols()</a>. A slope-only effect like <code>f1[[X2]]</code> keeps the model’s intercept.</p>
-</section>
-<section id="examples" class="level2 doc-section doc-section-examples">
-<h2 class="doc-section doc-section-examples anchored" data-anchor-id="examples">Examples</h2>
-<p>The <code>fepois()</code> function estimates Poisson models with the same formula interface as <code>feols()</code>. Fixed effects are specified after the <code>|</code> symbol.</p>
-<div id="70eb6fd2" class="cell" data-execution_count="1">
+<p>Estimate Poisson regression with fixed effects via the <code>ppmlhdfe</code> IWLS solver.</p>
+<p>Use this estimation function for count dependent variables; pass <code>offset</code> to model rates.</p>
+<section id="quick-example" class="level2">
+<h2 class="anchored" data-anchor-id="quick-example">Quick example</h2>
+<p>Fit a count model with cluster-robust inference:</p>
+<div id="b15bcbdb" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyfixest <span class="im">as</span> pf</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>data <span class="op">=</span> pf.get_data(model<span class="op">=</span><span class="st">"Fepois"</span>)</span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>fit <span class="op">=</span> pf.fepois(<span class="st">"Y ~ X1 + X2 | f1 + f2"</span>, data)</span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>fit.summary()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>###
-
-Estimation:  Poisson
-Dep. var.: Y, Fixed effects: f1+f2
-sample: None = all
-Inference:  iid
-Observations:  995
-
-| Coefficient   |   Estimate |   Std. Error |   t value |   Pr(&gt;|t|) |   2.5% |   97.5% |
-|:--------------|-----------:|-------------:|----------:|-----------:|-------:|--------:|
-| X1            |     -0.007 |        0.042 |    -0.157 |      0.875 | -0.089 |   0.076 |
-| X2            |     -0.015 |        0.011 |    -1.317 |      0.188 | -0.037 |   0.007 |
----
-Deviance: 1068.169 </code></pre>
-</div>
-</div>
-<p>Cluster-robust inference uses the same <code>vcov</code> syntax as <code>feols()</code>:</p>
-<div id="e320c94b" class="cell" data-execution_count="2">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>fit_crv <span class="op">=</span> pf.fepois(<span class="st">"Y ~ X1 + X2 | f1 + f2"</span>, data, vcov<span class="op">=</span>{<span class="st">"CRV1"</span>: <span class="st">"f1"</span>})</span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>fit_crv.tidy()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<div class="cell-output cell-output-display" data-execution_count="2">
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>fit <span class="op">=</span> pf.fepois(</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Y ~ X1 + X2 | f1 + f2"</span>, data<span class="op">=</span>data, vcov<span class="op">=</span>{<span class="st">"CRV1"</span>: <span class="st">"f1"</span>}</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>fit.tidy()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-display" data-execution_count="1">
 <div>
 
 
@@ -1225,207 +1163,285 @@ Deviance: 1068.169 </code></pre>
 </div>
 </div>
 </div>
-<p>To model rates, keep the dependent variable as a count and pass <code>log(exposure)</code> as the <code>offset</code>. For example, with population as the exposure:</p>
-<div id="9706e486" class="cell" data-execution_count="3">
+</section>
+<section id="parameters" class="level2 doc-section doc-section-parameters">
+<h2 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters">Parameters</h2>
+<section id="model-and-data" class="level3 doc-section doc-section-parameters">
+<h3 class="doc-section doc-section-parameters anchored" data-anchor-id="model-and-data">Model and data</h3>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>fml</td>
+<td>str</td>
+<td>A two-sided formula, e.g.&nbsp;<code>"Y ~ X1 + X2 | FE1 + FE2"</code>. The optional part after <code>|</code> lists the fixed effects. Special syntax includes stepwise operators (<code>sw()</code>, <code>sw0()</code>, <code>csw()</code>, <code>csw0()</code>, <code>mvsw()</code>), multiple dependent variables (<code>sw(Y1, Y2) ~ X</code>), categorical interactions (<code>i(X1, X2)</code>), interacted fixed effects (<code>fe1:fe2</code>), and varying slopes (<code>fe1[x]</code>, <code>fe1[[x]]</code>). See the <a href="../tutorials/formula-syntax.html">formula syntax tutorial</a>.</td>
+<td><em>required</em></td>
+</tr>
+<tr class="even">
+<td>data</td>
+<td>DataFrameType</td>
+<td>A pandas or polars DataFrame containing the variables in the formula.</td>
+<td><em>required</em></td>
+</tr>
+<tr class="odd">
+<td>weights</td>
+<td>str | None</td>
+<td>Name of the column in <code>data</code> containing observation weights. Defaults to <code>None</code> (equal weights).</td>
+<td><code>None</code></td>
+</tr>
+<tr class="even">
+<td>weights_type</td>
+<td>WeightsTypeOptions</td>
+<td>How to interpret <code>weights</code>: <code>"aweights"</code> (default) for analytic weights or <code>"fweights"</code> for frequency weights (aggregated identical observations). See <a href="https://notstatschat.rbind.io/2020/08/04/weights-in-statistics/">this blog post</a>.</td>
+<td><code>'aweights'</code></td>
+</tr>
+<tr class="odd">
+<td>offset</td>
+<td>str | None</td>
+<td>Default is <code>None</code>. Formulaic expression that evaluates to one numeric column in <code>data</code>. The offset is added to the linear predictor with its coefficient fixed at 1. Only Poisson models support an offset. This is useful for modeling rates when exposure differs across observations, e.g.&nbsp;<code>offset="log(population)"</code>.</td>
+<td><code>None</code></td>
+</tr>
+<tr class="even">
+<td>drop_intercept</td>
+<td>bool</td>
+<td>Whether to drop the intercept column after the model matrix is built, by default <code>False</code>. Categorical regressors such as <code>C(f)</code> still omit their reference level. To fit a model without an intercept, write <code>0 +</code> or <code>- 1</code> in the formula. This option is mainly used by <code>did2s()</code>.</td>
+<td><code>False</code></td>
+</tr>
+<tr class="odd">
+<td>context</td>
+<td>int | Mapping[str, Any] | None</td>
+<td>Additional context variables to be used by formulaic during the creation of the model matrix. This can include custom factorization functions, transformations, or any other variables that need to be available in the formula environment. An int is a frame offset relative to the caller (<code>0</code> = the frame that calls <code>fepois()</code>); a mapping supplies the names directly.</td>
+<td><code>None</code></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="inference" class="level3 doc-section doc-section-parameters">
+<h3 class="doc-section doc-section-parameters anchored" data-anchor-id="inference">Inference</h3>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>vcov</td>
+<td>VcovTypeOptions | dict[str, str] | None</td>
+<td>Variance estimator for inference. Options include <code>"iid"</code> (default when <code>None</code>), <code>"hetero"</code>, <code>"HC1"</code>, <code>"HC2"</code>, <code>"HC3"</code>, <code>"NW"</code> (Newey-West HAC), <code>"DK"</code> (Driscoll-Kraay HAC), or a dict for cluster-robust inference, e.g.&nbsp;<code>{"CRV1": "f1"}</code> or <code>{"CRV3": "f1"}</code>. <code>"HC2"</code> and <code>"HC3"</code> require no fixed effects; <code>"NW"</code> and <code>"DK"</code> reject <code>weights_type="fweights"</code> and require <code>vcov_kwargs</code> (<code>"time_id"</code>, plus <code>"panel_id"</code> for panel HAC).</td>
+<td><code>None</code></td>
+</tr>
+<tr class="even">
+<td>vcov_kwargs</td>
+<td>dict[str, str | int] | None</td>
+<td>Additional keyword arguments for HAC variance estimators (<code>"NW"</code> and <code>"DK"</code>): <code>"lag"</code> (number of lags), <code>"time_id"</code> (period column), and <code>"panel_id"</code> (panel unit column). Consecutive periods are currently assumed to be one unit apart.</td>
+<td><code>None</code></td>
+</tr>
+<tr class="odd">
+<td>ssc</td>
+<td>Ssc | Mapping[str, Any] | None</td>
+<td>Small-sample correction for inference, created with <a href="../reference/utils.utils.ssc.html">pf.ssc()</a>. If <code>None</code>, uses the defaults of <code>pf.ssc()</code>.</td>
+<td><code>None</code></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="multiple-estimation" class="level3 doc-section doc-section-parameters">
+<h3 class="doc-section doc-section-parameters anchored" data-anchor-id="multiple-estimation">Multiple estimation</h3>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 4%">
+<col style="width: 7%">
+<col style="width: 82%">
+<col style="width: 5%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>split</td>
+<td>str | None</td>
+<td>Column name for a sample split, e.g.&nbsp;<code>split="var"</code>: fits one model per distinct value of that column. Use <code>fsplit</code> to include the full sample as well.</td>
+<td><code>None</code></td>
+</tr>
+<tr class="even">
+<td>fsplit</td>
+<td>str | None</td>
+<td>Like <code>split</code>, but also includes the full sample as the first model.</td>
+<td><code>None</code></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="computation" class="level3 doc-section doc-section-parameters">
+<h3 class="doc-section doc-section-parameters anchored" data-anchor-id="computation">Computation</h3>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>fixef_rm</td>
+<td>FixedRmOptions</td>
+<td>Use <code>"singleton"</code> (default) to drop rows in singleton levels or <code>"none"</code> to retain them. This can affect standard errors.</td>
+<td><code>'singleton'</code></td>
+</tr>
+<tr class="even">
+<td>iwls_tol</td>
+<td>float</td>
+<td>Tolerance for IWLS convergence, by default <code>1e-08</code>.</td>
+<td><code>1e-08</code></td>
+</tr>
+<tr class="odd">
+<td>iwls_maxiter</td>
+<td>int</td>
+<td>Maximum number of iterations for IWLS convergence, by default <code>25</code>.</td>
+<td><code>25</code></td>
+</tr>
+<tr class="even">
+<td>collin_tol</td>
+<td>float</td>
+<td>Tolerance for collinearity check, by default <code>1e-09</code>.</td>
+<td><code>1e-09</code></td>
+</tr>
+<tr class="odd">
+<td>separation_check</td>
+<td>list[str] | None</td>
+<td>Separation checks run when fixed effects are present: <code>"fe"</code> (drop fixed-effect levels where the dependent variable is always 0) and/or <code>"ir"</code> (iterative rectifier, which detects separation by the regressors at zero). Runs <code>["fe"]</code> by default (when <code>None</code>); pass an empty list to skip the check. Ignored when the model has no fixed effects.</td>
+<td><code>None</code></td>
+</tr>
+<tr class="even">
+<td>solver</td>
+<td>SolverOptions</td>
+<td>Linear solver used inside IWLS: <code>"np.linalg.lstsq"</code>, <code>"np.linalg.solve"</code>, <code>"scipy.linalg.solve"</code> (default), or <code>"scipy.sparse.linalg.lsqr"</code>.</td>
+<td><code>'scipy.linalg.solve'</code></td>
+</tr>
+<tr class="odd">
+<td>demeaner</td>
+<td>AnyDemeaner | None</td>
+<td>Demeaner configuration (<code>MapDemeaner</code> or <code>LsmrDemeaner</code>) controlling the demeaner backend, tolerance, and iteration limits. Defaults to <code>LsmrDemeaner()</code> with backend <code>"within"</code>, <code>preconditioner="auto"</code>, <code>fixef_atol=1e-8</code>, <code>fixef_btol=1e-8</code>, and <code>fixef_maxiter=1_000</code>. See <a href="../how-to/demeaner-backends.html">choosing a demeaner backend</a> for the optional Numba and PyTorch demeaner backends.</td>
+<td><code>None</code></td>
+</tr>
+<tr class="even">
+<td>accelerate</td>
+<td>bool</td>
+<td>Whether to use <code>ppmlhdfe</code> acceleration (warm starts and adaptive fixed-effect tolerances) for models with fixed effects. Results agree with the unaccelerated fit up to convergence tolerance and converge faster, so we recommend keeping it set to <code>True</code>.</td>
+<td><code>True</code></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="data-and-retention" class="level3 doc-section doc-section-parameters">
+<h3 class="doc-section doc-section-parameters anchored" data-anchor-id="data-and-retention">Data and retention</h3>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>copy_data</td>
+<td>bool</td>
+<td>Whether to copy the data before estimation, by default <code>True</code>. If <code>False</code>, the data is not copied, which can save memory but may lead to unintended changes in the input data.</td>
+<td><code>True</code></td>
+</tr>
+<tr class="even">
+<td>store_data</td>
+<td>bool</td>
+<td>Keep the estimation sample and model matrix on the fitted model (default <code>True</code>). When <code>False</code>, operations that need them raise <code>MissingModelDataError</code>, though point predictions on <code>newdata</code> still work when no fixed effects need to be recovered. See <a href="../reference-guide/model-retention.html">data retention</a>.</td>
+<td><code>True</code></td>
+</tr>
+<tr class="odd">
+<td>lean</td>
+<td>bool</td>
+<td>Drop the estimation sample, large arrays, residuals, fitted values, and solver state after fitting (default <code>False</code>). Coefficients and inference remain available; operations that need dropped state raise <code>MissingModelDataError</code>. See <a href="../reference-guide/model-retention.html">data retention</a>.</td>
+<td><code>False</code></td>
+</tr>
+</tbody>
+</table>
+</section>
+</section>
+<section id="returns" class="level2 doc-section doc-section-returns">
+<h2 class="doc-section doc-section-returns anchored" data-anchor-id="returns">Returns</h2>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td></td>
+<td><code>Fepois</code> | <code>FixestMulti</code></td>
+<td>A <a href="../reference/estimation.models.fepois_.Fepois.html">Fepois</a> fitted model for a single model. Multiple models or sample splits (<code>split</code>/<code>fsplit</code>) return a <a href="../reference/estimation.FixestMulti_.FixestMulti.html">FixestMulti</a> container; use <code>fits.to_list()</code> to extract individual fits.</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="notes" class="level2 doc-section doc-section-notes">
+<h2 class="doc-section doc-section-notes anchored" data-anchor-id="notes">Notes</h2>
+<p>Prediction defaults to <code>type="link"</code> (log expected counts); pass <code>type="response"</code> for expected counts. Prediction standard errors and intervals are unsupported (<code>se_fit=True</code> and <code>interval="prediction"</code> raise <code>NotImplementedError</code>).</p>
+<p>For post-estimation operations, estimator capabilities, and <code>store_data</code>/<code>lean</code> trade-offs, see <a href="../reference-guide/fitted-models.html">working with fitted models</a>, <a href="../reference-guide/model-support.html">model support</a>, and <a href="../reference-guide/model-retention.html">data retention</a>.</p>
+<p>Varying slopes such as <code>f1[X2]</code> and <code>f1[[X2]]</code> carry the restrictions listed under <a href="../how-to/estimation-examples.html#let-slopes-vary-by-fixed-effect-level">let slopes vary by fixed-effect level</a>.</p>
+</section>
+<section id="examples" class="level2 doc-section doc-section-examples">
+<h2 class="doc-section doc-section-examples anchored" data-anchor-id="examples">Examples</h2>
+<p>Predict expected counts:</p>
+<div id="ba34cc89" class="cell" data-execution_count="2">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>fit.predict(<span class="bu">type</span><span class="op">=</span><span class="st">"response"</span>)[:<span class="dv">5</span>]</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-display" data-execution_count="2">
+<pre><code>array([1.1983935 , 1.00268695, 1.20086025, 1.1265039 , 1.08268073])</code></pre>
+</div>
+</div>
+<p>To model rates, keep the dependent variable as a count and put log exposure in an offset whose coefficient is fixed at one:</p>
+<div id="a6749186" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>data[<span class="st">"population"</span>] <span class="op">=</span> np.random.default_rng(<span class="dv">123</span>).integers(</span>
 <span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>    <span class="dv">50_000</span>, <span class="dv">500_000</span>, size<span class="op">=</span><span class="bu">len</span>(data)</span>
 <span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>)</span>
 <span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>fit_rate <span class="op">=</span> pf.fepois(</span>
-<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Y ~ X1 + X2 | f1 + f2"</span>,</span>
-<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>    data<span class="op">=</span>data,</span>
-<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>    offset<span class="op">=</span><span class="st">"log(population)"</span>,</span>
-<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a>fit_rate.tidy()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Y ~ X1 + X2 | f1 + f2"</span>, data<span class="op">=</span>data, offset<span class="op">=</span><span class="st">"log(population)"</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>fit_rate.coef()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="3">
-<div>
-
-
-<table class="dataframe caption-top table table-sm table-striped small" data-border="1">
-<thead>
-<tr class="header">
-<th data-quarto-table-cell-role="th"></th>
-<th data-quarto-table-cell-role="th">Estimate</th>
-<th data-quarto-table-cell-role="th">Std. Error</th>
-<th data-quarto-table-cell-role="th">t value</th>
-<th data-quarto-table-cell-role="th">Pr(&gt;|t|)</th>
-<th data-quarto-table-cell-role="th">2.5%</th>
-<th data-quarto-table-cell-role="th">97.5%</th>
-</tr>
-<tr class="even">
-<th data-quarto-table-cell-role="th">Coefficient</th>
-<th data-quarto-table-cell-role="th"></th>
-<th data-quarto-table-cell-role="th"></th>
-<th data-quarto-table-cell-role="th"></th>
-<th data-quarto-table-cell-role="th"></th>
-<th data-quarto-table-cell-role="th"></th>
-<th data-quarto-table-cell-role="th"></th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<th data-quarto-table-cell-role="th">X1</th>
-<td>-0.003015</td>
-<td>0.042016</td>
-<td>-0.071767</td>
-<td>0.942787</td>
-<td>-0.085366</td>
-<td>0.079335</td>
-</tr>
-<tr class="even">
-<th data-quarto-table-cell-role="th">X2</th>
-<td>-0.018169</td>
-<td>0.011338</td>
-<td>-1.602503</td>
-<td>0.109044</td>
-<td>-0.040391</td>
-<td>0.004053</td>
-</tr>
-</tbody>
-</table>
-
+<pre><code>Coefficient
+X1   -0.003015
+X2   -0.018169
+Name: Estimate, dtype: float64</code></pre>
 </div>
 </div>
-</div>
-<p>Multiple-estimation and sample-splitting features also work as in <code>feols()</code>:</p>
-<div id="4b1c4eaa" class="cell" data-execution_count="4">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>fits <span class="op">=</span> pf.fepois(<span class="st">"Y ~ X1 | sw0(f1, f2)"</span>, data)</span>
-<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>pf.etable(fits)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<div class="cell-output cell-output-display" data-execution_count="4">
-<div id="fyqusbffbh" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
-<style>
-#fyqusbffbh table {
-          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Helvetica Neue', 'Fira Sans', 'Droid Sans', Arial, sans-serif;
-          -webkit-font-smoothing: antialiased;
-          -moz-osx-font-smoothing: grayscale;
-        }
-
-#fyqusbffbh thead, tbody, tfoot, tr, td, th { border-style: none; }
- tr { background-color: transparent; }
-#fyqusbffbh p { margin: 0; padding: 0; }
- #fyqusbffbh .gt_table { display: table; border-collapse: collapse; line-height: normal; margin-left: auto; margin-right: auto; color: #333333; font-size: 16px; font-weight: normal; font-style: normal; background-color: #FFFFFF; width: auto; border-top-style: solid; border-top-width: 2px; border-top-color: #A8A8A8; border-right-style: none; border-right-width: 2px; border-right-color: #D3D3D3; border-bottom-style: hidden; border-bottom-width: 2px; border-bottom-color: #A8A8A8; border-left-style: none; border-left-width: 2px; border-left-color: #D3D3D3; }
- #fyqusbffbh .gt_caption { padding-top: 4px; padding-bottom: 4px; }
- #fyqusbffbh .gt_title { color: #333333; font-size: 16px; font-weight: initial; padding-top: 6px; padding-bottom: 6px; padding-left: 5px; padding-right: 5px; border-bottom-color: #FFFFFF; border-bottom-width: 0; }
- #fyqusbffbh .gt_subtitle { color: #333333; font-size: 85%; font-weight: initial; padding-top: 5px; padding-bottom: 7px; padding-left: 5px; padding-right: 5px; border-top-color: #FFFFFF; border-top-width: 0; }
- #fyqusbffbh .gt_heading { background-color: #FFFFFF; text-align: center; border-bottom-color: #FFFFFF; border-left-style: none; border-left-width: 1px; border-left-color: #D3D3D3; border-right-style: none; border-right-width: 1px; border-right-color: #D3D3D3; }
- #fyqusbffbh .gt_bottom_border { border-bottom-style: solid; border-bottom-width: 2px; border-bottom-color: #D3D3D3; }
- #fyqusbffbh .gt_col_headings { border-top-style: solid; border-top-width: 2px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; border-left-style: none; border-left-width: 1px; border-left-color: #D3D3D3; border-right-style: none; border-right-width: 1px; border-right-color: #D3D3D3; }
- #fyqusbffbh .gt_col_heading { color: #333333; background-color: #FFFFFF; font-size: 16px; font-weight: normal; text-transform: inherit; border-left-style: none; border-left-width: 0px; border-left-color: white; border-right-style: none; border-right-width: 0px; border-right-color: white; vertical-align: bottom; padding-top: 2px; padding-bottom: 7px; padding-left: 5px; padding-right: 5px; overflow-x: hidden; }
- #fyqusbffbh .gt_column_spanner_outer { color: #333333; background-color: #FFFFFF; font-size: 16px; font-weight: normal; text-transform: inherit; padding-top: 0; padding-bottom: 0; padding-left: 4px; padding-right: 4px; }
- #fyqusbffbh .gt_column_spanner_outer:first-child { padding-left: 0; }
- #fyqusbffbh .gt_column_spanner_outer:last-child { padding-right: 0; }
- #fyqusbffbh .gt_column_spanner { border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; vertical-align: bottom; padding-top: 2px; padding-bottom: 2px; overflow-x: hidden; display: inline-block; width: 100%; }
- #fyqusbffbh .gt_spanner_row { border-bottom-style: hidden; }
- #fyqusbffbh .gt_group_heading { padding-top: 0px; padding-bottom: 0px; padding-left: 5px; padding-right: 5px; color: #333333; background-color: #FFFFFF; font-size: 0px; font-weight: initial; text-transform: inherit; border-top-style: solid; border-top-width: 0.25px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; border-left-style: none; border-left-width: 1px; border-left-color: white; border-right-style: none; border-right-width: 1px; border-right-color: white; vertical-align: middle; text-align: left; }
- #fyqusbffbh .gt_empty_group_heading { padding: 0.5px; color: #333333; background-color: #FFFFFF; font-size: 0px; font-weight: initial; border-top-style: solid; border-top-width: 0.25px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; vertical-align: middle; }
- #fyqusbffbh .gt_from_md> :first-child { margin-top: 0; }
- #fyqusbffbh .gt_from_md> :last-child { margin-bottom: 0; }
- #fyqusbffbh .gt_row { padding-top: 2px; padding-bottom: 2px; padding-left: 5px; padding-right: 5px; margin: 10px; border-top-style: none; border-top-width: 1px; border-top-color: #D3D3D3; border-left-style: none; border-left-width: 0px; border-left-color: white; border-right-style: none; border-right-width: 0px; border-right-color: white; vertical-align: middle; overflow-x: hidden; }
- #fyqusbffbh .gt_stub { color: #333333; background-color: #FFFFFF; font-size: 16px; font-weight: initial; text-transform: inherit; border-right-style: hidden; border-right-width: 2px; border-right-color: #D3D3D3; padding-left: 5px; padding-right: 5px; }
- #fyqusbffbh .gt_stub_row_group { color: #333333; background-color: #FFFFFF; font-size: 100%; font-weight: initial; text-transform: inherit; border-right-style: solid; border-right-width: 2px; border-right-color: #D3D3D3; padding-left: 5px; padding-right: 5px; vertical-align: top; }
- #fyqusbffbh .gt_row_group_first td { border-top-width: 0.25px; }
- #fyqusbffbh .gt_row_group_first th { border-top-width: 0.25px; }
- #fyqusbffbh .gt_striped { color: #333333; background-color: #F4F4F4; }
- #fyqusbffbh .gt_table_body { border-top-style: solid; border-top-width: 0px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 2px; border-bottom-color: black; }
- #fyqusbffbh .gt_grand_summary_row { color: #333333; background-color: #FFFFFF; text-transform: inherit; padding-top: 8px; padding-bottom: 8px; padding-left: 5px; padding-right: 5px; }
- #fyqusbffbh .gt_first_grand_summary_row_bottom { border-top-style: double; border-top-width: 6px; border-top-color: #D3D3D3; }
- #fyqusbffbh .gt_last_grand_summary_row_top { border-bottom-style: double; border-bottom-width: 6px; border-bottom-color: #D3D3D3; }
- #fyqusbffbh .gt_sourcenotes { color: #333333; background-color: #FFFFFF; border-bottom-style: none; border-bottom-width: 2px; border-bottom-color: #D3D3D3; border-left-style: none; border-left-width: 2px; border-left-color: #D3D3D3; border-right-style: none; border-right-width: 2px; border-right-color: #D3D3D3; }
- #fyqusbffbh .gt_sourcenote { font-size: 10px; padding-top: 4px; padding-bottom: 4px; padding-left: 5px; padding-right: 5px; text-align: left; }
- #fyqusbffbh .gt_left { text-align: left; }
- #fyqusbffbh .gt_center { text-align: center; }
- #fyqusbffbh .gt_right { text-align: right; font-variant-numeric: tabular-nums; }
- #fyqusbffbh .gt_font_normal { font-weight: normal; }
- #fyqusbffbh .gt_font_bold { font-weight: bold; }
- #fyqusbffbh .gt_font_italic { font-style: italic; }
- #fyqusbffbh .gt_super { font-size: 65%; }
- #fyqusbffbh .gt_footnote_marks { font-size: 75%; vertical-align: 0.4em; position: initial; }
- #fyqusbffbh .gt_asterisk { font-size: 100%; vertical-align: 0; }
- 
-</style>
-
-<table class="gt_table caption-top table table-sm table-striped small" data-quarto-bootstrap="false">
-<colgroup>
-<col style="width: 25%">
-<col style="width: 25%">
-<col style="width: 25%">
-<col style="width: 25%">
-</colgroup>
-<thead>
-<tr class="gt_col_headings gt_spanner_row header">
-<th rowspan="2" class="gt_col_heading gt_columns_bottom_border gt_left" data-quarto-table-cell-role="th" scope="col"></th>
-<th colspan="3" id="Y" class="gt_center gt_columns_top_border gt_column_spanner_outer" data-quarto-table-cell-role="th" scope="colgroup"><span class="gt_column_spanner">Y</span></th>
-</tr>
-<tr class="gt_col_headings even">
-<th id="0" class="gt_col_heading gt_columns_bottom_border gt_center" data-quarto-table-cell-role="th" scope="col">(1)</th>
-<th id="1" class="gt_col_heading gt_columns_bottom_border gt_center" data-quarto-table-cell-role="th" scope="col">(2)</th>
-<th id="2" class="gt_col_heading gt_columns_bottom_border gt_center" data-quarto-table-cell-role="th" scope="col">(3)</th>
-</tr>
-</thead>
-<tbody class="gt_table_body">
-<tr class="gt_group_heading_row odd">
-<th colspan="4" class="gt_group_heading" data-quarto-table-cell-role="th">coef</th>
-</tr>
-<tr class="even">
-<th class="gt_row gt_left gt_stub" data-quarto-table-cell-role="th">X1</th>
-<td class="gt_row gt_center">0.009<br>
-(0.040)</td>
-<td class="gt_row gt_center">0.002<br>
-(0.041)</td>
-<td class="gt_row gt_center">0.004<br>
-(0.041)</td>
-</tr>
-<tr class="odd">
-<th class="gt_row gt_left gt_stub" data-quarto-table-cell-role="th">Intercept</th>
-<td class="gt_row gt_center">-0.030<br>
-(0.053)</td>
-<td class="gt_row gt_center"></td>
-<td class="gt_row gt_center"></td>
-</tr>
-<tr class="gt_group_heading_row even">
-<th colspan="4" class="gt_group_heading" data-quarto-table-cell-role="th">fe</th>
-</tr>
-<tr class="odd">
-<th class="gt_row gt_left gt_stub" data-quarto-table-cell-role="th">f1</th>
-<td class="gt_row gt_center">-</td>
-<td class="gt_row gt_center">x</td>
-<td class="gt_row gt_center">-</td>
-</tr>
-<tr class="even">
-<th class="gt_row gt_left gt_stub" data-quarto-table-cell-role="th">f2</th>
-<td class="gt_row gt_center">-</td>
-<td class="gt_row gt_center">-</td>
-<td class="gt_row gt_center">x</td>
-</tr>
-<tr class="gt_group_heading_row odd">
-<th colspan="4" class="gt_group_heading" data-quarto-table-cell-role="th">stats</th>
-</tr>
-<tr class="even">
-<th class="gt_row gt_left gt_stub" data-quarto-table-cell-role="th">Observations</th>
-<td class="gt_row gt_center">998</td>
-<td class="gt_row gt_center">996</td>
-<td class="gt_row gt_center">997</td>
-</tr>
-<tr class="odd">
-<th class="gt_row gt_left gt_stub" data-quarto-table-cell-role="th">R<sup>2</sup></th>
-<td class="gt_row gt_center">-</td>
-<td class="gt_row gt_center">-</td>
-<td class="gt_row gt_center">-</td>
-</tr>
-</tbody><tfoot class="gt_sourcenotes">
-<tr class="odd">
-<td colspan="4" class="gt_sourcenote">Significance levels: * p &lt; 0.05, ** p &lt; 0.01, *** p &lt; 0.001. Format of coefficient cell: Coefficient (Std. Error)</td>
-</tr>
-</tfoot>
-
-</table>
-
-
-</div>
-</div>
-</div>
-<p>Shared arguments such as <code>vcov</code>, <code>ssc</code>, <code>split</code>, <code>fsplit</code>, <code>context</code>, and typed demeaners are documented in the <a href="../reference/estimation.api.feols.feols.html">feols() reference</a>.</p>
+</section>
+<section id="see-also" class="level2 doc-section doc-section-see-also">
+<h2 class="doc-section doc-section-see-also anchored" data-anchor-id="see-also">See Also</h2>
+<p><a href="../reference/estimation.api.feglm.feglm.html">pf.feglm()</a> supports additional GLM families; <a href="../reference/estimation.api.feols.feols.html">pf.feols()</a> fits linear OLS and IV models. See <a href="../how-to/demeaner-backends.html">choosing a demeaner backend</a> to tune fixed-effect demeaning.</p>
 
 
 </section>
@@ -1833,13 +1849,13 @@ Deviance: 1068.169 </code></pre>
   </script>
 <nav class="page-navigation">
   <div class="nav-page nav-page-previous">
-      <a href="../reference/estimation.api.feols.feols.html" class="pagination-link" aria-label="feols">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">feols</span>
+      <a href="../reference/estimation.api.feols.feols.html" class="pagination-link" aria-label="pf.feols()">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">pf.feols()</span>
       </a>          
   </div>
   <div class="nav-page nav-page-next">
-      <a href="../reference/estimation.api.feglm.feglm.html" class="pagination-link" aria-label="feglm">
-        <span class="nav-page-text">feglm</span> <i class="bi bi-arrow-right-short"></i>
+      <a href="../reference/estimation.api.feglm.feglm.html" class="pagination-link" aria-label="pf.feglm()">
+        <span class="nav-page-text">pf.feglm()</span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>

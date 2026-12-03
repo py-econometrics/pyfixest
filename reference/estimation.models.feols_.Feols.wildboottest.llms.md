@@ -1,7 +1,9 @@
-# Feols.wildboottest
+# fit.wildboottest()
+
+Access as `fit.wildboottest(...)`.
 
 ``` python
-wildboottest(
+fit.wildboottest(
     reps,
     cluster=None,
     param=None,
@@ -16,59 +18,71 @@ wildboottest(
 )
 ```
 
-Run a wild cluster bootstrap based on an object of type “Feols”.
+Run a wild bootstrap test for one coefficient.
 
-## Parameters
+Requires the optional `wildboottest` package. Only unweighted OLS fits without varying slopes support the wild bootstrap; IV, GLM, Poisson, quantile regression, varying-slope, `did2s()`, and weighted fits raise `NotImplementedError`.
 
-| Name | Type | Description | Default |
-|----|----|----|----|
-| reps | int | The number of bootstrap iterations to run. | *required* |
-| cluster | Union\[str, None\] | The variable used for clustering. Defaults to None. If None, then uses the variable specified in the model’s `clustervar` attribute. If the model is not clustered, runs a heteroskedasticity- robust bootstrap. | `None` |
-| param | Union\[str, None\] | A string of length one, containing the test parameter of interest. Defaults to None. | `None` |
-| weights_type | str | The type of bootstrap weights. Options are ‘rademacher’, ‘mammen’, ‘webb’, or ‘normal’. Defaults to ‘rademacher’. | `'rademacher'` |
-| impose_null | bool | Indicates whether to impose the null hypothesis on the bootstrap DGP. Defaults to True. | `True` |
-| bootstrap_type | str | A string of length one to choose the bootstrap type. Options are ‘11’, ‘31’, ‘13’, or ‘33’. Defaults to ‘11’. | `'11'` |
-| seed | Union\[int, None\] | An option to provide a random seed. Defaults to None. | `None` |
-| k_adj | bool | Indicates whether to apply a small sample adjustment for the number of observations and covariates. Defaults to True. | `True` |
-| G_adj | bool | Indicates whether to apply a small sample adjustment for the number of clusters. Defaults to True. | `True` |
-| parallel | bool | Indicates whether to run the bootstrap in parallel. Defaults to False. | `False` |
-| seed | Union\[str, None\] | An option to provide a random seed. Defaults to None. | `None` |
-| return_bootstrapped_t_stats | bool, optional: | If True, the method returns a tuple of the regular output and the bootstrapped t-stats. Defaults to False. | `False` |
-
-## Returns
-
-| Name | Type | Description |
-|----|----|----|
-|  | pd.DataFrame | A DataFrame with the original, non-bootstrapped t-statistic and bootstrapped p-value, along with the bootstrap type, inference type (HC vs CRV), and whether the null hypothesis was imposed on the bootstrap DGP. If `return_bootstrapped_t_stats` is True, the method returns a tuple of the regular output and the bootstrapped t-stats. |
-
-## Examples
+## Quick example
 
 ``` python
-import re
 import pyfixest as pf
 
 data = pf.get_data()
 fit = pf.feols("Y ~ X1 + X2 | f1", data)
 
-fit.wildboottest(
-    param = "X1",
-    reps=1000,
-    seed = 822
-)
-
-fit.wildboottest(
-    param = "X1",
-    reps=1000,
-    seed = 822,
-    bootstrap_type = "31"
-)
+fit.wildboottest(param="X1", reps=99, seed=822)
 ```
 
     param                    X1
-    t value          -14.843741
+    t value          -14.610913
     Pr(>|t|)                0.0
-    bootstrap_type           31
+    bootstrap_type           11
     inference                HC
     impose_null            True
-    ssc                       1
+    ssc                1.032124
     dtype: object
+
+## Parameters
+
+| Name | Type | Description | Default |
+|----|----|----|----|
+| reps | int | Number of bootstrap replications. | *required* |
+| cluster | str or list\[str\] | Cluster variable. Defaults to `None`, which uses the fit’s cluster variable (`fit.variance_covariance.spec.clustervar`) if clustered, or runs a heteroskedastic wild bootstrap otherwise. Only one cluster variable is supported. | `None` |
+| param | str | Name of the coefficient to test (null: coefficient equals zero). Required; passing `None` raises `ValueError`. | `None` |
+| weights_type | str | Bootstrap weights: `"rademacher"` (default), `"mammen"`, `"webb"`, or `"norm"`. The heteroskedastic bootstrap supports only `"rademacher"` and `"norm"`. | `'rademacher'` |
+| impose_null | bool | Whether to impose the null hypothesis on the bootstrap DGP. Defaults to `True`. | `True` |
+| bootstrap_type | str | Bootstrap type following MacKinnon, Nielsen, and Webb (2023): `"11"` (default) or `"31"`; the heteroskedastic bootstrap also accepts `"21"`. | `'11'` |
+| seed | int | Random seed for reproducibility. Defaults to `None`. | `None` |
+| k_adj | bool | Whether to apply the small-sample correction for observations and regressors (cluster bootstrap only). Defaults to `True`. | `True` |
+| G_adj | bool | Whether to apply the small-sample correction for the number of clusters (cluster bootstrap only). Defaults to `True`. | `True` |
+| parallel | bool | Whether to run the bootstrap in parallel. Defaults to `False`. | `False` |
+| return_bootstrapped_t_stats | bool | If `True`, return a tuple of the summary `Series` and the bootstrapped t-statistics. Defaults to `False`. | `False` |
+
+## Returns
+
+| Name | Type | Description |
+|----|----|----|
+|  | pd.Series | A `Series` with entries `param`, `t value` (non-bootstrapped t-statistic), `Pr(>|t|)` (bootstrapped p-value), `bootstrap_type`, `inference` (`"HC"` or `"CRV(<cluster>)"`), `impose_null`, and `ssc`. Returns `(Series, bootstrapped_t_stats)` when `return_bootstrapped_t_stats=True`. |
+
+## Examples
+
+A wild cluster bootstrap with the WCR31 bootstrap type:
+
+``` python
+fit.wildboottest(
+    param="X1", reps=99, seed=822, cluster="group_id", bootstrap_type="31"
+)
+```
+
+    param                              X1
+    t value           -12.115448847418145
+    Pr(>|t|)                          0.0
+    bootstrap_type                     31
+    inference               CRV(group_id)
+    impose_null                      True
+    ssc                          1.089465
+    dtype: object
+
+## Notes
+
+Install the optional package with `pip install wildboottest`. Leaves the fitted model’s stored inference unchanged.

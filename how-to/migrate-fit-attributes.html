@@ -80,7 +80,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-4a0610749eeff5ab924a4729b5181608.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-739820889637912ae7e84db58e97c720.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-77229d6cf674c6a6bc24b822007b3e61.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -188,7 +188,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
         <li><hr class="dropdown-divider"></li>
         <li>
     <a class="dropdown-item" href="../skills.html">
- <span class="dropdown-text">Skills.md</span></a>
+ <span class="dropdown-text">Agent Skill</span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../llms.txt">
@@ -234,6 +234,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../how-to/estimation-examples.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Estimation &amp; Post-Estimation Examples</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../how-to/demeaner-backends.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Choosing a Demeaner Backend</span></a>
   </div>
@@ -259,7 +265,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../how-to/stata-2-pyfixest.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Compare Stata &amp; PyFixest</span></a>
+ <span class="menu-text">Translating Stata to PyFixest</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -393,7 +399,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td><code>fit.coeftable</code></td>
 </tr>
 <tr class="odd">
-<td>Covariance matrix and inference settings</td>
+<td>Variance-covariance matrix and variance estimator</td>
 <td><code>fit.variance_covariance</code></td>
 </tr>
 <tr class="even">
@@ -433,7 +439,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Names without a leading underscore and three documented IV names remain as deprecated aliases or raise a specific removal message. Names read by released versions of <a href="https://github.com/vincentarelbundock/pymarginaleffects">marginaleffects</a> and <a href="https://github.com/py-econometrics/maketables">maketables</a> remain available without a warning. These aliases can reflect estimation or inference changes since 0.60; see the <a href="../changelog.html">changelog</a>.</p>
 <p>After compatible releases of both packages use typed state, the plan is to turn on warnings for their aliases. No removal version is scheduled yet.</p>
 <p>Other retained aliases emit <code>PyfixestDeprecationWarning</code> (a <code>FutureWarning</code>). To find their use in your test suite, turn the warning into an error:</p>
-<div id="fec60228" class="cell" data-execution_count="1">
+<div id="aec83694" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> warnings</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pyfixest.errors <span class="im">import</span> PyfixestDeprecationWarning</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>

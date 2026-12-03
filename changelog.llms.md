@@ -1,17 +1,48 @@
-# PyFixest 0.70.0
-
 # Changelog
 
-``` python
-import pyfixest as pf
-from pyfixest.report.utils import rename_categoricals
+Release notes and version history for PyFixest.
 
-df = pf.get_data()
+## PyFixest 0.70.1
 
-fit1 = pf.feols("Y ~ X1", data = df)
-fit2 = pf.feols("Y ~ X1 + X2", data = df)
-fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
-```
+This release focuses on improving the documentation for both human and agentic users. We reorganized the API reference, rewrote docstrings across the package, and updated our coding-agent skill and `llms.txt` for 0.70. We also made error and warning messages clearer across the library and fixed several bugs from 0.70.0.
+
+### Documentation and Agent Support
+
+- Reorganized the function reference by task with an alphabetical index, linked shared methods to a single page, and added reference guides for fitted models, model support, data retention, example data, and errors ([\#2156](https://github.com/py-econometrics/pyfixest/issues/2156)).
+- Rewrote docstrings across the estimation, fitted-model, post-estimation, difference-in-differences, formula, reporting, and error APIs, and added automated checks for reference links and documented parameters ([\#2194](https://github.com/py-econometrics/pyfixest/pull/2194)).
+- Shipped an updated coding-agent skill in `pyfixest/skills/pyfixest/SKILL.md` (also shown on the [Agent Skill](skills.llms.md) page), along with deeper reference files on formula syntax, inference, porting from R `fixest`, and migrating to 0.70 ([\#2045](https://github.com/py-econometrics/pyfixest/pull/2045), [\#2049](https://github.com/py-econometrics/pyfixest/pull/2049)).
+- Reworked [llms.txt](https://pyfixest.org/llms.txt) to group pages into described sections with absolute URLs, publish those reference files, and point agents to the skill and its list of common pitfalls first ([\#2048](https://github.com/py-econometrics/pyfixest/pull/2048), [\#2049](https://github.com/py-econometrics/pyfixest/pull/2049)).
+- Updated `help(pyfixest)` and the README so they point directly to the docs, `llms.txt`, the packaged agent skill, and the 0.60 migration guide ([\#2047](https://github.com/py-econometrics/pyfixest/pull/2047)).
+- Fixed the `ssc()`, `Ssc`, and `feols()` docs to report the real defaults (`k_fixef="nonnested"` and `G_df="min"`, rather than `"none"`) and document the accepted options and deprecated names ([\#2133](https://github.com/py-econometrics/pyfixest/pull/2133)). Updated the `GelbachDecomposition.etable()` and `.coefplot()` examples to import `gelbach_data` from `pyfixest.utils.dgps` instead of calling the nonexistent `pf.gelbach_data()` ([\#2132](https://github.com/py-econometrics/pyfixest/pull/2132)).
+
+### Clearer Errors and Warnings
+
+- Made error messages across formulas, estimation, post-estimation, difference-in-differences, and reporting more helpful: they now name the rejected input or setting, echo the value you passed, use consistent terms (like “cluster variable” and “observation weights”), and explain how to fix the call ([\#2088](https://github.com/py-econometrics/pyfixest/pull/2088), [\#2090](https://github.com/py-econometrics/pyfixest/pull/2090), [\#2091](https://github.com/py-econometrics/pyfixest/pull/2091), [\#2166](https://github.com/py-econometrics/pyfixest/issues/2166)). For instance, `vcov="cluster"` suggests `vcov={"CRV1": "cluster_var"}`, `"~f1"` reminds you to drop the tilde, and Newey–West / Driscoll–Kraay errors show the required `vcov_kwargs` ([\#2041](https://github.com/py-econometrics/pyfixest/pull/2041)).
+- Improved solver, convergence, and prediction errors: demeaner non-convergence reports the backend and tolerances and suggests trying another backend; IWLS and step-halving failures report `iwls_maxiter`, `iwls_tol`, or the failing iteration; unknown solvers list the valid options; and singular normal equations report the solver and matrix size ([\#2089](https://github.com/py-econometrics/pyfixest/pull/2089), [\#2095](https://github.com/py-econometrics/pyfixest/pull/2095)). Prediction errors now name any fixed-effect or offset columns missing from `newdata` and suggest point predictions when inference isn’t supported, while bootstrap and covariance errors link to their API references ([\#2095](https://github.com/py-econometrics/pyfixest/pull/2095)).
+- Added hints for common `statsmodels` habits: accessing `fit.params`, `fit.bse`, or `fit.nobs` still raises `AttributeError`, but now suggests `fit.coef()`, `fit.se()`, or `fit.sample_info.n_obs`, and `vcov="robust"` points to `vcov="hetero"` ([\#2168](https://github.com/py-econometrics/pyfixest/issues/2168)).
+- A fit left with no observations now raises `EmptyEstimationSampleError` showing how many rows each filtering stage removed, instead of saying “All variables are collinear” ([\#2085](https://github.com/py-econometrics/pyfixest/pull/2085)). Warnings for dropped collinear regressors, singletons, and separated rows now fit on one line with proper singular/plural wording, mentioning `fixef_rm="none"` for singletons and `fit.sample_info.dropped_by_stage` for separation ([\#2169](https://github.com/py-econometrics/pyfixest/issues/2169)).
+- Invalid arguments in `feglm()`, `fepois()`, `quantreg()`, `etable()`, and `event_study()`, as well as missing `weights` columns, now raise `ValueError` or `TypeError` instead of `AssertionError`, `IndexError`, or `NotImplementedError` ([\#2041](https://github.com/py-econometrics/pyfixest/pull/2041), [\#2087](https://github.com/py-econometrics/pyfixest/pull/2087), [\#2092](https://github.com/py-econometrics/pyfixest/pull/2092)). The `AttributeError` for the removed `pf.make_table` also now names `pyfixest` instead of `pyfixest.report` ([\#2132](https://github.com/py-econometrics/pyfixest/pull/2132)).
+
+### Bug Fixes
+
+- Missing `time_id` values in time-series Newey–West inference no longer abort the Python process; they now raise a `ValueError` naming the column and the number of affected rows, while HAC errors name the `time_id` and `panel_id` columns along with the expected `vcov_kwargs` ([\#2084](https://github.com/py-econometrics/pyfixest/pull/2084)).
+- Cluster-robust and HAC small-sample corrections with fewer than two clusters or time periods now raise `ValueError` instead of `ZeroDivisionError`, and errors for empty, repeated, or missing clustering columns explain how to fix them ([\#2086](https://github.com/py-econometrics/pyfixest/pull/2086)).
+- `FixestMulti.fetch_model()` now accepts a model key such as `"Y ~ X1 | f1"` as documented instead of failing with `ValueError: invalid literal for int()`, and raises `KeyError` listing the available keys when a key is not found ([\#2052](https://github.com/py-econometrics/pyfixest/pull/2052)).
+- Calling `vcov()` on a fixed-effects-only fit like `Y ~ 1 | f1` (or on a multiple estimation that includes one) no longer raises `AttributeError`; it leaves the fit unchanged since there are no coefficients to recompute ([\#2054](https://github.com/py-econometrics/pyfixest/pull/2054)), while still raising `ValueError` if a cluster variable, `time_id`, or `panel_id` is missing from the estimation sample ([\#2214](https://github.com/py-econometrics/pyfixest/pull/2214)).
+- Mixing IV and non-IV models in a multiple-estimation formula (such as `Y ~ X1 + sw([X2 ~ Z1], Z2)`) now raises `FormulaSyntaxError` naming both groups instead of trying to fit everything as IV and crashing with `AttributeError` ([\#1809](https://github.com/py-econometrics/pyfixest/issues/1809)).
+- Fits no longer emit pandas 3.1’s `Pandas4Warning` for the deprecated `inplace=` keyword, and `copy_data=False` no longer resets the index of the input DataFrame ([\#2069](https://github.com/py-econometrics/pyfixest/pull/2069)).
+- The `wald_test()` chi-squared fallback warning now names only the restriction that actually triggered it, instead of claiming `q` is non-zero when only `R` was non-identity ([\#2065](https://github.com/py-econometrics/pyfixest/pull/2065)).
+- `etable()`, `summary()`, `iplot()`, `coefplot()`, `qplot()`, `bonferroni()`, `rwolf()`, and `wyoung()` now raise `ValueError` when passed an empty `models` list, instead of returning `None` or failing with an unrelated `IndexError` or `KeyError` ([\#2111](https://github.com/py-econometrics/pyfixest/issues/2111)).
+- `ritest()` and `wald_test()` now raise `ValueError` for non-finite null values (such as `resampvar="X1=nan"`, `"X1=inf"`, or non-finite `q`) instead of running or returning `NaN`/`inf` statistics ([\#2106](https://github.com/py-econometrics/pyfixest/issues/2106), [\#2104](https://github.com/py-econometrics/pyfixest/issues/2104)).
+- `collin_tol=nan`, `iwls_tol=nan`, and `NaN` tolerances in `MapDemeaner` and `LsmrDemeaner` now raise `ValueError`, and Boolean `maxiter` / `iwls_maxiter` values in `quantreg()`, `feglm()`, and `fepois()` raise `TypeError` ([\#2107](https://github.com/py-econometrics/pyfixest/issues/2107), [\#2214](https://github.com/py-econometrics/pyfixest/pull/2214)).
+- `feols()`, `feglm()`, and `fepois()` now raise `TypeError` when `demeaner` is not `None`, a `MapDemeaner`, or an `LsmrDemeaner` (for example `demeaner="rust"`), instead of silently ignoring it or failing with `AttributeError` ([\#2109](https://github.com/py-econometrics/pyfixest/issues/2109)).
+
+### Deprecations
+
+- `feols(reps=, seed=)` and `quantreg(separation_check=)` have no effect and are now deprecated. Passing a non-default value emits `PyfixestDeprecationWarning`, while keeping the arguments in the signatures and leaving estimates unchanged ([\#2134](https://github.com/py-econometrics/pyfixest/pull/2134)).
+- All deprecation warnings across the package (including legacy formula syntax like `f1^f2`, fixest-style IV, and `Y + Y2 ~ X1`, old `ssc()` argument names, `FixestMulti.FixestFormulaDict`, `confint(joint=True)`, `decompose(param=...)`, `rename_categoricals()`, and `rename_event_study_coefs()`) now use `PyfixestDeprecationWarning`. Because it subclasses `FutureWarning`, Python shows these warnings by default even in imported modules; note that warning filters targeting `DeprecationWarning` will no longer match them ([\#2167](https://github.com/py-econometrics/pyfixest/issues/2167)).
+
+## PyFixest 0.70.0
 
 ### TL;DR
 
@@ -21,7 +52,7 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 - **New IV syntax.** Instrumental variables are written in brackets, `Y ~ X1 + [X2 ~ Z1]`, which also accepts interacted endogenous terms such as `X2:Z2`. The old `Y ~ X1 | X2 ~ Z1` syntax still works, but it emits a deprecation warning and will be removed in a future release.
 - **New default demeaner.** LSMR from the `within` package with an adaptive preconditioner.
 - **Typed results.** Fitted models expose their state as documented components such as `fit.coeftable`, `fit.variance_covariance` and `fit.model`.
-- **Also new:** anytime-valid inference (SAVI), Wor‹◊ tables from `etable()`, weights and offsets in `feglm()`, clustering on three or more variables, and Python 3.15.
+- **Also new:** anytime-valid inference (SAVI), Word tables from `etable()`, weights and offsets in `feglm()`, clustering on three or more variables, and Python 3.15.
 - **Many correctness fixes**, several of which change results: `ritest()` p-values, `i()` reference levels, weighted RMSE, the IV first stage, `decompose()` and `quantreg`’s `cfm2` process. See [Bug fixes](#v0700-bug-fixes).
 - **Before you upgrade:** pyfixest needs Python 3.11+ and newer formulaic and pandas; model names in multiple estimation changed; `fixef()` returns a DataFrame; most private attributes such as `fit._se` are gone; `f1^f2` and `Y ~ X1 | X2 ~ Z1` are deprecated. See [Breaking changes](#v0700-breaking-changes) and [Migrating Fitted-Model Attributes](how-to/migrate-fit-attributes.llms.md).
 
@@ -365,7 +396,7 @@ We recently came together for a PyFixest sprint with the team from AppliedAI, an
 
 The new solver is exposed via `pf.LsmrDemeaner(backend="within")` and is a significant performance improvement for sparse fixed effects structures - such as matched employer-employee data, patient-doctor panels, or trade networks - where the standard MAP algorithm might struggle. On well-connected graphs, `pf.MapDemeaner(backend="rust")` remains competitive, but on sparse graphs the within-based solver is dramatically faster.
 
-![](explanation/figures/base-benchmarks/bench_difficult.png)
+![Sparse fixed-effects benchmark comparing MAP with within LSMR.](explanation/figures/base-benchmarks/bench_difficult.png)
 
 *Benchmark on a sparse fixed effects structure: vanilla MAP degrades dramatically, while `within` LSMR via `pf.LsmrDemeaner()` remains fast.*
 
@@ -584,7 +615,7 @@ pf.etable([fit_gaussian, fit_logit, fit_probit])
 
 ### Breaking Changes for compatibility with `fixest` 0.13
 
-`fixest` 0.13 has recently been released to CRAN, with a range of breaking changes. We are following these in pyfixet 0.40.0.
+`fixest` 0.13 has recently been released to CRAN, with a range of breaking changes. We are following these in pyfixest 0.40.0.
 
 - The default inference method is now always “iid”. Before, both `fixest` and `pyfixest` would default to cluster by the first fixest effect in the presence of fixed effect.
 - The arguments of the `pf.ssc()` functions have been renamed: `adj` becomes `k_adj`, `fixef_k` becomes `k_fixef`, `cluster_df` becomes `G_df`, and `cluster_adj` becomes `G_adj`. Backwards compatibility is ensured.
@@ -601,7 +632,7 @@ Other related changes: - The arguments to adjust the small samples for the `wild
 
 We have been using pixi as our package manager for a while and are moving from a `pyproject.toml` to using a `pixi.toml` for specifying dependencies. We also install all package by default from the free and open source conda-forge. Because of some environment resolution challenges around an old version of `rpy2`that we need for testing `pyfixest` against `fixest`, we temporarily have dropped support for the dev and docs environments for windows. A fix is work in progress.
 
-## New Features
+### New Features
 
 ### CuPy and SciPy Backends via LSMR
 
@@ -649,9 +680,15 @@ import pyfixest as pf
 
 # Generate test data using gelbach_data
 data = gelbach_data(nobs=500)
-data["w"] = np.random.rand(500)
+data["w"] = np.random.default_rng(123).random(500)
 fit = pf.feols("y ~ x1 + x21 + x22 + x23", data=data)
-gb = fit.decompose(decomp_var = "x1", x1_vars = ["x21"],reps = 10, nthreads = 1)
+gb = fit.decompose(
+    decomp_var = "x1",
+    x1_vars = ["x21"],
+    reps = 10,
+    seed = 123,
+    nthreads = 1,
+)
 print(type(gb))
 ```
 
@@ -665,26 +702,26 @@ We can inspect results as a `pd.DataFrame`
 gb.tidy()
 ```
 
-|                    | coefficients | ci_lower  | ci_upper | panels                    |
-|--------------------|--------------|-----------|----------|---------------------------|
-| direct_effect      | 1.412165     | 1.193808  | 2.397195 | Levels (units)            |
-| full_effect        | 1.041753     | 1.029726  | 1.087159 | Levels (units)            |
-| explained_effect   | 0.370412     | 0.125204  | 1.314523 | Levels (units)            |
-| unexplained_effect | 1.041753     | 1.029726  | 1.087159 | Levels (units)            |
-| x22                | 0.061930     | -0.113556 | 0.604015 | Levels (units)            |
-| x23                | 0.308483     | 0.226991  | 0.710508 | Levels (units)            |
-| direct_effect      | 1.000000     | 1.000000  | 1.000000 | Share of Full Effect      |
-| full_effect        | 0.737699     | 0.458564  | 0.895591 | Share of Full Effect      |
-| explained_effect   | 0.262301     | 0.104409  | 0.541436 | Share of Full Effect      |
-| unexplained_effect | 0.737699     | 0.458564  | 0.895591 | Share of Full Effect      |
-| x22                | 0.043855     | -0.094647 | 0.246730 | Share of Full Effect      |
-| x23                | 0.218446     | 0.184146  | 0.301104 | Share of Full Effect      |
-| direct_effect      | 3.812414     | 1.872930  | 9.752321 | Share of Explained Effect |
-| full_effect        | 2.812414     | 0.872930  | 8.752321 | Share of Explained Effect |
-| explained_effect   | 1.000000     | 1.000000  | 1.000000 | Share of Explained Effect |
-| unexplained_effect | 2.812414     | 0.872930  | 8.752321 | Share of Explained Effect |
-| x22                | 0.167192     | -0.941785 | 0.455750 | Share of Explained Effect |
-| x23                | 0.832808     | 0.544250  | 1.941785 | Share of Explained Effect |
+|  | coefficients | ci_lower | ci_upper | panels |
+|----|----|----|----|----|
+| direct_effect | 1.412165 | 0.616762 | 1.696702 | Levels (units) |
+| full_effect | 1.041753 | 0.953810 | 1.107595 | Levels (units) |
+| explained_effect | 0.370412 | -0.360922 | 0.599501 | Levels (units) |
+| unexplained_effect | 1.041753 | 0.953810 | 1.107595 | Levels (units) |
+| x22 | 0.061930 | -0.406050 | 0.208274 | Levels (units) |
+| x23 | 0.308483 | 0.045128 | 0.418061 | Levels (units) |
+| direct_effect | 1.000000 | 1.000000 | 1.000000 | Share of Full Effect |
+| full_effect | 0.737699 | 0.644082 | 1.634449 | Share of Full Effect |
+| explained_effect | 0.262301 | -0.634449 | 0.355918 | Share of Full Effect |
+| unexplained_effect | 0.737699 | 0.644082 | 1.634449 | Share of Full Effect |
+| x22 | 0.043855 | -0.703465 | 0.124527 | Share of Full Effect |
+| x23 | 0.218446 | 0.069016 | 0.249924 | Share of Full Effect |
+| direct_effect | 3.812414 | -45.447464 | 23.893089 | Share of Explained Effect |
+| full_effect | 2.812414 | -46.447464 | 22.893089 | Share of Explained Effect |
+| explained_effect | 1.000000 | 1.000000 | 1.000000 | Share of Explained Effect |
+| unexplained_effect | 2.812414 | -46.447464 | 22.893089 | Share of Explained Effect |
+| x22 | 0.167192 | -3.317615 | 7.798167 | Share of Explained Effect |
+| x23 | 0.832808 | -6.798167 | 4.317615 | Share of Explained Effect |
 
 or produce a `GT` table:
 
@@ -700,31 +737,31 @@ gb.etable(
 |  | Initial Difference | Adjusted Difference | Explained Difference |
 | Levels (units) |  |  |  |
 | x1 | 1.412 | 1.042 | 0.370 |
-|  | \[1.194, 2.397\] | \[1.030, 1.087\] | \[0.125, 1.315\] |
+|  | \[0.617, 1.697\] | \[0.954, 1.108\] | \[-0.361, 0.600\] |
 | x22 | \- | \- | 0.062 |
-|  | \- | \- | \[-0.114, 0.604\] |
+|  | \- | \- | \[-0.406, 0.208\] |
 | x23 | \- | \- | 0.308 |
-|  | \- | \- | \[0.227, 0.711\] |
+|  | \- | \- | \[0.045, 0.418\] |
 | Share of Full Effect |  |  |  |
 | x1 | 1.000 | 0.738 | 0.262 |
-|  | \- | \[0.459, 0.896\] | \[0.104, 0.541\] |
+|  | \- | \[0.644, 1.634\] | \[-0.634, 0.356\] |
 | x22 | \- | \- | 0.044 |
-|  | \- | \- | \[-0.095, 0.247\] |
+|  | \- | \- | \[-0.703, 0.125\] |
 | x23 | \- | \- | 0.218 |
-|  | \- | \- | \[0.184, 0.301\] |
+|  | \- | \- | \[0.069, 0.250\] |
 | Share of Explained Effect |  |  |  |
 | x1 | \- | \- | 1.000 |
 | x22 | \- | \- | 0.167 |
-|  | \- | \- | \[-0.942, 0.456\] |
+|  | \- | \- | \[-3.318, 7.798\] |
 | x23 | \- | \- | 0.833 |
-|  | \- | \- | \[0.544, 1.942\] |
+|  | \- | \- | \[-6.798, 4.318\] |
 | Decomposition variable: x1. Control Variables: x21. CIs are computed using B = 10 bootstrap replications using iid sampling.Col 1: Adjusted Difference (by x21) - Coefficient on x1 in short regression. Col 2: Adjusted Difference - Coefficient on x1 in long regression. Col 3: Explained Difference - Difference in coefficients of x1 in short and long regression. Panel 1: Levels (units). Panel 2: Share of Full Effect: Levels normalized by coefficient of the short regression. Panel 3: Share of Explained Effect: Levels normalized by coefficient of the long regression. |  |  |  |
 
 As can be seen, we by default now return normalized (and not just absolute) effects.
 
 We are now also supporting frequency weights for the decomposition (currently without inference).
 
-Additionally, some house keeping and interal refactoring of the `GelbachDecomposition` class.
+Additionally, some housekeeping and internal refactoring of the `GelbachDecomposition` class.
 
 ## PyFixest 0.30.0
 
@@ -734,7 +771,7 @@ Additionally, some house keeping and interal refactoring of the `GelbachDecompos
 
 We find pretty great performance improvements and want to make the Rust backend the default in PyFixest 0.31.0.
 
-To back up the performance claim, here is a benchmark:
+To back up the performance claim, here is a benchmark. When this release was prepared, the Numba backend took about 15.5 seconds and the Rust backend about 4.5 seconds.
 
 ``` python
 import pyfixest as pf
@@ -778,16 +815,11 @@ toc = time.time()
 print(f"Rust backend took {toc-tic}.")
 ```
 
-    Numba backend took 2.1796035766601562.
-    Rust backend took 1.853517770767212.
-
 Results are also matching =)
 
 ``` python
 pf.etable([fit_nb, fit_rust], digits = 8)
 ```
-
-[TABLE]
 
 - We now support **quantile regression**, including a Frisch-Newton Interior Point Solver with and without preprocessing, iid, heteroskedastic and cluster robust standard errors, fast algorithms for the entire quantile regression process, and some visualisations. In particular the algorithms for the quantile regression process show excellent performance. You can learn more about all features and take a look at more systematic benchmarks in the [quantreg vignette](https://pyfixest.org/quantile-regression.html).
 
@@ -902,8 +934,8 @@ pf.qplot(fit_qr, figsize = [7,3])
 - Adds support for Gelbach’s (JoLe 2016) Regression Decomposition method using a `decompose()` method for `Feols`.
 - Adds support for the multiple hypothesis correction by Westfall & Young via the `pf.wyoung()` function.
 - Input data frames to `pf.feols()` and `pf.fepois()` are now converted to `pandas` via [narwhals](https://github.com/narwhals-dev/narwhals). As a result, users can not provide `duckdb` or `ibis` tables as inputs, as well as `pandas` and `polars` data frames. `polars` and `pyarrow` are dropped as a dependencies.
-- Fixes a bug in the `wildboottest` method, which incorrectly used to run a regression on the demeaned dependend variable in case it was applied after a fixed effects regression. My apologies for that!
-- Fixes a bug in the `ritest` method, which would use randomization inference coefficients instead of t-statistics, leading to incorrect results. This has consequences for the rwolf() function, which, in case of running ri-inference, would default to run the randomization-t. My apolgies!
+- Fixes a bug in the `wildboottest` method, which incorrectly used to run a regression on the demeaned dependent variable in case it was applied after a fixed effects regression. My apologies for that!
+- Fixes a bug in the `ritest` method, which would use randomization inference coefficients instead of t-statistics, leading to incorrect results. This has consequences for the rwolf() function, which, in case of running ri-inference, would default to run the randomization-t. My apologies!
 - Adds a vignette on multiple testing corrections.
 - Adds a vignette on Gelbach’s regression decomposition.
 
@@ -927,7 +959,7 @@ See the github changelog for details: [link](https://github.com/py-econometrics/
 - docs: add leostimpfle as a contributor for code @allcontributors (#478)
 - Feols: speed up the creation of interacted fixed effects via `fe1^fe2` syntax @leostimpfle (#475)
 - rename resampling iterations to ‘reps’ in all methods @s3alfisc (#474)
-- fix a lot of broken links throught the repo @s3alfisc (#472)
+- fix a lot of broken links through the repo @s3alfisc (#472)
 - Multiple readme fixes required after package was moved to py-econometrics project @s3alfisc (#450)
 
 ### Infrastructure
@@ -952,7 +984,7 @@ fit.ritest(resampvar="X1=0", reps = 1000)
 
 ## PyFixest 0.19.0
 
-- Fixes multiple smaller and larger performance regressions. The NYC-Taxi example regression now takes approximately 22 seconds to run (… if my laptopt is connected to a power charger)!
+- Fixes multiple smaller and larger performance regressions. The NYC-Taxi example regression now takes approximately 22 seconds to run (… if my laptop is connected to a power charger)!
 
 ``` python
 %load_ext autoreload
@@ -981,11 +1013,11 @@ nyc["dofw"] = nyc["dofw"].astype(int)
 nyc["vendor_id"] = nyc["vendor_id"].astype("category")
 nyc["payment_type"] = nyc["payment_type"].astype("category")
 print(f"""
-    I am convering columns of type 'objects' to 'categories' and 'int'data types outside
+    I am converting columns of type 'objects' to 'categories' and 'int'data types outside
     of the regression, hence I am cheating a bit. This saves {np.round(time.time() - tic)} seconds.
     """
 )
-#    I am convering columns of type 'objects' to 'categories' and 'int'data types outside
+#    I am converting columns of type 'objects' to 'categories' and 'int'data types outside
 #    of the regression, hence I am cheating a bit. This saves 7.0 seconds.
 
 run = True
@@ -1053,7 +1085,7 @@ pf.etable([fit, fit_weighted], coef_fmt = "b(se) \n (t) \n (p)")
 
 ## PyFixest 0.18.0
 
-- Large Refactoring of Interal Processing of Model Formulas, in particular `FixestFormulaParser` and `model_matrix_fixest`. As a results, the code should be cleaner and more robust.
+- Large Refactoring of Internal Processing of Model Formulas, in particular `FixestFormulaParser` and `model_matrix_fixest`. As a results, the code should be cleaner and more robust.
 - Thanks to the refactoring, we can now bump the required `formulaic` version to the stable `1.0.0` release.
 - The `fml` argument of `model_matrix_fixest` is deprecated. Instead, `model_matrix_fixest` now asks for a `FixestFormula`, which is essentially a dictionary with information on model specifications like a first stage formula (if applicable), dependent variables, fixed effects, etc.
 - Additionally, `model_matrix_fixest` now returns a dictionary instead of a tuple.
@@ -1094,29 +1126,29 @@ fit2.coef()[0:8]
   | D           | -1.402617 | 0.152224   | -9.214140 | 0.000000    | -1.701335 | -1.103899 |
   | f1          | 0.004774  | 0.008058   | 0.592508  | 0.553645    | -0.011038 | 0.020587  |
 
-  The update should not inroduce any breaking changes. Thanks to [@Wenzhi-Ding](https://github.com/Wenzhi-Ding) for the PR!
+  The update should not introduce any breaking changes. Thanks to [@Wenzhi-Ding](https://github.com/Wenzhi-Ding) for the PR!
 
 - Adds support for simultaneous confidence intervals via a multiplier bootstrap. Thanks to [@apoorvalal](https://github.com/apoorvalal) for the contribution!
 
   ``` python
-  fit.confint(joint = True)
+  fit.confint(inference_type = "simult", seed = 123)
   ```
 
   |           | 2.5%      | 97.5%     |
   |-----------|-----------|-----------|
-  | Intercept | 0.381982  | 1.175716  |
-  | D         | -1.757441 | -1.047793 |
-  | f1        | -0.014008 | 0.023557  |
+  | Intercept | 0.380952  | 1.176746  |
+  | D         | -1.758362 | -1.046872 |
+  | f1        | -0.014057 | 0.023605  |
 
 - Adds support for the causal cluster variance estimator by [Abadie et al. (QJE, 2023)](https://academic.oup.com/qje/article/138/1/1/6750017) for OLS via the `.ccv()` method.
 
   ``` python
-  fit.ccv(treatment = "D", cluster = "group_id")
+  fit.ccv(treatment = "D", cluster = "group_id", seed = 123)
   ```
 
   |      | Estimate  | Std. Error | t value   | Pr(\>\|t\|) | 2.5%      | 97.5%     |
   |------|-----------|------------|-----------|-------------|-----------|-----------|
-  | CCV  | -1.402617 | 0.257029   | -5.457031 | 0.000035    | -1.942615 | -0.862618 |
+  | CCV  | -1.402617 | 0.262703   | -5.339165 | 0.000045    | -1.954536 | -0.850697 |
   | CRV1 | -1.402617 | 0.205132   | -6.837621 | 0.000002    | -1.833584 | -0.971650 |
 
 ## PyFixest 0.16.0
@@ -1310,7 +1342,7 @@ pf.etable([fit_twfe, fit_did2s])
 
 ## PyFixest 0.10.1
 
-- Adapts the internal fixed effects demeaning criteron to match \`PyHDFE’s default.
+- Adapts the internal fixed effects demeaning criterion to match \`PyHDFE’s default.
 - Adds Styfen as coauthor.
 
 ## PyFixest 0.10

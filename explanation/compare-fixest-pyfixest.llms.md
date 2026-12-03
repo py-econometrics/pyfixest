@@ -1,21 +1,23 @@
 # Does `PyFixest` match `fixest`?
 
-This vignette compares estimation results from `fixest` with `pyfixest` via the `rpy2` package.
+Comparing OLS and Poisson estimates from R’s fixest and PyFixest, plus intentional formula differences.
+
+This guide compares estimation results from `fixest` with `pyfixest` via the `rpy2` package.
 
 ## Intentional formula differences
 
-### Covariate powers
+### Powers on the right-hand side
 
-For covariates, PyFixest prioritizes [Formulaic’s formula conventions](https://matthew.wardrop.casa/formulaic/latest/guides/grammar/) over `fixest`’s arithmetic-power convention. Outside a Python expression such as `I(...)`, both `^` and `**` expand interactions up to the specified order:
+On the right-hand side of the main equation, PyFixest prioritizes [Formulaic’s formula conventions](https://matthew.wardrop.casa/formulaic/latest/guides/grammar/) over `fixest`’s arithmetic-power convention. Outside a Python expression such as `I(...)`, both `^` and `**` expand interactions up to the specified order:
 
-| Covariate formula  | PyFixest interpretation            |
+| Formula            | PyFixest interpretation            |
 |--------------------|------------------------------------|
 | `Y ~ X1 + X1^2`    | `Y ~ X1`; no squared term is added |
 | `Y ~ X1 + X1**2`   | `Y ~ X1`; no squared term is added |
 | `Y ~ (X1 + X2)^2`  | `Y ~ X1 + X2 + X1:X2`              |
 | `Y ~ (X1 + X2)**2` | `Y ~ X1 + X2 + X1:X2`              |
 
-In particular, a single-factor power such as `X1^2` reduces to `X1` under these formula rules. It does **not** square the values of `X1`, and adding it alongside `X1` has no effect. This also applies when the model has fixed effects. In contrast, `fixest` 0.14.0 interprets covariate `X1^2` as the arithmetic transformation `I(X1^2)`, and `(X1 + X2)^2` as `I((X1 + X2)^2)`. This is an intentional syntax difference; see [\#1765](https://github.com/py-econometrics/pyfixest/issues/1765).
+In particular, a single-factor power such as `X1^2` reduces to `X1` under these formula rules. It does **not** square the values of `X1`, and adding it alongside `X1` has no effect. This also applies when the model has fixed effects. In contrast, `fixest` 0.14.0 interprets `X1^2` as the arithmetic transformation `I(X1^2)`, and `(X1 + X2)^2` as `I((X1 + X2)^2)`. This is an intentional syntax difference; see [\#1765](https://github.com/py-econometrics/pyfixest/issues/1765).
 
 To include an arithmetic square in PyFixest, use `I(X1**2)`:
 
@@ -60,10 +62,6 @@ _converter_ctx = (
 ).context()
 _converter_ctx.__enter__()
 
-# IPython magic commands for autoreloading
-%load_ext autoreload
-%autoreload 2
-
 # Get data using pyfixest
 data = pf.get_data(model="Feols", N=10_000, seed=99292)
 ```
@@ -107,7 +105,7 @@ r_fit_weights = fixest.feols(
 
     R[write to console]: NOTE: 3 observations removed because of NA values (LHS: 1, RHS: 1, Fixed-effects: 1).
 
-Let’s compare how close the covariance matrices are:
+Let’s compare how close the variance-covariance matrices are:
 
 ``` python
 fit_vcov = fit.variance_covariance.vcov
@@ -115,8 +113,8 @@ r_vcov = stats.vcov(r_fit)
 fit_vcov - r_vcov
 ```
 
-    array([[-5.96311195e-19,  7.89957485e-23],
-           [ 7.85821582e-23, -1.32137140e-19]])
+    array([[-5.96311195e-19, -1.44756607e-23],
+           [-1.44756607e-23, -1.32137140e-19]])
 
 And for WLS:
 
@@ -124,10 +122,10 @@ And for WLS:
 fit_weights.variance_covariance.vcov - stats.vcov(r_fit_weights)
 ```
 
-    array([[ 1.73472348e-18,  3.07049443e-21],
-           [ 3.07049443e-21, -1.35525272e-19]])
+    array([[ 1.73472348e-18,  2.75285708e-21],
+           [ 2.64697796e-21, -1.35525272e-19]])
 
-We conclude by comparing all estimation results via the `tidy` methods:
+We conclude by comparing the coefficient tables returned by `tidy()`:
 
 ``` python
 fit.tidy()
@@ -193,23 +191,23 @@ r_fit_weights = fixest.feols(
 )
 ```
 
-As before, we compare the variance covariance matrices:
+As before, we compare the variance-covariance matrices:
 
 ``` python
 fit.variance_covariance.vcov - stats.vcov(r_fit)
 ```
 
-    array([[ 1.84896586e-14,  4.01031841e-15],
-           [ 4.01031841e-15, -4.47538328e-17]])
+    array([[ 1.84896586e-14,  4.01031857e-15],
+           [ 4.01031862e-15, -4.47538328e-17]])
 
 ``` python
 fit_weights.variance_covariance.vcov - stats.vcov(r_fit_weights)
 ```
 
-    array([[ 2.45021288e-13, -8.42544020e-14],
-           [-8.42544020e-14,  6.30967378e-15]])
+    array([[ 2.45021288e-13, -8.42544024e-14],
+           [-8.42544026e-14,  6.30967378e-15]])
 
-We conclude by comparing all estimation results via the `tidy` methods:
+We conclude by comparing the coefficient tables returned by `tidy()`:
 
 ``` python
 fit.tidy()
@@ -276,17 +274,17 @@ r_fit_weights = fixest.feols(
 fit.variance_covariance.vcov - stats.vcov(r_fit)
 ```
 
-    array([[ 1.33663100e-13,  5.16681678e-14],
-           [ 5.16681678e-14, -5.09801552e-14]])
+    array([[ 1.33663100e-13,  5.16681661e-14],
+           [ 5.16681670e-14, -5.09801552e-14]])
 
 ``` python
 fit_weights.variance_covariance.vcov - stats.vcov(r_fit_weights)
 ```
 
-    array([[2.75766177e-12, 9.88699462e-13],
-           [9.88699462e-13, 9.33791754e-14]])
+    array([[2.75766172e-12, 9.88699486e-13],
+           [9.88699479e-13, 9.33791754e-14]])
 
-We conclude by comparing all estimation results via the `tidy` methods:
+We conclude by comparing the coefficient tables returned by `tidy()`:
 
 ``` python
 fit.tidy()
@@ -378,10 +376,10 @@ fit_hetero.variance_covariance.vcov - stats.vcov(fit_r_hetero)
 fit_crv.variance_covariance.vcov - stats.vcov(fit_r_crv)
 ```
 
-    array([[ 1.63388420e-08, -1.25332336e-10],
-           [-1.25332336e-10,  3.27770983e-09]])
+    array([[ 1.63388420e-08, -1.25332335e-10],
+           [-1.25332335e-10,  3.27770983e-09]])
 
-We conclude by comparing all estimation results via the `tidy` methods:
+We conclude by comparing the coefficient tables returned by `tidy()`:
 
 ``` python
 fit_iid.tidy()

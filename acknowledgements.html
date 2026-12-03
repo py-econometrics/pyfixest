@@ -6,8 +6,9 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
+<meta name="description" content="The open-source packages and papers PyFixest builds on, especially R’s fixest.">
 
-<title>acknowledgements – PyFixest</title>
+<title>Acknowledgements – PyFixest</title>
 <style>
 /* Default styles provided by pandoc.
 ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -43,7 +44,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="site_libs/quarto-html/quarto-syntax-highlighting-4a0610749eeff5ab924a4729b5181608.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-739820889637912ae7e84db58e97c720.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-77229d6cf674c6a6bc24b822007b3e61.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -151,7 +152,7 @@ ul.task-list li input[type="checkbox"] {
         <li><hr class="dropdown-divider"></li>
         <li>
     <a class="dropdown-item" href="./skills.html">
- <span class="dropdown-text">Skills.md</span></a>
+ <span class="dropdown-text">Agent Skill</span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="./llms.txt">
@@ -182,8 +183,7 @@ ul.task-list li input[type="checkbox"] {
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#acknowledgements" id="toc-acknowledgements" class="nav-link active" data-scroll-target="#acknowledgements">Acknowledgements</a></li>
-  <li><a href="#software" id="toc-software" class="nav-link" data-scroll-target="#software">Software</a>
+  <li><a href="#software" id="toc-software" class="nav-link active" data-scroll-target="#software">Software</a>
   <ul class="collapse">
   <li><a href="#fixest-r" id="toc-fixest-r" class="nav-link" data-scroll-target="#fixest-r">fixest (R)</a></li>
   <li><a href="#by-functionality" id="toc-by-functionality" class="nav-link" data-scroll-target="#by-functionality">By functionality</a>
@@ -208,15 +208,33 @@ ul.task-list li input[type="checkbox"] {
 </nav>
     </div>
 <!-- main -->
-<main class="content" id="quarto-document-content"><header id="title-block-header" class="quarto-title-block"></header>
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Acknowledgements</h1>
+</div>
+
+<div>
+  <div class="description">
+    The open-source packages and papers PyFixest builds on, especially R’s fixest.
+  </div>
+</div>
 
 
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
 
 
-<section id="acknowledgements" class="level1">
-<h1>Acknowledgements</h1>
+</header>
+
+
 <p>Like many open-source software projects, PyFixest builds on work and ideas first developed in other packages. In this section, we want to acknowledge and express our appreciation for the authors of these packages and their creativity and hard work.</p>
-</section>
 <section id="software" class="level1">
 <h1>Software</h1>
 <blockquote class="blockquote">
@@ -248,7 +266,7 @@ ul.task-list li input[type="checkbox"] {
 </tr>
 <tr class="even">
 <td><strong>Small-sample corrections</strong></td>
-<td>The <code>ssc()</code> function to control small sample adjustments, and all of its defaults - <code>adj</code>, <code>fixef_K</code>, <code>cluster_adj</code>, <code>cluster_df</code> - mirror fixest exactly (see fixest’s <a href="https://cran.r-project.org/web/packages/fixest/vignettes/standard_errors.html">standard errors vignette</a>)</td>
+<td>The <code>ssc()</code> function to choose a small-sample correction, and all of its defaults - <code>adj</code>, <code>fixef_K</code>, <code>cluster_adj</code>, <code>cluster_df</code> - mirror fixest exactly (see fixest’s <a href="https://cran.r-project.org/web/packages/fixest/vignettes/standard_errors.html">standard errors vignette</a>)</td>
 </tr>
 <tr class="odd">
 <td><strong>Collinearity detection</strong></td>
@@ -259,8 +277,8 @@ ul.task-list li input[type="checkbox"] {
 <td><code>etable()</code>, <code>coefplot()</code>, <code>iplot()</code>, <code>coef()</code> etc mirror fixest’s output and plotting functionality</td>
 </tr>
 <tr class="odd">
-<td><strong>On the fly variance covariance adjustments</strong></td>
-<td>As in <code>fixest</code>, you can adjust the vcov post estimation by calling a <code>vcov()</code> method on the results object (<code>Feols</code> in pyfixest and <code>fixest</code> in <code>fixest</code>)</td>
+<td><strong>Updating inference after estimation</strong></td>
+<td>As in <code>fixest</code>, you can update the variance estimator after estimation by calling <code>vcov()</code> on the fitted model (<code>Feols</code> in pyfixest and <code>fixest</code> in <code>fixest</code>)</td>
 </tr>
 <tr class="even">
 <td><strong>Predict method for fixed effects</strong></td>

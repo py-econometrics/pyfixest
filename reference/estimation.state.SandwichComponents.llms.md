@@ -1,20 +1,16 @@
 # SandwichComponents
 
+Import with `from pyfixest.estimation.state import SandwichComponents`.
+
 ``` python
-SandwichComponents(scores, hessian, bread)
+SandwichComponents(*, scores, hessian, bread)
 ```
 
-Scores, Hessian, and bread of a fitted model’s sandwich covariance.
+Components used to compute a sandwich variance-covariance matrix.
 
-## Parameters
+Stored as `fit.sandwich`. Absent on quantile-regression and fixed-effects-only OLS fits, and removed by `lean=True`.
 
-| Name | Type | Description | Default |
-|----|----|----|----|
-| scores | NDArray\[np.float64\] | Weighted scores `W X * u`, shape (n_rows, n_coefficients). | *required* |
-| hessian | NDArray\[np.float64\] | Weighted cross-product `X' W X`, shape (n_coefficients, n_coefficients). | *required* |
-| bread | NDArray\[np.float64\] | Inverse of `hessian`, shape (n_coefficients, n_coefficients). | *required* |
-
-## Examples
+## Quick example
 
 ``` python
 import pyfixest as pf
@@ -24,3 +20,11 @@ fit.sandwich.bread
 ```
 
     array([[0.00156999]])
+
+## Parameters
+
+| Name | Type | Description | Default |
+|----|----|----|----|
+| scores | NDArray\[np.float64\] | Weighted scores `W X * u`, shape `(n_rows, n_coefficients)`. | *required* |
+| hessian | NDArray\[np.float64\] | Weighted cross-product `X' W X`, shape `(n_coefficients, n_coefficients)`. | *required* |
+| bread | NDArray\[np.float64\] | Inverse of `hessian`, shape `(n_coefficients, n_coefficients)`. | *required* |

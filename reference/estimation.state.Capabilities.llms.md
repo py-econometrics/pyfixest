@@ -1,7 +1,10 @@
 # Capabilities
 
+Import with `from pyfixest.estimation.state import Capabilities`.
+
 ``` python
 Capabilities(
+    *,
     covariance_update,
     crv3_inference,
     hac_inference,
@@ -20,7 +23,19 @@ Capabilities(
 
 Inference and post-estimation features a fitted model supports.
 
+Access as `fit.capabilities`. See [model support](../reference-guide/model-support.llms.md).
+
 Each model class declares one value, so a method can reject an unsupported estimator before it reads any estimation state rather than reinterpreting another estimator’s arrays.
+
+## Quick example
+
+``` python
+import pyfixest as pf
+
+pf.feols("Y ~ X1 | f1", pf.get_data()).capabilities
+```
+
+    Capabilities(covariance_update=True, crv3_inference=True, hac_inference=True, multiway_clustering=True, wildboottest=True, cluster_causal_variance=True, decomposition=True, prediction=True, prediction_inference=True, fixed_effect_recovery=True, randomization_inference=True, sherman_morrison_update=True, anytime_valid_inference=True)
 
 ## Parameters
 
@@ -37,18 +52,10 @@ Each model class declares one value, so a method can reject an unsupported estim
 | prediction_inference | bool | Whether `predict(se_fit=True)` and `predict(interval="prediction")` are available. Only OLS fits support them, additionally requiring no weights or fixed effects. | *required* |
 | fixed_effect_recovery | bool | Whether the model class can recover fixed-effect estimates through `fixef()`. IV, `quantreg()`, and `did2s()` fits do not support it. `fixef()` additionally requires the fit to have fixed effects. | *required* |
 | randomization_inference | bool | Whether `ritest()`, randomization inference, is available. Only `feols()` fits without instruments and `fepois()` fits support it; `did2s()` and `event_study()` fits do not. | *required* |
-| sherman_morrison_update | bool | Whether `update()` can append observations to the fit through a Sherman-Morrison update of the OLS coefficients. Only `feols()` fits without instruments support it; `did2s()` and `event_study()` fits do not. | *required* |
-| anytime_valid_inference | bool | Whether `evalue()`, `pvalue_savi()`, and `confint(inference_type="savi")`, safe anytime-valid inference, are available. Only `feols()` fits without instruments support it; `did2s()` and `event_study()` fits do not. SAVI additionally requires no weights, no fixed effects, and an iid or heteroskedasticity-robust covariance. | *required* |
+| sherman_morrison_update | bool | Whether `update()` can compute Sherman-Morrison coefficient updates for new observations. Only `feols()` fits without instruments support it; `did2s()` and `event_study()` fits do not. | *required* |
+| anytime_valid_inference | bool | Whether `evalue()`, `pvalue_savi()`, and `confint(inference_type="savi")`, safe anytime-valid inference, are available. Only `feols()` fits without instruments support it; `did2s()` and `event_study()` fits do not. SAVI additionally requires unweighted estimation, a model without fixed effects, and an iid or heteroskedasticity-robust variance estimator. | *required* |
 
 ## Examples
-
-``` python
-import pyfixest as pf
-
-pf.feols("Y ~ X1 | f1", pf.get_data()).capabilities
-```
-
-    Capabilities(covariance_update=True, crv3_inference=True, hac_inference=True, multiway_clustering=True, wildboottest=True, cluster_causal_variance=True, decomposition=True, prediction=True, prediction_inference=True, fixed_effect_recovery=True, randomization_inference=True, sherman_morrison_update=True, anytime_valid_inference=True)
 
 ``` python
 pf.fepois("Y ~ X1 | f1", pf.get_data(model="Fepois")).capabilities

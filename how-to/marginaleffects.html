@@ -6,6 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
+<meta name="description" content="Use marginaleffects with PyFixest to compute marginal effects and run linear or non-linear hypothesis tests.">
 
 <title>Marginal Effects and Hypothesis Tests via marginaleffects – PyFixest</title>
 <style>
@@ -80,7 +81,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-4a0610749eeff5ab924a4729b5181608.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-739820889637912ae7e84db58e97c720.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-77229d6cf674c6a6bc24b822007b3e61.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -220,7 +221,7 @@ window.Quarto = {
         <li><hr class="dropdown-divider"></li>
         <li>
     <a class="dropdown-item" href="../skills.html">
- <span class="dropdown-text">Skills.md</span></a>
+ <span class="dropdown-text">Agent Skill</span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../llms.txt">
@@ -266,6 +267,12 @@ window.Quarto = {
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../how-to/estimation-examples.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Estimation &amp; Post-Estimation Examples</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../how-to/demeaner-backends.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Choosing a Demeaner Backend</span></a>
   </div>
@@ -291,7 +298,7 @@ window.Quarto = {
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../how-to/stata-2-pyfixest.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Compare Stata &amp; PyFixest</span></a>
+ <span class="menu-text">Translating Stata to PyFixest</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -331,6 +338,11 @@ window.Quarto = {
 <h1 class="title">Marginal Effects and Hypothesis Tests via <code>marginaleffects</code></h1>
 </div>
 
+<div>
+  <div class="description">
+    Use marginaleffects with PyFixest to compute marginal effects and run linear or non-linear hypothesis tests.
+  </div>
+</div>
 
 
 <div class="quarto-title-meta">
@@ -351,7 +363,7 @@ window.Quarto = {
 <li>subgroup marginal effects,</li>
 <li>linear and non-linear hypothesis tests.</li>
 </ul>
-<div id="de402094" class="cell" data-execution_count="1">
+<div id="6ad34045" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> marginaleffects <span class="im">import</span> avg_slopes, hypotheses</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -413,7 +425,7 @@ window.Quarto = {
 <section id="average-marginal-effects" class="level2">
 <h2 class="anchored" data-anchor-id="average-marginal-effects">Average marginal effects</h2>
 <p>To compute the average marginal effect of <code>X1</code> on the response scale:</p>
-<div id="680026ac" class="cell" data-execution_count="2">
+<div id="0dfdfdee" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>avg_slopes(fit, variables<span class="op">=</span><span class="st">"X1"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="2">
 <div><style>
@@ -427,7 +439,7 @@ window.Quarto = {
 </div>
 </div>
 <p>You can also report group-specific average marginal effects:</p>
-<div id="2ec1907b" class="cell" data-execution_count="3">
+<div id="a771bea5" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>avg_slopes(fit, variables<span class="op">=</span><span class="st">"X1"</span>, by<span class="op">=</span><span class="st">"f1"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="3">
 <div><style>
@@ -443,8 +455,8 @@ window.Quarto = {
 </section>
 <section id="linear-hypothesis-tests" class="level2">
 <h2 class="anchored" data-anchor-id="linear-hypothesis-tests">Linear hypothesis tests</h2>
-<p>Suppose we want to test the linear restriction <span class="math inline">\(X_1 = X_2\)</span>. The <code>hypotheses()</code> function uses the model’s estimated covariance matrix, so it works naturally with <code>PyFixest</code> objects.</p>
-<div id="c879cef4" class="cell" data-execution_count="4">
+<p>Suppose we want to test the linear restriction <span class="math inline">\(X_1 = X_2\)</span>. The <code>hypotheses()</code> function uses the fitted model’s variance-covariance matrix.</p>
+<div id="e6a5648e" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>hypotheses(fit, <span class="st">"X1 - X2 = 0"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="4">
 <div><style>
@@ -462,10 +474,10 @@ window.Quarto = {
 <h2 class="anchored" data-anchor-id="non-linear-hypothesis-tests">Non-linear hypothesis tests</h2>
 <p>For non-linear transformations, <code>marginaleffects</code> applies the delta method automatically. This is useful for ratio-style summaries or uplift calculations.</p>
 <p>Here is a simple OLS example:</p>
-<div id="40bdde7a" class="cell" data-execution_count="5">
+<div id="5190a959" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>fit_ols <span class="op">=</span> pf.feols(<span class="st">"Y ~ X1 + X2"</span>, data<span class="op">=</span>data)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
-<div id="1076678e" class="cell" data-execution_count="6">
+<div id="cf4d8bda" class="cell" data-execution_count="6">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>hypotheses(fit_ols, <span class="st">"(X1 / Intercept - 1) * 100 = 0"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="6">
 <div><style>

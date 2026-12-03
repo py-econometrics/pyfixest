@@ -1,8 +1,10 @@
 # Translating Stata to PyFixest
 
+Side-by-side Stata and PyFixest code for OLS, robust and clustered standard errors, and fixed effects regressions.
+
 # How to Get Started
 
-This guide will focus on how to replicate the regression results you would get in Stata with the Python package `pyfixest` and assumes you know how to do things like install Python packages and load data into Pandas. For a broader introduction to doing econmetrics in Python you might check out Arthur Turrell’s [Coding for Economist](https://aeturrell.github.io/coding-for-economists/intro.html), which includes a section on [Coming from Stata](https://aeturrell.github.io/coding-for-economists/coming-from-stata.html), or [Tidy Finance with Python](https://www.tidy-finance.org/python/) by Christopher Scheuch, Stefan Voigt, Patrick Weiss, and Christoph Frey. You can also check out the fixest section of [stata2r](https://stata2r.github.io/fixest.html) as there is a lot of overlap between fixest and PyFixest syntax.
+This guide will focus on how to replicate the regression results you would get in Stata with the Python package `pyfixest` and assumes you know how to do things like install Python packages and load data into Pandas. For a broader introduction to doing econometrics in Python you might check out Arthur Turrell’s [Coding for Economists](https://aeturrell.github.io/coding-for-economists/intro.html), which includes a section on [Coming from Stata](https://aeturrell.github.io/coding-for-economists/coming-from-stata.html), or [Tidy Finance with Python](https://www.tidy-finance.org/python/) by Christopher Scheuch, Stefan Voigt, Patrick Weiss, and Christoph Frey. You can also check out the fixest section of [stata2r](https://stata2r.github.io/fixest.html) as there is a lot of overlap between fixest and PyFixest syntax.
 
 # Data
 
@@ -55,7 +57,7 @@ reg Y X1
 *        _cons |   .9185178   .1118212     8.21   0.000     .6990856     1.13795
 * ------------------------------------------------------------------------------
 
-reg y X1 X2
+reg Y X1 X2
 
 *       Source |       SS           df       MS      Number of obs   =       998
 * -------------+----------------------------------   F(2, 995)       =    106.99
@@ -76,7 +78,7 @@ reg y X1 X2
 in Stata. However, you should note that this will only run the regressions and store the results in `fit1` and `fit2`. To show the results you can use some of the following methods and functions.
 
 ``` python
-fit1.summary() # Basic summary statisticsmodels
+fit1.summary() # Basic summary statistics
 ```
 
     ###
@@ -95,7 +97,7 @@ fit1.summary() # Basic summary statisticsmodels
     RMSE: 2.158 R2: 0.123 
 
 ``` python
-fit1.tidy() # Estimates, std errors, t-values, etc. in a "tidy" tablemodels
+fit1.tidy() # Estimates, std errors, t-values, etc. in a "tidy" table
 ```
 
 |             | Estimate  | Std. Error | t value    | Pr(\>\|t\|)  | 2.5%      | 97.5%     |
@@ -237,7 +239,7 @@ reg Y X1 X2, vce(hc3)
 * ------------------------------------------------------------------------------
 ```
 
-this is because by default, `pyfixest` uses two small sample size corrections for HC3 robust standard errors, while Stata only uses one of them. You can turn off the correction that Stata doesn’t use with the `ssc` argument.
+this is because by default, `pyfixest` uses two small-sample corrections for HC3 robust standard errors, while Stata only uses one of them. You can turn off the correction that Stata doesn’t use with the `ssc` argument.
 
 ``` python
 fit5 = pf.feols("Y ~ X1 + X2", data=df, vcov="HC3", ssc=pf.ssc(k_adj = False))
@@ -260,7 +262,7 @@ fit5.summary()
     ---
     RMSE: 2.09 R2: 0.177 
 
-which matches Stata exactly. You can read all about the small sample size corrections implememnted by `pyfixest` at [On Small Sample Corrections](../explanation/ssc.llms.md).
+which matches Stata exactly. You can read all about the small-sample corrections implemented by `pyfixest` at [Small-sample corrections](../explanation/ssc.llms.md).
 
 ## Clustered Standard Errors
 
@@ -363,7 +365,7 @@ reg Y X1 X2, vce(cluster f1 f2)
 * Cluster combinations formed by f1 and f2.
 ```
 
-this is because by default, `pyfixest` uses a small sample size correction that adjusts each clustering dimentsion by whichever dimension has the smallest number of clusters, while in Stata the default is to adjust each dimension based on the number of clusters in that dimension. You can use the same correction as Stata through the `ssc` argument.
+this is because by default, `pyfixest` uses a small-sample correction that adjusts each clustering dimension by whichever dimension has the smallest number of clusters, while in Stata the default is to adjust each dimension based on the number of clusters in that dimension. You can use the same correction as Stata through the `ssc` argument.
 
 ``` python
 fit8 = pf.feols(
@@ -391,7 +393,7 @@ fit8.summary()
     ---
     RMSE: 2.091 R2: 0.177 
 
-As a reminder, for an excellent breakdown on small sample correction in the `pyfixest` package, you can check out [On Small Sample Correction](../explanation/ssc.llms.md).
+As a reminder, for an excellent breakdown on small-sample correction in the `pyfixest` package, you can check out [Small-sample corrections](../explanation/ssc.llms.md).
 
 # Fixed Effect Regressions
 
@@ -585,7 +587,7 @@ reghdfe Y X1 X2, absorb(f1) cluster(f1)
 For multiple fixed effects you could do
 
 ``` python
-fit11 = pf.feols("Y ~ X1 + X2 | f1 + f2", data=df)
+fit11 = pf.feols("Y ~ X1 + X2 | f1 + f2", data=df, vcov={"CRV1": "f1"})
 fit11.summary()
 ```
 
@@ -594,13 +596,13 @@ fit11.summary()
     Estimation:  OLS
     Dep. var.: Y, Fixed effects: f1+f2
     sample: None = all
-    Inference:  iid
+    Inference:  CRV1
     Observations:  997
 
     | Coefficient   |   Estimate |   Std. Error |   t value |   Pr(>|t|) |   2.5% |   97.5% |
     |:--------------|-----------:|-------------:|----------:|-----------:|-------:|--------:|
-    | X1            |     -0.924 |        0.056 |   -16.483 |      0.000 | -1.034 |  -0.814 |
-    | X2            |     -0.174 |        0.015 |   -11.717 |      0.000 | -0.203 |  -0.145 |
+    | X1            |     -0.924 |        0.062 |   -14.934 |      0.000 | -1.051 |  -0.797 |
+    | X2            |     -0.174 |        0.015 |   -11.737 |      0.000 | -0.204 |  -0.144 |
     ---
     RMSE: 1.346 R2: 0.659 R2 Within: 0.303 
 
@@ -637,4 +639,4 @@ reghdfe Y X1 X2, absorb(f1 f2) cluster(f1)
 * * = FE nested within cluster; treated as redundant for DoF computation
 ```
 
-Note: To cluster standard errors by a specific group, use the `vcov` argument. See the `fit8` example above for how to specify two way clustering.
+Note: `pf.feols` uses iid standard errors by default, so the `vcov` argument is required to match the `cluster()` option in `reghdfe`, as in `fit11` above. See the `fit8` example above for how to specify two way clustering.

@@ -1667,11 +1667,11 @@ fig.update_xaxes(title_text="Day of experiment", dtick=2, row=2, col=1)
 fig
 ```
 
-The same experiments are analyzed with and without a pre-treatment covariate for regression adjustment. In this design, adjustment narrows the median SAVI confidence sequence (top) and raises the share of experiments that can stop by the end of the planned runtime (bottom).
+The same experiments are analyzed with and without a pre-treatment regressor for regression adjustment. In this design, adjustment narrows the median SAVI confidence sequence (top) and raises the share of experiments that can stop by the end of the planned runtime (bottom).
 
 By day twenty, the median SAVI confidence-sequence half-width falls from 0.195 without adjustment to 0.124 with adjustment. The adjusted analysis meets the stopping rule in 96% of experiments, compared with 50% without the pre-experiment metric.
 
-At day twenty, the average treatment estimates are 0.183 without adjustment and 0.185 with adjustment, against a true average effect of 0.180. Both are close to the true value in these 200 simulations; the adjusted analysis is more precise because the pre-experimental covariate predicts the experimental outcome.
+At day twenty, the average treatment estimates are 0.183 without adjustment and 0.185 with adjustment, against a true average effect of 0.180. Both are close to the true value in these 200 simulations; the adjusted analysis is more precise because the pre-experimental regressor predicts the experimental outcome.
 
 To check whether adjustment inflates false positives in this design, the simulation is repeated with an average treatment effect of zero. Across 200 experiments, the SAVI p-value fell below 0.05 by day twenty in 2 runs (1.0%).
 

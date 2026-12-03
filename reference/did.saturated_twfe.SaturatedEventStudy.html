@@ -68,8 +68,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="../site_libs/quarto-search/fuse.min.js"></script>
 <script src="../site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="../">
-<link href="../reference/did.saturated_twfe.EventStudyDesign.html" rel="next">
-<link href="../reference/did.estimation.lpdid.html" rel="prev">
+<link href="../reference/did.lpdid.LPDID.html" rel="next">
+<link href="../reference/did.visualize.panelview.html" rel="prev">
 <link href="../figures/pyfixest-logo.png" rel="icon" type="image/png">
 <script src="../site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
@@ -80,7 +80,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-4a0610749eeff5ab924a4729b5181608.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-739820889637912ae7e84db58e97c720.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-77229d6cf674c6a6bc24b822007b3e61.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -191,7 +191,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
         <li><hr class="dropdown-divider"></li>
         <li>
     <a class="dropdown-item" href="../skills.html">
- <span class="dropdown-text">Skills.md</span></a>
+ <span class="dropdown-text">Agent Skill</span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../llms.txt">
@@ -217,7 +217,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" role="button" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
         <i class="bi bi-layout-text-sidebar-reverse"></i>
       </button>
-        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../reference/did.estimation.event_study.html">Difference-in-Differences</a></li><li class="breadcrumb-item"><a href="../reference/did.saturated_twfe.SaturatedEventStudy.html">SaturatedEventStudy</a></li></ol></nav>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../reference/did.estimation.event_study.html">Difference in differences</a></li><li class="breadcrumb-item"><a href="../reference/did.saturated_twfe.SaturatedEventStudy.html">SaturatedEventStudy</a></li></ol></nav>
         <a class="flex-grow-1" role="navigation" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
         </a>
     </div>
@@ -237,64 +237,306 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true">
- <span class="menu-text">Estimation</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="false">
+ <span class="menu-text">Estimate models</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
       </div>
-      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/estimation.api.feols.feols.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">feols</span></a>
+ <span class="menu-text">pf.feols()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/estimation.api.fepois.fepois.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">fepois</span></a>
+ <span class="menu-text">pf.fepois()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/estimation.api.feglm.feglm.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">feglm</span></a>
+ <span class="menu-text">pf.feglm()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/estimation.api.quantreg.quantreg.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">quantreg</span></a>
+ <span class="menu-text">pf.quantreg()</span></a>
   </div>
 </li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true">
- <span class="menu-text">Difference-in-Differences</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="false">
+ <span class="menu-text">Inspect fitted models</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
       </div>
-      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 show">  
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.tidy.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.tidy()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.coef.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.coef()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.se.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.se()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.tstat.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.tstat()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.pvalue.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.pvalue()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.resid.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.resid()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feglm_.Feglm.resid.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.resid() (Feglm)</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="false">
+ <span class="menu-text">Predict and recover fixed effects</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.predict.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.predict()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feglm_.Feglm.predict.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.predict() (Feglm)</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.fixef.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.fixef()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="false">
+ <span class="menu-text">Inference and hypothesis tests</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.confint.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.confint()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.vcov.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.vcov()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.wald_test.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.wald_test()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.wildboottest.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.wildboottest()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.ritest.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.ritest()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.plot_ritest.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.plot_ritest()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.ccv.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.ccv()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.utils.ssc.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.ssc()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.utils.get_ssc.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_ssc()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feiv_.Feiv.IV_Diag.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.IV_Diag()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.post_estimation.multcomp.bonferroni.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.bonferroni()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.post_estimation.multcomp.rwolf.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.rwolf()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.post_estimation.multcomp.wyoung.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.wyoung()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="false">
+ <span class="menu-text">Tables and plots</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/report.summary.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.summary()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/report.etable.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.etable()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/report.coefplot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.coefplot()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/report.iplot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.iplot()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/report.qplot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.qplot()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.summary.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.summary()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.etable.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.etable()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.coefplot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.coefplot()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.iplot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.iplot()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true">
+ <span class="menu-text">Difference in differences</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth1 show">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/did.estimation.event_study.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">event_study</span></a>
+ <span class="menu-text">pf.event_study()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/did.estimation.did2s.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">did2s</span></a>
+ <span class="menu-text">pf.did2s()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/did.estimation.lpdid.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">lpdid</span></a>
+ <span class="menu-text">pf.lpdid()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/did.visualize.panelview.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.panelview()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -305,56 +547,161 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/did.saturated_twfe.EventStudyDesign.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">EventStudyDesign</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/did.visualize.panelview.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">panelview</span></a>
+  <a href="../reference/did.lpdid.LPDID.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">LPDID</span></a>
   </div>
 </li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true">
- <span class="menu-text">Multiple Hypothesis Testing</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="false">
+ <span class="menu-text">Decomposition</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
       </div>
-      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 show">  
+      <ul id="quarto-sidebar-section-7" class="collapse list-unstyled sidebar-section depth1 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.post_estimation.multcomp.bonferroni.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">bonferroni</span></a>
+  <a href="../reference/estimation.models.feols_.Feols.decompose.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.decompose()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.post_estimation.multcomp.rwolf.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">rwolf</span></a>
+  <a href="../reference/estimation.post_estimation.decomposition.GelbachDecomposition.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">GelbachDecomposition</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.post_estimation.multcomp.wyoung.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">wyoung</span></a>
+  <a href="../reference/estimation.post_estimation.decomposition.GelbachResults.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">GelbachResults</span></a>
   </div>
 </li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true">
- <span class="menu-text">Estimation Classes</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" role="navigation" aria-expanded="false">
+ <span class="menu-text">Sequential inference</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
       </div>
-      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth1 show">  
+      <ul id="quarto-sidebar-section-8" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.evalue.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.evalue()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.pvalue_savi.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.pvalue_savi()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.post_estimation.savi.optimal_mixture_precision.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.optimal_mixture_precision()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" role="navigation" aria-expanded="false">
+ <span class="menu-text">Computation and retention</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-9" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/demeaners.MapDemeaner.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">MapDemeaner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/demeaners.LsmrDemeaner.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">LsmrDemeaner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.update.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.update()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" role="navigation" aria-expanded="false">
+ <span class="menu-text">Example data</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-10" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.utils.get_data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_data()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.dgps.get_ivf_data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_ivf_data()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.dgps.get_bartik_data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_bartik_data()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.dgps.get_encouragement_data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_encouragement_data()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.dgps.get_twin_data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_twin_data()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.dgps.get_worker_panel.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_worker_panel()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.dgps.get_motherhood_event_study_data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_motherhood_event_study_data()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" role="navigation" aria-expanded="false">
+ <span class="menu-text">Fitted models</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-11" class="collapse list-unstyled sidebar-section depth1 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/estimation.models.feols_.Feols.html" class="sidebar-item-text sidebar-link">
@@ -363,14 +710,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.fepois_.Fepois.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Fepois</span></a>
+  <a href="../reference/estimation.models.feiv_.Feiv.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Feiv</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feiv_.Feiv.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feiv</span></a>
+  <a href="../reference/estimation.models.fepois_.Fepois.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Fepois</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -395,226 +742,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true">
- <span class="menu-text">Post-Estimation Methods</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-12" role="navigation" aria-expanded="false">
+ <span class="menu-text">Fitted state</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-12" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
       </div>
-      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth1 show">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.tidy.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.tidy</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.coef.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.coef</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.se.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.se</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.tstat.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.tstat</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.pvalue.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.pvalue</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.confint.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.confint</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.resid.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.resid</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.vcov.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.vcov</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.predict.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.predict</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.fixef.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.fixef</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.wald_test.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.wald_test</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.wildboottest.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.wildboottest</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.ritest.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.ritest</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.ccv.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.ccv</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.decompose.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.decompose</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.update.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.update</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.evalue.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.evalue</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.pvalue_savi.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.pvalue_savi</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-        <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true">
- <span class="menu-text">Summarize and Visualize</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true" aria-label="Toggle section">
-            <i class="bi bi-chevron-right ms-2"></i>
-          </a> 
-      </div>
-      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth1 show">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/report.summary.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">summary</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/report.etable.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">etable</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/report.coefplot.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">coefplot</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/report.iplot.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">iplot</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/report.qplot.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">qplot</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-        <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="true">
- <span class="menu-text">Data Sets</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="true" aria-label="Toggle section">
-            <i class="bi bi-chevron-right ms-2"></i>
-          </a> 
-      </div>
-      <ul id="quarto-sidebar-section-7" class="collapse list-unstyled sidebar-section depth1 show">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.utils.get_data.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_data</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.dgps.get_ivf_data.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_ivf_data</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.dgps.get_bartik_data.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_bartik_data</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.dgps.get_encouragement_data.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_encouragement_data</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.dgps.get_twin_data.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_twin_data</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.dgps.get_worker_panel.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_worker_panel</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.dgps.get_motherhood_event_study_data.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_motherhood_event_study_data</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-        <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" role="navigation" aria-expanded="true">
- <span class="menu-text">Fitted State</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" role="navigation" aria-expanded="true" aria-label="Toggle section">
-            <i class="bi bi-chevron-right ms-2"></i>
-          </a> 
-      </div>
-      <ul id="quarto-sidebar-section-8" class="collapse list-unstyled sidebar-section depth1 show">  
+      <ul id="quarto-sidebar-section-12" class="collapse list-unstyled sidebar-section depth1 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/estimation.state.EstimationOptions.html" class="sidebar-item-text sidebar-link">
@@ -777,109 +911,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">Capabilities</span></a>
   </div>
 </li>
-      </ul>
-  </li>
-        <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" role="navigation" aria-expanded="true">
- <span class="menu-text">Formula Parsing &amp; Model Matrix</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" role="navigation" aria-expanded="true" aria-label="Toggle section">
-            <i class="bi bi-chevron-right ms-2"></i>
-          </a> 
-      </div>
-      <ul id="quarto-sidebar-section-9" class="collapse list-unstyled sidebar-section depth1 show">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.formula.parse.Formula.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Formula</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.formula.model_matrix.create_model_matrix.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">create_model_matrix</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.formula.transforms.factor_interaction.factor_interaction.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">factor_interaction</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-        <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" role="navigation" aria-expanded="true">
- <span class="menu-text">Demeaning</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" role="navigation" aria-expanded="true" aria-label="Toggle section">
-            <i class="bi bi-chevron-right ms-2"></i>
-          </a> 
-      </div>
-      <ul id="quarto-sidebar-section-10" class="collapse list-unstyled sidebar-section depth1 show">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.demean.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">demean</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/demeaners.BaseDemeaner.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">BaseDemeaner</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/demeaners.MapDemeaner.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">MapDemeaner</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/demeaners.LsmrDemeaner.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">LsmrDemeaner</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/core.demean.Preconditioner.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Preconditioner</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-        <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" role="navigation" aria-expanded="true">
- <span class="menu-text">Misc / Utilities</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" role="navigation" aria-expanded="true" aria-label="Toggle section">
-            <i class="bi bi-chevron-right ms-2"></i>
-          </a> 
-      </div>
-      <ul id="quarto-sidebar-section-11" class="collapse list-unstyled sidebar-section depth1 show">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/core.detect_singletons.detect_singletons.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">detect_singletons</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.utils.ssc.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">ssc</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.utils.Ssc.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ssc</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.utils.get_ssc.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_ssc</span></a>
+  <a href="../reference/did.saturated_twfe.EventStudyDesign.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">EventStudyDesign</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -894,10 +929,98 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
  <span class="menu-text">SmallSampleCorrection</span></a>
   </div>
 </li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" role="navigation" aria-expanded="false">
+ <span class="menu-text">Advanced formula and numerical APIs</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-13" class="collapse list-unstyled sidebar-section depth1 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.post_estimation.savi.optimal_mixture_precision.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">optimal_mixture_precision</span></a>
+  <a href="../reference/estimation.formula.parse.Formula.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Formula</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.formula.model_matrix.create_model_matrix.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">create_model_matrix()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.formula.transforms.factor_interaction.factor_interaction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">i()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.demean.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">demean()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/demeaners.BaseDemeaner.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">BaseDemeaner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/core.demean.Preconditioner.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Preconditioner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/core.detect_singletons.detect_singletons.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">detect_singletons()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-14" role="navigation" aria-expanded="false">
+ <span class="menu-text">Reference guides</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-14" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-14" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference-guide/fitted-models.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Working with fitted models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference-guide/model-support.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Model support for post-estimation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference-guide/model-retention.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Retaining data in fitted models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference-guide/example-data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Choose an example dataset</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference-guide/errors.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Errors and remedies</span></a>
   </div>
 </li>
       </ul>
@@ -912,19 +1035,19 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#attributes" id="toc-attributes" class="nav-link active" data-scroll-target="#attributes">Attributes</a></li>
+  <li><a href="#quick-example" id="toc-quick-example" class="nav-link active" data-scroll-target="#quick-example">Quick example</a></li>
+  <li><a href="#parameters" id="toc-parameters" class="nav-link" data-scroll-target="#parameters">Parameters</a></li>
   <li><a href="#notes" id="toc-notes" class="nav-link" data-scroll-target="#notes">Notes</a></li>
   <li><a href="#examples" id="toc-examples" class="nav-link" data-scroll-target="#examples">Examples</a></li>
+  <li><a href="#see-also" id="toc-see-also" class="nav-link" data-scroll-target="#see-also">See Also</a></li>
   <li><a href="#methods" id="toc-methods" class="nav-link" data-scroll-target="#methods">Methods</a>
   <ul class="collapse">
-  <li><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.aggregate" id="toc-pyfixest.did.saturated_twfe.SaturatedEventStudy.aggregate" class="nav-link" data-scroll-target="#pyfixest.did.saturated_twfe.SaturatedEventStudy.aggregate">SaturatedEventStudy.aggregate</a></li>
-  <li><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.estimate" id="toc-pyfixest.did.saturated_twfe.SaturatedEventStudy.estimate" class="nav-link" data-scroll-target="#pyfixest.did.saturated_twfe.SaturatedEventStudy.estimate">SaturatedEventStudy.estimate</a></li>
-  <li><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot" id="toc-pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot" class="nav-link" data-scroll-target="#pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot">SaturatedEventStudy.iplot</a></li>
-  <li><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot_aggregate" id="toc-pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot_aggregate" class="nav-link" data-scroll-target="#pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot_aggregate">SaturatedEventStudy.iplot_aggregate</a></li>
-  <li><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.summary" id="toc-pyfixest.did.saturated_twfe.SaturatedEventStudy.summary" class="nav-link" data-scroll-target="#pyfixest.did.saturated_twfe.SaturatedEventStudy.summary">SaturatedEventStudy.summary</a></li>
-  <li><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.test_treatment_heterogeneity" id="toc-pyfixest.did.saturated_twfe.SaturatedEventStudy.test_treatment_heterogeneity" class="nav-link" data-scroll-target="#pyfixest.did.saturated_twfe.SaturatedEventStudy.test_treatment_heterogeneity">SaturatedEventStudy.test_treatment_heterogeneity</a></li>
-  <li><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.tidy" id="toc-pyfixest.did.saturated_twfe.SaturatedEventStudy.tidy" class="nav-link" data-scroll-target="#pyfixest.did.saturated_twfe.SaturatedEventStudy.tidy">SaturatedEventStudy.tidy</a></li>
-  <li><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.vcov" id="toc-pyfixest.did.saturated_twfe.SaturatedEventStudy.vcov" class="nav-link" data-scroll-target="#pyfixest.did.saturated_twfe.SaturatedEventStudy.vcov">SaturatedEventStudy.vcov</a></li>
+  <li><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot" id="toc-pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot" class="nav-link" data-scroll-target="#pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot">fit.iplot()</a></li>
+  <li><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.tidy" id="toc-pyfixest.did.saturated_twfe.SaturatedEventStudy.tidy" class="nav-link" data-scroll-target="#pyfixest.did.saturated_twfe.SaturatedEventStudy.tidy">fit.tidy()</a></li>
+  <li><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.summary" id="toc-pyfixest.did.saturated_twfe.SaturatedEventStudy.summary" class="nav-link" data-scroll-target="#pyfixest.did.saturated_twfe.SaturatedEventStudy.summary">fit.summary()</a></li>
+  <li><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.aggregate" id="toc-pyfixest.did.saturated_twfe.SaturatedEventStudy.aggregate" class="nav-link" data-scroll-target="#pyfixest.did.saturated_twfe.SaturatedEventStudy.aggregate">fit.aggregate()</a></li>
+  <li><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot_aggregate" id="toc-pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot_aggregate" class="nav-link" data-scroll-target="#pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot_aggregate">fit.iplot_aggregate()</a></li>
+  <li><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.test_treatment_heterogeneity" id="toc-pyfixest.did.saturated_twfe.SaturatedEventStudy.test_treatment_heterogeneity" class="nav-link" data-scroll-target="#pyfixest.did.saturated_twfe.SaturatedEventStudy.test_treatment_heterogeneity">fit.test_treatment_heterogeneity()</a></li>
   </ul></li>
   </ul>
 </nav>
@@ -932,7 +1055,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <!-- main -->
 <main class="content" id="quarto-document-content">
 
-<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../reference/did.estimation.event_study.html">Difference-in-Differences</a></li><li class="breadcrumb-item"><a href="../reference/did.saturated_twfe.SaturatedEventStudy.html">SaturatedEventStudy</a></li></ol></nav>
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="../reference/did.estimation.event_study.html">Difference in differences</a></li><li class="breadcrumb-item"><a href="../reference/did.saturated_twfe.SaturatedEventStudy.html">SaturatedEventStudy</a></li></ol></nav>
 <div class="quarto-title">
 <h1 class="title">SaturatedEventStudy</h1>
 </div>
@@ -951,6 +1074,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </header>
 
 
+<p><span id="pyfixest.did.saturated_twfe.SaturatedEventStudy"></span></p>
+<p>Access as <code>pf.SaturatedEventStudy</code> after <code>import pyfixest as pf</code>.</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>SaturatedEventStudy(</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>    data,</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>    yname,</span>
@@ -963,81 +1088,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>    display_warning<span class="op">=</span><span class="va">True</span>,</span>
 <span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <p>Saturated event study with cohort-specific effect curves.</p>
-<section id="attributes" class="level2 doc-section doc-section-attributes">
-<h2 class="doc-section doc-section-attributes anchored" data-anchor-id="attributes">Attributes</h2>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 21%">
-<col style="width: 17%">
-<col style="width: 60%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>Name</th>
-<th>Type</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>data</td>
-<td>pd.DataFrame</td>
-<td>Dataframe containing the data.</td>
-</tr>
-<tr class="even">
-<td>yname</td>
-<td>str</td>
-<td>Name of the outcome variable.</td>
-</tr>
-<tr class="odd">
-<td>idname</td>
-<td>str</td>
-<td>Name of the unit identifier variable.</td>
-</tr>
-<tr class="even">
-<td>tname</td>
-<td>str</td>
-<td>Name of the time variable.</td>
-</tr>
-<tr class="odd">
-<td>gname</td>
-<td>str</td>
-<td>Name of the treatment variable.</td>
-</tr>
-<tr class="even">
-<td>cluster</td>
-<td>str</td>
-<td>The name of the cluster variable.</td>
-</tr>
-<tr class="odd">
-<td>xfml</td>
-<td>str</td>
-<td>Additional covariates to include in the model.</td>
-</tr>
-<tr class="even">
-<td>att</td>
-<td>bool</td>
-<td>Whether to use the average treatment effect.</td>
-</tr>
-<tr class="odd">
-<td>display_warning</td>
-<td>bool</td>
-<td>Whether to display (some) warning messages.</td>
-</tr>
-</tbody>
-</table>
-</section>
-<section id="notes" class="level2 doc-section doc-section-notes">
-<h2 class="doc-section doc-section-notes anchored" data-anchor-id="notes">Notes</h2>
-<p>Fits a fully saturated event study that interacts every treatment cohort with every relative period. Each cohort has its own set of event time effects, which avoids the comparisons between already-treated units that bias static two-way fixed effects under heterogeneous treatment effects (Sun and Abraham 2021, <a href="https://doi.org/10.1016/j.jeconom.2020.09.006">Journal of Econometrics</a>).</p>
-</section>
-<section id="examples" class="level2 doc-section doc-section-examples">
-<h2 class="doc-section doc-section-examples anchored" data-anchor-id="examples">Examples</h2>
-<p>Returned by <a href="../reference/did.estimation.event_study.html">event_study()</a> with <code>estimator="saturated"</code>. <code>aggregate()</code> aggregates the cohort-specific effects by event time.</p>
-<div id="d743450a" class="cell" data-execution_count="1">
+<p>Use <a href="../reference/did.estimation.event_study.html">event_study()</a> with <code>estimator="saturated"</code> to obtain a fitted <code>Feols</code> model. That fit has <code>event_study_design</code> and the additional operations documented here: <code>aggregate()</code>, <code>iplot()</code>, <code>iplot_aggregate()</code>, and <code>test_treatment_heterogeneity()</code>.</p>
+<section id="quick-example" class="level2">
+<h2 class="anchored" data-anchor-id="quick-example">Quick example</h2>
+<p>Fit a saturated event study with <code>event_study(..., estimator="saturated")</code> and aggregate the cohort curves by event time:</p>
+<div id="89a8ef33" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyfixest <span class="im">as</span> pf</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>data <span class="op">=</span> pf.get_motherhood_event_study_data()</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>data <span class="op">=</span> pf.get_motherhood_event_study_data(n_per_country<span class="op">=</span><span class="dv">8</span>, seed<span class="op">=</span><span class="dv">2026</span>)</span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>fit <span class="op">=</span> pf.event_study(</span>
 <span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    data,</span>
@@ -1075,49 +1133,49 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
-<th data-quarto-table-cell-role="th">-17.0</th>
-<td>-0.528314</td>
-<td>0.012096</td>
-<td>-43.677375</td>
-<td>0.0</td>
-<td>-0.552022</td>
-<td>-0.504607</td>
-</tr>
-<tr class="even">
-<th data-quarto-table-cell-role="th">-16.0</th>
-<td>-0.311872</td>
-<td>0.067012</td>
-<td>-4.653967</td>
-<td>0.000003</td>
-<td>-0.443213</td>
-<td>-0.180531</td>
-</tr>
-<tr class="odd">
-<th data-quarto-table-cell-role="th">-15.0</th>
-<td>-0.066293</td>
-<td>0.022019</td>
-<td>-3.010666</td>
-<td>0.002607</td>
-<td>-0.109449</td>
-<td>-0.023136</td>
-</tr>
-<tr class="even">
 <th data-quarto-table-cell-role="th">-14.0</th>
-<td>0.004688</td>
-<td>0.016255</td>
-<td>0.288419</td>
-<td>0.773026</td>
-<td>-0.027172</td>
-<td>0.036548</td>
+<td>0.123087</td>
+<td>0.085012</td>
+<td>1.447873</td>
+<td>0.147653</td>
+<td>-0.043534</td>
+<td>0.289707</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">-13.0</th>
+<td>0.101745</td>
+<td>0.075387</td>
+<td>1.349636</td>
+<td>0.177133</td>
+<td>-0.046011</td>
+<td>0.249501</td>
 </tr>
 <tr class="odd">
-<th data-quarto-table-cell-role="th">-13.0</th>
-<td>0.035952</td>
-<td>0.013157</td>
-<td>2.732575</td>
-<td>0.006284</td>
-<td>0.010165</td>
-<td>0.06174</td>
+<th data-quarto-table-cell-role="th">-12.0</th>
+<td>0.19095</td>
+<td>0.062405</td>
+<td>3.059834</td>
+<td>0.002215</td>
+<td>0.068638</td>
+<td>0.313262</td>
+</tr>
+<tr class="even">
+<th data-quarto-table-cell-role="th">-11.0</th>
+<td>0.197096</td>
+<td>0.058131</td>
+<td>3.390564</td>
+<td>0.000697</td>
+<td>0.083162</td>
+<td>0.31103</td>
+</tr>
+<tr class="odd">
+<th data-quarto-table-cell-role="th">-10.0</th>
+<td>0.157709</td>
+<td>0.056643</td>
+<td>2.784281</td>
+<td>0.005365</td>
+<td>0.046691</td>
+<td>0.268726</td>
 </tr>
 </tbody>
 </table>
@@ -1125,74 +1183,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 </div>
 </div>
-<p><code>iplot_aggregate()</code> plots the aggregated effects.</p>
-<div id="d20e2025" class="cell" data-execution_count="2">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>fit.iplot_aggregate()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<div class="cell-output cell-output-display">
-<div>
-<figure class="figure">
-<p><img src="did.saturated_twfe.SaturatedEventStudy_files/figure-html/cell-3-output-1.png" width="949" height="564" class="figure-img"></p>
-</figure>
-</div>
-</div>
-</div>
 </section>
-<section id="methods" class="level2">
-<h2 class="anchored" data-anchor-id="methods">Methods</h2>
-<table class="caption-top table">
-<thead>
-<tr class="header">
-<th>Name</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.aggregate">SaturatedEventStudy.aggregate</a></td>
-<td>Aggregate the fully interacted event study estimates by relative time, cohort, and time.</td>
-</tr>
-<tr class="even">
-<td><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.estimate">SaturatedEventStudy.estimate</a></td>
-<td>Estimate the model.</td>
-</tr>
-<tr class="odd">
-<td><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot">SaturatedEventStudy.iplot</a></td>
-<td>Plot DID estimates.</td>
-</tr>
-<tr class="even">
-<td><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot_aggregate">SaturatedEventStudy.iplot_aggregate</a></td>
-<td>Plot the aggregated estimates.</td>
-</tr>
-<tr class="odd">
-<td><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.summary">SaturatedEventStudy.summary</a></td>
-<td>Get summary table.</td>
-</tr>
-<tr class="even">
-<td><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.test_treatment_heterogeneity">SaturatedEventStudy.test_treatment_heterogeneity</a></td>
-<td>Test for treatment heterogeneity in the event study design.</td>
-</tr>
-<tr class="odd">
-<td><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.tidy">SaturatedEventStudy.tidy</a></td>
-<td>Tidy result dataframe.</td>
-</tr>
-<tr class="even">
-<td><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.vcov">SaturatedEventStudy.vcov</a></td>
-<td>Get the covariance matrix.</td>
-</tr>
-</tbody>
-</table>
-<section id="pyfixest.did.saturated_twfe.SaturatedEventStudy.aggregate" class="level3">
-<h3 class="anchored" data-anchor-id="pyfixest.did.saturated_twfe.SaturatedEventStudy.aggregate">SaturatedEventStudy.aggregate</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>aggregate(agg<span class="op">=</span><span class="st">'period'</span>, weighting<span class="op">=</span><span class="st">'shares'</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Aggregate the fully interacted event study estimates by relative time, cohort, and time.</p>
-<section id="parameters" class="level4 doc-section doc-section-parameters">
-<h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters">Parameters</h4>
+<section id="parameters" class="level2 doc-section doc-section-parameters">
+<h2 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters">Parameters</h2>
 <table class="caption-top table">
 <colgroup>
-<col style="width: 3%">
-<col style="width: 2%">
-<col style="width: 90%">
-<col style="width: 3%">
+<col style="width: 11%">
+<col style="width: 12%">
+<col style="width: 68%">
+<col style="width: 8%">
 </colgroup>
 <thead>
 <tr class="header">
@@ -1204,20 +1203,125 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </thead>
 <tbody>
 <tr class="odd">
-<td>agg</td>
-<td>str</td>
-<td>The type of aggregation to perform. Can be either “att” or “cohort” or “period”. Default is “att”. If “att”, computes the average treatment effect on the treated. If “cohort”, computes the average treatment effect by cohort. If “period”, computes the average treatment effect by period.</td>
-<td><code>'period'</code></td>
+<td>data</td>
+<td>pandas.DataFrame</td>
+<td>Panel data; the public <code>event_study()</code> entry point documents the columns.</td>
+<td><em>required</em></td>
 </tr>
 <tr class="even">
-<td>weighting</td>
+<td>yname</td>
 <td>str</td>
-<td>The type of weighting to use. Can be either ‘shares’ or ‘variance’.</td>
-<td><code>'shares'</code></td>
+<td>Outcome, unit, numeric period, and first-treatment-period columns. Never-treated units use <code>gname=0</code>.</td>
+<td><em>required</em></td>
+</tr>
+<tr class="odd">
+<td>idname</td>
+<td>str</td>
+<td>Outcome, unit, numeric period, and first-treatment-period columns. Never-treated units use <code>gname=0</code>.</td>
+<td><em>required</em></td>
+</tr>
+<tr class="even">
+<td>tname</td>
+<td>str</td>
+<td>Outcome, unit, numeric period, and first-treatment-period columns. Never-treated units use <code>gname=0</code>.</td>
+<td><em>required</em></td>
+</tr>
+<tr class="odd">
+<td>gname</td>
+<td>str</td>
+<td>Outcome, unit, numeric period, and first-treatment-period columns. Never-treated units use <code>gname=0</code>.</td>
+<td><em>required</em></td>
+</tr>
+<tr class="even">
+<td>att</td>
+<td>bool</td>
+<td>The <code>att</code> argument passed to <code>event_study()</code>, recorded in the design.</td>
+<td><code>True</code></td>
+</tr>
+<tr class="odd">
+<td>cluster</td>
+<td>str</td>
+<td>Clustering variable. <code>event_study()</code> defaults this to <code>idname</code>.</td>
+<td><code>None</code></td>
+</tr>
+<tr class="even">
+<td>xfml</td>
+<td>str</td>
+<td>Formula for additional regressors, e.g.&nbsp;<code>"X1 + X2"</code>, added to the saturated event-study regression.</td>
+<td><code>None</code></td>
+</tr>
+<tr class="odd">
+<td>display_warning</td>
+<td>bool</td>
+<td>Display the beta-status warning. Default is <code>True</code>.</td>
+<td><code>True</code></td>
 </tr>
 </tbody>
 </table>
 </section>
+<section id="notes" class="level2 doc-section doc-section-notes">
+<h2 class="doc-section doc-section-notes anchored" data-anchor-id="notes">Notes</h2>
+<p>Fits a fully saturated event study that interacts every treatment cohort with every event time. Each cohort has its own set of event time effects, which avoids the comparisons between already-treated units that bias static two-way fixed effects under heterogeneous treatment effects (Sun and Abraham 2021, <a href="https://doi.org/10.1016/j.jeconom.2020.09.006">Journal of Econometrics</a>).</p>
+</section>
+<section id="examples" class="level2 doc-section doc-section-examples">
+<h2 class="doc-section doc-section-examples anchored" data-anchor-id="examples">Examples</h2>
+<p><code>iplot_aggregate()</code> plots the aggregated effects.</p>
+<div id="0ad51b86" class="cell" data-execution_count="2">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>fit.iplot_aggregate()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="did.saturated_twfe.SaturatedEventStudy_files/figure-html/cell-3-output-1.png" width="949" height="564" class="figure-img"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="see-also" class="level2 doc-section doc-section-see-also">
+<h2 class="doc-section doc-section-see-also anchored" data-anchor-id="see-also">See Also</h2>
+<p><a href="../reference/did.estimation.event_study.html">pf.event_study()</a> : Public estimation function. <a href="../reference/did.saturated_twfe.EventStudyDesign.html">EventStudyDesign</a> : Design retained by the fitted model. <a href="../tutorials/difference-in-differences.html">Difference-in-differences tutorial</a> : Cohort curves and aggregation.</p>
+</section>
+<section id="methods" class="level2">
+<h2 class="anchored" data-anchor-id="methods">Methods</h2>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Method</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot">fit.iplot()</a></td>
+<td>Plot one event-time curve per cohort with pointwise 95% confidence intervals.</td>
+</tr>
+<tr class="even">
+<td><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.tidy">fit.tidy()</a></td>
+<td>Return the coefficient table of the underlying saturated <code>Feols</code> fit.</td>
+</tr>
+<tr class="odd">
+<td><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.summary">fit.summary()</a></td>
+<td>Print the model summary of the underlying saturated <code>Feols</code> fit.</td>
+</tr>
+<tr class="even">
+<td><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.aggregate">fit.aggregate()</a></td>
+<td>Aggregate cohort-specific event-study estimates by event time.</td>
+</tr>
+<tr class="odd">
+<td><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot_aggregate">fit.iplot_aggregate()</a></td>
+<td>Plot the aggregated event-study estimates.</td>
+</tr>
+<tr class="even">
+<td><a href="#pyfixest.did.saturated_twfe.SaturatedEventStudy.test_treatment_heterogeneity">fit.test_treatment_heterogeneity()</a></td>
+<td>Wald test on post-treatment cohort-specific event-study coefficients.</td>
+</tr>
+</tbody>
+</table>
+<section id="pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot" class="level3">
+<h3 class="anchored" data-anchor-id="pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot">fit.iplot()</h3>
+<p>Access as <code>fit.iplot(...)</code>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>fit.iplot()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Plot one event-time curve per cohort with pointwise 95% confidence intervals.</p>
 <section id="returns" class="level4 doc-section doc-section-returns">
 <h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns">Returns</h4>
 <table class="caption-top table">
@@ -1231,59 +1335,42 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td></td>
-<td>pd.Series</td>
-<td>A Series containing the aggregated estimates.</td>
+<td>None</td>
+<td>Displays a Matplotlib figure using <code>plt.show()</code>.</td>
 </tr>
 </tbody>
 </table>
 </section>
-</section>
-<section id="pyfixest.did.saturated_twfe.SaturatedEventStudy.estimate" class="level3">
-<h3 class="anchored" data-anchor-id="pyfixest.did.saturated_twfe.SaturatedEventStudy.estimate">SaturatedEventStudy.estimate</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>estimate()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Estimate the model.</p>
-<section id="returns-1" class="level4 doc-section doc-section-returns">
-<h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns-1">Returns</h4>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 7%">
-<col style="width: 7%">
-<col style="width: 85%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>Name</th>
-<th>Type</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td></td>
-<td>Feols</td>
-<td>The fitted Feols model object. It carries the event-study design as <code>event_study_design</code>.</td>
-</tr>
-</tbody>
-</table>
+<section id="see-also-1" class="level4 doc-section doc-section-see-also">
+<h4 class="doc-section doc-section-see-also anchored" data-anchor-id="see-also-1">See Also</h4>
+<p><a href="../reference/did.saturated_twfe.SaturatedEventStudy.html">SaturatedEventStudy</a> : Overview and example. <a href="../reference/did.estimation.event_study.html">pf.event_study()</a> : Fit a saturated event study with <code>estimator="saturated"</code>.</p>
 </section>
 </section>
-<section id="pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot" class="level3">
-<h3 class="anchored" data-anchor-id="pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot">SaturatedEventStudy.iplot</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>iplot()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Plot DID estimates.</p>
+<section id="pyfixest.did.saturated_twfe.SaturatedEventStudy.tidy" class="level3">
+<h3 class="anchored" data-anchor-id="pyfixest.did.saturated_twfe.SaturatedEventStudy.tidy">fit.tidy()</h3>
+<p>Access as <code>fit.tidy(...)</code>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>fit.tidy()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Return the coefficient table of the underlying saturated <code>Feols</code> fit.</p>
 </section>
-<section id="pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot_aggregate" class="level3">
-<h3 class="anchored" data-anchor-id="pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot_aggregate">SaturatedEventStudy.iplot_aggregate</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>iplot_aggregate(agg<span class="op">=</span><span class="st">'period'</span>, weighting<span class="op">=</span><span class="st">'shares'</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Plot the aggregated estimates.</p>
+<section id="pyfixest.did.saturated_twfe.SaturatedEventStudy.summary" class="level3">
+<h3 class="anchored" data-anchor-id="pyfixest.did.saturated_twfe.SaturatedEventStudy.summary">fit.summary()</h3>
+<p>Access as <code>fit.summary(...)</code>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>fit.summary()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Print the model summary of the underlying saturated <code>Feols</code> fit.</p>
+</section>
+<section id="pyfixest.did.saturated_twfe.SaturatedEventStudy.aggregate" class="level3">
+<h3 class="anchored" data-anchor-id="pyfixest.did.saturated_twfe.SaturatedEventStudy.aggregate">fit.aggregate()</h3>
+<p>Access as <code>fit.aggregate(...)</code>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>fit.aggregate(agg<span class="op">=</span><span class="st">'period'</span>, weighting<span class="op">=</span><span class="st">'shares'</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Aggregate cohort-specific event-study estimates by event time.</p>
 <section id="parameters-1" class="level4 doc-section doc-section-parameters">
 <h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-1">Parameters</h4>
 <table class="caption-top table">
 <colgroup>
-<col style="width: 3%">
-<col style="width: 2%">
-<col style="width: 90%">
-<col style="width: 3%">
+<col style="width: 5%">
+<col style="width: 4%">
+<col style="width: 84%">
+<col style="width: 6%">
 </colgroup>
 <thead>
 <tr class="header">
@@ -1297,13 +1384,80 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="odd">
 <td>agg</td>
 <td>str</td>
-<td>The type of aggregation to perform. Can be either “att” or “cohort” or “period”. Default is “att”. If “att”, computes the average treatment effect on the treated. If “cohort”, computes the average treatment effect by cohort. If “period”, computes the average treatment effect by period.</td>
+<td>Aggregation dimension. Only <code>"period"</code> (default) is supported, aggregating cohort-specific effects by event time.</td>
 <td><code>'period'</code></td>
 </tr>
 <tr class="even">
 <td>weighting</td>
 <td>str</td>
-<td>The type of weighting to use. Can be either ‘shares’ or ‘variance’.</td>
+<td>Weighting scheme. Only <code>"shares"</code> (default) is supported: each cohort is weighted by its share of ever-treated observations at that event time (Sun and Abraham 2021).</td>
+<td><code>'shares'</code></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="returns-1" class="level4 doc-section doc-section-returns">
+<h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns-1">Returns</h4>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 5%">
+<col style="width: 10%">
+<col style="width: 83%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td></td>
+<td>pd.DataFrame</td>
+<td>Aggregated estimate per event time, with standard error, t-value, p-value, and 95% confidence interval bounds.</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="see-also-2" class="level4 doc-section doc-section-see-also">
+<h4 class="doc-section doc-section-see-also anchored" data-anchor-id="see-also-2">See Also</h4>
+<p><a href="../reference/did.saturated_twfe.SaturatedEventStudy.html">SaturatedEventStudy</a> : Overview and example. <a href="../reference/did.estimation.event_study.html">pf.event_study()</a> : Fit a saturated event study with <code>estimator="saturated"</code>.</p>
+</section>
+</section>
+<section id="pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot_aggregate" class="level3">
+<h3 class="anchored" data-anchor-id="pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot_aggregate">fit.iplot_aggregate()</h3>
+<p>Access as <code>fit.iplot_aggregate(...)</code>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>fit.iplot_aggregate(agg<span class="op">=</span><span class="st">'period'</span>, weighting<span class="op">=</span><span class="st">'shares'</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Plot the aggregated event-study estimates.</p>
+<section id="parameters-2" class="level4 doc-section doc-section-parameters">
+<h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-2">Parameters</h4>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 5%">
+<col style="width: 4%">
+<col style="width: 84%">
+<col style="width: 6%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Name</th>
+<th>Type</th>
+<th>Description</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>agg</td>
+<td>str</td>
+<td>Aggregation dimension. Only <code>"period"</code> (default) is supported, aggregating cohort-specific effects by event time.</td>
+<td><code>'period'</code></td>
+</tr>
+<tr class="even">
+<td>weighting</td>
+<td>str</td>
+<td>Weighting scheme. Only <code>"shares"</code> (default) is supported: each cohort is weighted by its share of ever-treated observations at that event time (Sun and Abraham 2021).</td>
 <td><code>'shares'</code></td>
 </tr>
 </tbody>
@@ -1323,65 +1477,29 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="odd">
 <td></td>
 <td>None</td>
-<td></td>
+<td>Displays a Matplotlib figure using <code>plt.show()</code>.</td>
 </tr>
 </tbody>
 </table>
 </section>
+<section id="see-also-3" class="level4 doc-section doc-section-see-also">
+<h4 class="doc-section doc-section-see-also anchored" data-anchor-id="see-also-3">See Also</h4>
+<p><a href="../reference/did.saturated_twfe.SaturatedEventStudy.html">SaturatedEventStudy</a> : Overview and example. <a href="../reference/did.estimation.event_study.html">pf.event_study()</a> : Fit a saturated event study with <code>estimator="saturated"</code>.</p>
 </section>
-<section id="pyfixest.did.saturated_twfe.SaturatedEventStudy.summary" class="level3">
-<h3 class="anchored" data-anchor-id="pyfixest.did.saturated_twfe.SaturatedEventStudy.summary">SaturatedEventStudy.summary</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>summary()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Get summary table.</p>
 </section>
 <section id="pyfixest.did.saturated_twfe.SaturatedEventStudy.test_treatment_heterogeneity" class="level3">
-<h3 class="anchored" data-anchor-id="pyfixest.did.saturated_twfe.SaturatedEventStudy.test_treatment_heterogeneity">SaturatedEventStudy.test_treatment_heterogeneity</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>test_treatment_heterogeneity()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Test for treatment heterogeneity in the event study design.</p>
-<section id="parameters-2" class="level4 doc-section doc-section-parameters">
-<h4 class="doc-section doc-section-parameters anchored" data-anchor-id="parameters-2">Parameters</h4>
-<table class="caption-top table">
-<colgroup>
-<col style="width: 3%">
-<col style="width: 3%">
-<col style="width: 89%">
-<col style="width: 4%">
-</colgroup>
-<thead>
-<tr class="header">
-<th>Name</th>
-<th>Type</th>
-<th>Description</th>
-<th>Default</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>by</td>
-<td>str</td>
-<td>The type of test to perform. Can be either “cohort” or “time”. Default is “cohort”. If “cohort”, tests for treatment heterogeneity across cohorts as in Lal (2025). See https://arxiv.org/abs/2503.05125 for details.</td>
-<td><em>required</em></td>
-</tr>
-</tbody>
-</table>
-</section>
-</section>
-<section id="pyfixest.did.saturated_twfe.SaturatedEventStudy.tidy" class="level3">
-<h3 class="anchored" data-anchor-id="pyfixest.did.saturated_twfe.SaturatedEventStudy.tidy">SaturatedEventStudy.tidy</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>tidy()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Tidy result dataframe.</p>
-</section>
-<section id="pyfixest.did.saturated_twfe.SaturatedEventStudy.vcov" class="level3">
-<h3 class="anchored" data-anchor-id="pyfixest.did.saturated_twfe.SaturatedEventStudy.vcov">SaturatedEventStudy.vcov</h3>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>vcov()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Get the covariance matrix.</p>
+<h3 class="anchored" data-anchor-id="pyfixest.did.saturated_twfe.SaturatedEventStudy.test_treatment_heterogeneity">fit.test_treatment_heterogeneity()</h3>
+<p>Access as <code>fit.test_treatment_heterogeneity(...)</code>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>fit.test_treatment_heterogeneity()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Wald test on post-treatment cohort-specific event-study coefficients.</p>
+<p>Tests the joint null that all cohort-specific coefficients at event times greater than <code>0</code> equal zero (event time <code>0</code> is excluded). Despite its name, this tests whether post-treatment effects are jointly zero, not whether effects are equal across cohorts (for equal-cohort testing, see Lal 2025, <a href="https://arxiv.org/abs/2503.05125">arXiv</a>).</p>
 <section id="returns-3" class="level4 doc-section doc-section-returns">
 <h4 class="doc-section doc-section-returns anchored" data-anchor-id="returns-3">Returns</h4>
 <table class="caption-top table">
 <colgroup>
-<col style="width: 11%">
-<col style="width: 20%">
-<col style="width: 68%">
+<col style="width: 10%">
+<col style="width: 13%">
+<col style="width: 76%">
 </colgroup>
 <thead>
 <tr class="header">
@@ -1393,11 +1511,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <td></td>
-<td>pd.DataFrame</td>
-<td>A DataFrame containing the covariance matrix.</td>
+<td>WaldTest</td>
+<td>Chi-squared statistic of the joint test and its p-value.</td>
 </tr>
 </tbody>
 </table>
+</section>
+<section id="see-also-4" class="level4 doc-section doc-section-see-also">
+<h4 class="doc-section doc-section-see-also anchored" data-anchor-id="see-also-4">See Also</h4>
+<p><a href="../reference/did.saturated_twfe.SaturatedEventStudy.html">SaturatedEventStudy</a> : Overview and example. <a href="../reference/did.estimation.event_study.html">pf.event_study()</a> : Fit a saturated event study with <code>estimator="saturated"</code>.</p>
 
 
 </section>
@@ -1807,13 +1929,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </script>
 <nav class="page-navigation">
   <div class="nav-page nav-page-previous">
-      <a href="../reference/did.estimation.lpdid.html" class="pagination-link" aria-label="lpdid">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">lpdid</span>
+      <a href="../reference/did.visualize.panelview.html" class="pagination-link" aria-label="pf.panelview()">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">pf.panelview()</span>
       </a>          
   </div>
   <div class="nav-page nav-page-next">
-      <a href="../reference/did.saturated_twfe.EventStudyDesign.html" class="pagination-link" aria-label="EventStudyDesign">
-        <span class="nav-page-text">EventStudyDesign</span> <i class="bi bi-arrow-right-short"></i>
+      <a href="../reference/did.lpdid.LPDID.html" class="pagination-link" aria-label="LPDID">
+        <span class="nav-page-text">LPDID</span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>

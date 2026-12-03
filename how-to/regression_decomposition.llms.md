@@ -1,12 +1,14 @@
 # How much do Covariates Matter?
 
+Use a Gelbach decomposition in PyFixest to see how much individual regressors explain the gender wage gap.
+
 ## Motivation
 
-In regression analyses, we often wonder about “how much covariates matter?” for explaining the relationship between a target variable \\D\\ and an outcome variable \\Y\\.
+A Gelbach decomposition measures how much of the relationship between a focal regressor \\D\\ and a dependent variable \\Y\\ is explained by additional regressors.
 
 For example, we might start analysing the gender wage gap with a simple regression model as `log(wage) on gender`. But arguably, men and women differ in many socio-economic characteristics: they might have different (average) levels of education or career experience, and they might work in different industries and select into different higher- or lower-paying industries. So which fraction of the gender wage gap can be explained by these observable characteristics?
 
-In this notebook, we will compute and decompose the gender wage gab based on a subset of the PSID data set using a method commonly known as the “Gelbach Decomposition” ([Gelbach, JoLE 2016](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1425737)).
+In this notebook, we will compute and decompose the gender wage gap based on a subset of the PSID data set using a method commonly known as the “Gelbach Decomposition” ([Gelbach, JoLE 2016](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1425737)).
 
 We start with loading a subset of the PSID data provided by the AER R package.
 
@@ -55,7 +57,7 @@ fit_base.summary()
     ---
     RMSE: 0.436 R2: 0.106 
 
-To examine the impact of observable on the relationship between wage and gender, a common strategy in applied research is to incrementally add a set of covariates to the baseline regression model of `log(wage) on gender`. Here, we will incrementally add the following covariates:
+To examine the impact of observable on the relationship between wage and gender, a common strategy in applied research is to incrementally add a set of regressors to the baseline regression model of `log(wage) on gender`. Here, we will incrementally add the following regressors:
 
 - education,
 - experience
@@ -64,7 +66,7 @@ To examine the impact of observable on the relationship between wage and gender,
 - year
 - ethnicity
 
-We can do so by using **multiple estimation syntax**:
+We can do so with **multiple estimation** and the stepwise operators:
 
 ``` python
 fit_stepwise1 = pf.feols(
@@ -86,11 +88,11 @@ pf.etable(fit_stepwise1, keep=["gender", "ethnicity", "education"])
 
 We see that the coefficient on gender is roughly the same in all models. Tentatively, we might already conclude that the observable characteristics in the data do not explain a large part of the gender wage gap.
 
-But how much do differences in education matter? We have computed 6 additional models that contain education as a covariate. The obtained point estimates vary between \\0.059\\ and \\0.075\\. Which of these numbers should we report?
+But how much do differences in education matter? We have computed 6 additional models that contain education as a regressor. The obtained point estimates vary between \\0.059\\ and \\0.075\\. Which of these numbers should we report?
 
-Additionally, note that while we have only computed 6 additional models with covariates, the number of possible models is much larger. If I did the math correctly, simply by additively and incrementally adding covariates, we could have computed \\57\\ different models (not all of which would have included `education` as a control).
+Additionally, note that while we have only computed 6 models with additional regressors, the number of possible models is much larger. With six additional regressors, there are \\2^6 = 64\\ possible subsets of them, and each subset defines a different model (not all of which would have included `education` as a regressor).
 
-As it turns out, different models **will lead to different point estimates**. The order of incrementally adding covariates **might** impact our conclusion. To illustrate this, we keep the same ordering as before, but start with `ethnicity` as our first variable:
+As it turns out, different models **will lead to different point estimates**. The order of incrementally adding regressors **might** impact our conclusion. To illustrate this, we keep the same ordering as before, but start with `ethnicity` as our first variable:
 
 ``` python
 fit_stepwise2 = pf.feols(
@@ -104,13 +106,13 @@ pf.etable(fit_stepwise2, keep=["gender", "ethnicity", "education"])
 
 We obtain 5 new coefficients on `education` that vary between 0.074 and 0.059.
 
-So, which share of the “raw” gender wage gap can be attributed to differences in education between men and women? Should we report a statisics based on the 0.075 estimate? Or on the 0.059 estimate? Which value should we pick?
+So, which share of the “raw” gender wage gap can be attributed to differences in education between men and women? Should we report a statistic based on the 0.075 estimate? Or on the 0.059 estimate? Which value should we pick?
 
-To help us with this problem, Gelbach (2016, JoLE) develops a decomposition procedure building on the omitted variable bias formula that produces a single value for the contribution of a given covariate, say education, to the gender wage gap.
+To help us with this problem, Gelbach (2016, JoLE) develops a decomposition procedure building on the omitted variable bias formula that produces a single value for the contribution of a given regressor, say education, to the gender wage gap.
 
 ## Notation and Gelbach’s Algorithm
 
-Before we dive into a code example, let us first introduce the notation and Gelbach’s algorithm. We are interested in “decomposing” the effect of a variable \\X\_{1} \in \mathbb{R}\\ on an outcome \\Y \in \mathbb{R}\\ into a part explained by covariates \\X\_{2} \in \mathbb{R}^{k\_{2}}\\ and an unexplained part.
+Before we dive into a code example, let us first introduce the notation and Gelbach’s algorithm. We are interested in “decomposing” the effect of a focal regressor \\X\_{1} \in \mathbb{R}\\ on a dependent variable \\Y \in \mathbb{R}\\ into a part explained by additional regressors \\X\_{2} \in \mathbb{R}^{k\_{2}}\\ and an unexplained part.
 
 Thus we can specify two regression models:
 
@@ -122,23 +124,23 @@ Thus we can specify two regression models:
 
 By fitting the **short** regression, we obtain an estimate \\\hat{\beta}\_{1}\\, which we will denote as the **direct effect**, and by estimating the **long** regression, we obtain an estimate of the regression coefficients \\\hat{\beta}\_{2} \in \mathbb{R}^{k_2}\\. We will denote the estimate on \\X_1\\ in the long regression as the **full** effect.
 
-We can then compute the contribution of an individual covariate \\\hat{\delta}\_{k}\\ via the following algorithm:
+We can then compute the contribution of an individual regressor \\\hat{\delta}\_{k}\\ via the following algorithm:
 
 - Step 1: we compute coefficients from \\k\_{2}\\ auxiliary regression models \\\hat{\Gamma}\\ as \\ \hat{\Gamma} = (X\_{1}'X\_{1})^{-1} X\_{1}'X\_{2} \\
 
-  In words, we regress the target variable \\X\_{1}\\ on each covariate in \\X\_{2}\\. In practice, we can easily do this in one line of code via `scipy.linalg.lstsq()`.
+  In words, we regress each regressor in \\X\_{2}\\ on the focal regressor \\X\_{1}\\. In practice, we can easily do this in one line of code via `scipy.linalg.lstsq()`.
 
-- Step 2: We can compute the total effect **explained** by the covariates, which we denote by \\\delta\\, as
+- Step 2: We can compute the total effect **explained** by the additional regressors, which we denote by \\\delta\\, as
 
   \\ \hat{\delta} = \sum\_{k=1}^{k_2} \hat{\Gamma}\_{k} \hat{\beta}\_{2,k} \\
 
-  where \\\hat{\Gamma}\_{k}\\ are the coefficients from an auxiliary regression \\X_1\\ on covariate \\X\_{2,k}\\ and \\\hat{\beta}\_{2,k}\\ is the associated estimate on \\X\_{2,k}\\ from the **full** model.
+  where \\\hat{\Gamma}\_{k}\\ are the coefficients from an auxiliary regression of regressor \\X\_{2,k}\\ on \\X_1\\ and \\\hat{\beta}\_{2,k}\\ is the associated estimate on \\X\_{2,k}\\ from the **full** model.
 
-  The individual **contribution of covariate \\k\\** is then defined as
+  The individual **contribution of regressor \\k\\** is then defined as
 
   \\ \hat{\delta}\_{k} = \hat{\Gamma}\_{k} \hat{\beta}\_{2,k}. \\
 
-After having obtained \\\delta\_{k}\\ for each auxiliary variable \\k\\, we can easily aggregate multiple variables into a single groups of interest. For example, if \\X\_{2}\\ contains a set of dummies from industry fixed effects, we could compute the explained part of “industry” by summing over all the dummies:
+After having obtained \\\delta\_{k}\\ for each auxiliary variable \\k\\, we can easily aggregate multiple variables into a single group of interest. For example, if \\X\_{2}\\ contains a set of dummies from industry fixed effects, we could compute the explained part of “industry” by summing over all the dummies:
 
 \\ \hat{\delta}\_{\textit{industry}} = \sum\_{k \in \textit{industry dummies}} \hat{\Gamma}\_{k} \hat{\beta}\_{2,k} \\
 
@@ -156,12 +158,12 @@ fit_full = pf.feols(
 After fitting the **full model**, we can run the decomposition procedure by calling the `decompose()` method. The only required argument is to specify the focal variable `decomp_var`, which in this case is “gender”. Inference is conducted via a non-parametric bootstrap and can optionally be turned off.
 
 ``` python
-gb = fit_full.decompose(decomp_var="gender[T.male]", digits=5)
+gb = fit_full.decompose(decomp_var="gender[T.male]", digits=5, seed=123)
 ```
 
-As before, this produces a pretty big output table that reports - the **direct effect** of the regression of `log(wage) ~ gender` - the **full effect** of gender on log wage using the **full regression** with all control variables - the **explained effect** as the difference between the full and direct effect - a **single scalar value** for the individual contributions of a covariate to overall **explained effect**
+As before, this produces a pretty big output table that reports - the **direct effect** of the regression of `log(wage) ~ gender` - the **full effect** of gender on log wage using the **full regression** with all additional regressors - the **explained effect** as the difference between the full and direct effect - a **single scalar value** for the individual contributions of an additional regressor to overall **explained effect**
 
-For our example at hand, the additional covariates only explain a tiny fraction of the differences in log wages between men and women - 0.064 points. Of these, around one third can be attributed to ethnicity, 0.00064 to years of eduaction, etc.
+For our example at hand, the additional regressors only explain a tiny fraction of the differences in log wages between men and women - 0.064 points. Of these, around one third can be attributed to ethnicity, 0.00064 to years of education, etc.
 
 Note that for now, we ask `etable()` to only report effects in levels. By switching to `panels = "all"`, we would also report normalized coefficient; but we decided not to do so here as otherwise the table would have turned out even longer than it already has.
 
@@ -175,11 +177,11 @@ gb.etable(
 |----|----|----|----|
 | Levels (units) |  |  |  |
 | gender\[T.male\] | 0.474 | 0.410 | 0.064 |
-|  | \[0.435, 0.515\] | \[0.383, 0.438\] | \[0.035, 0.096\] |
+|  | \[0.435, 0.515\] | \[0.382, 0.438\] | \[0.034, 0.099\] |
 | ethnicity\[T.other\] | \- | \- | 0.023 |
 |  | \- | \- | \[0.015, 0.031\] |
 | education | \- | \- | 0.001 |
-|  | \- | \- | \[-0.013, 0.015\] |
+|  | \- | \- | \[-0.014, 0.015\] |
 | experience\[T.2\] | \- | \- | -0.000 |
 |  | \- | \- | \[-0.003, 0.001\] |
 | experience\[T.3\] | \- | \- | -0.002 |
@@ -187,81 +189,81 @@ gb.etable(
 | experience\[T.4\] | \- | \- | -0.004 |
 |  | \- | \- | \[-0.011, 0.001\] |
 | experience\[T.5\] | \- | \- | -0.003 |
-|  | \- | \- | \[-0.012, 0.002\] |
+|  | \- | \- | \[-0.011, 0.002\] |
 | experience\[T.6\] | \- | \- | -0.001 |
 |  | \- | \- | \[-0.008, 0.005\] |
 | experience\[T.7\] | \- | \- | 0.000 |
-|  | \- | \- | \[-0.008, 0.008\] |
+|  | \- | \- | \[-0.008, 0.007\] |
 | experience\[T.8\] | \- | \- | 0.002 |
-|  | \- | \- | \[-0.007, 0.010\] |
+|  | \- | \- | \[-0.006, 0.010\] |
 | experience\[T.9\] | \- | \- | -0.003 |
-|  | \- | \- | \[-0.014, 0.004\] |
+|  | \- | \- | \[-0.014, 0.005\] |
 | experience\[T.10\] | \- | \- | -0.004 |
-|  | \- | \- | \[-0.016, 0.003\] |
+|  | \- | \- | \[-0.015, 0.003\] |
 | experience\[T.11\] | \- | \- | -0.002 |
-|  | \- | \- | \[-0.011, 0.007\] |
+|  | \- | \- | \[-0.012, 0.006\] |
 | experience\[T.12\] | \- | \- | -0.001 |
 |  | \- | \- | \[-0.012, 0.007\] |
 | experience\[T.13\] | \- | \- | -0.006 |
-|  | \- | \- | \[-0.019, 0.003\] |
+|  | \- | \- | \[-0.017, 0.004\] |
 | experience\[T.14\] | \- | \- | -0.010 |
-|  | \- | \- | \[-0.024, 0.001\] |
+|  | \- | \- | \[-0.023, -0.000\] |
 | experience\[T.15\] | \- | \- | -0.009 |
-|  | \- | \- | \[-0.021, 0.000\] |
+|  | \- | \- | \[-0.022, 0.001\] |
 | experience\[T.16\] | \- | \- | -0.006 |
 |  | \- | \- | \[-0.018, 0.004\] |
 | experience\[T.17\] | \- | \- | -0.000 |
-|  | \- | \- | \[-0.010, 0.008\] |
+|  | \- | \- | \[-0.010, 0.009\] |
 | experience\[T.18\] | \- | \- | -0.002 |
-|  | \- | \- | \[-0.012, 0.007\] |
+|  | \- | \- | \[-0.013, 0.006\] |
 | experience\[T.19\] | \- | \- | -0.006 |
-|  | \- | \- | \[-0.017, 0.004\] |
+|  | \- | \- | \[-0.018, 0.003\] |
 | experience\[T.20\] | \- | \- | -0.008 |
-|  | \- | \- | \[-0.020, 0.001\] |
+|  | \- | \- | \[-0.020, 0.000\] |
 | experience\[T.21\] | \- | \- | -0.004 |
 |  | \- | \- | \[-0.014, 0.005\] |
 | experience\[T.22\] | \- | \- | -0.006 |
 |  | \- | \- | \[-0.018, 0.003\] |
 | experience\[T.23\] | \- | \- | -0.002 |
-|  | \- | \- | \[-0.011, 0.006\] |
+|  | \- | \- | \[-0.012, 0.006\] |
 | experience\[T.24\] | \- | \- | -0.003 |
-|  | \- | \- | \[-0.014, 0.004\] |
+|  | \- | \- | \[-0.014, 0.005\] |
 | experience\[T.25\] | \- | \- | -0.001 |
-|  | \- | \- | \[-0.011, 0.007\] |
+|  | \- | \- | \[-0.012, 0.007\] |
 | experience\[T.26\] | \- | \- | 0.002 |
 |  | \- | \- | \[-0.007, 0.010\] |
 | experience\[T.27\] | \- | \- | 0.010 |
-|  | \- | \- | \[0.002, 0.019\] |
+|  | \- | \- | \[0.003, 0.019\] |
 | experience\[T.28\] | \- | \- | 0.009 |
-|  | \- | \- | \[0.002, 0.018\] |
+|  | \- | \- | \[0.002, 0.017\] |
 | experience\[T.29\] | \- | \- | 0.013 |
-|  | \- | \- | \[0.005, 0.021\] |
+|  | \- | \- | \[0.006, 0.021\] |
 | experience\[T.30\] | \- | \- | 0.012 |
 |  | \- | \- | \[0.005, 0.021\] |
 | experience\[T.31\] | \- | \- | 0.014 |
-|  | \- | \- | \[0.005, 0.023\] |
+|  | \- | \- | \[0.006, 0.022\] |
 | experience\[T.32\] | \- | \- | 0.012 |
-|  | \- | \- | \[0.005, 0.021\] |
+|  | \- | \- | \[0.005, 0.020\] |
 | experience\[T.33\] | \- | \- | 0.012 |
-|  | \- | \- | \[0.004, 0.021\] |
+|  | \- | \- | \[0.005, 0.020\] |
 | experience\[T.34\] | \- | \- | 0.011 |
 |  | \- | \- | \[0.004, 0.019\] |
 | experience\[T.35\] | \- | \- | 0.009 |
-|  | \- | \- | \[0.002, 0.017\] |
+|  | \- | \- | \[0.002, 0.018\] |
 | experience\[T.36\] | \- | \- | 0.007 |
-|  | \- | \- | \[-0.000, 0.015\] |
+|  | \- | \- | \[-0.001, 0.015\] |
 | experience\[T.37\] | \- | \- | 0.006 |
-|  | \- | \- | \[-0.001, 0.014\] |
+|  | \- | \- | \[-0.000, 0.013\] |
 | experience\[T.38\] | \- | \- | 0.006 |
-|  | \- | \- | \[0.001, 0.013\] |
+|  | \- | \- | \[0.002, 0.012\] |
 | experience\[T.39\] | \- | \- | 0.003 |
-|  | \- | \- | \[-0.001, 0.009\] |
+|  | \- | \- | \[-0.002, 0.009\] |
 | experience\[T.40\] | \- | \- | 0.002 |
-|  | \- | \- | \[-0.004, 0.006\] |
+|  | \- | \- | \[-0.003, 0.007\] |
 | experience\[T.41\] | \- | \- | -0.000 |
-|  | \- | \- | \[-0.005, 0.003\] |
+|  | \- | \- | \[-0.005, 0.004\] |
 | experience\[T.42\] | \- | \- | -0.000 |
-|  | \- | \- | \[-0.004, 0.003\] |
+|  | \- | \- | \[-0.005, 0.003\] |
 | experience\[T.43\] | \- | \- | 0.000 |
 |  | \- | \- | \[-0.003, 0.003\] |
 | experience\[T.44\] | \- | \- | -0.002 |
@@ -269,7 +271,7 @@ gb.etable(
 | experience\[T.45\] | \- | \- | -0.002 |
 |  | \- | \- | \[-0.006, 0.001\] |
 | experience\[T.46\] | \- | \- | -0.001 |
-|  | \- | \- | \[-0.004, 0.001\] |
+|  | \- | \- | \[-0.003, 0.001\] |
 | experience\[T.47\] | \- | \- | -0.000 |
 |  | \- | \- | \[-0.001, 0.002\] |
 | experience\[T.48\] | \- | \- | -0.001 |
@@ -283,19 +285,19 @@ gb.etable(
 | occupation\[T.white\] | \- | \- | -0.016 |
 |  | \- | \- | \[-0.023, -0.010\] |
 | industry\[T.yes\] | \- | \- | 0.018 |
-|  | \- | \- | \[0.012, 0.024\] |
+|  | \- | \- | \[0.013, 0.024\] |
 | year\[T.1977\] | \- | \- | 0.000 |
-|  | \- | \- | \[-0.003, 0.003\] |
+|  | \- | \- | \[-0.003, 0.002\] |
 | year\[T.1978\] | \- | \- | 0.000 |
-|  | \- | \- | \[-0.007, 0.007\] |
+|  | \- | \- | \[-0.006, 0.006\] |
 | year\[T.1979\] | \- | \- | 0.000 |
-|  | \- | \- | \[-0.009, 0.010\] |
+|  | \- | \- | \[-0.010, 0.010\] |
 | year\[T.1980\] | \- | \- | 0.000 |
-|  | \- | \- | \[-0.014, 0.012\] |
+|  | \- | \- | \[-0.013, 0.013\] |
 | year\[T.1981\] | \- | \- | 0.000 |
 |  | \- | \- | \[-0.015, 0.014\] |
 | year\[T.1982\] | \- | \- | 0.000 |
-|  | \- | \- | \[-0.018, 0.017\] |
+|  | \- | \- | \[-0.017, 0.016\] |
 | Decomposition variable: gender\[T.male\]. CIs are computed using B = 1000 bootstrap replications using iid sampling.Col 1: Raw Difference - Coefficient on gender\[T.male\] in short regression . Col 2: Adjusted Difference - Coefficient on gender\[T.male\] in long regression. Col 3: Explained Difference - Difference in coefficients of gender\[T.male\] in short and long regression. Panel 1: Levels (units). |  |  |  |
 
 Note: we can also return the decomposition results as a pd.DataFrame via the `tidy` method.
@@ -306,11 +308,11 @@ gb.tidy().head()
 
 |                      | coefficients | ci_lower | ci_upper | panels         |
 |----------------------|--------------|----------|----------|----------------|
-| direct_effect        | 0.474466     | 0.435418 | 0.515406 | Levels (units) |
-| full_effect          | 0.410338     | 0.383206 | 0.438188 | Levels (units) |
-| explained_effect     | 0.064129     | 0.034901 | 0.095857 | Levels (units) |
-| unexplained_effect   | 0.410338     | 0.383206 | 0.438188 | Levels (units) |
-| ethnicity\[T.other\] | 0.022749     | 0.015215 | 0.030611 | Levels (units) |
+| direct_effect        | 0.474466     | 0.434778 | 0.515405 | Levels (units) |
+| full_effect          | 0.410338     | 0.381819 | 0.438218 | Levels (units) |
+| explained_effect     | 0.064129     | 0.034212 | 0.099439 | Levels (units) |
+| unexplained_effect   | 0.410338     | 0.381819 | 0.438218 | Levels (units) |
+| ethnicity\[T.other\] | 0.022749     | 0.015024 | 0.031367 | Levels (units) |
 
 Because experience is a categorical variable, the table gets pretty unhandy: we produce one estimate for “each” level. Luckily, Gelbach’s decomposition allows us to group individual contributions into a single number. In the `decompose()` method, we can combine variables via the `combine_covariates` argument:
 

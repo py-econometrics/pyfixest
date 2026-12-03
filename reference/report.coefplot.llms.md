@@ -1,7 +1,9 @@
-# coefplot
+# pf.coefplot()
+
+Access as `pf.coefplot(...)` after `import pyfixest as pf`.
 
 ``` python
-coefplot(
+pf.coefplot(
     models,
     alpha=0.05,
     figsize=None,
@@ -24,59 +26,70 @@ coefplot(
 
 Plot model coefficients with confidence intervals.
 
+## Quick example
+
+``` python
+import io
+import pyfixest as pf
+
+data = pf.get_data(seed=1234)
+fit1 = pf.feols("Y ~ X1 + X2", data)
+fit2 = pf.feols("Y ~ X1 + X2 | f1", data)
+fig = pf.coefplot(
+    [fit1, fit2],
+    keep=["X1", "X2"],
+    rename_models={
+        fit1.model.model_name: "OLS",
+        fit2.model.model_name: "With fixed effects",
+    },
+    plot_backend="matplotlib",
+    figsize=(8, 4),
+)
+# A file path such as "coefficients.png" can replace this in-memory buffer.
+fig.savefig(io.BytesIO(), format="png")
+fig
+```
+
+![](report.coefplot_files/figure-html/cell-2-output-1.png)
+
 ## Parameters
 
 | Name | Type | Description | Default |
 |----|----|----|----|
-| models | Feols, Fepois, Feiv, FixestMulti, or list | A fitted model object, or a list of Feols, Fepois, and Feiv models. | *required* |
-| figsize | tuple or None | The size of the figure. If None, the default size is used. | `None` |
-| alpha | float | The significance level for the confidence intervals. | `0.05` |
+| models | Feols, Fepois, Feiv, Feglm, Quantreg, FixestMulti, or list | A fitted model, a list of fitted models, or the `FixestMulti` result of multiple estimation. | *required* |
+| figsize | tuple or None | Figure `(width, height)` in pixels for `"lets_plot"` or inches for `"matplotlib"`. Defaults to `(500, 300)` for `"lets_plot"` and `(10, 6)` for `"matplotlib"`. | `None` |
+| alpha | float | Significance level; the default `0.05` gives 95% confidence intervals. | `0.05` |
 | yintercept | float or None | The value at which to draw a horizontal line on the plot. Default is 0. | `0` |
-| xintercept | float or None | The value at which to draw a vertical line on the plot. Default is None. | `None` |
+| xintercept | float or None | The value at which to draw a vertical line on the plot. Default is `None`. | `None` |
 | rotate_xticks | float | The angle in degrees to rotate the xticks labels. Default is 0 (no rotation). | `0` |
 | title | str | The title of the plot. | `None` |
-| coord_flip | bool | Whether to flip the coordinates of the plot. Default is True. | `True` |
-| keep | list \| str \| None | The pattern for retaining coefficient names. You can pass a string (one pattern) or a list (multiple patterns). Default is keeping all coefficients. You should use regular expressions to select coefficients. “age”, \# would keep all coefficients containing age r”^tr”, \# would keep all coefficients starting with tr r”\d\$“, \# would keep all coefficients ending with number Output will be in the order of the patterns. | `None` |
+| coord_flip | bool | Whether to flip the coordinates of the plot. Default is `True`. | `True` |
+| keep | str or list of str | Coefficient names or regular-expression patterns to retain, in the requested pattern order. For example, `"X1"` matches names containing `X1` and `"^X"` matches names starting with `X`. `None` retains all coefficients. Set `exact_match=True` to match complete coefficient names. | `None` |
 | drop | list \| str \| None | The pattern for excluding coefficient names. You can pass a string (one pattern) or a list (multiple patterns). Syntax is the same as for `keep`. Default is keeping all coefficients. Parameter `keep` and `drop` can be used simultaneously. | `None` |
-| exact_match | bool | Whether to use exact match for `keep` and `drop`. Default is False. If True, the pattern will be matched exactly to the coefficient name instead of using regular expressions. | `False` |
-| plot_backend | str | The plotting backend to use. Options are “lets_plot” (default if installed) and “matplotlib”. If “lets_plot” is specified but not installed, an ImportError will be raised with instructions to install it or use “matplotlib” instead. | `'lets_plot' if _HAS_LETS_PLOT else 'matplotlib'` |
-| rename_models | dict | A dictionary to rename the models. The keys are the original model names and the values the new names. | `None` |
-| labels | dict \| None | A dictionary to relabel the variables. The keys in this dictionary are the original variable names, which correspond to the names stored in the `_coefnames` attribute of the model. The values in the dictionary are the new names you want to assign to these variables. Note that interaction terms will also be relabeled using the labels of the individual variables. The renaming is applied after the selection of the coefficients via `keep` and `drop`. | `None` |
-| joint | str \| bool \| None | Whether to plot simultaneous confidence bands for the coefficients. If True, simultaneous confidence bands are plotted. If False, “standard” confidence intervals are plotted. If “both”, both are plotted in one figure. Default is None, which returns the standard confidence intervals. Note that this option is not available for objects of type `FixestMulti`, i.e. multiple estimation. | `None` |
-| seed | int \| None | The seed for the random number generator. Default is None. Only required / used when `joint` is True. | `None` |
+| exact_match | bool | Whether to use exact match for `keep` and `drop`. Default is `False`. If `True`, the pattern will be matched exactly to the coefficient name instead of using regular expressions. | `False` |
+| plot_backend | str | Plotting backend: `"lets_plot"` (default if installed) or `"matplotlib"`. Requesting `"lets_plot"` when it is not installed raises `ImportError`. | `'lets_plot' if _HAS_LETS_PLOT else 'matplotlib'` |
+| rename_models | dict | Map original model names (`fit.model.model_name`) to display names. | `None` |
+| labels | dict \| None | Dictionary mapping original coefficient names (`fit.coef().index`) to display names, applied after `keep` and `drop`. Interaction terms are also relabeled using the labels of their component variables. | `None` |
+| joint | str \| bool \| None | Whether to plot simultaneous confidence intervals instead of pointwise ones. Pass `True` for simultaneous intervals only, `"both"` to overlay simultaneous and pointwise intervals, or `False` / `None` (default) for pointwise intervals only. Simultaneous intervals require a single fitted model (including a one-element list or single-model `FixestMulti`). | `None` |
+| seed | int \| None | Random seed used when `joint` is `True` or `"both"`. Defaults to `None`. | `None` |
+| ax | matplotlib.axes.Axes | Existing axes for the matplotlib backend; ignored by lets-plot. With `ax`, `figsize` is ignored and the figure that owns `ax` is returned. If `None`, creates a new figure and axes. | `None` |
 
 ## Returns
 
-| Name | Type   | Description                               |
-|------|--------|-------------------------------------------|
-|      | object | A plot figure from the specified backend. |
+| Name | Type | Description |
+|----|----|----|
+|  | matplotlib.figure.Figure or lets_plot.plot.core.PlotSpec | A matplotlib Figure for `plot_backend="matplotlib"`, or a lets-plot plot specification for `plot_backend="lets_plot"`. Save a matplotlib result with `fig.savefig(...)`; use `lets_plot.ggsave(plot, ...)` for a lets-plot result. |
 
 ## Examples
 
+For simultaneous confidence intervals, plot one fitted model and set a seed:
+
 ``` python
-import pyfixest as pf
-
-df = pf.get_data()
-fit1 = pf.feols("Y ~ i(f1)", data = df)
-fit2 = pf.feols("Y ~ i(f1) + X2", data = df)
-fit3 = pf.feols("Y ~ i(f1) + X2 | f1", data = df)
-
-pf.iplot([fit1, fit2, fit3])
-pf.iplot(
-    models = [fit1, fit2, fit3],
-    rename_models = {
-        fit1._model_name_plot: "Model 1",
-        fit2._model_name_plot: "Model 2",
-        fit3._model_name_plot: "Model 3"
-    },
-)
-pf.iplot(
-    models = [fit1, fit2, fit3],
-    rename_models = {
-        "Y~i(f1)": "Model 1",
-        "Y~i(f1)+X2": "Model 2",
-        "Y~i(f1)+X2|f1": "Model 3"
-    },
-)
-pf.iplot([fit1], joint = "both")
+pf.coefplot(fit1, joint="both", seed=1234, plot_backend="matplotlib")
 ```
+
+![](report.coefplot_files/figure-html/cell-3-output-1.png)
+
+## See Also
+
+[iplot()](../reference/report.iplot.llms.md) : Plot only coefficients created by `i()`. [qplot()](../reference/report.qplot.llms.md) : Plot coefficient paths across quantiles. [Fitted models](../reference-guide/fitted-models.llms.md) : Inspect and compare fitted models.

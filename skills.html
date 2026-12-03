@@ -6,8 +6,9 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
+<meta name="description" content="Use the PyFixest skill so that coding agents write correct PyFixest code.">
 
-<title>skills – PyFixest</title>
+<title>Agent Skill – PyFixest</title>
 <style>
 /* Default styles provided by pandoc.
 ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -78,7 +79,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="site_libs/quarto-html/quarto-syntax-highlighting-4a0610749eeff5ab924a4729b5181608.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-739820889637912ae7e84db58e97c720.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-77229d6cf674c6a6bc24b822007b3e61.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -186,7 +187,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
         <li><hr class="dropdown-divider"></li>
         <li>
     <a class="dropdown-item" href="./skills.html">
- <span class="dropdown-text">Skills.md</span></a>
+ <span class="dropdown-text">Agent Skill</span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="./llms.txt">
@@ -217,185 +218,285 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#skills" id="toc-skills" class="nav-link active" data-scroll-target="#skills">Skills</a>
-  <ul class="collapse">
-  <li><a href="#how-to-use" id="toc-how-to-use" class="nav-link" data-scroll-target="#how-to-use">How To Use</a></li>
-  <li><a href="#skill-file-pyfixest" id="toc-skill-file-pyfixest" class="nav-link" data-scroll-target="#skill-file-pyfixest">Skill File (PyFixest)</a></li>
-  </ul></li>
+  <li><a href="#use-the-skill" id="toc-use-the-skill" class="nav-link active" data-scroll-target="#use-the-skill">Use the skill</a></li>
+  <li><a href="#skill-content" id="toc-skill-content" class="nav-link" data-scroll-target="#skill-content">Skill content</a></li>
   </ul>
 </nav>
     </div>
 <!-- main -->
-<main class="content" id="quarto-document-content"><header id="title-block-header" class="quarto-title-block"></header>
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">Agent Skill</h1>
+</div>
+
+<div>
+  <div class="description">
+    Use the PyFixest skill so that coding agents write correct PyFixest code.
+  </div>
+</div>
 
 
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
 
 
-<section id="skills" class="level1">
-<h1>Skills</h1>
-<p>This page provides a ready-to-use skill file for analytics projects that use PyFixest. The goal is to make LLM-assisted analysis more reliable by giving the model a concise, authoritative reference for PyFixest usage.</p>
-<section id="how-to-use" class="level2">
-<h2 class="anchored" data-anchor-id="how-to-use">How To Use</h2>
-<ol type="1">
-<li>Copy the skill content below into a file named <code>SKILL.md</code> or <code>Agent.md</code> (or a tool-specific skill file) in your analytics project.</li>
-<li>Ensure your LLM tool is configured to read project skills.</li>
-<li>Use the formula and inference guidelines below as the authoritative PyFixest reference for the model.</li>
-</ol>
+</header>
+
+
+<p>PyFixest ships an <a href="https://agentskills.io">Agent Skill</a>: a <code>SKILL.md</code> file that tells a coding agent how to call PyFixest correctly. It covers the estimation functions, formula syntax, standard errors, post-estimation methods, regression tables, and the spellings that agents tend to carry over from R <code>fixest</code>, Stata or statsmodels. The skill is part of the installed package, so it matches the PyFixest version in your environment.</p>
+<p>Next to <code>SKILL.md</code>, the skill folder holds a <code>references/</code> folder with longer reference files that the agent opens only when it needs them:</p>
+<ul>
+<li><a href="./skills/formula-syntax.html"><code>formula-syntax.md</code></a>: every formula operator, including <code>i()</code>, varying slopes, IV and multiple estimation.</li>
+<li><a href="./skills/inference.html"><code>inference.md</code></a>: every <code>vcov</code> option and the models that support it, small-sample corrections, the wild bootstrap, randomization inference and multiple-testing corrections.</li>
+<li><a href="./skills/coming-from-fixest.html"><code>coming-from-fixest.md</code></a>: R <code>fixest</code> spellings and their PyFixest equivalents, and behaviour that differs.</li>
+<li><a href="./skills/migrating-to-0.70.html"><code>migrating-to-0.70.md</code></a>: deprecated and removed spellings and attributes, with their replacements.</li>
+</ul>
+<section id="use-the-skill" class="level2">
+<h2 class="anchored" data-anchor-id="use-the-skill">Use the skill</h2>
+<p>The skill is the <code>skills/pyfixest</code> folder of the installed package. Make it available to your coding agent in whichever way that agent loads skills or project instructions, and point the agent at the <a href="llms.txt">llms.txt</a> index of this site for the full documentation. To print the folder’s location, run this in the Python environment of your project:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pathlib, pyfixest</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(pathlib.Path(pyfixest.<span class="va">__file__</span>).parent <span class="op">/</span> <span class="st">"skills"</span> <span class="op">/</span> <span class="st">"pyfixest"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>The folder belongs to the installed version of PyFixest, so read it in place rather than from a stale copy after you upgrade.</p>
 </section>
-<section id="skill-file-pyfixest" class="level2">
-<h2 class="anchored" data-anchor-id="skill-file-pyfixest">Skill File (PyFixest)</h2>
-<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu"># PyFixest Skill</span></span>
-<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">## Core API (4 functions)</span></span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pyfixest.feols(fml, data, vcov, weights, ssc, fixef_rm, ...)`</span>: OLS/WLS/IV with fixed effects.</span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pyfixest.fepois(fml, data, vcov, ...)`</span>: Poisson regression with fixed effects.</span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pyfixest.feglm(fml, data, family, vcov, ...)`</span>: GLM regression (family: "logit", "probit", "gaussian") with fixed effects.</span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pyfixest.quantreg(fml, data, quantile, ...)`</span>: Quantile regression via interior point solver.</span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="fu">## Formula Syntax</span></span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a>Formulas use Formulaic syntax. Fixed effects follow the right-hand side after</span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a><span class="in">`|`</span>, while IV specifications use a bracketed multistage term:</span>
-<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>One-part: <span class="in">`"Y ~ X1 + X2"`</span> (no fixed effects, no IV)</span>
-<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Two-part: <span class="in">`"Y ~ X1 + X2 | FE1 + FE2"`</span> (fixed effects)</span>
-<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>IV without fixed effects: <span class="in">`"Y ~ X1 + X2 + [X_endog ~ Z1 + Z2]"`</span></span>
-<span id="cb1-18"><a href="#cb1-18" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>IV with fixed effects: <span class="in">`"Y ~ X1 + X2 + [X_endog ~ Z1 + Z2] | FE1 + FE2"`</span></span>
-<span id="cb1-19"><a href="#cb1-19" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-20"><a href="#cb1-20" aria-hidden="true" tabindex="-1"></a>IV behavior:</span>
-<span id="cb1-21"><a href="#cb1-21" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>The bracketed IV term must be <span class="in">`[endogenous ~ instruments]`</span>.</span>
-<span id="cb1-22"><a href="#cb1-22" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Exogenous variables from the second-stage RHS are automatically added to the first stage.</span>
-<span id="cb1-23"><a href="#cb1-23" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Endogenous variables are automatically added to the second stage.</span>
-<span id="cb1-24"><a href="#cb1-24" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Multiple endogenous variables are not supported.</span>
-<span id="cb1-25"><a href="#cb1-25" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-26"><a href="#cb1-26" aria-hidden="true" tabindex="-1"></a>The legacy fixest-style IV forms using a final <span class="in">`| endogenous ~ instruments`</span></span>
-<span id="cb1-27"><a href="#cb1-27" aria-hidden="true" tabindex="-1"></a>segment are deprecated in PyFixest 0.70. They raise a <span class="in">`DeprecationWarning`</span> and</span>
-<span id="cb1-28"><a href="#cb1-28" aria-hidden="true" tabindex="-1"></a>will become an error in a future release. See the</span>
-<span id="cb1-29"><a href="#cb1-29" aria-hidden="true" tabindex="-1"></a><span class="co">[</span><span class="ot">formula-parsing changelog</span><span class="co">](/changelog.qmd#formula-parsing-on-formulaic)</span>.</span>
-<span id="cb1-30"><a href="#cb1-30" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-31"><a href="#cb1-31" aria-hidden="true" tabindex="-1"></a>Other syntax:</span>
-<span id="cb1-32"><a href="#cb1-32" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Multiple depvars are expanded to multiple estimations: <span class="in">`"Y1 + Y2 ~ X1"`</span> behaves like <span class="in">`"sw(Y1, Y2) ~ X1"`</span>.</span>
-<span id="cb1-33"><a href="#cb1-33" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`i()`</span> creates indicator expansions and interactions. It expands categorical variables into dummies and can interact a categorical variable with a numeric or another categorical variable.</span>
-<span id="cb1-34"><a href="#cb1-34" aria-hidden="true" tabindex="-1"></a>  Examples: <span class="in">`i(cat)`</span>, <span class="in">`i(cat, ref="Base")`</span>, <span class="in">`i(cat, x)`</span> (numeric <span class="in">`x`</span> gives varying slopes; categorical <span class="in">`x`</span> gives cat-by-x indicators), <span class="in">`i(cat1, cat2, ref2="Base")`</span>. Wrap a numeric second variable in <span class="in">`C()`</span> to treat it as a factor; <span class="in">`ref2`</span> and <span class="in">`bin2`</span> raise a <span class="in">`ValueError`</span> for a numeric second variable.</span>
-<span id="cb1-35"><a href="#cb1-35" aria-hidden="true" tabindex="-1"></a>  Example (cat × numeric): <span class="in">`Y ~ i(industry, exposure)`</span> creates industry-specific slopes on <span class="in">`exposure`</span>.</span>
-<span id="cb1-36"><a href="#cb1-36" aria-hidden="true" tabindex="-1"></a>  Example (cat × cat): <span class="in">`Y ~ i(state, C(year), ref2=2000)`</span> creates state-by-year indicators with 2000 as the base year.</span>
-<span id="cb1-37"><a href="#cb1-37" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Standard interactions work as well. <span class="in">`X1 * X2`</span> expands to <span class="in">`X1 + X2 + X1:X2`</span>, while <span class="in">`X1:X2`</span> is the interaction term only.</span>
-<span id="cb1-38"><a href="#cb1-38" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Interacted FEs: <span class="in">`"Y ~ X1 | FE1:FE2"`</span> (creates a combined FE).</span>
-<span id="cb1-39"><a href="#cb1-39" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-40"><a href="#cb1-40" aria-hidden="true" tabindex="-1"></a><span class="fu">### Multiple Estimation Operators</span></span>
-<span id="cb1-41"><a href="#cb1-41" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-42"><a href="#cb1-42" aria-hidden="true" tabindex="-1"></a>Operators can appear anywhere in the formula (RHS, fixed effects, IV parts). They can be combined; expansion is recursive and produces all combinations. Note that multiple estimation can be significantly faster than independent model calls due to internal optimisations.</span>
-<span id="cb1-43"><a href="#cb1-43" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-44"><a href="#cb1-44" aria-hidden="true" tabindex="-1"></a><span class="in">`sw`</span> (sequential stepwise):</span>
-<span id="cb1-45"><a href="#cb1-45" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`y ~ x1 + sw(x2, x3)`</span> → <span class="in">`y ~ x1 + x2`</span> and <span class="in">`y ~ x1 + x3`</span></span>
-<span id="cb1-46"><a href="#cb1-46" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-47"><a href="#cb1-47" aria-hidden="true" tabindex="-1"></a><span class="in">`sw0`</span> (sequential stepwise with zero step):</span>
-<span id="cb1-48"><a href="#cb1-48" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`y ~ x1 + sw0(x2, x3)`</span> → <span class="in">`y ~ x1`</span>, <span class="in">`y ~ x1 + x2`</span>, <span class="in">`y ~ x1 + x3`</span></span>
-<span id="cb1-49"><a href="#cb1-49" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-50"><a href="#cb1-50" aria-hidden="true" tabindex="-1"></a><span class="in">`csw`</span> (cumulative stepwise):</span>
-<span id="cb1-51"><a href="#cb1-51" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`y ~ x1 + csw(x2, x3)`</span> → <span class="in">`y ~ x1 + x2`</span>, <span class="in">`y ~ x1 + x2 + x3`</span></span>
-<span id="cb1-52"><a href="#cb1-52" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-53"><a href="#cb1-53" aria-hidden="true" tabindex="-1"></a><span class="in">`csw0`</span> (cumulative stepwise with zero step):</span>
-<span id="cb1-54"><a href="#cb1-54" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`y ~ x1 + csw0(x2, x3)`</span> → <span class="in">`y ~ x1`</span>, <span class="in">`y ~ x1 + x2`</span>, <span class="in">`y ~ x1 + x2 + x3`</span></span>
-<span id="cb1-55"><a href="#cb1-55" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-56"><a href="#cb1-56" aria-hidden="true" tabindex="-1"></a><span class="in">`mvsw`</span> (multiverse stepwise):</span>
-<span id="cb1-57"><a href="#cb1-57" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`y ~ mvsw(x1, x2, x3)`</span> → all non-empty combinations plus the zero step:</span>
-<span id="cb1-58"><a href="#cb1-58" aria-hidden="true" tabindex="-1"></a>  <span class="in">`y ~ 1`</span>, <span class="in">`y ~ x1`</span>, <span class="in">`y ~ x2`</span>, <span class="in">`y ~ x3`</span>, <span class="in">`y ~ x1 + x2`</span>, <span class="in">`y ~ x1 + x3`</span>, <span class="in">`y ~ x2 + x3`</span>, <span class="in">`y ~ x1 + x2 + x3`</span></span>
-<span id="cb1-59"><a href="#cb1-59" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-60"><a href="#cb1-60" aria-hidden="true" tabindex="-1"></a>Combining operators example:</span>
-<span id="cb1-61"><a href="#cb1-61" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`y ~ csw(x1, x2) + sw(z1, z2)`</span> expands to:</span>
-<span id="cb1-62"><a href="#cb1-62" aria-hidden="true" tabindex="-1"></a>  <span class="in">`y ~ x1 + z1`</span>, <span class="in">`y ~ x1 + z2`</span>, <span class="in">`y ~ x1 + x2 + z1`</span>, <span class="in">`y ~ x1 + x2 + z2`</span></span>
-<span id="cb1-63"><a href="#cb1-63" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-64"><a href="#cb1-64" aria-hidden="true" tabindex="-1"></a>You can run regressions for subsamples by using the <span class="in">`split`</span> and <span class="in">`fsplit`</span> arguments, where both split by the</span>
-<span id="cb1-65"><a href="#cb1-65" aria-hidden="true" tabindex="-1"></a>provided variable, but <span class="in">`fsplit`</span> also provides a fit for the full sample.</span>
-<span id="cb1-66"><a href="#cb1-66" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-67"><a href="#cb1-67" aria-hidden="true" tabindex="-1"></a><span class="fu">## Inference (vcov)</span></span>
-<span id="cb1-68"><a href="#cb1-68" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-69"><a href="#cb1-69" aria-hidden="true" tabindex="-1"></a>Pass to <span class="in">`vcov`</span>:</span>
-<span id="cb1-70"><a href="#cb1-70" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-71"><a href="#cb1-71" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`"iid"`</span> — IID errors</span>
-<span id="cb1-72"><a href="#cb1-72" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`"hetero"`</span> — HC1 heteroskedasticity-robust (alias: <span class="in">`"HC1"`</span>)</span>
-<span id="cb1-73"><a href="#cb1-73" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`"HC2"`</span> — HC2 robust (not supported with fixed effects or IV)</span>
-<span id="cb1-74"><a href="#cb1-74" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`"HC3"`</span> — HC3 robust (not supported with fixed effects or IV)</span>
-<span id="cb1-75"><a href="#cb1-75" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`{"CRV1": "cluster_var"}`</span> — Cluster-robust variance</span>
-<span id="cb1-76"><a href="#cb1-76" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`{"CRV3": "cluster_var"}`</span> — Leave-one-cluster-out jackknife</span>
-<span id="cb1-77"><a href="#cb1-77" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`"NW"`</span> — Newey-West HAC (requires <span class="in">`vcov_kwargs`</span> with <span class="in">`time_id`</span>; optional <span class="in">`panel_id`</span>, <span class="in">`lag`</span>)</span>
-<span id="cb1-78"><a href="#cb1-78" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`"DK"`</span> — Driscoll-Kraay HAC (requires <span class="in">`vcov_kwargs`</span> with <span class="in">`time_id`</span>; optional <span class="in">`panel_id`</span>, <span class="in">`lag`</span>)</span>
-<span id="cb1-79"><a href="#cb1-79" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-80"><a href="#cb1-80" aria-hidden="true" tabindex="-1"></a>Two-way clustering: <span class="in">`{"CRV1": "var1 + var2"}`</span>.</span>
-<span id="cb1-81"><a href="#cb1-81" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-82"><a href="#cb1-82" aria-hidden="true" tabindex="-1"></a>Inference can be adjusted post-estimation: <span class="in">`fit.vcov("hetero").summary()`</span>.</span>
-<span id="cb1-83"><a href="#cb1-83" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-84"><a href="#cb1-84" aria-hidden="true" tabindex="-1"></a><span class="fu">## Post Processing</span></span>
-<span id="cb1-85"><a href="#cb1-85" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-86"><a href="#cb1-86" aria-hidden="true" tabindex="-1"></a>Model objects support:</span>
-<span id="cb1-87"><a href="#cb1-87" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-88"><a href="#cb1-88" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.summary()`</span> — Print regression summary</span>
-<span id="cb1-89"><a href="#cb1-89" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.tidy()`</span> — Tidy DataFrame of coefficients, SEs, t-stats, p-values, CIs</span>
-<span id="cb1-90"><a href="#cb1-90" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.coef()`</span> — Coefficient values</span>
-<span id="cb1-91"><a href="#cb1-91" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.se()`</span> — Standard errors</span>
-<span id="cb1-92"><a href="#cb1-92" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.pvalue()`</span> — P-values</span>
-<span id="cb1-93"><a href="#cb1-93" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.confint()`</span> — Confidence intervals</span>
-<span id="cb1-94"><a href="#cb1-94" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.predict(newdata)`</span> — Predictions</span>
-<span id="cb1-95"><a href="#cb1-95" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.resid()`</span> — Residuals</span>
-<span id="cb1-96"><a href="#cb1-96" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.vcov()`</span> — Variance-covariance matrix</span>
-<span id="cb1-97"><a href="#cb1-97" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.tstat()`</span> — T-statistics</span>
-<span id="cb1-98"><a href="#cb1-98" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.fixef()`</span> — Extract fixed effect estimates</span>
-<span id="cb1-99"><a href="#cb1-99" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.wildboottest(param, reps, seed)`</span> — Wild cluster bootstrap inference</span>
-<span id="cb1-100"><a href="#cb1-100" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.ccv(treatment, pk, qk, ...)`</span> — Causal cluster variance estimator</span>
-<span id="cb1-101"><a href="#cb1-101" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.ritest(resampvar, reps, ...)`</span> — Randomization inference</span>
-<span id="cb1-102"><a href="#cb1-102" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.decompose(param, x1_vars, type, ...)`</span> — Gelbach (2016) decomposition</span>
-<span id="cb1-103"><a href="#cb1-103" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.wald_test(R, q)`</span> — Linear hypothesis testing</span>
-<span id="cb1-104"><a href="#cb1-104" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.update(X_new, y_new)`</span> — Online coefficient update (Sherman-Morrison)</span>
-<span id="cb1-105"><a href="#cb1-105" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.evalue()`</span> / <span class="in">`.pvalue_savi()`</span> — Anytime-valid (SAVI) e-values and sequential p-values</span>
-<span id="cb1-106"><a href="#cb1-106" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.first_stage`</span> — First-stage model, coefficients, and F-statistics (IV only)</span>
-<span id="cb1-107"><a href="#cb1-107" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`.IV_Diag()`</span> — IV diagnostic tests (IV only)</span>
-<span id="cb1-108"><a href="#cb1-108" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-109"><a href="#cb1-109" aria-hidden="true" tabindex="-1"></a>For IV models, show first and second stage together: <span class="in">`pf.etable([fit.first_stage.model, fit])`</span>.</span>
-<span id="cb1-110"><a href="#cb1-110" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-111"><a href="#cb1-111" aria-hidden="true" tabindex="-1"></a><span class="fu">## DiD / Causal Inference</span></span>
-<span id="cb1-112"><a href="#cb1-112" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-113"><a href="#cb1-113" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pf.did2s(data, yname, first_stage, second_stage, treatment, cluster)`</span> — Two-stage DID (Gardner 2022).</span>
-<span id="cb1-114"><a href="#cb1-114" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pf.event_study(data, yname, idname, tname, gname, estimator="twfe")`</span> — Event study with multiple estimators.</span>
-<span id="cb1-115"><a href="#cb1-115" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pf.lpdid(data, yname, idname, tname, gname)`</span> — Local projections DID.</span>
-<span id="cb1-116"><a href="#cb1-116" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pf.SaturatedEventStudy(data, yname, idname, tname, gname)`</span> — Saturated event study with cohort-specific effects.</span>
-<span id="cb1-117"><a href="#cb1-117" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pf.panelview(data, unit, time, treat)`</span> — Panel treatment visualization.</span>
-<span id="cb1-118"><a href="#cb1-118" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-119"><a href="#cb1-119" aria-hidden="true" tabindex="-1"></a><span class="fu">## Visualization</span></span>
-<span id="cb1-120"><a href="#cb1-120" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-121"><a href="#cb1-121" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pf.coefplot(models)`</span> — Plot coefficients with confidence intervals.</span>
-<span id="cb1-122"><a href="#cb1-122" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pf.iplot(models)`</span> — Plot coefficients from <span class="in">`i()`</span> interactions (event-study style).</span>
-<span id="cb1-123"><a href="#cb1-123" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pf.qplot(models)`</span> — Plot quantile regression coefficients.</span>
-<span id="cb1-124"><a href="#cb1-124" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-125"><a href="#cb1-125" aria-hidden="true" tabindex="-1"></a><span class="fu">## Multiple Testing</span></span>
-<span id="cb1-126"><a href="#cb1-126" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-127"><a href="#cb1-127" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pf.bonferroni(models, param)`</span> — Bonferroni-adjusted p-values.</span>
-<span id="cb1-128"><a href="#cb1-128" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pf.rwolf(models, param, reps, seed)`</span> — Romano-Wolf adjusted p-values.</span>
-<span id="cb1-129"><a href="#cb1-129" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pf.wyoung(models, param, reps, seed)`</span> — Westfall-Young adjusted p-values.</span>
-<span id="cb1-130"><a href="#cb1-130" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-131"><a href="#cb1-131" aria-hidden="true" tabindex="-1"></a><span class="fu">## Utilities</span></span>
-<span id="cb1-132"><a href="#cb1-132" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-133"><a href="#cb1-133" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pf.get_data(N, seed)`</span> — Generate example dataset for testing.</span>
-<span id="cb1-134"><a href="#cb1-134" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pf.get_ivf_data()`</span>, <span class="in">`pf.get_bartik_data()`</span>, <span class="in">`pf.get_encouragement_data()`</span> — IV example datasets.</span>
-<span id="cb1-135"><a href="#cb1-135" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pf.get_twin_data()`</span>, <span class="in">`pf.get_worker_panel()`</span>, <span class="in">`pf.get_motherhood_event_study_data()`</span> — Panel and event-study datasets.</span>
-<span id="cb1-136"><a href="#cb1-136" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pf.ssc(k_adj, k_fixef, G_adj, G_df)`</span> — Configure small sample corrections.</span>
-<span id="cb1-137"><a href="#cb1-137" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-138"><a href="#cb1-138" aria-hidden="true" tabindex="-1"></a><span class="fu">## etable Basics</span></span>
-<span id="cb1-139"><a href="#cb1-139" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-140"><a href="#cb1-140" aria-hidden="true" tabindex="-1"></a>For regression tables, use <span class="in">`pf.etable()`</span>.</span>
-<span id="cb1-141"><a href="#cb1-141" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-142"><a href="#cb1-142" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Build tables: <span class="in">`pf.etable([fit1, fit2, ...])`</span> or <span class="in">`pf.etable(pf.feols("Y~csw(X1,X2)", data))`</span>.</span>
-<span id="cb1-143"><a href="#cb1-143" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Output formats: <span class="in">`type="gt"`</span> (default), <span class="in">`"md"`</span>, <span class="in">`"tex"`</span>, <span class="in">`"df"`</span>.</span>
-<span id="cb1-144"><a href="#cb1-144" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Keep/drop variables: <span class="in">`keep="X1"`</span> or <span class="in">`drop=["X2"]`</span>.</span>
-<span id="cb1-145"><a href="#cb1-145" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Labels and fixed effects labels: <span class="in">`labels={...}`</span>, <span class="in">`felabels={...}`</span>.</span>
-<span id="cb1-146"><a href="#cb1-146" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Show p-values or CIs: <span class="in">`coef_fmt="b (se) [p]"`</span> shows the coefficient (b), standard error in parentheses, p-value in brackets.</span>
-<span id="cb1-147"><a href="#cb1-147" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Title/caption: <span class="in">`caption="Regression Results"`</span>.</span>
-<span id="cb1-148"><a href="#cb1-148" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Rename variables: <span class="in">`labels={"X1": "Age", "X2": "Schooling"}`</span>.</span>
-<span id="cb1-149"><a href="#cb1-149" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Column headers for dependent variables: <span class="in">`model_heads=[...]`</span> and <span class="in">`head_order="hd"`</span>/<span class="in">`"dh"`</span> to control header order (headlines vs depvars).</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="skill-content" class="level2">
+<h2 class="anchored" data-anchor-id="skill-content">Skill content</h2>
+<p>This is the <code>SKILL.md</code> that ships with this version of PyFixest. The header between the <code>---</code> lines is the skill’s metadata: its <code>name</code> and the <code>description</code> that the agent reads to decide when to load it. The reference files have their own pages, linked at the top of this page.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode markdown code-with-copy"><code class="sourceCode markdown"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co">---</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="an">name:</span><span class="co"> pyfixest</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="an">description:</span><span class="co"> Write, debug and port regression code that uses pyfixest (`import pyfixest as pf`) - feols, fepois, feglm and quantreg with fixed effects and IV, formula syntax, standard errors, post-estimation, multiple estimation and etable tables. Use when code imports pyfixest, when fitting fixed-effects regressions in Python, or when translating R fixest, Stata reghdfe or statsmodels code to pyfixest.</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="co">---</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="fu"># pyfixest</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>Fixed-effects regression for Python, on pandas or polars DataFrames. Every</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>example below runs as written, once the optional packages named in comments are</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>installed; later blocks reuse <span class="in">`pf`</span>, <span class="in">`data`</span> and <span class="in">`fit`</span> from the quick start.</span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="fu">## Reference files</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>The <span class="in">`references/`</span> folder next to this file ships with the package, so it</span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>matches the installed version. Open a file when this page is not enough:</span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`references/formula-syntax.md`</span>: every formula operator, <span class="in">`i()`</span> arguments, varying slopes, IV, multiple estimation.</span>
+<span id="cb2-18"><a href="#cb2-18" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`references/inference.md`</span>: each <span class="in">`vcov`</span> option and the models that support it, HAC, <span class="in">`pf.ssc()`</span>, bootstrap, multiple testing.</span>
+<span id="cb2-19"><a href="#cb2-19" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`references/coming-from-fixest.md`</span>: R <span class="in">`fixest`</span> spellings mapped to pyfixest, and behaviour that differs; for porting R code.</span>
+<span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`references/migrating-to-0.70.md`</span>: deprecated or removed spellings and attributes; for pre-0.70 code or a <span class="in">`PyfixestDeprecationWarning`</span>.</span>
+<span id="cb2-21"><a href="#cb2-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-22"><a href="#cb2-22" aria-hidden="true" tabindex="-1"></a><span class="fu">## Quick start</span></span>
+<span id="cb2-23"><a href="#cb2-23" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-24"><a href="#cb2-24" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb2-25"><a href="#cb2-25" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyfixest <span class="im">as</span> pf</span>
+<span id="cb2-26"><a href="#cb2-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-27"><a href="#cb2-27" aria-hidden="true" tabindex="-1"></a>data <span class="op">=</span> pf.get_data()  <span class="co"># example data: Y, Y2, X1, X2, Z1, Z2, f1, f2, f3, group_id, weights</span></span>
+<span id="cb2-28"><a href="#cb2-28" aria-hidden="true" tabindex="-1"></a>fit <span class="op">=</span> pf.feols(<span class="st">"Y ~ X1 + X2 | f1 + f2"</span>, data, vcov<span class="op">=</span>{<span class="st">"CRV1"</span>: <span class="st">"f1"</span>})</span>
+<span id="cb2-29"><a href="#cb2-29" aria-hidden="true" tabindex="-1"></a>fit.summary()  <span class="co"># prints; returns None</span></span>
+<span id="cb2-30"><a href="#cb2-30" aria-hidden="true" tabindex="-1"></a>fit.tidy()  <span class="co"># DataFrame: Estimate, Std. Error, t value, Pr(&gt;|t|), 2.5%, 97.5%</span></span>
+<span id="cb2-31"><a href="#cb2-31" aria-hidden="true" tabindex="-1"></a>fit.coef()[<span class="st">"X1"</span>]  <span class="co"># coef(), se(), tstat(), pvalue() return Series by coefficient</span></span>
+<span id="cb2-32"><a href="#cb2-32" aria-hidden="true" tabindex="-1"></a>pf.etable([fit], <span class="bu">type</span><span class="op">=</span><span class="st">"md"</span>)  <span class="co"># prints a Markdown table</span></span>
+<span id="cb2-33"><a href="#cb2-33" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb2-34"><a href="#cb2-34" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-35"><a href="#cb2-35" aria-hidden="true" tabindex="-1"></a>Dropped rows include rows with a missing value and the row of each singleton.</span>
+<span id="cb2-36"><a href="#cb2-36" aria-hidden="true" tabindex="-1"></a>Singletons (as well as infinite values, zero weights, and separated Poisson</span>
+<span id="cb2-37"><a href="#cb2-37" aria-hidden="true" tabindex="-1"></a>observations) raise a warning; rows with missing values are dropped silently.</span>
+<span id="cb2-38"><a href="#cb2-38" aria-hidden="true" tabindex="-1"></a>The sample size is <span class="in">`fit.sample_info.n_obs`</span>, and</span>
+<span id="cb2-39"><a href="#cb2-39" aria-hidden="true" tabindex="-1"></a><span class="in">`fit.sample_info.dropped_by_stage`</span> holds the number of dropped rows per stage.</span>
+<span id="cb2-40"><a href="#cb2-40" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-41"><a href="#cb2-41" aria-hidden="true" tabindex="-1"></a><span class="fu">## Estimation functions</span></span>
+<span id="cb2-42"><a href="#cb2-42" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-43"><a href="#cb2-43" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> Function <span class="pp">|</span> Model <span class="pp">|</span> Supports <span class="pp">|</span></span>
+<span id="cb2-44"><a href="#cb2-44" aria-hidden="true" tabindex="-1"></a><span class="pp">|---|---|---|</span></span>
+<span id="cb2-45"><a href="#cb2-45" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`pf.feols(fml, data, vcov=None, weights=None, ...)`</span> <span class="pp">|</span> OLS, WLS, 2SLS <span class="pp">|</span> fixed effects, IV, varying slopes, weights <span class="pp">|</span></span>
+<span id="cb2-46"><a href="#cb2-46" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`pf.fepois(fml, data, vcov=None, offset=None, ...)`</span> <span class="pp">|</span> Poisson <span class="pp">|</span> fixed effects, varying slopes, weights, offset <span class="pp">|</span></span>
+<span id="cb2-47"><a href="#cb2-47" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`pf.feglm(fml, data, family, vcov=None, ...)`</span> <span class="pp">|</span> <span class="in">`family`</span>: <span class="in">`"logit"`</span>, <span class="in">`"probit"`</span>, <span class="in">`"gaussian"`</span>, <span class="in">`"poisson"`</span> <span class="pp">|</span> fixed effects, varying slopes, weights; <span class="in">`offset`</span> only for <span class="in">`"poisson"`</span> <span class="pp">|</span></span>
+<span id="cb2-48"><a href="#cb2-48" aria-hidden="true" tabindex="-1"></a><span class="pp">|</span> <span class="in">`pf.quantreg(fml, data, quantile=0.5, vcov="nid", ...)`</span> <span class="pp">|</span> quantile regression (experimental) <span class="pp">|</span> no fixed effects, no IV <span class="pp">|</span></span>
+<span id="cb2-49"><a href="#cb2-49" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-50"><a href="#cb2-50" aria-hidden="true" tabindex="-1"></a>Each returns one fitted model, or a <span class="in">`FixestMulti`</span> when the formula, <span class="in">`split`</span>,</span>
+<span id="cb2-51"><a href="#cb2-51" aria-hidden="true" tabindex="-1"></a><span class="in">`fsplit`</span> or a list <span class="in">`quantile=[0.25, 0.5]`</span> asks for several models.</span>
+<span id="cb2-52"><a href="#cb2-52" aria-hidden="true" tabindex="-1"></a><span class="in">`weights="w"`</span> names a column (<span class="in">`weights_type="fweights"`</span> for frequency</span>
+<span id="cb2-53"><a href="#cb2-53" aria-hidden="true" tabindex="-1"></a>weights). The demeaner is <span class="in">`demeaner=pf.LsmrDemeaner()`</span> (default; tolerances</span>
+<span id="cb2-54"><a href="#cb2-54" aria-hidden="true" tabindex="-1"></a><span class="in">`fixef_atol`</span>, <span class="in">`fixef_btol`</span>) or <span class="in">`pf.MapDemeaner(fixef_tol=1e-8)`</span>.</span>
+<span id="cb2-55"><a href="#cb2-55" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-56"><a href="#cb2-56" aria-hidden="true" tabindex="-1"></a><span class="fu">## Formula syntax</span></span>
+<span id="cb2-57"><a href="#cb2-57" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-58"><a href="#cb2-58" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb2-59"><a href="#cb2-59" aria-hidden="true" tabindex="-1"></a>formulas <span class="op">=</span> [</span>
+<span id="cb2-60"><a href="#cb2-60" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Y ~ X1 + X2"</span>,  <span class="co"># intercept is implicit; "Y ~ 0 + X1" drops it</span></span>
+<span id="cb2-61"><a href="#cb2-61" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Y ~ X1 | f1 + f2"</span>,  <span class="co"># fixed effects after |</span></span>
+<span id="cb2-62"><a href="#cb2-62" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Y ~ X1 | f1:f2"</span>,  <span class="co"># one fixed effect per f1-by-f2 combination</span></span>
+<span id="cb2-63"><a href="#cb2-63" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Y ~ X1 | f1[X2]"</span>,  <span class="co"># f1 fixed effects plus one X2 slope per f1 level</span></span>
+<span id="cb2-64"><a href="#cb2-64" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Y ~ X1 + [X2 ~ Z1 + Z2] | f1"</span>,  <span class="co"># IV: X2 is endogenous, Z1 and Z2 instrument it</span></span>
+<span id="cb2-65"><a href="#cb2-65" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Y ~ X1 + C(f3)"</span>,  <span class="co"># dummies for a categorical variable</span></span>
+<span id="cb2-66"><a href="#cb2-66" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Y ~ i(f1, ref=0)"</span>,  <span class="co"># dummies with reference level 0, named "f1::1.0", ...</span></span>
+<span id="cb2-67"><a href="#cb2-67" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Y ~ i(f1, X1)"</span>,  <span class="co"># one X1 slope per f1 level (X1 is numeric)</span></span>
+<span id="cb2-68"><a href="#cb2-68" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Y ~ i(f1, C(f2), ref2=1)"</span>,  <span class="co"># f1-by-f2 dummies; C() makes f2 a factor</span></span>
+<span id="cb2-69"><a href="#cb2-69" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Y ~ X1 * X2 + I(X2**2) + np.exp(X2)"</span>,  <span class="co"># X1 + X2 + X1:X2; ** for powers; numpy as np</span></span>
+<span id="cb2-70"><a href="#cb2-70" aria-hidden="true" tabindex="-1"></a>]</span>
+<span id="cb2-71"><a href="#cb2-71" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> fml <span class="kw">in</span> formulas:</span>
+<span id="cb2-72"><a href="#cb2-72" aria-hidden="true" tabindex="-1"></a>    pf.feols(fml, data)</span>
+<span id="cb2-73"><a href="#cb2-73" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb2-74"><a href="#cb2-74" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-75"><a href="#cb2-75" aria-hidden="true" tabindex="-1"></a>IV allows one endogenous regressor and only <span class="in">`feols`</span>. Multiple estimation:</span>
+<span id="cb2-76"><a href="#cb2-76" aria-hidden="true" tabindex="-1"></a><span class="in">`sw(X2, Z1)`</span> fits one model per term, <span class="in">`csw(X1, X2)`</span> adds terms cumulatively,</span>
+<span id="cb2-77"><a href="#cb2-77" aria-hidden="true" tabindex="-1"></a><span class="in">`sw0`</span>/<span class="in">`csw0`</span> also fit the model without them, and <span class="in">`mvsw(X1, X2)`</span> fits every</span>
+<span id="cb2-78"><a href="#cb2-78" aria-hidden="true" tabindex="-1"></a>subset. All five work among the regressors (<span class="in">`Y ~ csw(X1, X2)`</span>) and in the</span>
+<span id="cb2-79"><a href="#cb2-79" aria-hidden="true" tabindex="-1"></a>fixed-effects part (<span class="in">`Y ~ X1 | csw0(f1, f2)`</span>); on the left-hand side use only</span>
+<span id="cb2-80"><a href="#cb2-80" aria-hidden="true" tabindex="-1"></a><span class="in">`sw`</span> (<span class="in">`sw(Y, Y2) ~ X1`</span>). <span class="in">`split="f1"`</span> fits one model per value of <span class="in">`f1`</span>;</span>
+<span id="cb2-81"><a href="#cb2-81" aria-hidden="true" tabindex="-1"></a><span class="in">`fsplit="f1"`</span> adds the full sample first.</span>
+<span id="cb2-82"><a href="#cb2-82" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-83"><a href="#cb2-83" aria-hidden="true" tabindex="-1"></a><span class="fu">## Inference</span></span>
+<span id="cb2-84"><a href="#cb2-84" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-85"><a href="#cb2-85" aria-hidden="true" tabindex="-1"></a>The default is <span class="in">`vcov="iid"`</span> for every model, with or without fixed effects</span>
+<span id="cb2-86"><a href="#cb2-86" aria-hidden="true" tabindex="-1"></a>(<span class="in">`"nid"`</span> for <span class="in">`quantreg`</span>). Pass <span class="in">`vcov`</span> explicitly.</span>
+<span id="cb2-87"><a href="#cb2-87" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-88"><a href="#cb2-88" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb2-89"><a href="#cb2-89" aria-hidden="true" tabindex="-1"></a>pf.feols(<span class="st">"Y ~ X1"</span>, data, vcov<span class="op">=</span><span class="st">"hetero"</span>)  <span class="co"># "HC1" is the same; "HC2"/"HC3" need no FE and no IV</span></span>
+<span id="cb2-90"><a href="#cb2-90" aria-hidden="true" tabindex="-1"></a>pf.feols(<span class="st">"Y ~ X1 | f1"</span>, data, vcov<span class="op">=</span>{<span class="st">"CRV1"</span>: <span class="st">"f1"</span>})  <span class="co"># cluster-robust</span></span>
+<span id="cb2-91"><a href="#cb2-91" aria-hidden="true" tabindex="-1"></a>pf.feols(<span class="st">"Y ~ X1 | f1"</span>, data, vcov<span class="op">=</span>{<span class="st">"CRV1"</span>: <span class="st">"f1 + f2"</span>})  <span class="co"># multiway; {"CRV3": "f1"} for the jackknife</span></span>
+<span id="cb2-92"><a href="#cb2-92" aria-hidden="true" tabindex="-1"></a>pf.feols(<span class="st">"Y ~ X1 | f1"</span>, data, vcov<span class="op">=</span>{<span class="st">"CRV1"</span>: <span class="st">"f1"</span>}, ssc<span class="op">=</span>pf.ssc(G_adj<span class="op">=</span><span class="va">False</span>))  <span class="co"># small-sample correction</span></span>
+<span id="cb2-93"><a href="#cb2-93" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-94"><a href="#cb2-94" aria-hidden="true" tabindex="-1"></a>panel <span class="op">=</span> pf.get_worker_panel()  <span class="co"># one row per worker_id and year</span></span>
+<span id="cb2-95"><a href="#cb2-95" aria-hidden="true" tabindex="-1"></a>hac <span class="op">=</span> {<span class="st">"time_id"</span>: <span class="st">"year"</span>, <span class="st">"panel_id"</span>: <span class="st">"worker_id"</span>, <span class="st">"lag"</span>: <span class="dv">2</span>}</span>
+<span id="cb2-96"><a href="#cb2-96" aria-hidden="true" tabindex="-1"></a>pf.feols(<span class="st">"log_wage ~ tenure | worker_id"</span>, panel, vcov<span class="op">=</span><span class="st">"NW"</span>, vcov_kwargs<span class="op">=</span>hac)  <span class="co"># or "DK"</span></span>
+<span id="cb2-97"><a href="#cb2-97" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-98"><a href="#cb2-98" aria-hidden="true" tabindex="-1"></a>fit.vcov(<span class="st">"hetero"</span>).summary()  <span class="co"># recomputes inference in place and returns the fit</span></span>
+<span id="cb2-99"><a href="#cb2-99" aria-hidden="true" tabindex="-1"></a>fit.vcov({<span class="st">"CRV1"</span>: <span class="st">"f1"</span>})</span>
+<span id="cb2-100"><a href="#cb2-100" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb2-101"><a href="#cb2-101" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-102"><a href="#cb2-102" aria-hidden="true" tabindex="-1"></a>Cluster variables must have no missing values in the estimation sample.</span>
+<span id="cb2-103"><a href="#cb2-103" aria-hidden="true" tabindex="-1"></a><span class="in">`fit.vcov()`</span> fails on fits made with <span class="in">`lean=True`</span> or <span class="in">`store_data=False`</span>.</span>
+<span id="cb2-104"><a href="#cb2-104" aria-hidden="true" tabindex="-1"></a><span class="in">`CRV3`</span> is not available for IV, varying-slope or logit, probit and gaussian</span>
+<span id="cb2-105"><a href="#cb2-105" aria-hidden="true" tabindex="-1"></a>fits. Support by model, HAC options and <span class="in">`pf.ssc()`</span>: <span class="in">`references/inference.md`</span>.</span>
+<span id="cb2-106"><a href="#cb2-106" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-107"><a href="#cb2-107" aria-hidden="true" tabindex="-1"></a><span class="fu">## Post-estimation</span></span>
+<span id="cb2-108"><a href="#cb2-108" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-109"><a href="#cb2-109" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb2-110"><a href="#cb2-110" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
+<span id="cb2-111"><a href="#cb2-111" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-112"><a href="#cb2-112" aria-hidden="true" tabindex="-1"></a>fit.confint(alpha<span class="op">=</span><span class="fl">0.10</span>)  <span class="co"># DataFrame of bounds</span></span>
+<span id="cb2-113"><a href="#cb2-113" aria-hidden="true" tabindex="-1"></a>fit.resid()  <span class="co"># ndarray</span></span>
+<span id="cb2-114"><a href="#cb2-114" aria-hidden="true" tabindex="-1"></a>fit.predict(newdata<span class="op">=</span>data.head())  <span class="co"># ndarray; unseen fixed-effect levels give NaN</span></span>
+<span id="cb2-115"><a href="#cb2-115" aria-hidden="true" tabindex="-1"></a>fe <span class="op">=</span> fit.fixef()  <span class="co"># DataFrame with columns variable, code, level, coefficient</span></span>
+<span id="cb2-116"><a href="#cb2-116" aria-hidden="true" tabindex="-1"></a>fe[fe[<span class="st">"variable"</span>] <span class="op">==</span> <span class="st">"f1"</span>]</span>
+<span id="cb2-117"><a href="#cb2-117" aria-hidden="true" tabindex="-1"></a>fit.wald_test(R<span class="op">=</span>np.array([[<span class="fl">1.0</span>, <span class="op">-</span><span class="fl">1.0</span>]]), q<span class="op">=</span>np.array([<span class="fl">0.0</span>]), distribution<span class="op">=</span><span class="st">"chi2"</span>)  <span class="co"># WaldTest</span></span>
+<span id="cb2-118"><a href="#cb2-118" aria-hidden="true" tabindex="-1"></a>fit.wildboottest(reps<span class="op">=</span><span class="dv">999</span>, param<span class="op">=</span><span class="st">"X1"</span>, cluster<span class="op">=</span><span class="st">"f1"</span>, seed<span class="op">=</span><span class="dv">1</span>)  <span class="co"># needs pip install wildboottest; returns a Series</span></span>
+<span id="cb2-119"><a href="#cb2-119" aria-hidden="true" tabindex="-1"></a>pf.feols(<span class="st">"Y ~ X1 + X2"</span>, data).decompose(decomp_var<span class="op">=</span><span class="st">"X1"</span>, x1_vars<span class="op">=</span>[<span class="st">"X2"</span>], reps<span class="op">=</span><span class="dv">50</span>, seed<span class="op">=</span><span class="dv">1</span>)</span>
+<span id="cb2-120"><a href="#cb2-120" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-121"><a href="#cb2-121" aria-hidden="true" tabindex="-1"></a>counts <span class="op">=</span> pf.get_data(model<span class="op">=</span><span class="st">"Fepois"</span>)  <span class="co"># count outcome</span></span>
+<span id="cb2-122"><a href="#cb2-122" aria-hidden="true" tabindex="-1"></a>pois <span class="op">=</span> pf.fepois(<span class="st">"Y ~ X1 | f1"</span>, counts, vcov<span class="op">=</span>{<span class="st">"CRV1"</span>: <span class="st">"f1"</span>})</span>
+<span id="cb2-123"><a href="#cb2-123" aria-hidden="true" tabindex="-1"></a>pois.predict(<span class="bu">type</span><span class="op">=</span><span class="st">"response"</span>)  <span class="co"># expected counts; the default type="link" is the linear predictor</span></span>
+<span id="cb2-124"><a href="#cb2-124" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-125"><a href="#cb2-125" aria-hidden="true" tabindex="-1"></a>iv <span class="op">=</span> pf.feols(<span class="st">"Y ~ X2 + [X1 ~ Z1] | f1"</span>, data)</span>
+<span id="cb2-126"><a href="#cb2-126" aria-hidden="true" tabindex="-1"></a>iv.first_stage.model.tidy()  <span class="co"># first_stage is a component holding the first-stage fit</span></span>
+<span id="cb2-127"><a href="#cb2-127" aria-hidden="true" tabindex="-1"></a>iv.first_stage.diagnostics.f_stat</span>
+<span id="cb2-128"><a href="#cb2-128" aria-hidden="true" tabindex="-1"></a>pf.etable([iv.first_stage.model, iv], <span class="bu">type</span><span class="op">=</span><span class="st">"md"</span>)</span>
+<span id="cb2-129"><a href="#cb2-129" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb2-130"><a href="#cb2-130" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-131"><a href="#cb2-131" aria-hidden="true" tabindex="-1"></a><span class="in">`fit.resid()`</span> and <span class="in">`fit.predict()`</span> cover only the estimation sample, so</span>
+<span id="cb2-132"><a href="#cb2-132" aria-hidden="true" tabindex="-1"></a><span class="in">`data["r"] = fit.resid()`</span> fails when rows were dropped;</span>
+<span id="cb2-133"><a href="#cb2-133" aria-hidden="true" tabindex="-1"></a><span class="in">`fit.sample_info.dropped_row_index`</span> holds the dropped rows.</span>
+<span id="cb2-134"><a href="#cb2-134" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-135"><a href="#cb2-135" aria-hidden="true" tabindex="-1"></a>Not every model supports every method: <span class="in">`fit.capabilities`</span> lists what a fit</span>
+<span id="cb2-136"><a href="#cb2-136" aria-hidden="true" tabindex="-1"></a>supports, and an unsupported call raises <span class="in">`NotImplementedError`</span>. IV and</span>
+<span id="cb2-137"><a href="#cb2-137" aria-hidden="true" tabindex="-1"></a>varying-slope fits have no <span class="in">`predict()`</span> or <span class="in">`fixef()`</span>; <span class="in">`wildboottest()`</span> and</span>
+<span id="cb2-138"><a href="#cb2-138" aria-hidden="true" tabindex="-1"></a><span class="in">`decompose()`</span> need a <span class="in">`feols`</span> fit without IV or varying slopes. Randomization</span>
+<span id="cb2-139"><a href="#cb2-139" aria-hidden="true" tabindex="-1"></a>inference, <span class="in">`ccv()`</span> and multiple-testing corrections: <span class="in">`references/inference.md`</span>.</span>
+<span id="cb2-140"><a href="#cb2-140" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-141"><a href="#cb2-141" aria-hidden="true" tabindex="-1"></a>Also available: <span class="in">`pf.coefplot([fit])`</span>, <span class="in">`pf.iplot(fit)`</span> for <span class="in">`i()`</span> terms, and</span>
+<span id="cb2-142"><a href="#cb2-142" aria-hidden="true" tabindex="-1"></a><span class="in">`pf.event_study(..., estimator="twfe")`</span> (or <span class="in">`"did2s"`</span>, <span class="in">`"saturated"`</span>),</span>
+<span id="cb2-143"><a href="#cb2-143" aria-hidden="true" tabindex="-1"></a><span class="in">`pf.did2s`</span>, <span class="in">`pf.lpdid`</span> for difference-in-differences. Their signatures are</span>
+<span id="cb2-144"><a href="#cb2-144" aria-hidden="true" tabindex="-1"></a><span class="in">`pf.event_study(data, yname, idname, tname, gname, estimator="twfe")`</span> and</span>
+<span id="cb2-145"><a href="#cb2-145" aria-hidden="true" tabindex="-1"></a><span class="in">`pf.did2s(data, yname, first_stage="~ 0 | unit + year", second_stage="~ i(rel_year, ref=-1.0)", treatment="treat", cluster="unit")`</span>,</span>
+<span id="cb2-146"><a href="#cb2-146" aria-hidden="true" tabindex="-1"></a>where the stage formulas start with <span class="in">`~`</span> and have no left-hand side.</span>
+<span id="cb2-147"><a href="#cb2-147" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-148"><a href="#cb2-148" aria-hidden="true" tabindex="-1"></a><span class="fu">## Fitted-model components</span></span>
+<span id="cb2-149"><a href="#cb2-149" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-150"><a href="#cb2-150" aria-hidden="true" tabindex="-1"></a>Results live in documented components. Most private attributes from 0.60,</span>
+<span id="cb2-151"><a href="#cb2-151" aria-hidden="true" tabindex="-1"></a>such as <span class="in">`fit._se`</span>, now raise <span class="in">`AttributeError`</span>; replacements are in</span>
+<span id="cb2-152"><a href="#cb2-152" aria-hidden="true" tabindex="-1"></a><span class="in">`references/migrating-to-0.70.md`</span>.</span>
+<span id="cb2-153"><a href="#cb2-153" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-154"><a href="#cb2-154" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb2-155"><a href="#cb2-155" aria-hidden="true" tabindex="-1"></a>fit.coeftable.se  <span class="co"># ndarray; also estimate, tstat, pvalue, conf_int (2 x k)</span></span>
+<span id="cb2-156"><a href="#cb2-156" aria-hidden="true" tabindex="-1"></a>fit.variance_covariance.vcov  <span class="co"># k x k ndarray; .spec.vcov_type is e.g. "CRV"</span></span>
+<span id="cb2-157"><a href="#cb2-157" aria-hidden="true" tabindex="-1"></a>fit.fitstat.r2, fit.fitstat.r2_within  <span class="co"># also rmse, adj_r2, deviance, loglik, pseudo_r2; NaN if n/a</span></span>
+<span id="cb2-158"><a href="#cb2-158" aria-hidden="true" tabindex="-1"></a>fit.sample_info.n_obs, fit.sample_info.dropped_by_stage  <span class="co"># dropped rows by reason</span></span>
+<span id="cb2-159"><a href="#cb2-159" aria-hidden="true" tabindex="-1"></a>fit.model.depvar, fit.model.fixed_effects  <span class="co"># GLMs add fit.convergence; IV fits fit.first_stage</span></span>
+<span id="cb2-160"><a href="#cb2-160" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb2-161"><a href="#cb2-161" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-162"><a href="#cb2-162" aria-hidden="true" tabindex="-1"></a><span class="fu">## Fitted models from multiple estimation</span></span>
+<span id="cb2-163"><a href="#cb2-163" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-164"><a href="#cb2-164" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb2-165"><a href="#cb2-165" aria-hidden="true" tabindex="-1"></a>multi <span class="op">=</span> pf.feols(<span class="st">"Y ~ X1 | csw0(f1, f2)"</span>, data)</span>
+<span id="cb2-166"><a href="#cb2-166" aria-hidden="true" tabindex="-1"></a><span class="bu">list</span>(multi.all_fitted_models)  <span class="co"># ['Y ~ 1 + X1', 'Y ~ X1 | f1', 'Y ~ X1 | f1 + f2']</span></span>
+<span id="cb2-167"><a href="#cb2-167" aria-hidden="true" tabindex="-1"></a>multi.all_fitted_models[<span class="st">"Y ~ X1 | f1"</span>]  <span class="co"># keys are canonical: print them, do not guess</span></span>
+<span id="cb2-168"><a href="#cb2-168" aria-hidden="true" tabindex="-1"></a>multi.fetch_model(<span class="dv">0</span>, print_fml<span class="op">=</span><span class="va">False</span>)  <span class="co"># by position; multi.to_list() gives all</span></span>
+<span id="cb2-169"><a href="#cb2-169" aria-hidden="true" tabindex="-1"></a>multi.tidy()  <span class="co"># one DataFrame indexed by (fml, Coefficient)</span></span>
+<span id="cb2-170"><a href="#cb2-170" aria-hidden="true" tabindex="-1"></a>multi.vcov(<span class="st">"hetero"</span>)  <span class="co"># changes inference for every model</span></span>
+<span id="cb2-171"><a href="#cb2-171" aria-hidden="true" tabindex="-1"></a>pf.etable(multi, <span class="bu">type</span><span class="op">=</span><span class="st">"md"</span>)</span>
+<span id="cb2-172"><a href="#cb2-172" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb2-173"><a href="#cb2-173" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-174"><a href="#cb2-174" aria-hidden="true" tabindex="-1"></a><span class="fu">## Regression tables</span></span>
+<span id="cb2-175"><a href="#cb2-175" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-176"><a href="#cb2-176" aria-hidden="true" tabindex="-1"></a><span class="in">```python</span></span>
+<span id="cb2-177"><a href="#cb2-177" aria-hidden="true" tabindex="-1"></a>fit2 <span class="op">=</span> pf.feols(<span class="st">"Y ~ X1 | f1"</span>, data)</span>
+<span id="cb2-178"><a href="#cb2-178" aria-hidden="true" tabindex="-1"></a>pf.etable(</span>
+<span id="cb2-179"><a href="#cb2-179" aria-hidden="true" tabindex="-1"></a>    [fit, fit2],  <span class="co"># a list of fits, one fit, or a FixestMulti</span></span>
+<span id="cb2-180"><a href="#cb2-180" aria-hidden="true" tabindex="-1"></a>    <span class="bu">type</span><span class="op">=</span><span class="st">"df"</span>,  <span class="co"># "gt" (default), "md", "df", "tex", "html", "typst", "docx"</span></span>
+<span id="cb2-181"><a href="#cb2-181" aria-hidden="true" tabindex="-1"></a>    keep<span class="op">=</span>[<span class="st">"X1"</span>],  <span class="co"># regex patterns; drop= works the same way</span></span>
+<span id="cb2-182"><a href="#cb2-182" aria-hidden="true" tabindex="-1"></a>    labels<span class="op">=</span>{<span class="st">"X1"</span>: <span class="st">"Treatment"</span>},</span>
+<span id="cb2-183"><a href="#cb2-183" aria-hidden="true" tabindex="-1"></a>    felabels<span class="op">=</span>{<span class="st">"f1"</span>: <span class="st">"Firm FE"</span>, <span class="st">"f2"</span>: <span class="st">"Year FE"</span>},</span>
+<span id="cb2-184"><a href="#cb2-184" aria-hidden="true" tabindex="-1"></a>    coef_fmt<span class="op">=</span><span class="st">"b (se)"</span>,</span>
+<span id="cb2-185"><a href="#cb2-185" aria-hidden="true" tabindex="-1"></a>    model_heads<span class="op">=</span>[<span class="st">"Two-way FE"</span>, <span class="st">"One-way FE"</span>],</span>
+<span id="cb2-186"><a href="#cb2-186" aria-hidden="true" tabindex="-1"></a>    notes<span class="op">=</span><span class="st">"Clustered by f1."</span>,</span>
+<span id="cb2-187"><a href="#cb2-187" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb2-188"><a href="#cb2-188" aria-hidden="true" tabindex="-1"></a><span class="in">```</span></span>
+<span id="cb2-189"><a href="#cb2-189" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-190"><a href="#cb2-190" aria-hidden="true" tabindex="-1"></a><span class="in">`"gt"`</span> returns a great_tables object, <span class="in">`"md"`</span> prints and returns None, <span class="in">`"df"`</span> a</span>
+<span id="cb2-191"><a href="#cb2-191" aria-hidden="true" tabindex="-1"></a>DataFrame, <span class="in">`"tex"`</span>, <span class="in">`"html"`</span> and <span class="in">`"typst"`</span> strings, <span class="in">`"docx"`</span> a python-docx</span>
+<span id="cb2-192"><a href="#cb2-192" aria-hidden="true" tabindex="-1"></a>Document. <span class="in">`file_name=`</span> saves <span class="in">`"gt"`</span>, <span class="in">`"tex"`</span>, <span class="in">`"typst"`</span> and <span class="in">`"docx"`</span> tables.</span>
+<span id="cb2-193"><a href="#cb2-193" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-194"><a href="#cb2-194" aria-hidden="true" tabindex="-1"></a><span class="fu">## Coming from R fixest, Stata or statsmodels</span></span>
+<span id="cb2-195"><a href="#cb2-195" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-196"><a href="#cb2-196" aria-hidden="true" tabindex="-1"></a>The full R lookup table is <span class="in">`references/coming-from-fixest.md`</span>; old pyfixest</span>
+<span id="cb2-197"><a href="#cb2-197" aria-hidden="true" tabindex="-1"></a>spellings are in <span class="in">`references/migrating-to-0.70.md`</span>. The most common slips:</span>
+<span id="cb2-198"><a href="#cb2-198" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-199"><a href="#cb2-199" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`^`</span> is not a power: write <span class="in">`I(X1**2)`</span>, not <span class="in">`X1^2`</span> or <span class="in">`I(X1^2)`</span>.</span>
+<span id="cb2-200"><a href="#cb2-200" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`factor(x)`</span>, Stata <span class="in">`i.x`</span>: write <span class="in">`C(x)`</span> or <span class="in">`i(x)`</span>. <span class="in">`i(f, k)`</span> with a numeric</span>
+<span id="cb2-201"><a href="#cb2-201" aria-hidden="true" tabindex="-1"></a>  <span class="in">`k`</span> gives one <span class="in">`k`</span> slope per <span class="in">`f`</span> level; <span class="in">`i(f, C(k))`</span> gives f-by-k dummies.</span>
+<span id="cb2-202"><a href="#cb2-202" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`| f1^f2`</span>, <span class="in">`Y ~ X1 | f1 | X2 ~ Z1`</span> and <span class="in">`Y1 + Y2 ~ X1`</span> are deprecated:</span>
+<span id="cb2-203"><a href="#cb2-203" aria-hidden="true" tabindex="-1"></a>  write <span class="in">`| f1:f2`</span>, <span class="in">`Y ~ X1 + [X2 ~ Z1] | f1`</span> and <span class="in">`sw(Y1, Y2) ~ X1`</span>.</span>
+<span id="cb2-204"><a href="#cb2-204" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>There are no <span class="in">`cluster=`</span> or <span class="in">`se=`</span> arguments and no <span class="in">`~`</span> in arguments:</span>
+<span id="cb2-205"><a href="#cb2-205" aria-hidden="true" tabindex="-1"></a>  <span class="in">`vcov={"CRV1": "f1"}`</span>, <span class="in">`vcov={"CRV1": "f1 + f2"}`</span> (not <span class="in">`"twoway"`</span>),</span>
+<span id="cb2-206"><a href="#cb2-206" aria-hidden="true" tabindex="-1"></a>  <span class="in">`vcov="hetero"`</span> (Stata <span class="in">`robust`</span>), <span class="in">`weights="w"`</span>, <span class="in">`split="k"`</span>.</span>
+<span id="cb2-207"><a href="#cb2-207" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Stata <span class="in">`reghdfe y x, absorb(f1 f2) vce(cluster f1)`</span> is</span>
+<span id="cb2-208"><a href="#cb2-208" aria-hidden="true" tabindex="-1"></a>  <span class="in">`pf.feols("y ~ x | f1 + f2", data, vcov={"CRV1": "f1"})`</span>.</span>
+<span id="cb2-209"><a href="#cb2-209" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`pf.etable(fit1, fit2)`</span> fails because the second argument is <span class="in">`type`</span>: pass a</span>
+<span id="cb2-210"><a href="#cb2-210" aria-hidden="true" tabindex="-1"></a>  list, <span class="in">`pf.etable([fit1, fit2])`</span>.</span>
+<span id="cb2-211"><a href="#cb2-211" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>From pyfixest 0.60 or earlier: <span class="in">`fixef_tol=`</span>, <span class="in">`fixef_maxiter=`</span> and</span>
+<span id="cb2-212"><a href="#cb2-212" aria-hidden="true" tabindex="-1"></a>  <span class="in">`demeaner_backend=`</span> are gone, use <span class="in">`demeaner=`</span>; `pf.ssc(adj=, fixef_k=,</span>
+<span id="cb2-213"><a href="#cb2-213" aria-hidden="true" tabindex="-1"></a>  cluster_adj=, cluster_df=)<span class="in">` became `</span>k_adj, k_fixef, G_adj, G_df`;</span>
+<span id="cb2-214"><a href="#cb2-214" aria-hidden="true" tabindex="-1"></a>  <span class="in">`confint(joint=True)`</span> became <span class="in">`inference_type="simult"`</span>; <span class="in">`pf.dtable`</span> is</span>
+<span id="cb2-215"><a href="#cb2-215" aria-hidden="true" tabindex="-1"></a>  removed; <span class="in">`wald_test()`</span> returns a <span class="in">`WaldTest`</span> with <span class="in">`.stat`</span> and <span class="in">`.pvalue`</span>, not</span>
+<span id="cb2-216"><a href="#cb2-216" aria-hidden="true" tabindex="-1"></a>  a Series.</span>
+<span id="cb2-217"><a href="#cb2-217" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span><span class="in">`summary(fit, vcov=...)`</span> becomes <span class="in">`fit.vcov(...).summary()`</span>.</span>
+<span id="cb2-218"><a href="#cb2-218" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>statsmodels: no <span class="in">`.fit()`</span> step; <span class="in">`fit.params`</span>, <span class="in">`fit.bse`</span>, <span class="in">`fit.nobs`</span>,</span>
+<span id="cb2-219"><a href="#cb2-219" aria-hidden="true" tabindex="-1"></a>  <span class="in">`fit.rsquared`</span> are the methods <span class="in">`fit.coef()`</span>, <span class="in">`fit.se()`</span> and the fields</span>
+<span id="cb2-220"><a href="#cb2-220" aria-hidden="true" tabindex="-1"></a>  <span class="in">`fit.sample_info.n_obs`</span>, <span class="in">`fit.fitstat.r2`</span>.</span>
+<span id="cb2-221"><a href="#cb2-221" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-222"><a href="#cb2-222" aria-hidden="true" tabindex="-1"></a><span class="fu">## Where to look next</span></span>
+<span id="cb2-223"><a href="#cb2-223" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-224"><a href="#cb2-224" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Docs: https://pyfixest.org; API: https://pyfixest.org/reference/index.html; index for agents: https://pyfixest.org/llms.txt</span>
+<span id="cb2-225"><a href="#cb2-225" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Tutorials (OLS, IV, tables, DiD): https://pyfixest.org/tutorials/index.html</span>
+<span id="cb2-226"><a href="#cb2-226" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>Stata to pyfixest: https://pyfixest.org/how-to/stata-2-pyfixest.html</span>
+<span id="cb2-227"><a href="#cb2-227" aria-hidden="true" tabindex="-1"></a><span class="ss">- </span>If fixed-effects estimation is slow: the default demeaner is chosen to be fast across a variety of fixed-effects structures, but changing its parameters or switching demeaner can sometimes help further, and preconditioners can be stored across regressions and sessions: https://pyfixest.org/how-to/demeaner-backends.html</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 
 
-</section>
 </section>
 
 </main> <!-- /main -->

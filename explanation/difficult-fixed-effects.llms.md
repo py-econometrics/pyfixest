@@ -1,4 +1,6 @@
-# “When Are Fixed Effects Estimations Difficult?”
+# “When Are Fixed Effects Problems Difficult?”
+
+Why some fixed effects problems are much harder to estimate than others, and how PyFixest’s demeaners compare.
 
 If you have ever fitted a fixed effects regression, you might have noticed that models with the same number of observations and fixed effects levels can take orders of magnitude longer to run. This happens because the runtime of a fixed effects problem is not only determined by the sheer size of the data, but also by the structure of the fixed effects. Problems that are known to be particularly “hard” are ubiquitous in economics and arise, for example, in matched employer-employee data, patient-doctor panels, or trade networks.
 
@@ -16,7 +18,7 @@ Workers and firms form a **bipartite graph**: workers are one set of nodes, firm
 
 ![](figures/akm-benchmarks/bipartite_graph.png)
 
-*A dense graph (left) has many movers connecting all firms, making worker and firm effects easy to separate. A sparse graph (right) has a single mover bridging two clusters - demeaning must propagate information through that thin bridge, which is slow.*
+A dense graph has many movers connecting all firms. A sparse graph has one mover bridging two clusters, so demeaning must propagate information through that thin bridge.
 
 This bipartite structure is ubiquitous in applied economics. In AKM wage decompositions, workers and firms are the two sides of the graph, and job changers are the movers that connect them. The same pattern arises in mover designs, where families / students move across schools or neighborhoods. In health economics, we have problems of similar structure with doctor-patient fixed effects. And in trade and industrial organisation, products or brands might be sold across multiple markets and in different stores.
 
@@ -24,7 +26,7 @@ In all these settings, estimation requires solving the same underlying linear al
 
 ## From FWL to Demeaning
 
-Before we dive into algorithmic strategies for solving fixed effect problems, we first want to (re-) introduce the **Frisch-Waugh-Lovell (FWL) theorem**: in a regression of \\y\\ on covariates \\X\\ and a set of dummy variables \\D\\ (the fixed effects), the coefficient \\\hat{\beta}\\ on \\X\\ is identical when we either estimate the full model, or first regress \\y\\ and each column of \\X\\ on \\D\\, collect the resulting regression residuals, and fit a final regression of the residuals of \\Y\\ on the residuals of \\X\\.
+Before we dive into algorithmic strategies for solving fixed effect problems, we first want to (re-) introduce the **Frisch-Waugh-Lovell (FWL) theorem**: in a regression of \\y\\ on regressors \\X\\ and a set of dummy variables \\D\\ (the fixed effects), the coefficient \\\hat{\beta}\\ on \\X\\ is identical when we either estimate the full model, or first regress \\y\\ and each column of \\X\\ on \\D\\, collect the resulting regression residuals, and fit a final regression of the residuals of \\Y\\ on the residuals of \\X\\.
 
 Fitting the two initial regression and forming a residual is often referred to as a **demeaning** step.
 
@@ -34,9 +36,9 @@ In short, we need to fit / solve a linear system of equations
 
 where \\\mu\\ is either \\Y\\ or a column of \\X\\ and \\\alpha\\ are the fixed effect coefficients.
 
-For a single fixed effect (e.g., only worker FEs), this demeaning step is trivial: \\D\\ is a single one-hot encoded matrix and the least-squares solution is simply the vector of group means. Subtracting these means from \\\mu\\ gives the residual - this is the classical “within transformation” from panel econometrics, and it can be computed in a single pass over the data. In other words, we have a “closed form solution” and no iteration is needed.
+For a single fixed effect (e.g., only worker fixed effects), this demeaning step is trivial: \\D\\ is a single one-hot encoded matrix and the least-squares solution is simply the vector of level means. Subtracting these means from \\\mu\\ gives the residual - this is the classical “within transformation” from panel econometrics, and it can be computed in a single pass over the data. In other words, we have a “closed form solution” and no iteration is needed.
 
-With two or more fixed effects, \\D = \[D_W \\ D_F \\ \ldots\]\\ is a concatenation of multiple dummy matrices and the within transformation for a single fixed effect no longer suffices. To see why, consider worker and firm fixed effects. Subtracting worker means removes variation *between* workers, but if a worker is employed at more than one firm, her worker mean is a mixture of outcomes at different firms. The residual after demeaning by worker therefore still carries information about firm effects - it is “contaminated” by firm variation. The same logic applies in reverse: demeaning by firm leaves traces of worker effects whenever a firm employs more than one worker.
+With two or more fixed effects, \\D = \[D_W \\ D_F \\ \ldots\]\\ is a concatenation of multiple dummy matrices and removing means for a single fixed effect no longer suffices. To see why, consider worker and firm fixed effects. Subtracting worker means removes variation *between* workers, but if a worker is employed at more than one firm, her worker mean is a mixture of values of \\\mu\\ at different firms. The residual after demeaning by worker therefore still carries information about firm effects - it is “contaminated” by firm variation. The same logic applies in reverse: demeaning by firm leaves traces of worker effects whenever a firm employs more than one worker.
 
 Special data structures form an exception. Suppose we have a fully balanced panel, where every worker is observed at every firm exactly once. Then each worker mean is computed over the same set of firms, and each firm mean is computed over the same set of workers. As a result, demeaning by worker removes the worker-specific component while subtracting the same average firm effect for everyone. It therefore does not leave behind a worker-specific mixture of firm effects. A second demeaning step by firm then removes the remaining firm-specific component exactly. In this special case, a simple two-step procedure (double demeaning) is sufficient. This is also the idea behind the Mundlak (1978) transform used in [duckreg](https://github.com/py-econometrics/duckreg).
 
@@ -58,7 +60,7 @@ Removing the fixed effects in the first two steps of the FWL procedure reduces t
 
 \\G \\ \hat{\alpha} = D^\top \mu\\
 
-where \\D\\ is the \\n \times m\\ dummy matrix that encodes all FE levels and \\G = D^\top D\\ is the **Gramian** - a symmetric positive semi-definite matrix of dimension \\m \times m\\, where \\m\\ is the total number of FE levels across all fixed effects.
+where \\D\\ is the \\n \times m\\ dummy matrix that encodes all fixed-effect levels and \\G = D^\top D\\ is the **Gramian** - a symmetric positive semi-definite matrix of dimension \\m \times m\\, where \\m\\ is the total number of levels across all fixed effects.
 
 For fixed effects problems, the Gramian \\G\\ has a natural **block structure**. To illustrate this, we will consider a small example (adapted from the [`within` documentation](https://github.com/py-econometrics/within)) of a worker-firm panel with \\n = 6\\ observations and \\Q = 3\\ fixed effects (worker, firm, year). Worker W1 moves from Firm F1 to F2 - this mobility is what connects the two firms in the estimation graph. Workers W2 (at F1) and W3 (at F2) stay at their firms.
 
@@ -71,7 +73,7 @@ For fixed effects problems, the Gramian \\G\\ has a natural **block structure**.
 | 5   | W3     | F2   | Y1   | 5.0   |
 | 6   | W3     | F2   | Y2   | 4.5   |
 
-Fixed Effect 1 (workers) has \\m_1 = 3\\ levels, fixed effect 2 (firms) has \\m_2 = 2\\ levels, fixed effect 3 (years) has \\m_3 = 2\\ levels, giving \\m = 7\\ total FE levels. The Gramian has \\Q = 3\\ **diagonal blocks** and \\\binom{3}{2} = 3\\ **cross-tabulation blocks**:
+Fixed Effect 1 (workers) has \\m_1 = 3\\ levels, fixed effect 2 (firms) has \\m_2 = 2\\ levels, fixed effect 3 (years) has \\m_3 = 2\\ levels, giving \\m = 7\\ total fixed-effect levels. The Gramian has \\Q = 3\\ **diagonal blocks** and \\\binom{3}{2} = 3\\ **cross-tabulation blocks**:
 
 \\ G = \begin{pmatrix} \mathbf{G\_{WW}} & G\_{WF} & G\_{WY} \\ G\_{WF}^\top & \mathbf{G\_{FF}} & G\_{FY} \\ G\_{WY}^\top & G\_{FY}^\top & \mathbf{G\_{YY}} \end{pmatrix} = \begin{pmatrix} \mathbf{2} & \mathbf{0} & \mathbf{0} & 1 & 1 & 1 & 1 \\ \mathbf{0} & \mathbf{2} & \mathbf{0} & 2 & 0 & 1 & 1 \\ \mathbf{0} & \mathbf{0} & \mathbf{2} & 0 & 2 & 1 & 1 \\ 1 & 2 & 0 & \mathbf{3} & \mathbf{0} & 2 & 1 \\ 1 & 0 & 2 & \mathbf{0} & \mathbf{3} & 1 & 2 \\ 1 & 1 & 1 & 2 & 1 & \mathbf{3} & \mathbf{0} \\ 1 & 1 & 1 & 1 & 2 & \mathbf{0} & \mathbf{3} \end{pmatrix} \\
 
@@ -81,7 +83,7 @@ The **cross-tabulation blocks** \\G\_{WF}\\, \\G\_{WY}\\, \\G\_{FY}\\ encode the
 
 ## The Method of Alternating Projections
 
-Recall that we need to solve \\G \hat{\alpha} = D^\top \mu\\ for the FE coefficients \\\hat{\alpha}\\, or equivalently, find the residual \\r = \mu - D \hat{\alpha}\\ that has all fixed effects projected out. The method of alternating projections (MAP) approaches this iteratively: it sweeps through each fixed effect and subtracts group means from the current residual. In terms of the Gramian, this is **block Gauss-Seidel** - each sweep solves one diagonal block of \\G\\ at a time. Writing \\D_W, D_F, D_Y\\ for the \\n \times m_q\\ dummy sub-matrices (column blocks of \\D\\), the steps are:
+Recall that we need to solve \\G \hat{\alpha} = D^\top \mu\\ for the fixed-effect coefficients \\\hat{\alpha}\\, or equivalently, find the residual \\r = \mu - D \hat{\alpha}\\ that has all fixed effects projected out. The method of alternating projections (MAP) approaches this iteratively: it sweeps through each fixed effect and subtracts group means from the current residual. In terms of the Gramian, this is **block Gauss-Seidel** - each sweep solves one diagonal block of \\G\\ at a time. Writing \\D_W, D_F, D_Y\\ for the \\n \times m_q\\ dummy sub-matrices (column blocks of \\D\\), the steps are:
 
 1.  Start with \\r = y\\
 2.  Subtract worker means from \\r\\: \\r \leftarrow r - D_W G\_{WW}^{-1} D_W^\top r\\
@@ -93,7 +95,7 @@ Each of these steps is individually cheap because \\G\_{WW}\\, \\G\_{FF}\\, \\G\
 
 We also note that the MAP algorithm **never directly touches the cross-tabulation blocks** \\G\_{WF}\\, \\G\_{FY}\\, \\G\_{WY}\\. It can only extract information about the relationship between workers and firms *indirectly*, through the residuals that get passed from one sweep to the next.
 
-Why does convergence depend on the graph? The alternating demeaning algorithm works by passing information back and forth between worker and firm effects. In the worker-mean step, each worker mean is computed over the firms at which that worker is observed. If many workers move across firms, each worker mean averages over several firm effects, so no single firm dominates that average. Subtracting worker means then removes mainly the worker-specific component while leaving a residual that still contains useful information about firms. The subsequent firm-mean step can exploit that information, and the algorithm makes substantial progress from one iteration to the next.
+Why does convergence depend on the graph? The method of alternating projections works by passing information back and forth between worker and firm effects. In the worker-mean step, each worker mean is computed over the firms at which that worker is observed. If many workers move across firms, each worker mean averages over several firm effects, so no single firm dominates that average. Subtracting worker means then removes mainly the worker-specific component while leaving a residual that still contains useful information about firms. The subsequent firm-mean step can exploit that information, and the algorithm makes substantial progress from one iteration to the next.
 
 In the case of balanced panels, this transmission is perfect: every worker is observed at every firm, so each worker mean averages over the same set of firms, and each firm mean averages over the same set of workers. A single pass by worker and then by firm is therefore enough.
 
@@ -101,7 +103,7 @@ If a worker never changes firms, demeaning by worker uses only data from that on
 
 ## How the `within` LSMR Algorithm Works
 
-The [`within`](https://github.com/py-econometrics/within) crate takes a different route. Rather than repeatedly demeaning by one fixed effect at a time, it treats residualization as the sparse linear-algebra problem introduced above. For each target vector \\\mu\\ - the dependent variable \\y\\ or one of the covariates to be partialled out - the fixed-effect coefficients satisfy
+The [`within`](https://github.com/py-econometrics/within) crate takes a different route. Rather than repeatedly demeaning by one fixed effect at a time, it treats demeaning as the sparse linear-algebra problem introduced above. For each target vector \\\mu\\ - the dependent variable \\y\\ or one of the regressors to be demeaned - the fixed-effect coefficients satisfy
 
 \\ G \\ \hat{\alpha} = D^\top \mu. \\
 
@@ -159,7 +161,7 @@ In this initial scenario, we hold the graph structure fixed at the defaults and 
 
 ![](figures/akm-benchmarks/bench_scale.png)
 
-*Benchmark: scale sweep. Runtime as a function of dataset size on a well-connected graph with default parameters.*
+Scale-sweep benchmark: runtime as dataset size increases on a well-connected graph.
 
 On this easy problem, the standard worker + firm + year specification is solved routinely well by both algorithms because each sweep already removes most of the variation. `MapDemeaner(backend="rust")` will not look this good in any other of the benchmarks to follow, which all reduce the level of connectivity between workers and firms.
 
@@ -175,7 +177,7 @@ This matters because movers are the only source of information that lets the alg
 
 ![](figures/akm-benchmarks/bench_mobility.png)
 
-*Benchmark: mobility sweep. `MapDemeaner(backend="rust")` degrades sharply as mobility decreases, while `LsmrDemeaner()` with the `within` backend remains stable.*
+Mobility-sweep benchmark: MAP runtime degrades as mobility decreases, while within LSMR remains stable.
 
 ### (b) Progressive freezing
 
@@ -183,7 +185,7 @@ The uniform mobility sweep above turns a single “global knob” for the entire
 
 ![](figures/akm-benchmarks/bench_freeze.png)
 
-*Benchmark: progressive freezing. As more industries switch from the baseline mobility rate (\\\delta = 0.1\\) to the frozen regime (\\\delta = 0.005\\), MAP runtimes rise progressively, while `within` LSMR remains stable throughout.*
+Progressive-freezing benchmark: MAP runtime rises as more industries enter the low-mobility regime, while within LSMR remains stable.
 
 ### (c) Strong assortative matching \\\rho\\
 
@@ -193,7 +195,7 @@ Strong sorting changes the structure of the bipartite graph even if the total nu
 
 ![](figures/akm-benchmarks/bench_sorting.png)
 
-*Benchmark: sorting sweep. Increasing sorting (\\\rho\\) increases MAP runtime while `within` LSMR runtime remains stable.*
+Sorting-sweep benchmark: increasing assortative matching raises MAP runtime while within LSMR remains stable.
 
 ### (d) 99 Problems
 
@@ -201,20 +203,20 @@ The benchmarks above vary one parameter at a time from the baseline. In practice
 
 ![](figures/akm-benchmarks/bench_interaction.png)
 
-*Benchmark: sorting x mobility interaction.*
+Sorting-by-mobility benchmark: strong sorting and low mobility together create the slowest MAP convergence.
 
 The combination of \\\rho = 20\\ and \\\delta = 0.02\\ produces runtimes far exceeding what either factor alone would predict. Sorting thins out the bridges between quality bands by making movers switch only between similar firms, while low mobility means there are few movers to begin with. Together, they produce an extremely sparse graph where MAP has almost no cross-fixed-effect information to work with.
 
 ## Adding a Third Nesting Structure: Occupation Fixed Effects
 
-The benchmarks above all involve the standard worker + firm + year specification - which essentially forms a bipartite graph between workers and firms (as year is low-dimensional and trivially absorbed). But many empirical applications add a third high-dimensional fixed effect. In AKM wage regressions, occupation is a natural candidate: labour economists often want to separate how much of a worker’s wage comes from *who they are* (worker FE), *where they work* (firm FE), and *what they do* (occupation FE).
+The benchmarks above all involve the standard worker + firm + year specification - which essentially forms a bipartite graph between workers and firms (as year is low-dimensional and trivially absorbed). But many empirical applications add a third high-dimensional fixed effect. In AKM wage regressions, occupation is a natural candidate: labour economists often want to separate how much of a worker’s wage comes from *who they are* (worker fixed effect), *where they work* (firm fixed effect), and *what they do* (occupation fixed effect).
 
 Adding occupation turns the bipartite graph into a **tripartite** structure. The new fixed effect can be “easy” or “hard” depending on how it relates to the existing fixed effects. If occupation cross-cuts firms and workers - different occupations appear at each firm, and workers switch occupations when they move - then the occupation dimension adds independent variation and is cheap to absorb. But if occupation is *nested* within one of the existing fixed effects, the new fixed effects become nearly collinear with an existing set, and the problem gets harder for the same reasons we saw above: the graph loses edges and becomes more sparse.
 
 There are two ways occupation can nest:
 
-- **Firm nesting:** Each firm concentrates on a single occupation (think a law firm where everyone is a lawyer). Then knowing the firm almost perfectly predicts the occupation, and the occupation FE column is nearly a copy of the firm FE column.
-- **Worker nesting:** Workers carry their occupation across job changes (a nurse remains a nurse regardless of which hospital they join). Then the occupation FE column is nearly a copy of the worker FE column.
+- **Firm nesting:** Each firm concentrates on a single occupation (think a law firm where everyone is a lawyer). Then knowing the firm almost perfectly predicts the occupation, and the occupation fixed-effect column is nearly a copy of the firm fixed-effect column.
+- **Worker nesting:** Workers carry their occupation across job changes (a nurse remains a nurse regardless of which hospital they join). Then the occupation fixed-effect column is nearly a copy of the worker fixed-effect column.
 
 In either case, the solver must separate two nearly identical columns - exactly the type of problem that makes vanilla MAP slow.
 
@@ -240,15 +242,15 @@ The parameter `occ_lambda` controls how strongly realized occupations at a firm 
 
 ![](figures/akm-occupation-benchmarks/bench_occlambda.png)
 
-*Benchmark: firm–occupation concentration benchmarks. This family varies only `occ_lambda`, making occupations progressively more nested within firms.*
+Firm-occupation concentration benchmark: increasing occ_lambda makes occupations progressively more nested within firms.
 
 ### (b) Occupation dimensionality (`n_occupations`)
 
-Increasing the number of occupation levels makes the problem harder as the occupation sub-graph thins out. With 10 occupations, each level is observed at many firms and held by many workers, so the occupation cross-tabulation blocks are dense and well-conditioned. With 5,000 occupations, each level appears in far fewer observations, and the cross-tabulation blocks become sparse. This is the same graph-thinning mechanism that makes low mobility hard, just in the occupation dimension. The bencmark varies `n_occupations` from 10 to 5,000 while holding all other parameters at their defaults.
+Increasing the number of occupation levels makes the problem harder as the occupation sub-graph thins out. With 10 occupations, each level is observed at many firms and held by many workers, so the occupation cross-tabulation blocks are dense and well-conditioned. With 5,000 occupations, each level appears in far fewer observations, and the cross-tabulation blocks become sparse. This is the same graph-thinning mechanism that makes low mobility hard, just in the occupation dimension. The benchmark varies `n_occupations` from 10 to 5,000 while holding all other parameters at their defaults.
 
 ![](figures/akm-occupation-benchmarks/bench_occsize.png)
 
-*Benchmark: occupation dimensionality benchmark. This family varies only the number of occupation levels from 10 to 5,000.*
+Occupation-dimensionality benchmark: the number of occupation levels increases from 10 to 5,000.
 
 ## Conclusion
 
@@ -260,8 +262,8 @@ We conclude by showing two benchmarks from the `fixest` package that are designe
 
 ![](figures/base-benchmarks/bench_simple.png)
 
-*Benchmark: “simple” DGP. A well-connected graph where both PyFixest solvers perform well, except `within` LSMR whose preconditioner setup cost does not amortize.*
+Simple-DGP benchmark: both PyFixest solvers perform well on a connected graph, while within LSMR pays extra preconditioner setup cost.
 
 ![](figures/base-benchmarks/bench_difficult.png)
 
-*Benchmark: “difficult” DGP. A sparse graph where vanilla MAP degrades dramatically, while `within` LSMR remains fast.*
+Difficult-DGP benchmark: vanilla MAP degrades on a sparse graph, while within LSMR remains fast.

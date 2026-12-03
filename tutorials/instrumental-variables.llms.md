@@ -26,15 +26,15 @@ In Figure 1, the path from \\Z\\ to \\T\\ shows relevance, the absence of a dire
 
 **Figure 2.** After 2SLS first stage. T is replaced by T̂ (fitted values from projecting T onto Z). The backdoor path U → T̂ is eliminated — only the exogenous variation in T driven by Z remains.
 
-`PyFixest` estimates the IV using two-stage least squares (2SLS) estimator where it first projects \\T\\ onto \\Z\\ (and all other exogenous variables) to obtain \\\hat{T}\\, then uses \\\hat{T}\\ to estimate the causal effect of \\T\\ on \\Y\\. Because \\\hat{T}\\ is not a function of \\U\\, we can think of the dashed path from the unobserved variable as blocked or removed.
+`PyFixest` estimates the IV using two-stage least squares (2SLS) estimator where it first projects \\T\\ onto \\Z\\ (and the exogenous regressors) to obtain \\\hat{T}\\, then uses \\\hat{T}\\ to estimate the causal effect of \\T\\ on \\Y\\. Because \\\hat{T}\\ is not a function of \\U\\, we can think of the dashed path from the unobserved variable as blocked or removed.
 
 ## IV formula syntax in PyFixest 0.70
 
-Starting with PyFixest 0.70, write an IV specification with Formulaic’s bracketed multistage syntax:
+Starting with PyFixest 0.70, write an IV model with Formulaic’s bracketed multistage syntax:
 
-    Y ~ exogenous_controls + [endogenous ~ instruments] | fixed_effects
+    Y ~ exogenous_regressors + [endogenous ~ instruments] | fixed_effects
 
-For example, an IV regression with exogenous controls and fixed effects is specified as follows:
+For example, an IV regression with exogenous regressors and fixed effects is specified as follows:
 
 ``` python
 fit_iv = pf.feols("Y ~ X2 + [X1 ~ Z1] | f1 + f2", data=data)
@@ -42,11 +42,11 @@ fit_iv = pf.feols("Y ~ X2 + [X1 ~ Z1] | f1 + f2", data=data)
 
 > **WARNING:**
 >
-> The former fixest-style syntax, `Y ~ X2 | f1 + f2 | X1 ~ Z1`, still works in 0.70, but raises a `DeprecationWarning` and will become an error in a future release. Update formulas to the bracketed syntax above. See the [Formula Parsing on `formulaic` section of the changelog](../changelog.llms.md#formula-parsing-on-formulaic) for the full set of formula-parsing changes in 0.70.
+> The former fixest-style syntax, `Y ~ X2 | f1 + f2 | X1 ~ Z1`, still works in 0.70, but raises a `PyfixestDeprecationWarning` (a `FutureWarning`) and will become an error in a future release. Update formulas to the bracketed syntax above. See the [Formulas Parsed by `formulaic` section of the changelog](../changelog.llms.md#formulas-parsed-by-formulaic) for the full set of formula-parsing changes in 0.70.
 
 > **NOTE:**
 >
-> When panel data are available, endogeneity may also stem from time-invariant unobserved heterogeneity — unit-specific characteristics (e.g., ability, culture, geography) that are fixed over time but correlated with both treatment and outcome. `PyFixest` addresses this simultaneously by applying a within-transformation (demeaning) to absorb unit fixed effects before running 2SLS, following the FE-IV approach described in Wooldridge ([2010](#ref-wooldridge2010), Ch. 11). Crucially, after demeaning, the instrument must retain within-unit variation over time — time-invariant instruments are eliminated along with the fixed effects and cannot be used for identification. When both fixed effects and an instrument are specified, `PyFixest` therefore isolates the clean variation in treatment that is both within-unit and driven by the instrument, blocking confounding from time-invariant unobservables and time-varying endogenous confounders simultaneously.
+> When panel data are available, endogeneity may also stem from time-invariant unobserved heterogeneity — unit-specific characteristics (e.g., ability, culture, geography) that are fixed over time but correlated with both treatment and outcome. `PyFixest` addresses this simultaneously by applying demeaning to absorb unit fixed effects before running 2SLS, following the fixed effects IV approach described in Wooldridge ([2010](#ref-wooldridge2010), Ch. 11). Crucially, after demeaning, the instrument must retain within-unit variation over time — time-invariant instruments are eliminated along with the fixed effects and cannot be used for identification. When both fixed effects and an instrument are specified, `PyFixest` therefore isolates the clean variation in treatment that is both within-unit and driven by the instrument, blocking confounding from time-invariant unobservables and time-varying endogenous confounders simultaneously.
 
 This tutorial walks through three applications, all addressing endogeneity from **selection bias — a form of Omitted Variable Bias (OVB) where unobserved confounders drive both selection into treatment and the outcome.** Application 1 operates in an observational setting, exploiting quasi-random variation from individual-level selection. Application 2 arises in an experimental setting where encouragement is randomly assigned but treatment take-up remains subject to self-selection. Application 3 returns to an observational setting, exploiting regional-level sorting via a shift-share instrument.
 
@@ -77,7 +77,7 @@ ivf_df.head()
 | 3   | 11.543746 | 1.931092     | 0           |
 | 4   | 9.333634  | 1.185489     | 0           |
 
-We create a synthetic dataset with \\N = 2{,}000\\ observations. The **true causal effect** of `num_children` on `earnings` is \\\beta = -0.15\\ — this is the treatment effect the IV estimator should recover (full DGP in the [Appendix](#appendix-dgp-design-notes)).
+We create a synthetic dataset with \\N = 2{,}000\\ observations. The **true causal effect** of `num_children` on `earnings` is \\\beta = -0.15\\ — this is the treatment effect the IV estimator should recover (full DGP in [`pf.get_ivf_data()`](../reference/utils.dgps.get_ivf_data.llms.md)).
 
 ### Naive OLS
 
@@ -330,11 +330,11 @@ OLS attenuates the negative wage effect (or may even show a positive coefficient
 
 ## IV Diagnostics in PyFixest
 
-Weak instruments - instruments that are only loosely correlated with the endogenous variable - lead to biased and unreliable IV estimates. PyFixest provides two key diagnostic tools to detect this problem.
+Weak instruments, which are only loosely correlated with the endogenous regressor, can lead to biased and unreliable IV estimates. PyFixest provides two key diagnostic tools to detect this problem.
 
 ### The First-Stage F-Statistic
 
-Every IV fit estimates its first stage and reports the **first-stage F-statistic**, which tests \\H_0\colon \pi = 0\\ (all instrument coefficients are jointly zero). The classic rule of thumb is \\F \> 10\\ for iid errors (Stock and Yogo ([2005](#ref-stockyogo2005))).
+Every IV fit estimates its first stage and reports the **first-stage F-statistic**, which tests \\H_0\colon \pi = 0\\ (all instrument coefficients are jointly zero). The classic rule of thumb is \\F \> 10\\ for iid errors (Staiger and Stock ([1997](#ref-staigerstock1997))).
 
 ``` python
 fit_iv.IV_Diag()
@@ -349,11 +349,11 @@ print(f"First-stage p-value:     {diagnostics.p_value:.4f}")
 
 ### The Effective F-Statistic
 
-The standard F-statistic can be misleading when there are multiple endogenous regressors or when errors are non-homoskedastic. The **effective F-statistic** (Montiel Olea and Pflueger ([2013](#ref-oleapflueger2013))) is a more robust measure of instrument strength that remains valid under heteroskedasticity:
+The standard F-statistic can be misleading when errors are non-homoskedastic. The **effective F-statistic** (Montiel Olea and Pflueger ([2013](#ref-oleapflueger2013))) is a more robust measure of instrument strength that remains valid under heteroskedasticity:
 
 \\ F\_{\text{eff}} = \frac{\hat{\pi}' Q\_{ZZ} \hat{\pi}}{\text{tr}(\hat{\Sigma} \\ Q\_{ZZ})} \\
 
-where \\\hat{\pi}\\ are the first-stage coefficients on the excluded instruments, \\Q\_{ZZ} = Z'Z\\, and \\\hat{\Sigma}\\ is the robust variance-covariance matrix of \\\hat{\pi}\\.
+where \\\hat{\pi}\\ are the first-stage coefficients on the instruments, \\Q\_{ZZ} = Z'Z\\, and \\\hat{\Sigma}\\ is the robust variance-covariance matrix of \\\hat{\pi}\\.
 
 The `.IV_Diag()` method computes both the standard F-statistic and the effective F-statistic in one call:
 
@@ -383,6 +383,8 @@ Lundborg, Petter, Erik Plug, and Astrid Würtz Rasmussen. 2017. “Can Women Hav
 Montiel Olea, José Luis, and Carolin Pflueger. 2013. “A Robust Test for Weak Instruments.” *Journal of Business & Economic Statistics* 31 (3): 358–69.
 
 Neal, Brady. 2020. *Introduction to Causal Inference from a Machine Learning Perspective*. [Https://www.bradyneal.com/causal-inference-course](https://www.bradyneal.com/causal-inference-course).
+
+Staiger, Douglas, and James H. Stock. 1997. “Instrumental Variables Regression with Weak Instruments.” *Econometrica* 65 (3): 557–86.
 
 Stock, James H., and Motohiro Yogo. 2005. “Testing for Weak Instruments in Linear IV Regression.” In *Identification and Inference for Econometric Models: Essays in Honor of Thomas Rothenberg*, edited by Donald W. K. Andrews and James H. Stock. Cambridge University Press.
 

@@ -44,7 +44,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-4a0610749eeff5ab924a4729b5181608.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-739820889637912ae7e84db58e97c720.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-77229d6cf674c6a6bc24b822007b3e61.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -152,7 +152,7 @@ ul.task-list li input[type="checkbox"] {
         <li><hr class="dropdown-divider"></li>
         <li>
     <a class="dropdown-item" href="../skills.html">
- <span class="dropdown-text">Skills.md</span></a>
+ <span class="dropdown-text">Agent Skill</span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../llms.txt">
@@ -198,64 +198,306 @@ ul.task-list li input[type="checkbox"] {
 </li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true">
- <span class="menu-text">Estimation</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="false">
+ <span class="menu-text">Estimate models</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
       </div>
-      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/estimation.api.feols.feols.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">feols</span></a>
+ <span class="menu-text">pf.feols()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/estimation.api.fepois.fepois.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">fepois</span></a>
+ <span class="menu-text">pf.fepois()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/estimation.api.feglm.feglm.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">feglm</span></a>
+ <span class="menu-text">pf.feglm()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/estimation.api.quantreg.quantreg.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">quantreg</span></a>
+ <span class="menu-text">pf.quantreg()</span></a>
   </div>
 </li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true">
- <span class="menu-text">Difference-in-Differences</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="false">
+ <span class="menu-text">Inspect fitted models</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
       </div>
-      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 show">  
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.tidy.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.tidy()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.coef.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.coef()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.se.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.se()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.tstat.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.tstat()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.pvalue.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.pvalue()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.resid.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.resid()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feglm_.Feglm.resid.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.resid() (Feglm)</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="false">
+ <span class="menu-text">Predict and recover fixed effects</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.predict.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.predict()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feglm_.Feglm.predict.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.predict() (Feglm)</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.fixef.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.fixef()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="false">
+ <span class="menu-text">Inference and hypothesis tests</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.confint.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.confint()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.vcov.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.vcov()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.wald_test.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.wald_test()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.wildboottest.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.wildboottest()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.ritest.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.ritest()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.plot_ritest.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.plot_ritest()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.ccv.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.ccv()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.utils.ssc.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.ssc()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.utils.get_ssc.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_ssc()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feiv_.Feiv.IV_Diag.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.IV_Diag()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.post_estimation.multcomp.bonferroni.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.bonferroni()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.post_estimation.multcomp.rwolf.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.rwolf()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.post_estimation.multcomp.wyoung.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.wyoung()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="false">
+ <span class="menu-text">Tables and plots</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/report.summary.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.summary()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/report.etable.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.etable()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/report.coefplot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.coefplot()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/report.iplot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.iplot()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/report.qplot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.qplot()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.summary.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.summary()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.etable.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.etable()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.coefplot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.coefplot()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.iplot.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.iplot()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="false">
+ <span class="menu-text">Difference in differences</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth1 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/did.estimation.event_study.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">event_study</span></a>
+ <span class="menu-text">pf.event_study()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/did.estimation.did2s.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">did2s</span></a>
+ <span class="menu-text">pf.did2s()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/did.estimation.lpdid.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">lpdid</span></a>
+ <span class="menu-text">pf.lpdid()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/did.visualize.panelview.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.panelview()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -266,56 +508,161 @@ ul.task-list li input[type="checkbox"] {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/did.saturated_twfe.EventStudyDesign.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">EventStudyDesign</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/did.visualize.panelview.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">panelview</span></a>
+  <a href="../reference/did.lpdid.LPDID.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">LPDID</span></a>
   </div>
 </li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true">
- <span class="menu-text">Multiple Hypothesis Testing</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="false">
+ <span class="menu-text">Decomposition</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
       </div>
-      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 show">  
+      <ul id="quarto-sidebar-section-7" class="collapse list-unstyled sidebar-section depth1 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.post_estimation.multcomp.bonferroni.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">bonferroni</span></a>
+  <a href="../reference/estimation.models.feols_.Feols.decompose.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.decompose()</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.post_estimation.multcomp.rwolf.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">rwolf</span></a>
+  <a href="../reference/estimation.post_estimation.decomposition.GelbachDecomposition.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">GelbachDecomposition</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.post_estimation.multcomp.wyoung.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">wyoung</span></a>
+  <a href="../reference/estimation.post_estimation.decomposition.GelbachResults.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">GelbachResults</span></a>
   </div>
 </li>
       </ul>
   </li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true">
- <span class="menu-text">Estimation Classes</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" role="navigation" aria-expanded="false">
+ <span class="menu-text">Sequential inference</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
       </div>
-      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth1 show">  
+      <ul id="quarto-sidebar-section-8" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.evalue.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.evalue()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.pvalue_savi.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.pvalue_savi()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.post_estimation.savi.optimal_mixture_precision.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.optimal_mixture_precision()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" role="navigation" aria-expanded="false">
+ <span class="menu-text">Computation and retention</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-9" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/demeaners.MapDemeaner.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">MapDemeaner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/demeaners.LsmrDemeaner.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">LsmrDemeaner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.models.feols_.Feols.update.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">fit.update()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" role="navigation" aria-expanded="false">
+ <span class="menu-text">Example data</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-10" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.utils.get_data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_data()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.dgps.get_ivf_data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_ivf_data()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.dgps.get_bartik_data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_bartik_data()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.dgps.get_encouragement_data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_encouragement_data()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.dgps.get_twin_data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_twin_data()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.dgps.get_worker_panel.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_worker_panel()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/utils.dgps.get_motherhood_event_study_data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">pf.get_motherhood_event_study_data()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" role="navigation" aria-expanded="false">
+ <span class="menu-text">Fitted models</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-11" class="collapse list-unstyled sidebar-section depth1 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/estimation.models.feols_.Feols.html" class="sidebar-item-text sidebar-link">
@@ -324,14 +671,14 @@ ul.task-list li input[type="checkbox"] {
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.fepois_.Fepois.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Fepois</span></a>
+  <a href="../reference/estimation.models.feiv_.Feiv.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Feiv</span></a>
   </div>
 </li>
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feiv_.Feiv.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feiv</span></a>
+  <a href="../reference/estimation.models.fepois_.Fepois.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Fepois</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -356,226 +703,13 @@ ul.task-list li input[type="checkbox"] {
   </li>
         <li class="sidebar-item sidebar-item-section">
       <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true">
- <span class="menu-text">Post-Estimation Methods</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" role="navigation" aria-expanded="true" aria-label="Toggle section">
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-12" role="navigation" aria-expanded="false">
+ <span class="menu-text">Fitted state</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-12" role="navigation" aria-expanded="false" aria-label="Toggle section">
             <i class="bi bi-chevron-right ms-2"></i>
           </a> 
       </div>
-      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth1 show">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.tidy.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.tidy</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.coef.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.coef</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.se.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.se</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.tstat.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.tstat</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.pvalue.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.pvalue</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.confint.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.confint</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.resid.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.resid</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.vcov.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.vcov</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.predict.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.predict</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.fixef.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.fixef</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.wald_test.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.wald_test</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.wildboottest.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.wildboottest</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.ritest.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.ritest</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.ccv.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.ccv</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.decompose.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.decompose</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.update.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.update</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.evalue.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.evalue</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.models.feols_.Feols.pvalue_savi.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Feols.pvalue_savi</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-        <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true">
- <span class="menu-text">Summarize and Visualize</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" role="navigation" aria-expanded="true" aria-label="Toggle section">
-            <i class="bi bi-chevron-right ms-2"></i>
-          </a> 
-      </div>
-      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth1 show">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/report.summary.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">summary</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/report.etable.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">etable</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/report.coefplot.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">coefplot</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/report.iplot.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">iplot</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/report.qplot.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">qplot</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-        <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="true">
- <span class="menu-text">Data Sets</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-7" role="navigation" aria-expanded="true" aria-label="Toggle section">
-            <i class="bi bi-chevron-right ms-2"></i>
-          </a> 
-      </div>
-      <ul id="quarto-sidebar-section-7" class="collapse list-unstyled sidebar-section depth1 show">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.utils.get_data.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_data</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.dgps.get_ivf_data.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_ivf_data</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.dgps.get_bartik_data.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_bartik_data</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.dgps.get_encouragement_data.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_encouragement_data</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.dgps.get_twin_data.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_twin_data</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.dgps.get_worker_panel.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_worker_panel</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.dgps.get_motherhood_event_study_data.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_motherhood_event_study_data</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-        <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" role="navigation" aria-expanded="true">
- <span class="menu-text">Fitted State</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-8" role="navigation" aria-expanded="true" aria-label="Toggle section">
-            <i class="bi bi-chevron-right ms-2"></i>
-          </a> 
-      </div>
-      <ul id="quarto-sidebar-section-8" class="collapse list-unstyled sidebar-section depth1 show">  
+      <ul id="quarto-sidebar-section-12" class="collapse list-unstyled sidebar-section depth1 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../reference/estimation.state.EstimationOptions.html" class="sidebar-item-text sidebar-link">
@@ -738,109 +872,10 @@ ul.task-list li input[type="checkbox"] {
  <span class="menu-text">Capabilities</span></a>
   </div>
 </li>
-      </ul>
-  </li>
-        <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" role="navigation" aria-expanded="true">
- <span class="menu-text">Formula Parsing &amp; Model Matrix</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-9" role="navigation" aria-expanded="true" aria-label="Toggle section">
-            <i class="bi bi-chevron-right ms-2"></i>
-          </a> 
-      </div>
-      <ul id="quarto-sidebar-section-9" class="collapse list-unstyled sidebar-section depth1 show">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.formula.parse.Formula.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Formula</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.formula.model_matrix.create_model_matrix.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">create_model_matrix</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.formula.transforms.factor_interaction.factor_interaction.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">factor_interaction</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-        <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" role="navigation" aria-expanded="true">
- <span class="menu-text">Demeaning</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-10" role="navigation" aria-expanded="true" aria-label="Toggle section">
-            <i class="bi bi-chevron-right ms-2"></i>
-          </a> 
-      </div>
-      <ul id="quarto-sidebar-section-10" class="collapse list-unstyled sidebar-section depth1 show">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.demean.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">demean</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/demeaners.BaseDemeaner.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">BaseDemeaner</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/demeaners.MapDemeaner.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">MapDemeaner</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/demeaners.LsmrDemeaner.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">LsmrDemeaner</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/core.demean.Preconditioner.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Preconditioner</span></a>
-  </div>
-</li>
-      </ul>
-  </li>
-        <li class="sidebar-item sidebar-item-section">
-      <div class="sidebar-item-container"> 
-            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" role="navigation" aria-expanded="true">
- <span class="menu-text">Misc / Utilities</span></a>
-          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-11" role="navigation" aria-expanded="true" aria-label="Toggle section">
-            <i class="bi bi-chevron-right ms-2"></i>
-          </a> 
-      </div>
-      <ul id="quarto-sidebar-section-11" class="collapse list-unstyled sidebar-section depth1 show">  
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/core.detect_singletons.detect_singletons.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">detect_singletons</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.utils.ssc.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">ssc</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.utils.Ssc.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Ssc</span></a>
-  </div>
-</li>
-          <li class="sidebar-item">
-  <div class="sidebar-item-container"> 
-  <a href="../reference/utils.utils.get_ssc.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">get_ssc</span></a>
+  <a href="../reference/did.saturated_twfe.EventStudyDesign.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">EventStudyDesign</span></a>
   </div>
 </li>
           <li class="sidebar-item">
@@ -855,10 +890,98 @@ ul.task-list li input[type="checkbox"] {
  <span class="menu-text">SmallSampleCorrection</span></a>
   </div>
 </li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" role="navigation" aria-expanded="false">
+ <span class="menu-text">Advanced formula and numerical APIs</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-13" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-13" class="collapse list-unstyled sidebar-section depth1 ">  
           <li class="sidebar-item">
   <div class="sidebar-item-container"> 
-  <a href="../reference/estimation.post_estimation.savi.optimal_mixture_precision.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">optimal_mixture_precision</span></a>
+  <a href="../reference/estimation.formula.parse.Formula.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Formula</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.formula.model_matrix.create_model_matrix.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">create_model_matrix()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.formula.transforms.factor_interaction.factor_interaction.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">i()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/estimation.demean.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">demean()</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/demeaners.BaseDemeaner.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">BaseDemeaner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/core.demean.Preconditioner.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Preconditioner</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference/core.detect_singletons.detect_singletons.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">detect_singletons()</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-14" role="navigation" aria-expanded="false">
+ <span class="menu-text">Reference guides</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-14" role="navigation" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-14" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference-guide/fitted-models.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Working with fitted models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference-guide/model-support.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Model support for post-estimation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference-guide/model-retention.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Retaining data in fitted models</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference-guide/example-data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Choose an example dataset</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="../reference-guide/errors.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Errors and remedies</span></a>
   </div>
 </li>
       </ul>
@@ -875,17 +998,20 @@ ul.task-list li input[type="checkbox"] {
   <ul>
   <li><a href="#pyfixest-function-reference" id="toc-pyfixest-function-reference" class="nav-link active" data-scroll-target="#pyfixest-function-reference">PyFixest Function Reference</a>
   <ul class="collapse">
-  <li><a href="#estimation" id="toc-estimation" class="nav-link" data-scroll-target="#estimation">Estimation</a></li>
-  <li><a href="#difference-in-differences" id="toc-difference-in-differences" class="nav-link" data-scroll-target="#difference-in-differences">Difference-in-Differences</a></li>
-  <li><a href="#multiple-hypothesis-testing" id="toc-multiple-hypothesis-testing" class="nav-link" data-scroll-target="#multiple-hypothesis-testing">Multiple Hypothesis Testing</a></li>
-  <li><a href="#estimation-classes" id="toc-estimation-classes" class="nav-link" data-scroll-target="#estimation-classes">Estimation Classes</a></li>
-  <li><a href="#post-estimation-methods" id="toc-post-estimation-methods" class="nav-link" data-scroll-target="#post-estimation-methods">Post-Estimation Methods</a></li>
-  <li><a href="#summarize-and-visualize" id="toc-summarize-and-visualize" class="nav-link" data-scroll-target="#summarize-and-visualize">Summarize and Visualize</a></li>
-  <li><a href="#data-sets" id="toc-data-sets" class="nav-link" data-scroll-target="#data-sets">Data Sets</a></li>
-  <li><a href="#fitted-state" id="toc-fitted-state" class="nav-link" data-scroll-target="#fitted-state">Fitted State</a></li>
-  <li><a href="#formula-parsing-model-matrix" id="toc-formula-parsing-model-matrix" class="nav-link" data-scroll-target="#formula-parsing-model-matrix">Formula Parsing &amp; Model Matrix</a></li>
-  <li><a href="#demeaning" id="toc-demeaning" class="nav-link" data-scroll-target="#demeaning">Demeaning</a></li>
-  <li><a href="#misc-utilities" id="toc-misc-utilities" class="nav-link" data-scroll-target="#misc-utilities">Misc / Utilities</a></li>
+  <li><a href="#estimate-models" id="toc-estimate-models" class="nav-link" data-scroll-target="#estimate-models">Estimate models</a></li>
+  <li><a href="#inspect-fitted-models" id="toc-inspect-fitted-models" class="nav-link" data-scroll-target="#inspect-fitted-models">Inspect fitted models</a></li>
+  <li><a href="#predict-and-recover-fixed-effects" id="toc-predict-and-recover-fixed-effects" class="nav-link" data-scroll-target="#predict-and-recover-fixed-effects">Predict and recover fixed effects</a></li>
+  <li><a href="#inference-and-hypothesis-tests" id="toc-inference-and-hypothesis-tests" class="nav-link" data-scroll-target="#inference-and-hypothesis-tests">Inference and hypothesis tests</a></li>
+  <li><a href="#tables-and-plots" id="toc-tables-and-plots" class="nav-link" data-scroll-target="#tables-and-plots">Tables and plots</a></li>
+  <li><a href="#difference-in-differences" id="toc-difference-in-differences" class="nav-link" data-scroll-target="#difference-in-differences">Difference in differences</a></li>
+  <li><a href="#decomposition" id="toc-decomposition" class="nav-link" data-scroll-target="#decomposition">Decomposition</a></li>
+  <li><a href="#sequential-inference" id="toc-sequential-inference" class="nav-link" data-scroll-target="#sequential-inference">Sequential inference</a></li>
+  <li><a href="#computation-and-retention" id="toc-computation-and-retention" class="nav-link" data-scroll-target="#computation-and-retention">Computation and retention</a></li>
+  <li><a href="#example-data" id="toc-example-data" class="nav-link" data-scroll-target="#example-data">Example data</a></li>
+  <li><a href="#fitted-models" id="toc-fitted-models" class="nav-link" data-scroll-target="#fitted-models">Fitted models</a></li>
+  <li><a href="#fitted-state" id="toc-fitted-state" class="nav-link" data-scroll-target="#fitted-state">Fitted state</a></li>
+  <li><a href="#advanced-formula-and-numerical-apis" id="toc-advanced-formula-and-numerical-apis" class="nav-link" data-scroll-target="#advanced-formula-and-numerical-apis">Advanced formula and numerical APIs</a></li>
+  <li><a href="#all-functions-and-methods" id="toc-all-functions-and-methods" class="nav-link" data-scroll-target="#all-functions-and-methods">All functions and methods</a></li>
   </ul></li>
   </ul>
 </nav>
@@ -898,261 +1024,412 @@ ul.task-list li input[type="checkbox"] {
 
 <section id="pyfixest-function-reference" class="level1 doc doc-index">
 <h1 class="doc doc-index">PyFixest Function Reference</h1>
-<section id="estimation" class="level2">
-<h2 class="anchored" data-anchor-id="estimation">Estimation</h2>
-<p>User-facing estimation functions. Everything in this reference is available under the <code>pf.</code> namespace after <code>import pyfixest as pf</code>.</p>
+<p>Find an operation by task below, browse the grouped sections, or jump to <a href="../reference/index.html#all-functions-and-methods">all functions and methods</a> if you already know the name. Examples use <code>import pyfixest as pf</code>, <code>fit</code> for a single fitted model, and <code>models</code> for a <code>FixestMulti</code> container.</p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>I want to</th>
+<th>Start here</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Fit OLS, IV, Poisson, a GLM, or quantile regression</td>
+<td><a href="../reference-guide/fitted-models.html#choose-an-estimator">Choose an estimator</a></td>
+</tr>
+<tr class="even">
+<td>Write fixed effects, instruments, interactions, or stepwise formulas</td>
+<td><a href="../tutorials/formula-syntax.html">Formula syntax</a>; <a href="../reference/estimation.formula.transforms.factor_interaction.factor_interaction.html"><code>i()</code></a></td>
+</tr>
+<tr class="odd">
+<td>Inspect coefficients, sample details, or fit statistics</td>
+<td><a href="../reference-guide/fitted-models.html">Working with fitted models</a></td>
+</tr>
+<tr class="even">
+<td>Cluster standard errors or configure small-sample corrections</td>
+<td><a href="../reference/estimation.models.feols_.Feols.vcov.html"><code>fit.vcov()</code></a>; <a href="../reference/utils.utils.ssc.html"><code>pf.ssc()</code></a></td>
+</tr>
+<tr class="odd">
+<td>Check which models support an operation</td>
+<td><a href="../reference-guide/model-support.html">Model support</a></td>
+</tr>
+<tr class="even">
+<td>Compute predictions or recover fixed-effect estimates</td>
+<td><a href="../reference/estimation.models.feols_.Feols.predict.html"><code>fit.predict()</code></a>; <a href="../reference/estimation.models.feols_.Feols.fixef.html"><code>fit.fixef()</code></a></td>
+</tr>
+<tr class="odd">
+<td>Compare models in a table or save a plot</td>
+<td><a href="../reference-guide/fitted-models.html#tables-and-plots">Tables and plots</a></td>
+</tr>
+<tr class="even">
+<td>Estimate or plot a difference-in-differences design</td>
+<td><a href="../tutorials/difference-in-differences.html">DiD tutorial</a>; <a href="../reference/did.visualize.panelview.html"><code>pf.panelview()</code></a></td>
+</tr>
+<tr class="odd">
+<td>Decompose a coefficient difference</td>
+<td><a href="../how-to/regression_decomposition.html">Decomposition guide</a>; <a href="../reference/estimation.models.feols_.Feols.decompose.html"><code>fit.decompose()</code></a></td>
+</tr>
+<tr class="even">
+<td>Monitor evidence sequentially</td>
+<td><a href="../how-to/anytime-valid-inference.html">Anytime-valid inference</a></td>
+</tr>
+<tr class="odd">
+<td>Choose a demeaner backend or retain less model data</td>
+<td><a href="../how-to/demeaner-backends.html">Demeaner backends</a>; <a href="../reference-guide/model-retention.html">data retention</a></td>
+</tr>
+<tr class="even">
+<td>Find example data or troubleshoot an error</td>
+<td><a href="../reference-guide/example-data.html">Dataset chooser</a>; <a href="../reference-guide/errors.html">errors and remedies</a></td>
+</tr>
+</tbody>
+</table>
+<section id="estimate-models" class="level2">
+<h2 class="anchored" data-anchor-id="estimate-models">Estimate models</h2>
+<p>Estimation functions in the <code>pf.</code> namespace. For IV or 2SLS, use <code>pf.feols()</code> with an instrument block. See the <a href="../reference-guide/fitted-models.html#choose-an-estimator">estimator chooser</a>.</p>
 <table class="caption-top table">
 <tbody>
 <tr class="odd">
-<td><a href="../reference/estimation.api.feols.feols.html#pyfixest.estimation.api.feols.feols">feols</a></td>
-<td>Estimate a linear regression model with fixed effects using fixest formula syntax.</td>
+<td><a href="../reference/estimation.api.feols.feols.html#pyfixest.estimation.api.feols.feols">pf.feols()</a></td>
+<td>Estimate linear OLS or 2SLS models with high-dimensional fixed effects.</td>
 </tr>
 <tr class="even">
-<td><a href="../reference/estimation.api.fepois.fepois.html#pyfixest.estimation.api.fepois.fepois">fepois</a></td>
-<td>Estimate Poisson regression model with fixed effects using the <code>ppmlhdfe</code> algorithm.</td>
+<td><a href="../reference/estimation.api.fepois.fepois.html#pyfixest.estimation.api.fepois.fepois">pf.fepois()</a></td>
+<td>Estimate Poisson regression with fixed effects via the <code>ppmlhdfe</code> IWLS solver.</td>
 </tr>
 <tr class="odd">
-<td><a href="../reference/estimation.api.feglm.feglm.html#pyfixest.estimation.api.feglm.feglm">feglm</a></td>
-<td>Estimate GLM regression models with fixed effects.</td>
+<td><a href="../reference/estimation.api.feglm.feglm.html#pyfixest.estimation.api.feglm.feglm">pf.feglm()</a></td>
+<td>Estimate generalized linear models with fixed effects.</td>
 </tr>
 <tr class="even">
-<td><a href="../reference/estimation.api.quantreg.quantreg.html#pyfixest.estimation.api.quantreg.quantreg">quantreg</a></td>
-<td>Fit a quantile regression model using the interior point algorithm from Portnoy and Koenker (1997).</td>
+<td><a href="../reference/estimation.api.quantreg.quantreg.html#pyfixest.estimation.api.quantreg.quantreg">pf.quantreg()</a></td>
+<td>Estimate conditional quantiles via the Portnoy and Koenker (1997) interior-point solver.</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="inspect-fitted-models" class="level2">
+<h2 class="anchored" data-anchor-id="inspect-fitted-models">Inspect fitted models</h2>
+<p>Methods called on a fitted model as <code>fit.method()</code>. Start with the <a href="../reference-guide/fitted-models.html">fitted model overview</a>.</p>
+<table class="caption-top table">
+<tbody>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.tidy.html#pyfixest.estimation.models.feols_.Feols.tidy">fit.tidy()</a></td>
+<td>Tidy model outputs.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.coef.html#pyfixest.estimation.models.feols_.Feols.coef">fit.coef()</a></td>
+<td>Estimated coefficients as a pandas <code>Series</code>.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.se.html#pyfixest.estimation.models.feols_.Feols.se">fit.se()</a></td>
+<td>Coefficient standard errors as a pandas <code>Series</code>.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.tstat.html#pyfixest.estimation.models.feols_.Feols.tstat">fit.tstat()</a></td>
+<td>Coefficient t-statistics as a pandas <code>Series</code>.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.pvalue.html#pyfixest.estimation.models.feols_.Feols.pvalue">fit.pvalue()</a></td>
+<td>Coefficient p-values as a pandas <code>Series</code>.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.resid.html#pyfixest.estimation.models.feols_.Feols.resid">fit.resid()</a></td>
+<td>Fitted model residuals.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feglm_.Feglm.resid.html#pyfixest.estimation.models.feglm_.Feglm.resid">fit.resid() (Feglm)</a></td>
+<td>Return residuals from a fitted GLM.</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="predict-and-recover-fixed-effects" class="level2">
+<h2 class="anchored" data-anchor-id="predict-and-recover-fixed-effects">Predict and recover fixed effects</h2>
+<p>Prediction and fixed-effect recovery; check <a href="../reference-guide/model-support.html">model support</a> and <a href="../reference-guide/model-retention.html">data retention</a>.</p>
+<table class="caption-top table">
+<tbody>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.predict.html#pyfixest.estimation.models.feols_.Feols.predict">fit.predict()</a></td>
+<td>Compute fitted values or out-of-sample predictions.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feglm_.Feglm.predict.html#pyfixest.estimation.models.feglm_.Feglm.predict">fit.predict() (Feglm)</a></td>
+<td>Return predicted values from a fitted GLM.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.fixef.html#pyfixest.estimation.models.feols_.Feols.fixef">fit.fixef()</a></td>
+<td>Recover fixed-effect estimates for a fitted model.</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="inference-and-hypothesis-tests" class="level2">
+<h2 class="anchored" data-anchor-id="inference-and-hypothesis-tests">Inference and hypothesis tests</h2>
+<p>Choose a variance estimator, configure small-sample corrections, compute intervals, and test hypotheses. Package functions use <code>pf.</code>; methods use <code>fit.</code>.</p>
+<table class="caption-top table">
+<tbody>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.confint.html#pyfixest.estimation.models.feols_.Feols.confint">fit.confint()</a></td>
+<td>Compute pointwise, simultaneous or SAVI confidence intervals.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.vcov.html#pyfixest.estimation.models.feols_.Feols.vcov">fit.vcov()</a></td>
+<td>Update a fitted model’s variance-covariance matrix and inference in place.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.wald_test.html#pyfixest.estimation.models.feols_.Feols.wald_test">fit.wald_test()</a></td>
+<td>Conduct Wald test.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.wildboottest.html#pyfixest.estimation.models.feols_.Feols.wildboottest">fit.wildboottest()</a></td>
+<td>Run a wild bootstrap test for one coefficient.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.ritest.html#pyfixest.estimation.models.feols_.Feols.ritest">fit.ritest()</a></td>
+<td>Run a randomization inference test for one coefficient.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.plot_ritest.html#pyfixest.estimation.models.feols_.Feols.plot_ritest">fit.plot_ritest()</a></td>
+<td>Plot the distribution of stored randomization inference statistics.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.ccv.html#pyfixest.estimation.models.feols_.Feols.ccv">fit.ccv()</a></td>
+<td>Compute the causal cluster variance following Abadie et al.&nbsp;(QJE 2023).</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/utils.utils.ssc.html">pf.ssc()</a></td>
+<td>Configure small-sample corrections; includes the Ssc options class.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/utils.utils.get_ssc.html#pyfixest.utils.utils.get_ssc">pf.get_ssc()</a></td>
+<td>Compute the adjustment factor and the degrees of freedom.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feiv_.Feiv.IV_Diag.html#pyfixest.estimation.models.feiv_.Feiv.IV_Diag">fit.IV_Diag()</a></td>
+<td>Compute weak-instrument diagnostics for the first stage.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.post_estimation.multcomp.bonferroni.html#pyfixest.estimation.post_estimation.multcomp.bonferroni">pf.bonferroni()</a></td>
+<td>Compute Bonferroni adjusted p-values for multiple testing.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.post_estimation.multcomp.rwolf.html#pyfixest.estimation.post_estimation.multcomp.rwolf">pf.rwolf()</a></td>
+<td>Compute Romano-Wolf adjusted p-values for multiple testing.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.post_estimation.multcomp.wyoung.html#pyfixest.estimation.post_estimation.multcomp.wyoung">pf.wyoung()</a></td>
+<td>Compute Westfall-Young adjusted p-values for multiple testing.</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="tables-and-plots" class="level2">
+<h2 class="anchored" data-anchor-id="tables-and-plots">Tables and plots</h2>
+<p>Choose <code>coefplot()</code> for ordinary coefficients, <code>iplot()</code> for <code>i()</code> terms, and <code>qplot()</code> for quantile paths. See <a href="../reference-guide/fitted-models.html#tables-and-plots">outputs and customization</a>.</p>
+<table class="caption-top table">
+<tbody>
+<tr class="odd">
+<td><a href="../reference/report.summary.html#pyfixest.report.summary">pf.summary()</a></td>
+<td>Print a summary for each fitted model.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/report.etable.html#pyfixest.report.etable">pf.etable()</a></td>
+<td>Generate a table summarizing the results of multiple regression models.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/report.coefplot.html#pyfixest.report.coefplot">pf.coefplot()</a></td>
+<td>Plot model coefficients with confidence intervals.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/report.iplot.html#pyfixest.report.iplot">pf.iplot()</a></td>
+<td>Plot coefficients created by <code>i()</code> with confidence intervals.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/report.qplot.html#pyfixest.report.qplot">pf.qplot()</a></td>
+<td>Plot coefficient estimates and 95% intervals across fitted quantiles.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.summary.html#pyfixest.estimation.models.feols_.Feols.summary">fit.summary()</a></td>
+<td>Print a model summary.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.etable.html#pyfixest.estimation.models.feols_.Feols.etable">fit.etable()</a></td>
+<td>Create a regression table.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.coefplot.html#pyfixest.estimation.models.feols_.Feols.coefplot">fit.coefplot()</a></td>
+<td>Plot model coefficients.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.iplot.html#pyfixest.estimation.models.feols_.Feols.iplot">fit.iplot()</a></td>
+<td>Plot coefficients generated by <code>i()</code> terms.</td>
 </tr>
 </tbody>
 </table>
 </section>
 <section id="difference-in-differences" class="level2">
-<h2 class="anchored" data-anchor-id="difference-in-differences">Difference-in-Differences</h2>
-<p>Difference-in-differences and event-study estimators, plus panel treatment visualization.</p>
+<h2 class="anchored" data-anchor-id="difference-in-differences">Difference in differences</h2>
+<p>Difference-in-differences estimation and panel visualization in the <code>pf.</code> namespace, with result methods for local projections and saturated event studies.</p>
 <table class="caption-top table">
 <tbody>
 <tr class="odd">
-<td><a href="../reference/did.estimation.event_study.html#pyfixest.did.estimation.event_study">event_study</a></td>
-<td>Estimate Event Study Model.</td>
+<td><a href="../reference/did.estimation.event_study.html#pyfixest.did.estimation.event_study">pf.event_study()</a></td>
+<td>Estimate a difference-in-differences or event-study model.</td>
 </tr>
 <tr class="even">
-<td><a href="../reference/did.estimation.did2s.html#pyfixest.did.estimation.did2s">did2s</a></td>
-<td>Estimate a Difference-in-Differences model using Gardner’s two-step DID2S estimator.</td>
+<td><a href="../reference/did.estimation.did2s.html#pyfixest.did.estimation.did2s">pf.did2s()</a></td>
+<td>Estimate a difference-in-differences model with Gardner’s two-stage DID2S estimator.</td>
 </tr>
 <tr class="odd">
-<td><a href="../reference/did.estimation.lpdid.html#pyfixest.did.estimation.lpdid">lpdid</a></td>
-<td>Local projections approach to estimation.</td>
+<td><a href="../reference/did.estimation.lpdid.html#pyfixest.did.estimation.lpdid">pf.lpdid()</a></td>
+<td>Estimate a difference-in-differences or event-study model via local projections.</td>
 </tr>
 <tr class="even">
+<td><a href="../reference/did.visualize.panelview.html#pyfixest.did.visualize.panelview">pf.panelview()</a></td>
+<td>Plot panel treatment status or outcome histories across periods for each unit.</td>
+</tr>
+<tr class="odd">
 <td><a href="../reference/did.saturated_twfe.SaturatedEventStudy.html#pyfixest.did.saturated_twfe.SaturatedEventStudy">SaturatedEventStudy</a></td>
 <td>Saturated event study with cohort-specific effect curves.</td>
 </tr>
-<tr class="odd">
-<td><a href="../reference/did.saturated_twfe.EventStudyDesign.html#pyfixest.did.saturated_twfe.EventStudyDesign">EventStudyDesign</a></td>
-<td>Event-study design a fitted event study was estimated on.</td>
-</tr>
 <tr class="even">
-<td><a href="../reference/did.visualize.panelview.html#pyfixest.did.visualize.panelview">panelview</a></td>
-<td>Generate a panel view of the treatment variable over time for each unit.</td>
+<td><a href="../reference/did.lpdid.LPDID.html#pyfixest.did.lpdid.LPDID">LPDID</a></td>
+<td>Fitted local-projections difference-in-differences model returned by <code>pf.lpdid()</code>.</td>
 </tr>
 </tbody>
 </table>
 </section>
-<section id="multiple-hypothesis-testing" class="level2">
-<h2 class="anchored" data-anchor-id="multiple-hypothesis-testing">Multiple Hypothesis Testing</h2>
-<p>Family-wise error-rate corrections for multiple hypothesis testing.</p>
+<section id="decomposition" class="level2">
+<h2 class="anchored" data-anchor-id="decomposition">Decomposition</h2>
+<p>Decompose coefficient differences and inspect, tabulate, or plot the returned decomposition.</p>
 <table class="caption-top table">
 <tbody>
 <tr class="odd">
-<td><a href="../reference/estimation.post_estimation.multcomp.bonferroni.html#pyfixest.estimation.post_estimation.multcomp.bonferroni">bonferroni</a></td>
-<td>Compute Bonferroni adjusted p-values for multiple hypothesis testing.</td>
-</tr>
-<tr class="even">
-<td><a href="../reference/estimation.post_estimation.multcomp.rwolf.html#pyfixest.estimation.post_estimation.multcomp.rwolf">rwolf</a></td>
-<td>Compute Romano-Wolf adjusted p-values for multiple hypothesis testing.</td>
-</tr>
-<tr class="odd">
-<td><a href="../reference/estimation.post_estimation.multcomp.wyoung.html#pyfixest.estimation.post_estimation.multcomp.wyoung">wyoung</a></td>
-<td>Compute the Westfall-Young adjusted p-values for multiple hypothesis testing.</td>
-</tr>
-</tbody>
-</table>
-</section>
-<section id="estimation-classes" class="level2">
-<h2 class="anchored" data-anchor-id="estimation-classes">Estimation Classes</h2>
-<p>Fitted-model classes returned by the estimation functions. Users do not construct these directly; they are the objects <code>feols()</code>, <code>fepois()</code>, <code>feglm()</code>, and <code>quantreg()</code> return.</p>
-<table class="caption-top table">
-<tbody>
-<tr class="odd">
-<td><a href="../reference/estimation.models.feols_.Feols.html#pyfixest.estimation.models.feols_.Feols">Feols</a></td>
-<td>Non user-facing class to estimate a linear regression via OLS.</td>
-</tr>
-<tr class="even">
-<td><a href="../reference/estimation.models.fepois_.Fepois.html#pyfixest.estimation.models.fepois_.Fepois">Fepois</a></td>
-<td>Estimate a Poisson regression model.</td>
-</tr>
-<tr class="odd">
-<td><a href="../reference/estimation.models.feiv_.Feiv.html#pyfixest.estimation.models.feiv_.Feiv">Feiv</a></td>
-<td>Non user-facing class to estimate an IV model using a 2SLS estimator.</td>
-</tr>
-<tr class="even">
-<td><a href="../reference/estimation.models.feglm_.Feglm.html#pyfixest.estimation.models.feglm_.Feglm">Feglm</a></td>
-<td>Base class for the estimation of a fixed-effects GLM model.</td>
-</tr>
-<tr class="odd">
-<td><a href="../reference/estimation.FixestMulti_.FixestMulti.html#pyfixest.estimation.FixestMulti_.FixestMulti">FixestMulti</a></td>
-<td>Results container holding every model fitted by one public-API call.</td>
-</tr>
-<tr class="even">
-<td><a href="../reference/estimation.quantreg.quantreg_.Quantreg.html#pyfixest.estimation.quantreg.quantreg_.Quantreg">Quantreg</a></td>
-<td>Quantile regression model.</td>
-</tr>
-</tbody>
-</table>
-</section>
-<section id="post-estimation-methods" class="level2">
-<h2 class="anchored" data-anchor-id="post-estimation-methods">Post-Estimation Methods</h2>
-<p>Methods available on a fitted model object, e.g.&nbsp;the result of a call to <code>feols()</code>. Defined on <code>Feols</code> and shared by <code>Fepois</code>, <code>Feglm</code>, <code>Feiv</code>, and <code>Quantreg</code> through inheritance.</p>
-<table class="caption-top table">
-<tbody>
-<tr class="odd">
-<td><a href="../reference/estimation.models.feols_.Feols.tidy.html#pyfixest.estimation.models.feols_.Feols.tidy">Feols.tidy</a></td>
-<td>Tidy model outputs.</td>
-</tr>
-<tr class="even">
-<td><a href="../reference/estimation.models.feols_.Feols.coef.html#pyfixest.estimation.models.feols_.Feols.coef">Feols.coef</a></td>
-<td>Estimated coefficients as a pandas Series.</td>
-</tr>
-<tr class="odd">
-<td><a href="../reference/estimation.models.feols_.Feols.se.html#pyfixest.estimation.models.feols_.Feols.se">Feols.se</a></td>
-<td>Coefficient standard errors as a pandas Series.</td>
-</tr>
-<tr class="even">
-<td><a href="../reference/estimation.models.feols_.Feols.tstat.html#pyfixest.estimation.models.feols_.Feols.tstat">Feols.tstat</a></td>
-<td>Coefficient t-statistics as a pandas Series.</td>
-</tr>
-<tr class="odd">
-<td><a href="../reference/estimation.models.feols_.Feols.pvalue.html#pyfixest.estimation.models.feols_.Feols.pvalue">Feols.pvalue</a></td>
-<td>Coefficient p-values as a pandas Series.</td>
-</tr>
-<tr class="even">
-<td><a href="../reference/estimation.models.feols_.Feols.confint.html#pyfixest.estimation.models.feols_.Feols.confint">Feols.confint</a></td>
-<td>Fitted model confidence intervals.</td>
-</tr>
-<tr class="odd">
-<td><a href="../reference/estimation.models.feols_.Feols.resid.html#pyfixest.estimation.models.feols_.Feols.resid">Feols.resid</a></td>
-<td>Fitted model residuals.</td>
-</tr>
-<tr class="even">
-<td><a href="../reference/estimation.models.feols_.Feols.vcov.html#pyfixest.estimation.models.feols_.Feols.vcov">Feols.vcov</a></td>
-<td>Compute covariance matrices for an estimated regression model.</td>
-</tr>
-<tr class="odd">
-<td><a href="../reference/estimation.models.feols_.Feols.predict.html#pyfixest.estimation.models.feols_.Feols.predict">Feols.predict</a></td>
-<td>Predict values of the model on new data.</td>
-</tr>
-<tr class="even">
-<td><a href="../reference/estimation.models.feols_.Feols.fixef.html#pyfixest.estimation.models.feols_.Feols.fixef">Feols.fixef</a></td>
-<td>Compute the coefficients of (swept out) fixed effects for a regression model.</td>
-</tr>
-<tr class="odd">
-<td><a href="../reference/estimation.models.feols_.Feols.wald_test.html#pyfixest.estimation.models.feols_.Feols.wald_test">Feols.wald_test</a></td>
-<td>Conduct Wald test.</td>
-</tr>
-<tr class="even">
-<td><a href="../reference/estimation.models.feols_.Feols.wildboottest.html#pyfixest.estimation.models.feols_.Feols.wildboottest">Feols.wildboottest</a></td>
-<td>Run a wild cluster bootstrap based on an object of type “Feols”.</td>
-</tr>
-<tr class="odd">
-<td><a href="../reference/estimation.models.feols_.Feols.ritest.html#pyfixest.estimation.models.feols_.Feols.ritest">Feols.ritest</a></td>
-<td>Conduct Randomization Inference (RI) test against a null hypothesis of</td>
-</tr>
-<tr class="even">
-<td><a href="../reference/estimation.models.feols_.Feols.ccv.html#pyfixest.estimation.models.feols_.Feols.ccv">Feols.ccv</a></td>
-<td>Compute the Causal Cluster Variance following Abadie et al (QJE 2023).</td>
-</tr>
-<tr class="odd">
-<td><a href="../reference/estimation.models.feols_.Feols.decompose.html#pyfixest.estimation.models.feols_.Feols.decompose">Feols.decompose</a></td>
+<td><a href="../reference/estimation.models.feols_.Feols.decompose.html#pyfixest.estimation.models.feols_.Feols.decompose">fit.decompose()</a></td>
 <td>Implement the Gelbach (2016) decomposition method for mediation analysis.</td>
 </tr>
 <tr class="even">
-<td><a href="../reference/estimation.models.feols_.Feols.update.html#pyfixest.estimation.models.feols_.Feols.update">Feols.update</a></td>
+<td><a href="../reference/estimation.post_estimation.decomposition.GelbachDecomposition.html#pyfixest.estimation.post_estimation.decomposition.GelbachDecomposition">GelbachDecomposition</a></td>
+<td>Fitted Gelbach decomposition returned by <code>fit.decompose()</code>.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.post_estimation.decomposition.GelbachResults.html#pyfixest.estimation.post_estimation.decomposition.GelbachResults">GelbachResults</a></td>
+<td>Coefficient decomposition and mediator contributions returned by Gelbach estimation.</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="sequential-inference" class="level2">
+<h2 class="anchored" data-anchor-id="sequential-inference">Sequential inference</h2>
+<p>Safe anytime-valid inference for supported unweighted OLS fits. Read the <a href="../how-to/anytime-valid-inference.html">inference guide</a> before tuning or monitoring.</p>
+<table class="caption-top table">
+<tbody>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.evalue.html#pyfixest.estimation.models.feols_.Feols.evalue">fit.evalue()</a></td>
+<td>Compute coefficient-wise asymptotic SAVI e-values.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.pvalue_savi.html#pyfixest.estimation.models.feols_.Feols.pvalue_savi">fit.pvalue_savi()</a></td>
+<td>Compute coefficient-wise asymptotic SAVI sequential p-values.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.post_estimation.savi.optimal_mixture_precision.html#pyfixest.estimation.post_estimation.savi.optimal_mixture_precision">pf.optimal_mixture_precision()</a></td>
+<td>Choose mixture precision for a SAVI confidence sequence at a planned sample size.</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="computation-and-retention" class="level2">
+<h2 class="anchored" data-anchor-id="computation-and-retention">Computation and retention</h2>
+<p>Configure demeaning with <code>demeaner=pf.MapDemeaner(...)</code> or <code>demeaner=pf.LsmrDemeaner(...)</code>. See the <a href="../how-to/demeaner-backends.html">demeaner backend guide</a> and <a href="../reference-guide/model-retention.html">data retention</a>.</p>
+<table class="caption-top table">
+<tbody>
+<tr class="odd">
+<td><a href="../reference/demeaners.MapDemeaner.html#pyfixest.demeaners.MapDemeaner">MapDemeaner</a></td>
+<td>Method of Alternating Projections (MAP) demeaner.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/demeaners.LsmrDemeaner.html#pyfixest.demeaners.LsmrDemeaner">LsmrDemeaner</a></td>
+<td>Configure sparse LSMR demeaning of fixed effects.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.update.html#pyfixest.estimation.models.feols_.Feols.update">fit.update()</a></td>
 <td>Update coefficients for new observations using Sherman-Morrison formula.</td>
 </tr>
-<tr class="odd">
-<td><a href="../reference/estimation.models.feols_.Feols.evalue.html#pyfixest.estimation.models.feols_.Feols.evalue">Feols.evalue</a></td>
-<td>Compute coefficient-wise SAVI e-values.</td>
-</tr>
-<tr class="even">
-<td><a href="../reference/estimation.models.feols_.Feols.pvalue_savi.html#pyfixest.estimation.models.feols_.Feols.pvalue_savi">Feols.pvalue_savi</a></td>
-<td>Compute coefficient-wise SAVI sequential p-values.</td>
-</tr>
 </tbody>
 </table>
 </section>
-<section id="summarize-and-visualize" class="level2">
-<h2 class="anchored" data-anchor-id="summarize-and-visualize">Summarize and Visualize</h2>
-<p>Summary tables and coefficient plots for fitted models.</p>
+<section id="example-data" class="level2">
+<h2 class="anchored" data-anchor-id="example-data">Example data</h2>
+<p>Simulated data generators in the <code>pf.</code> namespace. The <a href="../reference-guide/example-data.html">dataset chooser</a> explains applications and key variables.</p>
 <table class="caption-top table">
 <tbody>
 <tr class="odd">
-<td><a href="../reference/report.summary.html#pyfixest.report.summary">summary</a></td>
-<td>Print a summary of estimation results for each estimated model.</td>
-</tr>
-<tr class="even">
-<td><a href="../reference/report.etable.html#pyfixest.report.etable">etable</a></td>
-<td>Generate a table summarizing the results of multiple regression models.</td>
-</tr>
-<tr class="odd">
-<td><a href="../reference/report.coefplot.html#pyfixest.report.coefplot">coefplot</a></td>
-<td>Plot model coefficients with confidence intervals.</td>
-</tr>
-<tr class="even">
-<td><a href="../reference/report.iplot.html#pyfixest.report.iplot">iplot</a></td>
-<td>Plot model coefficients for variables interacted via “i()” syntax, with</td>
-</tr>
-<tr class="odd">
-<td><a href="../reference/report.qplot.html#pyfixest.report.qplot">qplot</a></td>
-<td>Plot regression quantiles.</td>
-</tr>
-</tbody>
-</table>
-</section>
-<section id="data-sets" class="level2">
-<h2 class="anchored" data-anchor-id="data-sets">Data Sets</h2>
-<p>Synthetic data generators used throughout the documentation and tests.</p>
-<table class="caption-top table">
-<tbody>
-<tr class="odd">
-<td><a href="../reference/utils.utils.get_data.html#pyfixest.utils.utils.get_data">get_data</a></td>
+<td><a href="../reference/utils.utils.get_data.html#pyfixest.utils.utils.get_data">pf.get_data()</a></td>
 <td>Create a random example data set.</td>
 </tr>
 <tr class="even">
-<td><a href="../reference/utils.dgps.get_ivf_data.html#pyfixest.utils.dgps.get_ivf_data">get_ivf_data</a></td>
+<td><a href="../reference/utils.dgps.get_ivf_data.html#pyfixest.utils.dgps.get_ivf_data">pf.get_ivf_data()</a></td>
 <td>Synthetic data for the motherhood penalty IV application (IVF instrument).</td>
 </tr>
 <tr class="odd">
-<td><a href="../reference/utils.dgps.get_bartik_data.html#pyfixest.utils.dgps.get_bartik_data">get_bartik_data</a></td>
+<td><a href="../reference/utils.dgps.get_bartik_data.html#pyfixest.utils.dgps.get_bartik_data">pf.get_bartik_data()</a></td>
 <td>Synthetic data for a Bartik (shift-share) IV application on immigration and wages.</td>
 </tr>
 <tr class="even">
-<td><a href="../reference/utils.dgps.get_encouragement_data.html#pyfixest.utils.dgps.get_encouragement_data">get_encouragement_data</a></td>
+<td><a href="../reference/utils.dgps.get_encouragement_data.html#pyfixest.utils.dgps.get_encouragement_data">pf.get_encouragement_data()</a></td>
 <td>Synthetic data for an A/B encouragement design IV application.</td>
 </tr>
 <tr class="odd">
-<td><a href="../reference/utils.dgps.get_twin_data.html#pyfixest.utils.dgps.get_twin_data">get_twin_data</a></td>
+<td><a href="../reference/utils.dgps.get_twin_data.html#pyfixest.utils.dgps.get_twin_data">pf.get_twin_data()</a></td>
 <td>Generate twin study data for returns to education.</td>
 </tr>
 <tr class="even">
-<td><a href="../reference/utils.dgps.get_worker_panel.html#pyfixest.utils.dgps.get_worker_panel">get_worker_panel</a></td>
+<td><a href="../reference/utils.dgps.get_worker_panel.html#pyfixest.utils.dgps.get_worker_panel">pf.get_worker_panel()</a></td>
 <td>Generate a worker-firm panel dataset with two-way fixed effects.</td>
 </tr>
 <tr class="odd">
-<td><a href="../reference/utils.dgps.get_motherhood_event_study_data.html#pyfixest.utils.dgps.get_motherhood_event_study_data">get_motherhood_event_study_data</a></td>
+<td><a href="../reference/utils.dgps.get_motherhood_event_study_data.html#pyfixest.utils.dgps.get_motherhood_event_study_data">pf.get_motherhood_event_study_data()</a></td>
 <td>Generate a fertility-timing panel for motherhood-penalty event studies.</td>
 </tr>
 </tbody>
 </table>
 </section>
+<section id="fitted-models" class="level2">
+<h2 class="anchored" data-anchor-id="fitted-models">Fitted models</h2>
+<p>Returned by estimation functions; obtain them through estimation functions rather than constructing them directly. Methods shared across classes link to their main reference page.</p>
+<table class="caption-top table">
+<tbody>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.html#pyfixest.estimation.models.feols_.Feols">Feols</a></td>
+<td>Fitted linear model returned by <code>pf.feols()</code>.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feiv_.Feiv.html#pyfixest.estimation.models.feiv_.Feiv">Feiv</a></td>
+<td>Fitted instrumental-variables model returned by <code>pf.feols()</code>.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.fepois_.Fepois.html#pyfixest.estimation.models.fepois_.Fepois">Fepois</a></td>
+<td>Fitted Poisson model returned by <code>pf.fepois()</code>.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feglm_.Feglm.html#pyfixest.estimation.models.feglm_.Feglm">Feglm</a></td>
+<td>Fitted generalized linear model returned by <code>pf.feglm()</code>.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.FixestMulti_.FixestMulti.html#pyfixest.estimation.FixestMulti_.FixestMulti">FixestMulti</a></td>
+<td>Fitted-model container returned by a multiple-estimation call.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.quantreg.quantreg_.Quantreg.html#pyfixest.estimation.quantreg.quantreg_.Quantreg">Quantreg</a></td>
+<td>Fitted quantile regression model returned by <code>pf.quantreg()</code>.</td>
+</tr>
+</tbody>
+</table>
+</section>
 <section id="fitted-state" class="level2">
-<h2 class="anchored" data-anchor-id="fitted-state">Fitted State</h2>
-<p>Data classes and model-matrix components exposed by fitted estimators.</p>
+<h2 class="anchored" data-anchor-id="fitted-state">Fitted state</h2>
+<p>Structured attributes exposed on a fitted model (such as <code>fit.options</code> and <code>fit.fitstat</code>). Access them through the fitted model rather than instantiating them; most classes can be imported from <code>pyfixest.estimation.state</code> for type annotations. See <a href="../reference-guide/model-retention.html#when-state-attributes-are-populated">when state attributes are populated</a>.</p>
 <table class="caption-top table">
 <tbody>
 <tr class="odd">
@@ -1161,7 +1438,7 @@ ul.task-list li input[type="checkbox"] {
 </tr>
 <tr class="even">
 <td><a href="../reference/estimation.state.GlmEstimationOptions.html#pyfixest.estimation.state.GlmEstimationOptions">GlmEstimationOptions</a></td>
-<td>Estimation options of a GLM fit, including the IRLS options.</td>
+<td>Estimation options of a GLM fit, including IWLS controls.</td>
 </tr>
 <tr class="odd">
 <td><a href="../reference/estimation.state.QuantregEstimationOptions.html#pyfixest.estimation.state.QuantregEstimationOptions">QuantregEstimationOptions</a></td>
@@ -1173,7 +1450,7 @@ ul.task-list li input[type="checkbox"] {
 </tr>
 <tr class="odd">
 <td><a href="../reference/estimation.state.ModelMatrix.html#pyfixest.estimation.state.ModelMatrix">ModelMatrix</a></td>
-<td>A wrapper around formulaic.ModelMatrix for the specification of PyFixest models.</td>
+<td>Filter and organize the model matrix produced by Formulaic by input role.</td>
 </tr>
 <tr class="even">
 <td><a href="../reference/estimation.state.ObservationWeights.html#pyfixest.estimation.state.ObservationWeights">ObservationWeights</a></td>
@@ -1193,19 +1470,19 @@ ul.task-list li input[type="checkbox"] {
 </tr>
 <tr class="even">
 <td><a href="../reference/estimation.state.WithinLinearData.html#pyfixest.estimation.state.WithinLinearData">WithinLinearData</a></td>
-<td>Response and regressors after demeaning by the fixed effects.</td>
+<td>Dependent variable and regressors after demeaning by fixed effects.</td>
 </tr>
 <tr class="odd">
 <td><a href="../reference/estimation.state.WithinIvData.html#pyfixest.estimation.state.WithinIvData">WithinIvData</a></td>
-<td>Response, regressors, and instruments after demeaning by the fixed effects.</td>
+<td>Dependent variable, regressors, and instruments after demeaning.</td>
 </tr>
 <tr class="even">
 <td><a href="../reference/estimation.state.CollinearityCheck.html#pyfixest.estimation.state.CollinearityCheck">CollinearityCheck</a></td>
-<td>Outcome of one rank check that removes collinear design columns.</td>
+<td>Result of one rank check that removes collinear design columns.</td>
 </tr>
 <tr class="odd">
 <td><a href="../reference/estimation.state.GlmWorkingState.html#pyfixest.estimation.state.GlmWorkingState">GlmWorkingState</a></td>
-<td>Final GLM IRLS state in within scale.</td>
+<td>Final demeaned IWLS state of a GLM fit.</td>
 </tr>
 <tr class="even">
 <td><a href="../reference/estimation.state.FitStatistics.html#pyfixest.estimation.state.FitStatistics">FitStatistics</a></td>
@@ -1213,11 +1490,11 @@ ul.task-list li input[type="checkbox"] {
 </tr>
 <tr class="odd">
 <td><a href="../reference/estimation.state.FittedValues.html#pyfixest.estimation.state.FittedValues">FittedValues</a></td>
-<td>In-sample predictions / fitted values on link and the response scale.</td>
+<td>In-sample fitted values on the link and response scales.</td>
 </tr>
 <tr class="even">
 <td><a href="../reference/estimation.state.SandwichComponents.html#pyfixest.estimation.state.SandwichComponents">SandwichComponents</a></td>
-<td>Scores, Hessian, and bread of a fitted model’s sandwich covariance.</td>
+<td>Components used to compute a sandwich variance-covariance matrix.</td>
 </tr>
 <tr class="odd">
 <td><a href="../reference/estimation.state.VarianceCovariance.html#pyfixest.estimation.state.VarianceCovariance">VarianceCovariance</a></td>
@@ -1225,7 +1502,7 @@ ul.task-list li input[type="checkbox"] {
 </tr>
 <tr class="even">
 <td><a href="../reference/estimation.state.WaldTest.html#pyfixest.estimation.state.WaldTest">WaldTest</a></td>
-<td>Wald test of a linear hypothesis R @ beta = q.</td>
+<td>Wald test of a linear hypothesis <code>R @ beta = q</code>.</td>
 </tr>
 <tr class="odd">
 <td><a href="../reference/estimation.state.FirstStage.html#pyfixest.estimation.state.FirstStage">FirstStage</a></td>
@@ -1241,7 +1518,7 @@ ul.task-list li input[type="checkbox"] {
 </tr>
 <tr class="even">
 <td><a href="../reference/estimation.state.VcovSpec.html#pyfixest.estimation.state.VcovSpec">VcovSpec</a></td>
-<td>The requested covariance estimator, parsed from the <code>vcov</code> argument.</td>
+<td>The requested variance estimator, parsed from the <code>vcov</code> argument.</td>
 </tr>
 <tr class="odd">
 <td><a href="../reference/estimation.state.FixedEffectEstimates.html#pyfixest.estimation.state.FixedEffectEstimates">FixedEffectEstimates</a></td>
@@ -1253,7 +1530,7 @@ ul.task-list li input[type="checkbox"] {
 </tr>
 <tr class="odd">
 <td><a href="../reference/estimation.state.RitestStatistics.html#pyfixest.estimation.state.RitestStatistics">RitestStatistics</a></td>
-<td>Randomization-inference draws, the sample statistic, and the p-value.</td>
+<td>Randomization-inference draws, sample statistic, and p-value.</td>
 </tr>
 <tr class="even">
 <td><a href="../reference/estimation.state.CoefficientTable.html#pyfixest.estimation.state.CoefficientTable">CoefficientTable</a></td>
@@ -1263,77 +1540,9 @@ ul.task-list li input[type="checkbox"] {
 <td><a href="../reference/estimation.state.Capabilities.html#pyfixest.estimation.state.Capabilities">Capabilities</a></td>
 <td>Inference and post-estimation features a fitted model supports.</td>
 </tr>
-</tbody>
-</table>
-</section>
-<section id="formula-parsing-model-matrix" class="level2">
-<h2 class="anchored" data-anchor-id="formula-parsing-model-matrix">Formula Parsing &amp; Model Matrix</h2>
-<p>Internal APIs for formula parsing and model matrix construction.</p>
-<table class="caption-top table">
-<tbody>
-<tr class="odd">
-<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula">Formula</a></td>
-<td>A formulaic-compliant formula.</td>
-</tr>
 <tr class="even">
-<td><a href="../reference/estimation.formula.model_matrix.create_model_matrix.html#pyfixest.estimation.formula.model_matrix.create_model_matrix">create_model_matrix</a></td>
-<td>Create a ModelMatrix from a formula and data.</td>
-</tr>
-<tr class="odd">
-<td><a href="../reference/estimation.formula.transforms.factor_interaction.factor_interaction.html#pyfixest.estimation.formula.transforms.factor_interaction.factor_interaction">factor_interaction</a></td>
-<td>Fixest-style i() operator for categorical encoding with interactions.</td>
-</tr>
-</tbody>
-</table>
-</section>
-<section id="demeaning" class="level2">
-<h2 class="anchored" data-anchor-id="demeaning">Demeaning</h2>
-<p>Fixed-effects demeaning: the <code>demean()</code> workhorse and the configurable backends. See the <a href="../how-to/demeaner-backends.html">Choosing a Demeaner Backend</a> guide for how to pick one.</p>
-<table class="caption-top table">
-<tbody>
-<tr class="odd">
-<td><a href="../reference/estimation.demean.html#pyfixest.estimation.demean">demean</a></td>
-<td>Demean an array.</td>
-</tr>
-<tr class="even">
-<td><a href="../reference/demeaners.BaseDemeaner.html#pyfixest.demeaners.BaseDemeaner">BaseDemeaner</a></td>
-<td>Base configuration shared by all fixed-effects demeaners.</td>
-</tr>
-<tr class="odd">
-<td><a href="../reference/demeaners.MapDemeaner.html#pyfixest.demeaners.MapDemeaner">MapDemeaner</a></td>
-<td>Method of Alternating Projections (MAP) demeaner.</td>
-</tr>
-<tr class="even">
-<td><a href="../reference/demeaners.LsmrDemeaner.html#pyfixest.demeaners.LsmrDemeaner">LsmrDemeaner</a></td>
-<td>Sparse LSMR demeaner.</td>
-</tr>
-<tr class="odd">
-<td><a href="../reference/core.demean.Preconditioner.html#pyfixest.core.demean.Preconditioner">Preconditioner</a></td>
-<td>A pre-built preconditioner; pass it back to skip the factorisation.</td>
-</tr>
-</tbody>
-</table>
-</section>
-<section id="misc-utilities" class="level2">
-<h2 class="anchored" data-anchor-id="misc-utilities">Misc / Utilities</h2>
-<p>Other PyFixest internals and utilities.</p>
-<table class="caption-top table">
-<tbody>
-<tr class="odd">
-<td><a href="../reference/core.detect_singletons.detect_singletons.html#pyfixest.core.detect_singletons.detect_singletons">detect_singletons</a></td>
-<td>Detect singleton fixed effects in a dataset.</td>
-</tr>
-<tr class="even">
-<td><a href="../reference/utils.utils.ssc.html#pyfixest.utils.utils.ssc">ssc</a></td>
-<td>Set the small sample correction factor applied in <code>get_ssc()</code>.</td>
-</tr>
-<tr class="odd">
-<td><a href="../reference/utils.utils.Ssc.html#pyfixest.utils.utils.Ssc">Ssc</a></td>
-<td>Small-sample correction options.</td>
-</tr>
-<tr class="even">
-<td><a href="../reference/utils.utils.get_ssc.html#pyfixest.utils.utils.get_ssc">get_ssc</a></td>
-<td>Compute the small sample adjustment factor and the degrees of freedom.</td>
+<td><a href="../reference/did.saturated_twfe.EventStudyDesign.html#pyfixest.did.saturated_twfe.EventStudyDesign">EventStudyDesign</a></td>
+<td>Event-study design a fitted event study was estimated on.</td>
 </tr>
 <tr class="odd">
 <td><a href="../reference/utils.utils.DegreesOfFreedomCounts.html#pyfixest.utils.utils.DegreesOfFreedomCounts">DegreesOfFreedomCounts</a></td>
@@ -1341,11 +1550,732 @@ ul.task-list li input[type="checkbox"] {
 </tr>
 <tr class="even">
 <td><a href="../reference/utils.utils.SmallSampleCorrection.html#pyfixest.utils.utils.SmallSampleCorrection">SmallSampleCorrection</a></td>
-<td>Result of <code>get_ssc()</code>.</td>
+<td>Result returned by <code>pf.get_ssc()</code>.</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="advanced-formula-and-numerical-apis" class="level2">
+<h2 class="anchored" data-anchor-id="advanced-formula-and-numerical-apis">Advanced formula and numerical APIs</h2>
+<p>Lower-level building blocks for custom workflows. For standard formulas, see the <a href="../tutorials/formula-syntax.html">formula tutorial</a>; to configure demeaning, pass <code>MapDemeaner</code> or <code>LsmrDemeaner</code> via <code>demeaner=</code>.</p>
+<table class="caption-top table">
+<tbody>
+<tr class="odd">
+<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula">Formula</a></td>
+<td>A formulaic-compliant formula.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.formula.model_matrix.create_model_matrix.html#pyfixest.estimation.formula.model_matrix.create_model_matrix">create_model_matrix()</a></td>
+<td>Create a <code>ModelMatrix</code> from a formula and data.</td>
 </tr>
 <tr class="odd">
-<td><a href="../reference/estimation.post_estimation.savi.optimal_mixture_precision.html#pyfixest.estimation.post_estimation.savi.optimal_mixture_precision">optimal_mixture_precision</a></td>
-<td>Compute the mixture precision that minimizes SAVI sequence width</td>
+<td><a href="../reference/estimation.formula.transforms.factor_interaction.factor_interaction.html#pyfixest.estimation.formula.transforms.factor_interaction.factor_interaction">i()</a></td>
+<td>Encode categorical regressors and interactions with <code>i()</code> in a model formula.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.demean.html#pyfixest.estimation.demean">demean()</a></td>
+<td>Demean an array.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/demeaners.BaseDemeaner.html#pyfixest.demeaners.BaseDemeaner">BaseDemeaner</a></td>
+<td>Base configuration shared by all fixed-effects demeaners.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/core.demean.Preconditioner.html#pyfixest.core.demean.Preconditioner">Preconditioner</a></td>
+<td>A pre-built preconditioner; pass it back to skip the factorisation.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/core.detect_singletons.detect_singletons.html#pyfixest.core.detect_singletons.detect_singletons">detect_singletons()</a></td>
+<td>Detect singletons in a dataset.</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="all-functions-and-methods" class="level2">
+<h2 class="anchored" data-anchor-id="all-functions-and-methods">All functions and methods</h2>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Name</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><a href="../reference/demeaners.BaseDemeaner.html#pyfixest.demeaners.BaseDemeaner">BaseDemeaner</a></td>
+<td>Base configuration shared by all fixed-effects demeaners.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.Capabilities.html#pyfixest.estimation.state.Capabilities">Capabilities</a></td>
+<td>Inference and post-estimation features a fitted model supports.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.CoefficientTable.html#pyfixest.estimation.state.CoefficientTable">CoefficientTable</a></td>
+<td>Coefficient estimates with their standard errors, statistics, and bounds.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.CollinearityCheck.html#pyfixest.estimation.state.CollinearityCheck">CollinearityCheck</a></td>
+<td>Result of one rank check that removes collinear design columns.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.formula.model_matrix.create_model_matrix.html#pyfixest.estimation.formula.model_matrix.create_model_matrix">create_model_matrix()</a></td>
+<td>Create a <code>ModelMatrix</code> from a formula and data.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.post_estimation.decomposition.GelbachDecomposition.html#pyfixest.estimation.post_estimation.decomposition.GelbachDecomposition.coefplot">decomposition.coefplot() (GelbachDecomposition)</a></td>
+<td>Display a waterfall plot of the coefficient decomposition.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.post_estimation.decomposition.GelbachDecomposition.html#pyfixest.estimation.post_estimation.decomposition.GelbachDecomposition.etable">decomposition.etable() (GelbachDecomposition)</a></td>
+<td>Create a formatted decomposition table with optional share panels.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.post_estimation.decomposition.GelbachResults.html#pyfixest.estimation.post_estimation.decomposition.GelbachResults.to_dict">decomposition.results.to_dict() (GelbachResults)</a></td>
+<td>Return absolute or normalized decomposition effects as a dictionary.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.post_estimation.decomposition.GelbachDecomposition.html#pyfixest.estimation.post_estimation.decomposition.GelbachDecomposition.tidy">decomposition.tidy() (GelbachDecomposition)</a></td>
+<td>Return decomposition estimates and optional bootstrap intervals.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/utils.utils.DegreesOfFreedomCounts.html#pyfixest.utils.utils.DegreesOfFreedomCounts">DegreesOfFreedomCounts</a></td>
+<td>Model counts that enter the small-sample correction.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.demean.html#pyfixest.estimation.demean">demean()</a></td>
+<td>Demean an array.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/core.detect_singletons.detect_singletons.html#pyfixest.core.detect_singletons.detect_singletons">detect_singletons()</a></td>
+<td>Detect singletons in a dataset.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.DroppedRowCounts.html#pyfixest.estimation.state.DroppedRowCounts">DroppedRowCounts</a></td>
+<td>Counts of rows removed at each sample-filtering stage.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.EstimationOptions.html#pyfixest.estimation.state.EstimationOptions">EstimationOptions</a></td>
+<td>Estimation options a fitted model was built with.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.EstimationSample.html#pyfixest.estimation.state.EstimationSample">EstimationSample</a></td>
+<td>Summary of the sample used to fit a model.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/did.saturated_twfe.EventStudyDesign.html#pyfixest.did.saturated_twfe.EventStudyDesign">EventStudyDesign</a></td>
+<td>Event-study design a fitted event study was estimated on.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feglm_.Feglm.html#pyfixest.estimation.models.feglm_.Feglm">Feglm</a></td>
+<td>Fitted generalized linear model returned by <code>pf.feglm()</code>.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feiv_.Feiv.html#pyfixest.estimation.models.feiv_.Feiv">Feiv</a></td>
+<td>Fitted instrumental-variables model returned by <code>pf.feols()</code>.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.html#pyfixest.estimation.models.feols_.Feols">Feols</a></td>
+<td>Fitted linear model returned by <code>pf.feols()</code>.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.fepois_.Fepois.html#pyfixest.estimation.models.fepois_.Fepois">Fepois</a></td>
+<td>Fitted Poisson model returned by <code>pf.fepois()</code>.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.FirstStage.html#pyfixest.estimation.state.FirstStage">FirstStage</a></td>
+<td>First-stage regression retained by a fitted 2SLS model.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.FirstStageDiagnostics.html#pyfixest.estimation.state.FirstStageDiagnostics">FirstStageDiagnostics</a></td>
+<td>Instrument-strength diagnostics of a 2SLS first stage.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/did.saturated_twfe.SaturatedEventStudy.html#pyfixest.did.saturated_twfe.SaturatedEventStudy.aggregate">fit.aggregate() (SaturatedEventStudy)</a></td>
+<td>Aggregate cohort-specific event-study estimates by event time.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.ccv.html#pyfixest.estimation.models.feols_.Feols.ccv">fit.ccv()</a></td>
+<td>Compute the causal cluster variance following Abadie et al.&nbsp;(QJE 2023).</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.coef.html#pyfixest.estimation.models.feols_.Feols.coef">fit.coef()</a></td>
+<td>Estimated coefficients as a pandas <code>Series</code>.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.coefplot.html#pyfixest.estimation.models.feols_.Feols.coefplot">fit.coefplot()</a></td>
+<td>Plot model coefficients.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.CollinearityCheck.html#pyfixest.estimation.state.CollinearityCheck.any_dropped">fit.collinearity.any_dropped (CollinearityCheck)</a></td>
+<td>Whether the check removed at least one column.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.CollinearityCheck.html#pyfixest.estimation.state.CollinearityCheck.select">fit.collinearity.select() (CollinearityCheck)</a></td>
+<td>Return <code>columns</code> without the columns this check dropped.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.confint.html#pyfixest.estimation.models.feols_.Feols.confint">fit.confint()</a></td>
+<td>Compute pointwise, simultaneous or SAVI confidence intervals.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.decompose.html#pyfixest.estimation.models.feols_.Feols.decompose">fit.decompose()</a></td>
+<td>Implement the Gelbach (2016) decomposition method for mediation analysis.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.etable.html#pyfixest.estimation.models.feols_.Feols.etable">fit.etable()</a></td>
+<td>Create a regression table.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.evalue.html#pyfixest.estimation.models.feols_.Feols.evalue">fit.evalue()</a></td>
+<td>Compute coefficient-wise asymptotic SAVI e-values.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.fixef.html#pyfixest.estimation.models.feols_.Feols.fixef">fit.fixef()</a></td>
+<td>Recover fixed-effect estimates for a fitted model.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.FixedEffectCounts.html#pyfixest.estimation.state.FixedEffectCounts.fixef_dof">fit.fixef_counts.fixef_dof (FixedEffectCounts)</a></td>
+<td>Degrees of freedom consumed by the fixed effects.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.FixedEffectCounts.html#pyfixest.estimation.state.FixedEffectCounts.n_fixef">fit.fixef_counts.n_fixef (FixedEffectCounts)</a></td>
+<td>Number of fixed effects with intercepts; <code>Y ~ X | f1 + f2[[z]]</code> has one.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.FixedEffectCounts.html#pyfixest.estimation.state.FixedEffectCounts.n_levels">fit.fixef_counts.n_levels (FixedEffectCounts)</a></td>
+<td>Levels summed over the fixed effects with intercepts.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.FixedEffectCounts.html#pyfixest.estimation.state.FixedEffectCounts.n_slope_coefficients">fit.fixef_counts.n_slope_coefficients (FixedEffectCounts)</a></td>
+<td>Number of varying-slope coefficients, one per level and slope.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.FixedEffect.html#pyfixest.estimation.state.FixedEffect.level_labels">fit.fixef_estimates.fixed_effects[formulaic_column].level_labels() (FixedEffect)</a></td>
+<td>Combine values of fixed effect levels into comma-separated string.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.iplot.html#pyfixest.estimation.models.feols_.Feols.iplot">fit.iplot()</a></td>
+<td>Plot coefficients generated by <code>i()</code> terms.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/did.lpdid.LPDID.html#pyfixest.did.lpdid.LPDID.iplot">fit.iplot() (LPDID)</a></td>
+<td>Create coefficient plots.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/did.saturated_twfe.SaturatedEventStudy.html#pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot">fit.iplot() (SaturatedEventStudy)</a></td>
+<td>Plot one event-time curve per cohort with pointwise 95% confidence intervals.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/did.saturated_twfe.SaturatedEventStudy.html#pyfixest.did.saturated_twfe.SaturatedEventStudy.iplot_aggregate">fit.iplot_aggregate() (SaturatedEventStudy)</a></td>
+<td>Plot the aggregated event-study estimates.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feiv_.Feiv.IV_Diag.html#pyfixest.estimation.models.feiv_.Feiv.IV_Diag">fit.IV_Diag() (Feiv)</a></td>
+<td>Compute weak-instrument diagnostics for the first stage.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.ModelDescription.html#pyfixest.estimation.state.ModelDescription.fixef">fit.model.fixef (ModelDescription)</a></td>
+<td>The fixed effects in the <code>+</code>-joined spelling of the formula.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.ModelDescription.html#pyfixest.estimation.state.ModelDescription.formula">fit.model.formula (ModelDescription)</a></td>
+<td>The expanded formula, preserving quoting, expressions, and intercepts.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.ModelDescription.html#pyfixest.estimation.state.ModelDescription.has_fixef">fit.model.has_fixef (ModelDescription)</a></td>
+<td>Whether the model absorbs fixed effects.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula.absorbs_intercept">fit.model.parsed_formula.absorbs_intercept (Formula)</a></td>
+<td>Whether any fixed effect supplies group-specific intercepts.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula.as_first_stage">fit.model.parsed_formula.as_first_stage() (Formula)</a></td>
+<td>Return the parsed OLS specification for an IV first stage.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula.dependent">fit.model.parsed_formula.dependent (Formula)</a></td>
+<td>The dependent variable.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula.endogenous">fit.model.parsed_formula.endogenous (Formula)</a></td>
+<td>Terms for the endogenous regressor in an IV formula.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula.exogenous">fit.model.parsed_formula.exogenous (Formula)</a></td>
+<td>Terms for the exogenous regressors.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula.fixed_effect_slopes">fit.model.parsed_formula.fixed_effect_slopes (Formula)</a></td>
+<td>Distinct varying-slope terms in normalized specification order.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula.fixed_effect_specifications">fit.model.parsed_formula.fixed_effect_specifications (Formula)</a></td>
+<td>Fixed effects represented as symbolic <code>within::Effect</code> terms.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula.fixed_effects">fit.model.parsed_formula.fixed_effects (Formula)</a></td>
+<td>The fixed effects of a formula.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula.fixed_effects_key">fit.model.parsed_formula.fixed_effects_key (Formula)</a></td>
+<td>Rendered fixed effects, grouping models that share demeaning caches.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula.formulaic_fixed_effects">fit.model.parsed_formula.formulaic_fixed_effects (Formula)</a></td>
+<td>Fixed-effect level terms in Formulaic’s internal representation.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula.has_varying_slopes">fit.model.parsed_formula.has_varying_slopes (Formula)</a></td>
+<td>Whether any fixed effect has varying slopes, as in <code>f1[z]</code>.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula.instruments">fit.model.parsed_formula.instruments (Formula)</a></td>
+<td>Terms for the instruments in an IV formula.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula.is_fixed_effects">fit.model.parsed_formula.is_fixed_effects (Formula)</a></td>
+<td>Boolean indicating whether the formula is a fixed effects specification.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula.is_instrumental_variable">fit.model.parsed_formula.is_instrumental_variable (Formula)</a></td>
+<td>Boolean indicating whether the formula is an instrumental variable specification.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula.render">fit.model.parsed_formula.render() (Formula)</a></td>
+<td>Render an expanded formula preserving lookup and expression semantics.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula.second_stage">fit.model.parsed_formula.second_stage (Formula)</a></td>
+<td>Parsed response and regressors for second-stage materialization.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.ModelMatrix.html#pyfixest.estimation.state.ModelMatrix.column_keys">fit.model_matrix.column_keys() (ModelMatrix)</a></td>
+<td>Key the columns of one frame by their rendered term and name.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.ModelMatrix.html#pyfixest.estimation.state.ModelMatrix.without_rows">fit.model_matrix.without_rows() (ModelMatrix)</a></td>
+<td>Return a shallow copy without <code>rows</code>, counted under <code>stage</code>.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.ObservationWeights.html#pyfixest.estimation.state.ObservationWeights.is_weighted">fit.observation_weights.is_weighted (ObservationWeights)</a></td>
+<td>Whether this state contains user-supplied observation weights.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.EstimationOptions.html#pyfixest.estimation.state.EstimationOptions.fixef_tol">fit.options.fixef_tol (EstimationOptions)</a></td>
+<td>Stopping tolerance of the demeaner.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.EstimationOptions.html#pyfixest.estimation.state.EstimationOptions.has_weights">fit.options.has_weights (EstimationOptions)</a></td>
+<td>Whether the fit used user-supplied observation weights.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.EstimationOptions.html#pyfixest.estimation.state.EstimationOptions.retention">fit.options.retention (EstimationOptions)</a></td>
+<td>Retention policy applied when cleaning up the fitted model.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.plot_ritest.html#pyfixest.estimation.models.feols_.Feols.plot_ritest">fit.plot_ritest()</a></td>
+<td>Plot the distribution of stored randomization inference statistics.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.predict.html#pyfixest.estimation.models.feols_.Feols.predict">fit.predict()</a></td>
+<td>Compute fitted values or out-of-sample predictions.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feglm_.Feglm.predict.html#pyfixest.estimation.models.feglm_.Feglm.predict">fit.predict() (Feglm)</a></td>
+<td>Return predicted values from a fitted GLM.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.pvalue.html#pyfixest.estimation.models.feols_.Feols.pvalue">fit.pvalue()</a></td>
+<td>Coefficient p-values as a pandas <code>Series</code>.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.pvalue_savi.html#pyfixest.estimation.models.feols_.Feols.pvalue_savi">fit.pvalue_savi()</a></td>
+<td>Compute coefficient-wise asymptotic SAVI sequential p-values.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.resid.html#pyfixest.estimation.models.feols_.Feols.resid">fit.resid()</a></td>
+<td>Fitted model residuals.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feglm_.Feglm.resid.html#pyfixest.estimation.models.feglm_.Feglm.resid">fit.resid() (Feglm)</a></td>
+<td>Return residuals from a fitted GLM.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.ritest.html#pyfixest.estimation.models.feols_.Feols.ritest">fit.ritest()</a></td>
+<td>Run a randomization inference test for one coefficient.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.DroppedRowCounts.html#pyfixest.estimation.state.DroppedRowCounts.total">fit.sample_info.dropped_by_stage.total (DroppedRowCounts)</a></td>
+<td>Number of dropped rows over all stages.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.se.html#pyfixest.estimation.models.feols_.Feols.se">fit.se()</a></td>
+<td>Coefficient standard errors as a pandas <code>Series</code>.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.summary.html#pyfixest.estimation.models.feols_.Feols.summary">fit.summary()</a></td>
+<td>Print a model summary.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/did.lpdid.LPDID.html#pyfixest.did.lpdid.LPDID.summary">fit.summary() (LPDID)</a></td>
+<td>Return the coefficient table as a pandas <code>DataFrame</code>.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/did.saturated_twfe.SaturatedEventStudy.html#pyfixest.did.saturated_twfe.SaturatedEventStudy.summary">fit.summary() (SaturatedEventStudy)</a></td>
+<td>Print the model summary of the underlying saturated <code>Feols</code> fit.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/did.saturated_twfe.SaturatedEventStudy.html#pyfixest.did.saturated_twfe.SaturatedEventStudy.test_treatment_heterogeneity">fit.test_treatment_heterogeneity() (SaturatedEventStudy)</a></td>
+<td>Wald test on post-treatment cohort-specific event-study coefficients.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.tidy.html#pyfixest.estimation.models.feols_.Feols.tidy">fit.tidy()</a></td>
+<td>Tidy model outputs.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/did.lpdid.LPDID.html#pyfixest.did.lpdid.LPDID.tidy">fit.tidy() (LPDID)</a></td>
+<td>Return the coefficient table as a pandas <code>DataFrame</code>.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/did.saturated_twfe.SaturatedEventStudy.html#pyfixest.did.saturated_twfe.SaturatedEventStudy.tidy">fit.tidy() (SaturatedEventStudy)</a></td>
+<td>Return the coefficient table of the underlying saturated <code>Feols</code> fit.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.tstat.html#pyfixest.estimation.models.feols_.Feols.tstat">fit.tstat()</a></td>
+<td>Coefficient t-statistics as a pandas <code>Series</code>.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.update.html#pyfixest.estimation.models.feols_.Feols.update">fit.update()</a></td>
+<td>Update coefficients for new observations using Sherman-Morrison formula.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.VcovSpec.html#pyfixest.estimation.state.VcovSpec.is_clustered">fit.variance_covariance.spec.is_clustered (VcovSpec)</a></td>
+<td>Whether the estimator clusters on at least one variable.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.vcov.html#pyfixest.estimation.models.feols_.Feols.vcov">fit.vcov()</a></td>
+<td>Update a fitted model’s variance-covariance matrix and inference in place.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.models.feols_.Feols.wald_test.html#pyfixest.estimation.models.feols_.Feols.wald_test">fit.wald_test()</a></td>
+<td>Conduct Wald test.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.models.feols_.Feols.wildboottest.html#pyfixest.estimation.models.feols_.Feols.wildboottest">fit.wildboottest()</a></td>
+<td>Run a wild bootstrap test for one coefficient.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.FitStatistics.html#pyfixest.estimation.state.FitStatistics">FitStatistics</a></td>
+<td>Goodness-of-fit measures of a fitted model.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.FittedValues.html#pyfixest.estimation.state.FittedValues">FittedValues</a></td>
+<td>In-sample fitted values on the link and response scales.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.FixedEffect.html#pyfixest.estimation.state.FixedEffect">FixedEffect</a></td>
+<td>Columnar coefficient data belonging to one fixed effect.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.FixedEffectCounts.html#pyfixest.estimation.state.FixedEffectCounts">FixedEffectCounts</a></td>
+<td>Level counts of the absorbed fixed effects in the estimation sample.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.FixedEffectEstimates.html#pyfixest.estimation.state.FixedEffectEstimates">FixedEffectEstimates</a></td>
+<td>Fixed-effect estimates recovered by <code>fixef()</code>.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.FixestMulti_.FixestMulti.html#pyfixest.estimation.FixestMulti_.FixestMulti">FixestMulti</a></td>
+<td>Fitted-model container returned by a multiple-estimation call.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula">Formula</a></td>
+<td>A formulaic-compliant formula.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.formula.parse.Formula.html#pyfixest.estimation.formula.parse.Formula.parse">Formula.parse() (Formula)</a></td>
+<td>Parse a formula into one <code>Formula</code> per expanded model.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.post_estimation.decomposition.GelbachDecomposition.html#pyfixest.estimation.post_estimation.decomposition.GelbachDecomposition">GelbachDecomposition</a></td>
+<td>Fitted Gelbach decomposition returned by <code>fit.decompose()</code>.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.post_estimation.decomposition.GelbachResults.html#pyfixest.estimation.post_estimation.decomposition.GelbachResults">GelbachResults</a></td>
+<td>Coefficient decomposition and mediator contributions returned by Gelbach estimation.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.GlmEstimationOptions.html#pyfixest.estimation.state.GlmEstimationOptions">GlmEstimationOptions</a></td>
+<td>Estimation options of a GLM fit, including IWLS controls.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.GlmWorkingState.html#pyfixest.estimation.state.GlmWorkingState">GlmWorkingState</a></td>
+<td>Final demeaned IWLS state of a GLM fit.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.formula.transforms.factor_interaction.factor_interaction.html#pyfixest.estimation.formula.transforms.factor_interaction.factor_interaction">i()</a></td>
+<td>Encode categorical regressors and interactions with <code>i()</code> in a model formula.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/core.demean.Preconditioner.html#pyfixest.core.demean.Preconditioner.build_duration_seconds">instance.build_duration_seconds (Preconditioner)</a></td>
+<td>Time in seconds spent building this preconditioner.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/core.demean.Preconditioner.html#pyfixest.core.demean.Preconditioner.config">instance.config (Preconditioner)</a></td>
+<td>Complete normalized configuration used to build this preconditioner.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/core.demean.Preconditioner.html#pyfixest.core.demean.Preconditioner.ncols">instance.ncols (Preconditioner)</a></td>
+<td>Number of columns (DOFs).</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/core.demean.Preconditioner.html#pyfixest.core.demean.Preconditioner.nrows">instance.nrows (Preconditioner)</a></td>
+<td>Number of rows (DOFs).</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/did.lpdid.LPDID.html#pyfixest.did.lpdid.LPDID">LPDID</a></td>
+<td>Fitted local-projections difference-in-differences model returned by <code>pf.lpdid()</code>.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/demeaners.LsmrDemeaner.html#pyfixest.demeaners.LsmrDemeaner">LsmrDemeaner</a></td>
+<td>Configure sparse LSMR demeaning of fixed effects.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/demeaners.MapDemeaner.html#pyfixest.demeaners.MapDemeaner">MapDemeaner</a></td>
+<td>Method of Alternating Projections (MAP) demeaner.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.ModelDescription.html#pyfixest.estimation.state.ModelDescription">ModelDescription</a></td>
+<td>What a fitted model estimates: its formula, estimator, and design names.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.ModelMatrix.html#pyfixest.estimation.state.ModelMatrix">ModelMatrix</a></td>
+<td>Filter and organize the model matrix produced by Formulaic by input role.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.FixestMulti_.FixestMulti.html#pyfixest.estimation.FixestMulti_.FixestMulti.coefplot">models.coefplot() (FixestMulti)</a></td>
+<td>Plot coefficients across all fitted models.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.FixestMulti_.FixestMulti.html#pyfixest.estimation.FixestMulti_.FixestMulti.confint">models.confint() (FixestMulti)</a></td>
+<td>Return 95% confidence intervals for all fitted models.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.FixestMulti_.FixestMulti.html#pyfixest.estimation.FixestMulti_.FixestMulti.etable">models.etable() (FixestMulti)</a></td>
+<td>Create a regression table for all fitted models.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.FixestMulti_.FixestMulti.html#pyfixest.estimation.FixestMulti_.FixestMulti.fetch_model">models.fetch_model() (FixestMulti)</a></td>
+<td>Return one fitted model by position or key.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.FixestMulti_.FixestMulti.html#pyfixest.estimation.FixestMulti_.FixestMulti.iplot">models.iplot() (FixestMulti)</a></td>
+<td>Plot coefficients generated by <code>i()</code> terms across all fitted models.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.FixestMulti_.FixestMulti.html#pyfixest.estimation.FixestMulti_.FixestMulti.summary">models.summary() (FixestMulti)</a></td>
+<td>Print a summary for all fitted models.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.FixestMulti_.FixestMulti.html#pyfixest.estimation.FixestMulti_.FixestMulti.tidy">models.tidy() (FixestMulti)</a></td>
+<td>Return the coefficient tables of all fitted models as one DataFrame.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.FixestMulti_.FixestMulti.html#pyfixest.estimation.FixestMulti_.FixestMulti.to_list">models.to_list() (FixestMulti)</a></td>
+<td>Return a list of all fitted models.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.FixestMulti_.FixestMulti.html#pyfixest.estimation.FixestMulti_.FixestMulti.vcov">models.vcov() (FixestMulti)</a></td>
+<td>Update the inference of all fitted models in place.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.FixestMulti_.FixestMulti.html#pyfixest.estimation.FixestMulti_.FixestMulti.wildboottest">models.wildboottest() (FixestMulti)</a></td>
+<td>Run a wild bootstrap test across all fitted models.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.ObservationWeights.html#pyfixest.estimation.state.ObservationWeights">ObservationWeights</a></td>
+<td>Canonical observation weights retained by a fitted model.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.ObservationWeights.html#pyfixest.estimation.state.ObservationWeights.from_values">ObservationWeights.from_values() (ObservationWeights)</a></td>
+<td>Construct canonical weighted state from user-scale weights.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.ObservationWeights.html#pyfixest.estimation.state.ObservationWeights.unweighted">ObservationWeights.unweighted() (ObservationWeights)</a></td>
+<td>Construct the representation of an unweighted fit.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.post_estimation.multcomp.bonferroni.html#pyfixest.estimation.post_estimation.multcomp.bonferroni">pf.bonferroni()</a></td>
+<td>Compute Bonferroni adjusted p-values for multiple testing.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/report.coefplot.html#pyfixest.report.coefplot">pf.coefplot()</a></td>
+<td>Plot model coefficients with confidence intervals.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/did.estimation.did2s.html#pyfixest.did.estimation.did2s">pf.did2s()</a></td>
+<td>Estimate a difference-in-differences model with Gardner’s two-stage DID2S estimator.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/report.etable.html#pyfixest.report.etable">pf.etable()</a></td>
+<td>Generate a table summarizing the results of multiple regression models.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/did.estimation.event_study.html#pyfixest.did.estimation.event_study">pf.event_study()</a></td>
+<td>Estimate a difference-in-differences or event-study model.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.api.feglm.feglm.html#pyfixest.estimation.api.feglm.feglm">pf.feglm()</a></td>
+<td>Estimate generalized linear models with fixed effects.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.api.feols.feols.html#pyfixest.estimation.api.feols.feols">pf.feols()</a></td>
+<td>Estimate linear OLS or 2SLS models with high-dimensional fixed effects.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.api.fepois.fepois.html#pyfixest.estimation.api.fepois.fepois">pf.fepois()</a></td>
+<td>Estimate Poisson regression with fixed effects via the <code>ppmlhdfe</code> IWLS solver.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/utils.dgps.get_bartik_data.html#pyfixest.utils.dgps.get_bartik_data">pf.get_bartik_data()</a></td>
+<td>Synthetic data for a Bartik (shift-share) IV application on immigration and wages.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/utils.utils.get_data.html#pyfixest.utils.utils.get_data">pf.get_data()</a></td>
+<td>Create a random example data set.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/utils.dgps.get_encouragement_data.html#pyfixest.utils.dgps.get_encouragement_data">pf.get_encouragement_data()</a></td>
+<td>Synthetic data for an A/B encouragement design IV application.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/utils.dgps.get_ivf_data.html#pyfixest.utils.dgps.get_ivf_data">pf.get_ivf_data()</a></td>
+<td>Synthetic data for the motherhood penalty IV application (IVF instrument).</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/utils.dgps.get_motherhood_event_study_data.html#pyfixest.utils.dgps.get_motherhood_event_study_data">pf.get_motherhood_event_study_data()</a></td>
+<td>Generate a fertility-timing panel for motherhood-penalty event studies.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/utils.utils.get_ssc.html#pyfixest.utils.utils.get_ssc">pf.get_ssc()</a></td>
+<td>Compute the adjustment factor and the degrees of freedom.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/utils.dgps.get_twin_data.html#pyfixest.utils.dgps.get_twin_data">pf.get_twin_data()</a></td>
+<td>Generate twin study data for returns to education.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/utils.dgps.get_worker_panel.html#pyfixest.utils.dgps.get_worker_panel">pf.get_worker_panel()</a></td>
+<td>Generate a worker-firm panel dataset with two-way fixed effects.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/report.iplot.html#pyfixest.report.iplot">pf.iplot()</a></td>
+<td>Plot coefficients created by <code>i()</code> with confidence intervals.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/did.estimation.lpdid.html#pyfixest.did.estimation.lpdid">pf.lpdid()</a></td>
+<td>Estimate a difference-in-differences or event-study model via local projections.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.post_estimation.savi.optimal_mixture_precision.html#pyfixest.estimation.post_estimation.savi.optimal_mixture_precision">pf.optimal_mixture_precision()</a></td>
+<td>Choose mixture precision for a SAVI confidence sequence at a planned sample size.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/did.visualize.panelview.html#pyfixest.did.visualize.panelview">pf.panelview()</a></td>
+<td>Plot panel treatment status or outcome histories across periods for each unit.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/report.qplot.html#pyfixest.report.qplot">pf.qplot()</a></td>
+<td>Plot coefficient estimates and 95% intervals across fitted quantiles.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.api.quantreg.quantreg.html#pyfixest.estimation.api.quantreg.quantreg">pf.quantreg()</a></td>
+<td>Estimate conditional quantiles via the Portnoy and Koenker (1997) interior-point solver.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.post_estimation.multcomp.rwolf.html#pyfixest.estimation.post_estimation.multcomp.rwolf">pf.rwolf()</a></td>
+<td>Compute Romano-Wolf adjusted p-values for multiple testing.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/utils.utils.ssc.html#pyfixest.utils.utils.ssc">pf.ssc()</a></td>
+<td>Choose a small-sample correction for inference.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/report.summary.html#pyfixest.report.summary">pf.summary()</a></td>
+<td>Print a summary for each fitted model.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.post_estimation.multcomp.wyoung.html#pyfixest.estimation.post_estimation.multcomp.wyoung">pf.wyoung()</a></td>
+<td>Compute Westfall-Young adjusted p-values for multiple testing.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/core.demean.Preconditioner.html#pyfixest.core.demean.Preconditioner">Preconditioner</a></td>
+<td>A pre-built preconditioner; pass it back to skip the factorisation.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/core.demean.Preconditioner.html#pyfixest.core.demean.Preconditioner.apply">Preconditioner.apply() (Preconditioner)</a></td>
+<td>Apply the preconditioner: <code>y = M⁻¹ x</code>.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.quantreg.quantreg_.Quantreg.html#pyfixest.estimation.quantreg.quantreg_.Quantreg">Quantreg</a></td>
+<td>Fitted quantile regression model returned by <code>pf.quantreg()</code>.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.QuantregEstimationOptions.html#pyfixest.estimation.state.QuantregEstimationOptions">QuantregEstimationOptions</a></td>
+<td>Estimation options of a quantile-regression fit.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.QuantregSolution.html#pyfixest.estimation.state.QuantregSolution">QuantregSolution</a></td>
+<td>Solution of the Frisch-Newton interior point solver.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.RitestStatistics.html#pyfixest.estimation.state.RitestStatistics">RitestStatistics</a></td>
+<td>Randomization-inference draws, sample statistic, and p-value.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.SandwichComponents.html#pyfixest.estimation.state.SandwichComponents">SandwichComponents</a></td>
+<td>Components used to compute a sandwich variance-covariance matrix.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/did.saturated_twfe.SaturatedEventStudy.html#pyfixest.did.saturated_twfe.SaturatedEventStudy">SaturatedEventStudy</a></td>
+<td>Saturated event study with cohort-specific effect curves.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/utils.utils.SmallSampleCorrection.html#pyfixest.utils.utils.SmallSampleCorrection">SmallSampleCorrection</a></td>
+<td>Result returned by <code>pf.get_ssc()</code>.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/utils.utils.ssc.html#pyfixest.utils.utils.Ssc">Ssc</a></td>
+<td>Small-sample correction options.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/utils.utils.ssc.html#pyfixest.utils.utils.Ssc.from_mapping">Ssc.from_mapping() (Ssc)</a></td>
+<td>Build from a legacy <code>{"k_adj": ..., "k_fixef": ..., ...}</code> dict.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.VarianceCovariance.html#pyfixest.estimation.state.VarianceCovariance">VarianceCovariance</a></td>
+<td>Variance-covariance estimate of the coefficients and its building blocks.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.VcovSpec.html#pyfixest.estimation.state.VcovSpec">VcovSpec</a></td>
+<td>The requested variance estimator, parsed from the <code>vcov</code> argument.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.VcovSpec.html#pyfixest.estimation.state.VcovSpec.from_user_input">VcovSpec.from_user_input() (VcovSpec)</a></td>
+<td>Parse and validate the <code>vcov</code> and <code>vcov_kwargs</code> arguments.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.WaldTest.html#pyfixest.estimation.state.WaldTest">WaldTest</a></td>
+<td>Wald test of a linear hypothesis <code>R @ beta = q</code>.</td>
+</tr>
+<tr class="even">
+<td><a href="../reference/estimation.state.WithinIvData.html#pyfixest.estimation.state.WithinIvData">WithinIvData</a></td>
+<td>Dependent variable, regressors, and instruments after demeaning.</td>
+</tr>
+<tr class="odd">
+<td><a href="../reference/estimation.state.WithinLinearData.html#pyfixest.estimation.state.WithinLinearData">WithinLinearData</a></td>
+<td>Dependent variable and regressors after demeaning by fixed effects.</td>
 </tr>
 </tbody>
 </table>
@@ -1759,8 +2689,8 @@ ul.task-list li input[type="checkbox"] {
   <div class="nav-page nav-page-previous">
   </div>
   <div class="nav-page nav-page-next">
-      <a href="../reference/estimation.api.feols.feols.html" class="pagination-link" aria-label="feols">
-        <span class="nav-page-text">feols</span> <i class="bi bi-arrow-right-short"></i>
+      <a href="../reference/estimation.api.feols.feols.html" class="pagination-link" aria-label="pf.feols()">
+        <span class="nav-page-text">pf.feols()</span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>

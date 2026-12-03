@@ -1,5 +1,7 @@
 # Causal Inference for the Brave and True
 
+Replicating the panel data and fixed effects chapter of Causal Inference for the Brave and True with PyFixest.
+
 ``` python
 import pandas as pd
 

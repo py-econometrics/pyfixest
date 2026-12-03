@@ -1,5 +1,7 @@
 # A first Regression with PyFixest
 
+Install PyFixest and fit your first fixed effects regression on a twin study of the returns to education.
+
 ## Installation
 
 `PyFixest` is a Python package for fast high-dimensional fixed effects regression. In this tutorial, we’ll show you how to fit your first regression with `PyFixest`.
@@ -12,7 +14,7 @@ pip install -U pyfixest
 
 ## A First Regression: The Causal Returns to Education via Twin Studies
 
-We want to estimate the **causal returns of education on earnings** via a twin study. In this notebook, we focus on `PyFixest` estimation functionality and syntax. For details on the question at hand, please take a look at the [OLS with Fixed Effects](tutorials/ols-fixed-effects.llms.md) vignette.
+We want to estimate the **causal returns of education on earnings** via a twin study. In this notebook, we focus on `PyFixest` estimation functionality and syntax. For details on the question at hand, please take a look at the [OLS with Fixed Effects](tutorials/ols-fixed-effects.llms.md) tutorial.
 
 In a first step, we load a synthetic twin-study style data set:
 
@@ -34,9 +36,11 @@ twins.head()
 `pf.get_twin_data()` returns a simulated twin-pair dataset where each row is one individual twin and `twin_pair_id` identifies a pair of twins. We have these other relevant variables:
 
 - `educ`: years of education completed
-- `earnings` (or log_wage in transformed specs): labor-market outcome used as the dependent variable
+- `log_wage`: log wage, the labor-market outcome used as the dependent variable
 - `experience`: a proxy for labor-market experience
+- `age`: age of the individual
 - `twin_pair_id`: twin-pair identifier
+- `twin_id`: identifier of the individual twin
 - `ability`: an unobserved confounder that leads to both higher earnings and more years of schooling
 
 `PyFixest`’s core estimation function is called `feols()`. As a bare minimum, you need to pass a `pandas` or `polars` data frame and a Wilkinson formula.
@@ -58,7 +62,7 @@ fit_fe = pf.feols(
 )
 ```
 
-We compare both specifications side by side via `etable()`.
+We compare both models side by side via `etable()`.
 
 ``` python
 pf.etable(
@@ -131,7 +135,7 @@ pf.coefplot(
 )
 ```
 
-We see that the fixed effect design gives us estimates that are much closer to the model in which we correctly control for the unoberserved confounder. By controlling for twin fixed effects, we have managed to control for an unobserved confounder, ability.
+We see that the fixed effect design gives us estimates that are much closer to the model in which we correctly control for the unobserved confounder. By controlling for twin fixed effects, we have managed to control for an unobserved confounder, ability.
 
 ## Where to Go Next
 
@@ -140,10 +144,10 @@ Now that we’ve fit our first regression, we can jump right into one of the nex
 | Tutorial | Description |
 |----|----|
 | [OLS with Fixed Effects](tutorials/ols-fixed-effects.llms.md) | We provide more examples of fixed effects designs, including twin studies, worker-firm panels, and difference-in-differences models. We also provide some intuition on how the demeaning behind `PyFixest` works via the Frisch-Waugh-Lovell Theorem. |
-| [Formula Syntax](tutorials/formula-syntax.llms.md) | We explain `PyFixest`’s formula interface in all of its detail, including special operators as `i()` for interactions and multiple estimation syntax. |
+| [Formula Syntax](tutorials/formula-syntax.llms.md) | We explain `PyFixest`’s formula interface in all of its detail, including special operators such as `i()` for categorical regressors and the stepwise operators for multiple estimation. |
 | [Standard Errors & Inference](tutorials/standard-errors.qmd) | Here we showcase different options to conduct inference with `PyFixest`, via iid, heteroskedastic, cluster robust errors, and more. |
 | [Regression Tables](tutorials/regression-tables.llms.md) | We show how to produce publication-ready tables via the `pf.etable()` function and `maketables`. |
 | [Difference-in-Differences](tutorials/difference-in-differences.llms.md) | TWFE, Gardner’s two-stage DID2S, local projections, and event study designs with heterogeneous treatment effects. |
-| [Quantile Regression](tutorials/quantile-regression.llms.md) | Interior-point quantile regression: model the full conditional distribution, not just the mean, with an example from software observability (p99 latency). |
+| [Quantile Regression](tutorials/quantile-regression.llms.md) | Interior-point quantile regression: model the full conditional distribution, not just the mean, with solvers for large data sets and the quantile regression process, and inference options. |
 
-You can browse all tutorials in the [Tutorial Gallery](tutorials/index.llms.md), or see the [How-To Guides](how-to/marginaleffects.llms.md) for task-oriented recipes. The [Function Reference](reference/index.llms.md) has all details around functions and their arguments, classes, methods, and attributes.
+You can browse all tutorials in the [Tutorial Gallery](tutorials/index.llms.md), or see the [How-To Guides](how-to/index.llms.md) for task-oriented recipes. The [Function Reference](reference/index.llms.md) has all details around functions and their arguments, classes, methods, and attributes.

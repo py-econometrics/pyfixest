@@ -1,28 +1,17 @@
 # Quantreg
 
-``` python
-Quantreg(
-    FixestFormula,
-    data,
-    *,
-    options,
-    lookup_demeaned_data,
-    sample_split=None,
-)
-```
+Import with `from pyfixest.estimation import Quantreg`.
 
-Quantile regression model.
+Fitted quantile regression model returned by `pf.quantreg()`.
 
-Returned by [quantreg()](../reference/estimation.api.quantreg.quantreg.llms.md). Fits the conditional quantile of the outcome instead of the conditional mean, which allows the effect of a covariate to differ across the outcome distribution. Estimated via the interior point algorithm of Portnoy and Koenker (1997), [Statistical Science](https://doi.org/10.1214/ss/1030037960).
+Passing multiple quantiles returns a `FixestMulti` container instead.
 
-## Examples
+## Quick example
 
 ``` python
 import pyfixest as pf
 
-data = pf.get_data()
-
-fit = pf.quantreg("Y ~ X1 + X2", data, quantile=0.5)
+fit = pf.quantreg("Y ~ X1 + X2", pf.get_data(), quantile=0.5)
 fit.tidy()
 ```
 
@@ -33,90 +22,48 @@ fit.tidy()
 | X1          | -1.070846 | 0.122024   | -8.775730 | 0.000000e+00 | -1.310299 | -0.831393 |
 | X2          | -0.182325 | 0.031911   | -5.713491 | 1.461492e-08 | -0.244946 | -0.119704 |
 
-Several quantiles can be estimated in one call. [qplot()](../reference/report.qplot.llms.md) plots the resulting coefficients.
+## Attributes
+
+| Name | Type | Description |
+|----|----|----|
+| options | QuantregEstimationOptions | Fitted quantile, solver variant, tolerance, iteration limit, seed, and shared estimation options. |
+| solution | QuantregSolution | Solver coefficients, convergence flag, iteration index, and primal/dual iterates. With `multi_method="cfm2"`, only the central quantile retains a solver solution. Removed by `lean=True`. |
+| fitted_values | FittedValues | Fitted conditional quantiles in estimation-sample order (`link` and `response` are identical). Removed by `lean=True`. |
+
+## Examples
 
 ``` python
-fits = pf.quantreg("Y ~ X1 + X2", data, quantile=[0.25, 0.5, 0.75])
+fits = pf.quantreg("Y ~ X1 + X2", pf.get_data(), quantile=[0.25, 0.5, 0.75])
 pf.etable(fits)
 ```
 
 [TABLE]
 
-See the [quantile regression tutorial](../tutorials/quantile-regression.llms.md) for details.
+## Notes
 
-## Attributes
+Fixed effects and observation weights are unsupported. Supported variance estimators are `"nid"`, `"iid"`, `"hetero"` (and its HC aliases), and one-way `"CRV1"`. See [model support](../reference-guide/model-support.llms.md) for other operations.
 
-| Name | Type | Description |
-|----|----|----|
-| solution | QuantregSolution | Output of the interior point solver: coefficients, convergence flag, number of iterations, and final primal and dual iterates. With `multi_method="cfm2"`, the solver runs only for the central quantile; the other quantiles get a single Newton step and have no solution. Dropped by `lean=True`. |
+The interior-point solver follows Portnoy and Koenker (1997), [Statistical Science](https://doi.org/10.1214/ss/1030037960).
+
+## See Also
+
+[pf.quantreg()](../reference/estimation.api.quantreg.quantreg.llms.md), [pf.qplot()](../reference/report.qplot.llms.md), [quantile regression tutorial](../tutorials/quantile-regression.llms.md).
 
 ## Methods
 
-| Name | Description |
+| Method | Purpose |
 |----|----|
-| [Quantreg.drop_multicol_vars](#pyfixest.estimation.quantreg.quantreg_.Quantreg.drop_multicol_vars) | Remove collinear regressors using the same rank check as OLS. |
-| [Quantreg.fit_qreg_fn](#pyfixest.estimation.quantreg.quantreg_.Quantreg.fit_qreg_fn) | Fit a quantile regression model using the Frisch-Newton Interior Point Solver. |
-| [Quantreg.fit_qreg_pfn](#pyfixest.estimation.quantreg.quantreg_.Quantreg.fit_qreg_pfn) | Fit a quantile regression model using the Frisch-Newton Interior Point Solver with pre-processing. |
-| [Quantreg.get_fit](#pyfixest.estimation.quantreg.quantreg_.Quantreg.get_fit) | Fit a quantile regression model using the interior point method. |
-| [Quantreg.prepare_model_matrix](#pyfixest.estimation.quantreg.quantreg_.Quantreg.prepare_model_matrix) | Prepare model inputs for estimation. |
-| [Quantreg.to_array](#pyfixest.estimation.quantreg.quantreg_.Quantreg.to_array) | Publish quantile-regression arrays from the formula state. |
-
-### Quantreg.drop_multicol_vars
-
-``` python
-drop_multicol_vars()
-```
-
-Remove collinear regressors using the same rank check as OLS.
-
-Quantile models do not support fixed effects, so within_data holds the original response and regressor arrays without demeaning.
-
-### Quantreg.fit_qreg_fn
-
-``` python
-fit_qreg_fn(X, Y, q, tol=None, maxiter=None, beta_init=None)
-```
-
-Fit a quantile regression model using the Frisch-Newton Interior Point Solver.
-
-### Quantreg.fit_qreg_pfn
-
-``` python
-fit_qreg_pfn(
-    X,
-    Y,
-    q,
-    m=None,
-    tol=None,
-    maxiter=None,
-    beta_init=None,
-    rng=None,
-    eta=None,
-)
-```
-
-Fit a quantile regression model using the Frisch-Newton Interior Point Solver with pre-processing.
-
-### Quantreg.get_fit
-
-``` python
-get_fit()
-```
-
-Fit a quantile regression model using the interior point method.
-
-### Quantreg.prepare_model_matrix
-
-``` python
-prepare_model_matrix()
-```
-
-Prepare model inputs for estimation.
-
-### Quantreg.to_array
-
-``` python
-to_array()
-```
-
-Publish quantile-regression arrays from the formula state.
+| [fit.tidy()](../reference/estimation.models.feols_.Feols.tidy.llms.md#pyfixest.estimation.models.feols_.Feols.tidy) | Tidy model outputs. |
+| [fit.coef()](../reference/estimation.models.feols_.Feols.coef.llms.md#pyfixest.estimation.models.feols_.Feols.coef) | Estimated coefficients as a pandas `Series`. |
+| [fit.se()](../reference/estimation.models.feols_.Feols.se.llms.md#pyfixest.estimation.models.feols_.Feols.se) | Coefficient standard errors as a pandas `Series`. |
+| [fit.tstat()](../reference/estimation.models.feols_.Feols.tstat.llms.md#pyfixest.estimation.models.feols_.Feols.tstat) | Coefficient t-statistics as a pandas `Series`. |
+| [fit.pvalue()](../reference/estimation.models.feols_.Feols.pvalue.llms.md#pyfixest.estimation.models.feols_.Feols.pvalue) | Coefficient p-values as a pandas `Series`. |
+| [fit.confint()](../reference/estimation.models.feols_.Feols.confint.llms.md#pyfixest.estimation.models.feols_.Feols.confint) | Compute pointwise, simultaneous or SAVI confidence intervals. |
+| [fit.resid()](../reference/estimation.models.feols_.Feols.resid.llms.md#pyfixest.estimation.models.feols_.Feols.resid) | Fitted model residuals. |
+| [fit.vcov()](../reference/estimation.models.feols_.Feols.vcov.llms.md#pyfixest.estimation.models.feols_.Feols.vcov) | Update a fitted model’s variance-covariance matrix and inference in place. |
+| [fit.wald_test()](../reference/estimation.models.feols_.Feols.wald_test.llms.md#pyfixest.estimation.models.feols_.Feols.wald_test) | Conduct Wald test. |
+| [fit.summary()](../reference/estimation.models.feols_.Feols.summary.llms.md#pyfixest.estimation.models.feols_.Feols.summary) | Print a model summary. |
+| [fit.etable()](../reference/estimation.models.feols_.Feols.etable.llms.md#pyfixest.estimation.models.feols_.Feols.etable) | Create a regression table. |
+| [fit.coefplot()](../reference/estimation.models.feols_.Feols.coefplot.llms.md#pyfixest.estimation.models.feols_.Feols.coefplot) | Plot model coefficients. |
+| [fit.iplot()](../reference/estimation.models.feols_.Feols.iplot.llms.md#pyfixest.estimation.models.feols_.Feols.iplot) | Plot coefficients generated by `i()` terms. |
+| [fit.predict()](../reference/estimation.models.feols_.Feols.predict.llms.md#pyfixest.estimation.models.feols_.Feols.predict) | Compute fitted values or out-of-sample predictions. |

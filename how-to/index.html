@@ -6,6 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
+<meta name="description" content="Practical recipes and deeper dives for PyFixest practitioners.">
 
 <title>Guides – PyFixest</title>
 <style>
@@ -33,7 +34,7 @@ ul.task-list li input[type="checkbox"] {
 <script src="../site_libs/quarto-search/fuse.min.js"></script>
 <script src="../site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="../">
-<link href="../how-to/demeaner-backends.html" rel="next">
+<link href="../how-to/estimation-examples.html" rel="next">
 <link href="../figures/pyfixest-logo.png" rel="icon" type="image/png">
 <script src="../site_libs/quarto-listing/list.min.js"></script>
 <script src="../site_libs/quarto-listing/quarto-listing.js"></script>
@@ -46,7 +47,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-4a0610749eeff5ab924a4729b5181608.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-739820889637912ae7e84db58e97c720.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-77229d6cf674c6a6bc24b822007b3e61.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -212,7 +213,7 @@ window.Quarto = {
         <li><hr class="dropdown-divider"></li>
         <li>
     <a class="dropdown-item" href="../skills.html">
- <span class="dropdown-text">Skills.md</span></a>
+ <span class="dropdown-text">Agent Skill</span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../llms.txt">
@@ -258,6 +259,12 @@ window.Quarto = {
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../how-to/estimation-examples.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Estimation &amp; Post-Estimation Examples</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../how-to/demeaner-backends.html" class="sidebar-item-text sidebar-link">
  <span class="menu-text">Choosing a Demeaner Backend</span></a>
   </div>
@@ -283,7 +290,7 @@ window.Quarto = {
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../how-to/stata-2-pyfixest.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Compare Stata &amp; PyFixest</span></a>
+ <span class="menu-text">Translating Stata to PyFixest</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -304,7 +311,7 @@ window.Quarto = {
 <div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
 <!-- margin-sidebar -->
     <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
-    <h5 class="quarto-listing-category-title">Categories</h5><div class="quarto-listing-category category-default"><div class="category" data-category="">All <span class="quarto-category-count">(7)</span></div><div class="category" data-category="QUIlMjBUZXN0aW5n">AB Testing <span class="quarto-category-count">(2)</span></div><div class="category" data-category="Zml0dGVkJTIwbW9kZWxz">fitted models <span class="quarto-category-count">(1)</span></div><div class="category" data-category="Zml4ZWQlMjBlZmZlY3Rz">fixed effects <span class="quarto-category-count">(1)</span></div><div class="category" data-category="SW5mZXJlbmNl">Inference <span class="quarto-category-count">(1)</span></div><div class="category" data-category="bWlncmF0aW9u">migration <span class="quarto-category-count">(1)</span></div><div class="category" data-category="UGFuZWw=">Panel <span class="quarto-category-count">(1)</span></div><div class="category" data-category="cGVyZm9ybWFuY2U=">performance <span class="quarto-category-count">(1)</span></div></div></div>
+    <h5 class="quarto-listing-category-title">Categories</h5><div class="quarto-listing-category category-default"><div class="category" data-category="">All <span class="quarto-category-count">(8)</span></div><div class="category" data-category="QUIlMjBUZXN0aW5n">AB Testing <span class="quarto-category-count">(2)</span></div><div class="category" data-category="ZXN0aW1hdGlvbg==">estimation <span class="quarto-category-count">(1)</span></div><div class="category" data-category="Zml0dGVkJTIwbW9kZWxz">fitted models <span class="quarto-category-count">(1)</span></div><div class="category" data-category="Zml4ZWQlMjBlZmZlY3Rz">fixed effects <span class="quarto-category-count">(1)</span></div><div class="category" data-category="SW5mZXJlbmNl">Inference <span class="quarto-category-count">(1)</span></div><div class="category" data-category="bWlncmF0aW9u">migration <span class="quarto-category-count">(1)</span></div><div class="category" data-category="UGFuZWw=">Panel <span class="quarto-category-count">(1)</span></div><div class="category" data-category="cGVyZm9ybWFuY2U=">performance <span class="quarto-category-count">(1)</span></div><div class="category" data-category="cG9zdC1lc3RpbWF0aW9u">post-estimation <span class="quarto-category-count">(1)</span></div></div></div>
 <!-- main -->
 <main class="content column-body" id="quarto-document-content">
 
@@ -314,6 +321,11 @@ window.Quarto = {
 <p class="subtitle lead">Practical recipes and deeper dives for PyFixest practitioners.</p>
 </div>
 
+<div>
+  <div class="description">
+    Practical recipes and deeper dives for PyFixest practitioners.
+  </div>
+</div>
 
 
 <div class="quarto-title-meta column-body">
@@ -335,7 +347,27 @@ window.Quarto = {
 
 <div class="quarto-listing quarto-listing-container-grid" id="listing-listing">
 <div class="list grid quarto-listing-cols-2">
-<div class="g-col-1" data-index="0" data-listing-file-modified-sort="1794166581509" data-listing-reading-time-sort="1" data-listing-word-count-sort="161">
+<div class="g-col-1" data-index="0" data-categories="ZXN0aW1hdGlvbiUyQ3Bvc3QtZXN0aW1hdGlvbg==" data-listing-file-modified-sort="1796329975636" data-listing-reading-time-sort="4" data-listing-word-count-sort="602">
+<a href="../how-to/estimation-examples.html" class="quarto-grid-link">
+<div class="quarto-grid-item card h-100 card-left">
+<div class="card-body post-contents">
+<h5 class="no-anchor card-title listing-title">
+Estimation and post-estimation examples
+</h5>
+<div class="listing-categories">
+
+<div class="listing-category" onclick="window.quartoListingCategory('ZXN0aW1hdGlvbg=='); return false;">estimation</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('cG9zdC1lc3RpbWF0aW9u'); return false;">post-estimation</div>
+
+</div>
+<div class="card-text listing-description delink">
+<p>Short recipes from a fitted model to comparisons, predictions, custom transforms, and inference.</p>
+</div>
+</div>
+</div></a>
+</div>
+<div class="g-col-1" data-index="1" data-listing-file-modified-sort="1796329975636" data-listing-reading-time-sort="1" data-listing-word-count-sort="154">
 <a href="../how-to/marginaleffects.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <div class="card-body post-contents">
@@ -343,12 +375,12 @@ window.Quarto = {
 Marginal Effects and Hypothesis Tests via <code>marginaleffects</code>
 </h5>
 <div class="card-text listing-description delink">
-<code>PyFixest</code> integrates with the excellent marginaleffects package. Among many other things, <code>marginaleffects</code> allows you to compute:
+<p>Use marginaleffects with PyFixest to compute marginal effects and run linear or non-linear hypothesis tests.</p>
 </div>
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="1" data-categories="SW5mZXJlbmNlJTJDQUIlMjBUZXN0aW5n" data-listing-file-modified-sort="1794166581508" data-listing-reading-time-sort="71" data-listing-word-count-sort="14062">
+<div class="g-col-1" data-index="2" data-categories="SW5mZXJlbmNlJTJDQUIlMjBUZXN0aW5n" data-listing-file-modified-sort="1796329975636" data-listing-reading-time-sort="71" data-listing-word-count-sort="14062">
 <a href="../how-to/anytime-valid-inference.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <div class="card-body post-contents">
@@ -368,7 +400,7 @@ When to Use Anytime-Valid Inference
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="2" data-listing-file-modified-sort="1794166581509" data-listing-reading-time-sort="8" data-listing-word-count-sort="1495">
+<div class="g-col-1" data-index="3" data-listing-file-modified-sort="1796329975636" data-listing-reading-time-sort="8" data-listing-word-count-sort="1503">
 <a href="../how-to/regression_decomposition.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <div class="card-body post-contents">
@@ -376,12 +408,12 @@ When to Use Anytime-Valid Inference
 How much do Covariates Matter?
 </h5>
 <div class="card-text listing-description delink">
-In regression analyses, we often wonder about “how much covariates matter?” for explaining the relationship between a target variable <span class="math inline">\(D\)</span> and an outcome variable <span class="math inline">\(Y\)</span>.
+<p>Use a Gelbach decomposition in PyFixest to see how much individual regressors explain the gender wage gap.</p>
 </div>
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="3" data-categories="cGVyZm9ybWFuY2UlMkNmaXhlZCUyMGVmZmVjdHM=" data-listing-file-modified-sort="1794166581509" data-listing-reading-time-sort="7" data-listing-word-count-sort="1239">
+<div class="g-col-1" data-index="4" data-categories="cGVyZm9ybWFuY2UlMkNmaXhlZCUyMGVmZmVjdHM=" data-listing-file-modified-sort="1796329975636" data-listing-reading-time-sort="7" data-listing-word-count-sort="1243">
 <a href="../how-to/demeaner-backends.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <div class="card-body post-contents">
@@ -401,7 +433,7 @@ Choosing a Demeaner Backend
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="4" data-listing-file-modified-sort="1794166581509" data-listing-reading-time-sort="33" data-listing-word-count-sort="6547">
+<div class="g-col-1" data-index="5" data-listing-file-modified-sort="1796329975637" data-listing-reading-time-sort="33" data-listing-word-count-sort="6548">
 <a href="../how-to/stata-2-pyfixest.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <div class="card-body post-contents">
@@ -409,12 +441,12 @@ Choosing a Demeaner Backend
 Translating Stata to PyFixest
 </h5>
 <div class="card-text listing-description delink">
-This guide will focus on how to replicate the regression results you would get in Stata with the Python package <code>pyfixest</code> and assumes you know how to do things like install…
+<p>Side-by-side Stata and PyFixest code for OLS, robust and clustered standard errors, and fixed effects regressions.</p>
 </div>
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="5" data-categories="UGFuZWwlMkNBQiUyMFRlc3Rpbmc=" data-listing-file-modified-sort="1794166581509" data-listing-reading-time-sort="16" data-listing-word-count-sort="3090">
+<div class="g-col-1" data-index="6" data-categories="UGFuZWwlMkNBQiUyMFRlc3Rpbmc=" data-listing-file-modified-sort="1796329975636" data-listing-reading-time-sort="16" data-listing-word-count-sort="3081">
 <a href="../how-to/panel_variance_reduction.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <div class="card-body post-contents">
@@ -429,12 +461,12 @@ Variance Reduction in AB Tests
 
 </div>
 <div class="card-text listing-description delink">
-<p>How to reduce the variance of estimators in AB tests and beyond using exogenous control variables via CUPED, linear regression, and fixed effects estimators.</p>
+<p>How to reduce the variance of estimators in AB tests and beyond using pre-treatment regressors via CUPED, linear regression, and fixed effects estimators.</p>
 </div>
 </div>
 </div></a>
 </div>
-<div class="g-col-1" data-index="6" data-categories="bWlncmF0aW9uJTJDZml0dGVkJTIwbW9kZWxz" data-listing-file-modified-sort="1794166581509" data-listing-reading-time-sort="3" data-listing-word-count-sort="523">
+<div class="g-col-1" data-index="7" data-categories="bWlncmF0aW9uJTJDZml0dGVkJTIwbW9kZWxz" data-listing-file-modified-sort="1796329975636" data-listing-reading-time-sort="3" data-listing-word-count-sort="523">
 <a href="../how-to/migrate-fit-attributes.html" class="quarto-grid-link">
 <div class="quarto-grid-item card h-100 card-left">
 <div class="card-body post-contents">
@@ -861,8 +893,8 @@ Migrating Fitted-Model Attributes from PyFixest 0.60
   <div class="nav-page nav-page-previous">
   </div>
   <div class="nav-page nav-page-next">
-      <a href="../how-to/demeaner-backends.html" class="pagination-link" aria-label="Choosing a Demeaner Backend">
-        <span class="nav-page-text">Choosing a Demeaner Backend</span> <i class="bi bi-arrow-right-short"></i>
+      <a href="../how-to/estimation-examples.html" class="pagination-link" aria-label="Estimation &amp; Post-Estimation Examples">
+        <span class="nav-page-text">Estimation &amp; Post-Estimation Examples</span> <i class="bi bi-arrow-right-short"></i>
       </a>
   </div>
 </nav>

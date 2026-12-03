@@ -8,9 +8,9 @@ Publication-ready tables with Great Tables or LaTeX booktabs — customize label
 
 > **NOTE:**
 >
-> Starting with pyfixest 0.41.0 (currently in development), the table functionality is powered by [maketables](https://py-econometrics.github.io/maketables/). The `pf.etable()` API remains unchanged and `pf.make_table()` has been removed (use `maketables.MTable()` directly).
+> Since pyfixest 0.50.0, the table functionality is powered by [maketables](https://py-econometrics.github.io/maketables/). The `pf.etable()` API remains unchanged and `pf.make_table()` has been removed (use `maketables.MTable()` directly).
 
-Pyfixest comes with functions to generate publication-ready tables. Regression tables are generated with `pf.etable()`, which can output different formats, for instance using the [Great Tables](https://posit-dev.github.io/great-tables/user-guide/introduction.html) package or generating formatted LaTex Tables using [booktabs](https://ctan.org/pkg/booktabs?lang=en). Descriptive statistics tables can be created with `DTable()` and custom tables with `maketables.MTable()`.
+Pyfixest comes with functions to generate publication-ready tables. Regression tables are generated with `pf.etable()`, which can output different formats, for instance using the [Great Tables](https://posit-dev.github.io/great-tables/user-guide/introduction.html) package or generating formatted LaTeX Tables using [booktabs](https://ctan.org/pkg/booktabs?lang=en). Descriptive statistics tables can be created with `DTable()` and custom tables with `maketables.MTable()`.
 
 To begin, we load some libraries and fit a set of regression models.
 
@@ -23,9 +23,6 @@ from great_tables import loc, style  # great_tables is used by maketables intern
 from IPython.display import FileLink, display
 
 import pyfixest as pf
-
-%load_ext autoreload
-%autoreload 2
 
 data = pf.get_data()
 
@@ -155,7 +152,7 @@ pf.etable(
 To obtain latex output use `type = "tex"`. If you want to save the table as a tex file, you can use the `file_name=` argument to specify the respective path where it should be saved. Etable will use latex packages `booktabs`, `threeparttable`, `makecell`, and `tabularx` for the table layout, so don’t forget to include these packages in your latex document.
 
 ``` python
-# LaTex output (include latex packages booktabs, threeparttable, makecell, and tabularx in your document):
+# LaTeX output (include latex packages booktabs, threeparttable, makecell, and tabularx in your document):
 tab = pf.etable(
     [fit1, fit2, fit3, fit4, fit5, fit6],
     signif_code=[0.01, 0.05, 0.1],
@@ -199,13 +196,12 @@ Path (`latexdocs/SampleTableDoc.pdf`) doesn't exist. It may still be in the proc
 
 ### Word output
 
-Use `type="docx"` to create an editable Word table, including multi-level headers, coefficients and standard errors, fixed effects, statistics, and notes. The result is a `python-docx.Document` object. Pass `file_name` to save it directly; the same document is returned for further editing.
+Use `type="docx"` to create an editable Word table, including multi-level headers, coefficients and standard errors, fixed effects, statistics, and notes. The result is a `python-docx.Document` object that you can edit before saving. You can also pass `file_name` to save the file directly.
 
 ``` python
 document = pf.etable(
     [fit1, fit2, fit3, fit4, fit5, fit6],
     type="docx",
-    file_name="regression_results.docx",
     model_heads=["Baseline", "Two-way FE", "Interaction"] * 2,
     coef_fmt="b:.3f*\n(se:.3f)",
     docx_style={
@@ -219,7 +215,11 @@ document = pf.etable(
 
 `docx_style` accepts the options in `maketables.MTable.DEFAULT_DOCX_STYLE` in the [maketables package](https://py-econometrics.github.io/maketables/). These settings apply only to Word output. Use `labels`, `felabels`, and `notes` to supply text in your preferred language. Font availability and pagination depend on the application opening the document.
 
-To add more content before saving, omit `file_name`, edit the returned document using python-docx, and call `document.save("regression_results.docx")`.
+Call `save()` to write the Word file when it is ready.
+
+``` python
+document.save("regression_results.docx")
+```
 
 ## Rename variables
 
@@ -254,11 +254,12 @@ pf.etable(
 
 ## Rename categorical variables
 
-By default, categorical variables are returned using the formulaic “C(variable)\[T.value\]” notation. Via the `cat_template` argument, you can rename categorical variables via a specified template *{variable}={value}*. This works when either the variable is categorial in the DataFrame, or the C() or i() operators are used in the regresson formula. ´
+By default, categorical variables are returned using the formulaic “C(variable)\[T.value\]” notation. Via the `cat_template` argument, you can rename categorical variables via a specified template *{variable}={value}*. This works when either the variable is categorical in the DataFrame, or the C() or i() operators are used in the regression formula.
 
 ``` python
 # Add a categorical variable
-data['job'] = np.random.choice(["Managerial", "Admin", "Blue collar"], size=len(data), p=[1/3, 1/3, 1/3])
+rng = np.random.default_rng(123)
+data['job'] = rng.choice(["Managerial", "Admin", "Blue collar"], size=len(data), p=[1/3, 1/3, 1/3])
 # Add a label for this variable to the dictionary
 labels['job']="Job Family"
 
@@ -280,9 +281,9 @@ pf.etable([fit7, fit8], labels=labels, cat_template="{value}")
 
 [TABLE]
 
-## Change reference category
+## Change the reference level
 
-You can also change the reference category of a categorical variable using the `ref` argument in the interaction `i()` operator. For example, repeating the last estimation but changing the reference category to “Managerial” instead of “Admin”:
+Use the `ref` argument of `i()` to choose the reference level of a categorical regressor. This example fits the model with “Managerial” as the reference level instead of “Admin”:
 
 ``` python
 fit9 = pf.feols("Y ~ X1 + X2 + i(job,ref='Managerial') + i(job,X2,ref='Managerial')", data = data)
@@ -292,10 +293,10 @@ pf.etable([fit9], labels=labels, cat_template="{value}")
 
 [TABLE]
 
-Notice that this process will change the `_coefnames`. In this example, the new `_coefnames` are:
+Notice that this process will change the coefficient names. In this example, the new coefficient names are:
 
 ``` python
-fit9._coefnames
+fit9.coef().index.tolist()
 ```
 
     ['Intercept',
@@ -308,7 +309,7 @@ fit9._coefnames
 
 ## Custom model headlines
 
-You can also add custom headers for each model by passing a list of strings to the `model_headers` argument.
+You can also add custom headers for each model by passing a list of strings to the `model_heads` argument.
 
 ``` python
 pf.etable(
@@ -348,7 +349,7 @@ pf.etable(
 
 ## Further custom model information
 
-You can add further custom model statistics/information to the bottom of the table by using the `custom_stats` argument to which you pass a dictionary with the name of the row and lists of values. The length of the lists must be equal to the number of models.
+You can add further custom model statistics/information to the bottom of the table by using the `custom_model_stats` argument to which you pass a dictionary with the name of the row and lists of values. The length of the lists must be equal to the number of models.
 
 ``` python
 pf.etable(
@@ -380,7 +381,7 @@ pf.etable(
 
 [TABLE]
 
-## Publication-ready LaTex tables
+## Publication-ready LaTeX tables
 
 With few lines of code you thus obtain a publication-ready latex table:
 
@@ -410,7 +411,7 @@ Path (`latexdocs/SampleTableDoc2.pdf`) doesn't exist. It may still be in the pro
 
 # Rendering Tables in Quarto
 
-When you use quarto you can include latex tables generated by pyfixest when rendering the qmd file as pdf. Just specify `output: asis` in the code block options of the respective chunk and print the LaTex string returned by etable. Don’t forget to include the `\usepackage` commands for necessary latex packages in the YAML block. Here you find a sample [qmd file](https://github.com/py-econometrics/pyfixest/blob/master/docs/quarto_example/QuartoExample.qmd).
+When you use quarto you can include latex tables generated by pyfixest when rendering the qmd file as pdf. Just specify `output: asis` in the code block options of the respective chunk and print the LaTeX string returned by etable. Don’t forget to include the `\usepackage` commands for necessary latex packages in the YAML block. Here you find a sample [qmd file](https://github.com/py-econometrics/pyfixest/blob/master/docs/quarto_example/QuartoExample.qmd).
 
 When you render either a jupyter notebook or qmd file to html it is advisable to turn html-table-processing off in quarto as otherwise quarto adds further formatting which alters how your tables look like. You can do this in a raw cell at the top of your document.
 
@@ -470,12 +471,13 @@ DTable(
 
 ## Summarize by characteristics in columns and rows
 
-You can summarize by characteristics using the `bycol` argument when groups are to be displayed in columns. When the number of observations is the same for all variables in a group, you can also opt to display the number of observations only once for each group byin a separate line at the bottom of the table with `counts_row_below==True`.
+You can summarize by characteristics using the `bycol` argument when groups are to be displayed in columns. When the number of observations is the same for all variables in a group, you can also opt to display the number of observations only once for each group byin a separate line at the bottom of the table with `counts_row_below=True`.
 
 ``` python
-# Generate some categorial data
-data["country"] = np.random.choice(["US", "EU"], data.shape[0])
-data["occupation"] = np.random.choice(["Blue collar", "White collar"], data.shape[0])
+# Generate some categorical data
+rng = np.random.default_rng(123)
+data["country"] = rng.choice(["US", "EU"], data.shape[0])
+data["occupation"] = rng.choice(["Blue collar", "White collar"], data.shape[0])
 
 # Drop nan values to have balanced data
 data.dropna(inplace=True)
@@ -498,17 +500,17 @@ DTable(
 |  | Blue collar |  | White collar |  | Blue collar |  | White collar |  |
 |  | Mean | Std. Dev. | Mean | Std. Dev. | Mean | Std. Dev. | Mean | Std. Dev. |
 | stats |  |  |  |  |  |  |  |  |
-| Wage | -0.21 | 2.50 | -0.10 | 2.15 | -0.15 | 2.21 | -0.06 | 2.36 |
-| Wealth | -0.56 | 5.40 | -0.24 | 5.57 | -0.24 | 5.44 | -0.23 | 5.93 |
-| Age | 1.08 | 0.81 | 1.05 | 0.80 | 0.99 | 0.81 | 1.06 | 0.81 |
-| Years of Schooling | -0.21 | 3.05 | -0.09 | 2.83 | -0.22 | 3.25 | -0.00 | 3.05 |
+| Wage | -0.15 | 2.31 | -0.23 | 2.41 | -0.08 | 2.25 | -0.06 | 2.27 |
+| Wealth | -0.28 | 5.79 | -0.03 | 5.54 | -0.98 | 5.73 | -0.01 | 5.31 |
+| Age | 1.04 | 0.80 | 1.06 | 0.83 | 1.05 | 0.80 | 1.03 | 0.81 |
+| Years of Schooling | 0.22 | 2.96 | -0.15 | 3.17 | -0.16 | 2.91 | -0.37 | 3.12 |
 | nobs |  |  |  |  |  |  |  |  |
-| Number of observations | 249.00 |  | 235.00 |  | 251.00 |  | 262.00 |  |
+| Number of observations | 228.00 |  | 247.00 |  | 251.00 |  | 271.00 |  |
 |  |  |  |  |  |  |  |  |  |
 
-You can also use custom aggregation functions to compute further statistics or affect how statistics are presented. Pyfixest provides two such functions `mean_std` and `mean_newline_std` which compute the mean and standard deviation and display both the same cell (either with line break between them or not). This allows to have more compact tables when you want to show statistics for many characteristcs in the columns.
+You can also use custom aggregation functions to compute further statistics or affect how statistics are presented. Pyfixest provides two such functions `mean_std` and `mean_newline_std` which compute the mean and standard deviation and display both the same cell (either with line break between them or not). This allows to have more compact tables when you want to show statistics for many characteristics in the columns.
 
-You can also hide the display of the statistics labels in the header with `hide_stats_labels=True`. In that case a table note will be added naming the statistics displayed using its label (if you have not provided a custom note).
+You can also hide the display of the statistics labels in the header with `hide_stats=True`. In that case a table note will be added naming the statistics displayed using its label (if you have not provided a custom note).
 
 ``` python
 DTable(
@@ -545,18 +547,18 @@ DTable(
 |                        | EU     |       |           | US     |       |           |
 |                        | N      | Mean  | Std. Dev. | N      | Mean  | Std. Dev. |
 | Blue collar            |        |       |           |        |       |           |
-| Wage                   | 249.00 | -0.21 | 2.50      | 251.00 | -0.15 | 2.21      |
-| Wealth                 | 249.00 | -0.56 | 5.40      | 251.00 | -0.24 | 5.44      |
-| Age                    | 249.00 | 1.08  | 0.81      | 251.00 | 0.99  | 0.81      |
-| Years of Schooling     | 249.00 | -0.21 | 3.05      | 251.00 | -0.22 | 3.25      |
+| Wage                   | 228.00 | -0.15 | 2.31      | 251.00 | -0.08 | 2.25      |
+| Wealth                 | 228.00 | -0.28 | 5.79      | 251.00 | -0.98 | 5.73      |
+| Age                    | 228.00 | 1.04  | 0.80      | 251.00 | 1.05  | 0.80      |
+| Years of Schooling     | 228.00 | 0.22  | 2.96      | 251.00 | -0.16 | 2.91      |
 | White collar           |        |       |           |        |       |           |
-| Wage                   | 235.00 | -0.10 | 2.15      | 262.00 | -0.06 | 2.36      |
-| Wealth                 | 235.00 | -0.24 | 5.57      | 262.00 | -0.23 | 5.93      |
-| Age                    | 235.00 | 1.05  | 0.80      | 262.00 | 1.06  | 0.81      |
-| Years of Schooling     | 235.00 | -0.09 | 2.83      | 262.00 | -0.00 | 3.05      |
+| Wage                   | 247.00 | -0.23 | 2.41      | 271.00 | -0.06 | 2.27      |
+| Wealth                 | 247.00 | -0.03 | 5.54      | 271.00 | -0.01 | 5.31      |
+| Age                    | 247.00 | 1.06  | 0.83      | 271.00 | 1.03  | 0.81      |
+| Years of Schooling     | 247.00 | -0.15 | 3.17      | 271.00 | -0.37 | 3.12      |
 |                        |        |       |           |        |       |           |
 
-And you can again export descriptive statistics tables also to LaTex:
+And you can again export descriptive statistics tables also to LaTeX:
 
 ``` python
 dtab = DTable(

@@ -70,7 +70,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="../site_libs/quarto-search/quarto-search.js"></script>
 <meta name="quarto:offset" content="../">
 <link href="../how-to/marginaleffects.html" rel="next">
-<link href="../how-to/index.html" rel="prev">
+<link href="../how-to/estimation-examples.html" rel="prev">
 <link href="../figures/pyfixest-logo.png" rel="icon" type="image/png">
 <script src="../site_libs/quarto-html/quarto.js" type="module"></script>
 <script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
@@ -81,7 +81,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-4a0610749eeff5ab924a4729b5181608.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-739820889637912ae7e84db58e97c720.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-77229d6cf674c6a6bc24b822007b3e61.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -192,7 +192,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
         <li><hr class="dropdown-divider"></li>
         <li>
     <a class="dropdown-item" href="../skills.html">
- <span class="dropdown-text">Skills.md</span></a>
+ <span class="dropdown-text">Agent Skill</span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../llms.txt">
@@ -238,6 +238,12 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </li>
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
+  <a href="../how-to/estimation-examples.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Estimation &amp; Post-Estimation Examples</span></a>
+  </div>
+</li>
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
   <a href="../how-to/demeaner-backends.html" class="sidebar-item-text sidebar-link active">
  <span class="menu-text">Choosing a Demeaner Backend</span></a>
   </div>
@@ -263,7 +269,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
         <li class="sidebar-item">
   <div class="sidebar-item-container"> 
   <a href="../how-to/stata-2-pyfixest.html" class="sidebar-item-text sidebar-link">
- <span class="menu-text">Compare Stata &amp; PyFixest</span></a>
+ <span class="menu-text">Translating Stata to PyFixest</span></a>
   </div>
 </li>
         <li class="sidebar-item">
@@ -330,8 +336,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 
 <p>PyFixest exposes several demeaner backends via the <code>demeaner=</code> argument. All backends produce numerically equivalent results; the choice only affects <strong>performance</strong>, which itself depends on the structure of the fixed effects and the size of the dataset.</p>
-<p>For a deep dive on <em>why</em> some fixed-effects problems are harder than others — and detailed benchmarks comparing all backends — see <a href="../explanation/difficult-fixed-effects.html">When Are Fixed Effects Estimations Difficult?</a>.</p>
-<div id="c1eed12d" class="cell" data-execution_count="1">
+<p>For a deep dive on <em>why</em> some fixed-effects problems are harder than others — and detailed benchmarks comparing all backends — see <a href="../explanation/difficult-fixed-effects.html">When Are Fixed Effects Problems Difficult?</a>.</p>
+<div id="3f5b36a4" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyfixest <span class="im">as</span> pf</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> pyfixest.demeaners <span class="im">import</span> LsmrDemeaner, MapDemeaner</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -379,7 +385,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="usage" class="level2">
 <h2 class="anchored" data-anchor-id="usage">Usage</h2>
 <p>To select a demeaner backend, you need to pass an instance of the desired demeaner to the <code>demeaner</code> argument of <code>feols</code>:</p>
-<div id="671bc7b6" class="cell" data-execution_count="2">
+<div id="b10d83e4" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Default: within LSMR with adaptive preconditioning</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>fit <span class="op">=</span> pf.feols(<span class="st">"Y ~ X1 | f1"</span>, data<span class="op">=</span>df)</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -421,7 +427,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <p>The <code>MapDemeaner</code> accepts <code>fixef_tol</code> and <code>fixef_maxiter</code> arguments to control convergence. <code>LsmrDemeaner</code> uses <code>fixef_atol</code> and <code>fixef_btol</code>. For the <code>within</code> backend the two tolerances are collapsed to <code>max(fixef_atol, fixef_btol)</code> (the solver takes a single tolerance); <code>torch</code> uses both independently (SciPy LSMR convention).</p>
 <p>Both LSMR tolerances default to <code>1e-8</code>, matching <code>within</code>’s default. They control solver convergence, not the error in each demeaned value or derived statistic. Small demeaning errors can be amplified in quantities such as large t-statistics. Lower both tolerances if you need a tighter solve.</p>
-<div id="9c65f5f6" class="cell" data-execution_count="3">
+<div id="a212ba7d" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>fit <span class="op">=</span> pf.feols(</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Y ~ X1 | f1"</span>,</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    data<span class="op">=</span>df,</span>
@@ -431,11 +437,11 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="caching-and-pickling-the-within-preconditioner" class="level2">
 <h2 class="anchored" data-anchor-id="caching-and-pickling-the-within-preconditioner">Caching and Pickling the <code>within</code> Preconditioner</h2>
-<p>The <code>within</code> LSMR backend can build a preconditioner from the fixed-effect design before the iterative solve for two or more fixed-effect factors. The default is adaptive: it starts with a cheap diagonal (Jacobi) preconditioner and builds the additive Schwarz preconditioner only when convergence stalls. <code>preconditioner="additive"</code> builds additive Schwarz up front, and <code>preconditioner="diagonal"</code> never escalates. For single fixed effects, PyFixest falls back to closed form demeaning (via the MAP algo, which converges in one iteration) and no preconditioner is computed or applied. For large multi-way FE problems, setting up the preconditioner can be a meaningful fraction of total runtime, so it is worth reusing the preconditioner across solves on the same design.</p>
+<p>The <code>within</code> LSMR backend can build a preconditioner from the fixed-effect design before the iterative solve for two or more fixed-effect factors. The default is adaptive: it starts with a cheap diagonal (Jacobi) preconditioner and builds the additive Schwarz preconditioner only when convergence stalls. <code>preconditioner="additive"</code> builds additive Schwarz up front, and <code>preconditioner="diagonal"</code> never escalates. For single fixed effects, PyFixest falls back to closed form demeaning (via the MAP algo, which converges in one iteration) and no preconditioner is computed or applied. For large multi-way fixed effects problems, setting up the preconditioner can be a meaningful fraction of total runtime, so it is worth reusing the preconditioner across solves on the same design.</p>
 <section id="within-a-session" class="level3">
 <h3 class="anchored" data-anchor-id="within-a-session">Within a session</h3>
 <p>Every fit produced with <code>LsmrDemeaner(backend="within")</code> exposes the preconditioner used during demeaning via the <code>preconditioner</code> attribute:</p>
-<div id="81f6274d" class="cell" data-execution_count="4">
+<div id="7cf6f84a" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>fit <span class="op">=</span> pf.feols(<span class="st">"Y ~ X1 | f1 + f2"</span>, data<span class="op">=</span>df, demeaner<span class="op">=</span>LsmrDemeaner())</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>pre <span class="op">=</span> fit.preconditioner</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="bu">print</span>(pre)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
@@ -445,7 +451,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <p>The <code>preconditioner</code> instance returns the reusable preconditioner, along with metadata such as its configuration (<code>pre.config</code>) and how long it took to build (<code>pre.build_duration_seconds</code>). It is a <code>within.Preconditioner</code>, which <code>pyfixest</code> re-exports as <code>pf.Preconditioner</code>. An adaptive preconditioner that escalated during the solve is returned as the additive Schwarz preconditioner.</p>
 <p>After creating a preconditioner, you can pass that instance back through <code>LsmrDemeaner(preconditioner=...)</code> on a later fit to skip the setup phase:</p>
-<div id="9f26fd0b" class="cell" data-execution_count="5">
+<div id="38bcf3f7" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>fit_reused <span class="op">=</span> pf.feols(</span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="st">"Y ~ X1 | f1 + f2"</span>,</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    data<span class="op">=</span>df,</span>
@@ -454,55 +460,55 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>pf.etable([fit, fit_reused], digits <span class="op">=</span> <span class="dv">6</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="5">
-<div id="gifxvcyuwf" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
+<div id="fbiuudaume" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
 <style>
-#gifxvcyuwf table {
+#fbiuudaume table {
           font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Helvetica Neue', 'Fira Sans', 'Droid Sans', Arial, sans-serif;
           -webkit-font-smoothing: antialiased;
           -moz-osx-font-smoothing: grayscale;
         }
 
-#gifxvcyuwf thead, tbody, tfoot, tr, td, th { border-style: none; }
+#fbiuudaume thead, tbody, tfoot, tr, td, th { border-style: none; }
  tr { background-color: transparent; }
-#gifxvcyuwf p { margin: 0; padding: 0; }
- #gifxvcyuwf .gt_table { display: table; border-collapse: collapse; line-height: normal; margin-left: auto; margin-right: auto; color: #333333; font-size: 16px; font-weight: normal; font-style: normal; background-color: #FFFFFF; width: auto; border-top-style: solid; border-top-width: 2px; border-top-color: #A8A8A8; border-right-style: none; border-right-width: 2px; border-right-color: #D3D3D3; border-bottom-style: hidden; border-bottom-width: 2px; border-bottom-color: #A8A8A8; border-left-style: none; border-left-width: 2px; border-left-color: #D3D3D3; }
- #gifxvcyuwf .gt_caption { padding-top: 4px; padding-bottom: 4px; }
- #gifxvcyuwf .gt_title { color: #333333; font-size: 16px; font-weight: initial; padding-top: 6px; padding-bottom: 6px; padding-left: 5px; padding-right: 5px; border-bottom-color: #FFFFFF; border-bottom-width: 0; }
- #gifxvcyuwf .gt_subtitle { color: #333333; font-size: 85%; font-weight: initial; padding-top: 5px; padding-bottom: 7px; padding-left: 5px; padding-right: 5px; border-top-color: #FFFFFF; border-top-width: 0; }
- #gifxvcyuwf .gt_heading { background-color: #FFFFFF; text-align: center; border-bottom-color: #FFFFFF; border-left-style: none; border-left-width: 1px; border-left-color: #D3D3D3; border-right-style: none; border-right-width: 1px; border-right-color: #D3D3D3; }
- #gifxvcyuwf .gt_bottom_border { border-bottom-style: solid; border-bottom-width: 2px; border-bottom-color: #D3D3D3; }
- #gifxvcyuwf .gt_col_headings { border-top-style: solid; border-top-width: 2px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; border-left-style: none; border-left-width: 1px; border-left-color: #D3D3D3; border-right-style: none; border-right-width: 1px; border-right-color: #D3D3D3; }
- #gifxvcyuwf .gt_col_heading { color: #333333; background-color: #FFFFFF; font-size: 16px; font-weight: normal; text-transform: inherit; border-left-style: none; border-left-width: 0px; border-left-color: white; border-right-style: none; border-right-width: 0px; border-right-color: white; vertical-align: bottom; padding-top: 2px; padding-bottom: 7px; padding-left: 5px; padding-right: 5px; overflow-x: hidden; }
- #gifxvcyuwf .gt_column_spanner_outer { color: #333333; background-color: #FFFFFF; font-size: 16px; font-weight: normal; text-transform: inherit; padding-top: 0; padding-bottom: 0; padding-left: 4px; padding-right: 4px; }
- #gifxvcyuwf .gt_column_spanner_outer:first-child { padding-left: 0; }
- #gifxvcyuwf .gt_column_spanner_outer:last-child { padding-right: 0; }
- #gifxvcyuwf .gt_column_spanner { border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; vertical-align: bottom; padding-top: 2px; padding-bottom: 2px; overflow-x: hidden; display: inline-block; width: 100%; }
- #gifxvcyuwf .gt_spanner_row { border-bottom-style: hidden; }
- #gifxvcyuwf .gt_group_heading { padding-top: 0px; padding-bottom: 0px; padding-left: 5px; padding-right: 5px; color: #333333; background-color: #FFFFFF; font-size: 0px; font-weight: initial; text-transform: inherit; border-top-style: solid; border-top-width: 0.25px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; border-left-style: none; border-left-width: 1px; border-left-color: white; border-right-style: none; border-right-width: 1px; border-right-color: white; vertical-align: middle; text-align: left; }
- #gifxvcyuwf .gt_empty_group_heading { padding: 0.5px; color: #333333; background-color: #FFFFFF; font-size: 0px; font-weight: initial; border-top-style: solid; border-top-width: 0.25px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; vertical-align: middle; }
- #gifxvcyuwf .gt_from_md> :first-child { margin-top: 0; }
- #gifxvcyuwf .gt_from_md> :last-child { margin-bottom: 0; }
- #gifxvcyuwf .gt_row { padding-top: 2px; padding-bottom: 2px; padding-left: 5px; padding-right: 5px; margin: 10px; border-top-style: none; border-top-width: 1px; border-top-color: #D3D3D3; border-left-style: none; border-left-width: 0px; border-left-color: white; border-right-style: none; border-right-width: 0px; border-right-color: white; vertical-align: middle; overflow-x: hidden; }
- #gifxvcyuwf .gt_stub { color: #333333; background-color: #FFFFFF; font-size: 16px; font-weight: initial; text-transform: inherit; border-right-style: hidden; border-right-width: 2px; border-right-color: #D3D3D3; padding-left: 5px; padding-right: 5px; }
- #gifxvcyuwf .gt_stub_row_group { color: #333333; background-color: #FFFFFF; font-size: 100%; font-weight: initial; text-transform: inherit; border-right-style: solid; border-right-width: 2px; border-right-color: #D3D3D3; padding-left: 5px; padding-right: 5px; vertical-align: top; }
- #gifxvcyuwf .gt_row_group_first td { border-top-width: 0.25px; }
- #gifxvcyuwf .gt_row_group_first th { border-top-width: 0.25px; }
- #gifxvcyuwf .gt_striped { color: #333333; background-color: #F4F4F4; }
- #gifxvcyuwf .gt_table_body { border-top-style: solid; border-top-width: 0px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 2px; border-bottom-color: black; }
- #gifxvcyuwf .gt_grand_summary_row { color: #333333; background-color: #FFFFFF; text-transform: inherit; padding-top: 8px; padding-bottom: 8px; padding-left: 5px; padding-right: 5px; }
- #gifxvcyuwf .gt_first_grand_summary_row_bottom { border-top-style: double; border-top-width: 6px; border-top-color: #D3D3D3; }
- #gifxvcyuwf .gt_last_grand_summary_row_top { border-bottom-style: double; border-bottom-width: 6px; border-bottom-color: #D3D3D3; }
- #gifxvcyuwf .gt_sourcenotes { color: #333333; background-color: #FFFFFF; border-bottom-style: none; border-bottom-width: 2px; border-bottom-color: #D3D3D3; border-left-style: none; border-left-width: 2px; border-left-color: #D3D3D3; border-right-style: none; border-right-width: 2px; border-right-color: #D3D3D3; }
- #gifxvcyuwf .gt_sourcenote { font-size: 10px; padding-top: 4px; padding-bottom: 4px; padding-left: 5px; padding-right: 5px; text-align: left; }
- #gifxvcyuwf .gt_left { text-align: left; }
- #gifxvcyuwf .gt_center { text-align: center; }
- #gifxvcyuwf .gt_right { text-align: right; font-variant-numeric: tabular-nums; }
- #gifxvcyuwf .gt_font_normal { font-weight: normal; }
- #gifxvcyuwf .gt_font_bold { font-weight: bold; }
- #gifxvcyuwf .gt_font_italic { font-style: italic; }
- #gifxvcyuwf .gt_super { font-size: 65%; }
- #gifxvcyuwf .gt_footnote_marks { font-size: 75%; vertical-align: 0.4em; position: initial; }
- #gifxvcyuwf .gt_asterisk { font-size: 100%; vertical-align: 0; }
+#fbiuudaume p { margin: 0; padding: 0; }
+ #fbiuudaume .gt_table { display: table; border-collapse: collapse; line-height: normal; margin-left: auto; margin-right: auto; color: #333333; font-size: 16px; font-weight: normal; font-style: normal; background-color: #FFFFFF; width: auto; border-top-style: solid; border-top-width: 2px; border-top-color: #A8A8A8; border-right-style: none; border-right-width: 2px; border-right-color: #D3D3D3; border-bottom-style: hidden; border-bottom-width: 2px; border-bottom-color: #A8A8A8; border-left-style: none; border-left-width: 2px; border-left-color: #D3D3D3; }
+ #fbiuudaume .gt_caption { padding-top: 4px; padding-bottom: 4px; }
+ #fbiuudaume .gt_title { color: #333333; font-size: 16px; font-weight: initial; padding-top: 6px; padding-bottom: 6px; padding-left: 5px; padding-right: 5px; border-bottom-color: #FFFFFF; border-bottom-width: 0; }
+ #fbiuudaume .gt_subtitle { color: #333333; font-size: 85%; font-weight: initial; padding-top: 5px; padding-bottom: 7px; padding-left: 5px; padding-right: 5px; border-top-color: #FFFFFF; border-top-width: 0; }
+ #fbiuudaume .gt_heading { background-color: #FFFFFF; text-align: center; border-bottom-color: #FFFFFF; border-left-style: none; border-left-width: 1px; border-left-color: #D3D3D3; border-right-style: none; border-right-width: 1px; border-right-color: #D3D3D3; }
+ #fbiuudaume .gt_bottom_border { border-bottom-style: solid; border-bottom-width: 2px; border-bottom-color: #D3D3D3; }
+ #fbiuudaume .gt_col_headings { border-top-style: solid; border-top-width: 2px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; border-left-style: none; border-left-width: 1px; border-left-color: #D3D3D3; border-right-style: none; border-right-width: 1px; border-right-color: #D3D3D3; }
+ #fbiuudaume .gt_col_heading { color: #333333; background-color: #FFFFFF; font-size: 16px; font-weight: normal; text-transform: inherit; border-left-style: none; border-left-width: 0px; border-left-color: white; border-right-style: none; border-right-width: 0px; border-right-color: white; vertical-align: bottom; padding-top: 2px; padding-bottom: 7px; padding-left: 5px; padding-right: 5px; overflow-x: hidden; }
+ #fbiuudaume .gt_column_spanner_outer { color: #333333; background-color: #FFFFFF; font-size: 16px; font-weight: normal; text-transform: inherit; padding-top: 0; padding-bottom: 0; padding-left: 4px; padding-right: 4px; }
+ #fbiuudaume .gt_column_spanner_outer:first-child { padding-left: 0; }
+ #fbiuudaume .gt_column_spanner_outer:last-child { padding-right: 0; }
+ #fbiuudaume .gt_column_spanner { border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; vertical-align: bottom; padding-top: 2px; padding-bottom: 2px; overflow-x: hidden; display: inline-block; width: 100%; }
+ #fbiuudaume .gt_spanner_row { border-bottom-style: hidden; }
+ #fbiuudaume .gt_group_heading { padding-top: 0px; padding-bottom: 0px; padding-left: 5px; padding-right: 5px; color: #333333; background-color: #FFFFFF; font-size: 0px; font-weight: initial; text-transform: inherit; border-top-style: solid; border-top-width: 0.25px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; border-left-style: none; border-left-width: 1px; border-left-color: white; border-right-style: none; border-right-width: 1px; border-right-color: white; vertical-align: middle; text-align: left; }
+ #fbiuudaume .gt_empty_group_heading { padding: 0.5px; color: #333333; background-color: #FFFFFF; font-size: 0px; font-weight: initial; border-top-style: solid; border-top-width: 0.25px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; vertical-align: middle; }
+ #fbiuudaume .gt_from_md> :first-child { margin-top: 0; }
+ #fbiuudaume .gt_from_md> :last-child { margin-bottom: 0; }
+ #fbiuudaume .gt_row { padding-top: 2px; padding-bottom: 2px; padding-left: 5px; padding-right: 5px; margin: 10px; border-top-style: none; border-top-width: 1px; border-top-color: #D3D3D3; border-left-style: none; border-left-width: 0px; border-left-color: white; border-right-style: none; border-right-width: 0px; border-right-color: white; vertical-align: middle; overflow-x: hidden; }
+ #fbiuudaume .gt_stub { color: #333333; background-color: #FFFFFF; font-size: 16px; font-weight: initial; text-transform: inherit; border-right-style: hidden; border-right-width: 2px; border-right-color: #D3D3D3; padding-left: 5px; padding-right: 5px; }
+ #fbiuudaume .gt_stub_row_group { color: #333333; background-color: #FFFFFF; font-size: 100%; font-weight: initial; text-transform: inherit; border-right-style: solid; border-right-width: 2px; border-right-color: #D3D3D3; padding-left: 5px; padding-right: 5px; vertical-align: top; }
+ #fbiuudaume .gt_row_group_first td { border-top-width: 0.25px; }
+ #fbiuudaume .gt_row_group_first th { border-top-width: 0.25px; }
+ #fbiuudaume .gt_striped { color: #333333; background-color: #F4F4F4; }
+ #fbiuudaume .gt_table_body { border-top-style: solid; border-top-width: 0px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 2px; border-bottom-color: black; }
+ #fbiuudaume .gt_grand_summary_row { color: #333333; background-color: #FFFFFF; text-transform: inherit; padding-top: 8px; padding-bottom: 8px; padding-left: 5px; padding-right: 5px; }
+ #fbiuudaume .gt_first_grand_summary_row_bottom { border-top-style: double; border-top-width: 6px; border-top-color: #D3D3D3; }
+ #fbiuudaume .gt_last_grand_summary_row_top { border-bottom-style: double; border-bottom-width: 6px; border-bottom-color: #D3D3D3; }
+ #fbiuudaume .gt_sourcenotes { color: #333333; background-color: #FFFFFF; border-bottom-style: none; border-bottom-width: 2px; border-bottom-color: #D3D3D3; border-left-style: none; border-left-width: 2px; border-left-color: #D3D3D3; border-right-style: none; border-right-width: 2px; border-right-color: #D3D3D3; }
+ #fbiuudaume .gt_sourcenote { font-size: 10px; padding-top: 4px; padding-bottom: 4px; padding-left: 5px; padding-right: 5px; text-align: left; }
+ #fbiuudaume .gt_left { text-align: left; }
+ #fbiuudaume .gt_center { text-align: center; }
+ #fbiuudaume .gt_right { text-align: right; font-variant-numeric: tabular-nums; }
+ #fbiuudaume .gt_font_normal { font-weight: normal; }
+ #fbiuudaume .gt_font_bold { font-weight: bold; }
+ #fbiuudaume .gt_font_italic { font-style: italic; }
+ #fbiuudaume .gt_super { font-size: 65%; }
+ #fbiuudaume .gt_footnote_marks { font-size: 75%; vertical-align: 0.4em; position: initial; }
+ #fbiuudaume .gt_asterisk { font-size: 100%; vertical-align: 0; }
  
 </style>
 
@@ -571,15 +577,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 </div>
 </div>
-<p>When you use multiple-estimation syntax, <code>FixestMulti</code> shares compatible <code>within</code> preconditioners across sibling models that are fit on the same sample with identical fixed-effect structure. This happens automatically; you only need to use <code>LsmrDemeaner(backend="within")</code> or a <code>within</code> preconditioner option such as <code>preconditioner="diagonal"</code>.</p>
-<p>For GLMs that rely on iterated weighted least squares (IWLS, in <code>fepois</code> and <code>feglm</code>), the first solve builds a preconditioner or uses the supplied prebuilt handle. Subsequent solves reuse it while projecting with their current working weights. Demeaned columns are recomputed each time because the weights change. The preconditioner can become less effective as the weights move, increasing the number of LSMR iterations, but reuse avoids paying its construction cost on every IWLS iteration. The current weights still determine the target projection.</p>
+<p>When you use multiple estimation, <code>FixestMulti</code> shares compatible <code>within</code> preconditioners across sibling models that are fit on the same sample with identical fixed-effect structure. This happens automatically; you only need to use <code>LsmrDemeaner(backend="within")</code> or a <code>within</code> preconditioner option such as <code>preconditioner="diagonal"</code>.</p>
+<p>For GLMs that rely on iteratively reweighted least squares (IWLS, in <code>fepois</code> and <code>feglm</code>), the first solve builds a preconditioner or uses the supplied prebuilt handle. Subsequent solves reuse it while projecting with their current working weights. Demeaned columns are recomputed each time because the weights change. The preconditioner can become less effective as the weights move, increasing the number of LSMR iterations, but reuse avoids paying its construction cost on every IWLS iteration. The current weights still determine the target projection.</p>
 <p>If an adaptive solve escalates to additive Schwarz, the cache retains the additive replacement, including when the original request was a prebuilt adaptive handle. Later iterations and compatible sibling models reuse it without repeating escalation and construction.</p>
 <p>As for OLS/IV, each GLM’s <code>fit.preconditioner</code> exposes the shared cache entry for its retained sample: the initial handle or its additive replacement. It can be inspected, serialized, or explicitly reused on the same fixed-effect design.</p>
 </section>
 <section id="across-sessions" class="level3">
 <h3 class="anchored" data-anchor-id="across-sessions">Across sessions</h3>
 <p><code>Preconditioner</code> instances are pickleable, so the setup phase can be amortised across Python sessions:</p>
-<div id="d6999f88" class="cell" data-execution_count="6">
+<div id="1fc4f664" class="cell" data-execution_count="6">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pickle</span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> tempfile, os</span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -601,55 +607,55 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb7-19"><a href="#cb7-19" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb7-20"><a href="#cb7-20" aria-hidden="true" tabindex="-1"></a>pf.etable([fit, fit2], digits <span class="op">=</span> <span class="dv">6</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="6">
-<div id="vgswhvanxg" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
+<div id="pnqljzzlit" style="padding-left:0px;padding-right:0px;padding-top:10px;padding-bottom:10px;overflow-x:auto;overflow-y:auto;width:auto;height:auto;">
 <style>
-#vgswhvanxg table {
+#pnqljzzlit table {
           font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Helvetica Neue', 'Fira Sans', 'Droid Sans', Arial, sans-serif;
           -webkit-font-smoothing: antialiased;
           -moz-osx-font-smoothing: grayscale;
         }
 
-#vgswhvanxg thead, tbody, tfoot, tr, td, th { border-style: none; }
+#pnqljzzlit thead, tbody, tfoot, tr, td, th { border-style: none; }
  tr { background-color: transparent; }
-#vgswhvanxg p { margin: 0; padding: 0; }
- #vgswhvanxg .gt_table { display: table; border-collapse: collapse; line-height: normal; margin-left: auto; margin-right: auto; color: #333333; font-size: 16px; font-weight: normal; font-style: normal; background-color: #FFFFFF; width: auto; border-top-style: solid; border-top-width: 2px; border-top-color: #A8A8A8; border-right-style: none; border-right-width: 2px; border-right-color: #D3D3D3; border-bottom-style: hidden; border-bottom-width: 2px; border-bottom-color: #A8A8A8; border-left-style: none; border-left-width: 2px; border-left-color: #D3D3D3; }
- #vgswhvanxg .gt_caption { padding-top: 4px; padding-bottom: 4px; }
- #vgswhvanxg .gt_title { color: #333333; font-size: 16px; font-weight: initial; padding-top: 6px; padding-bottom: 6px; padding-left: 5px; padding-right: 5px; border-bottom-color: #FFFFFF; border-bottom-width: 0; }
- #vgswhvanxg .gt_subtitle { color: #333333; font-size: 85%; font-weight: initial; padding-top: 5px; padding-bottom: 7px; padding-left: 5px; padding-right: 5px; border-top-color: #FFFFFF; border-top-width: 0; }
- #vgswhvanxg .gt_heading { background-color: #FFFFFF; text-align: center; border-bottom-color: #FFFFFF; border-left-style: none; border-left-width: 1px; border-left-color: #D3D3D3; border-right-style: none; border-right-width: 1px; border-right-color: #D3D3D3; }
- #vgswhvanxg .gt_bottom_border { border-bottom-style: solid; border-bottom-width: 2px; border-bottom-color: #D3D3D3; }
- #vgswhvanxg .gt_col_headings { border-top-style: solid; border-top-width: 2px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; border-left-style: none; border-left-width: 1px; border-left-color: #D3D3D3; border-right-style: none; border-right-width: 1px; border-right-color: #D3D3D3; }
- #vgswhvanxg .gt_col_heading { color: #333333; background-color: #FFFFFF; font-size: 16px; font-weight: normal; text-transform: inherit; border-left-style: none; border-left-width: 0px; border-left-color: white; border-right-style: none; border-right-width: 0px; border-right-color: white; vertical-align: bottom; padding-top: 2px; padding-bottom: 7px; padding-left: 5px; padding-right: 5px; overflow-x: hidden; }
- #vgswhvanxg .gt_column_spanner_outer { color: #333333; background-color: #FFFFFF; font-size: 16px; font-weight: normal; text-transform: inherit; padding-top: 0; padding-bottom: 0; padding-left: 4px; padding-right: 4px; }
- #vgswhvanxg .gt_column_spanner_outer:first-child { padding-left: 0; }
- #vgswhvanxg .gt_column_spanner_outer:last-child { padding-right: 0; }
- #vgswhvanxg .gt_column_spanner { border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; vertical-align: bottom; padding-top: 2px; padding-bottom: 2px; overflow-x: hidden; display: inline-block; width: 100%; }
- #vgswhvanxg .gt_spanner_row { border-bottom-style: hidden; }
- #vgswhvanxg .gt_group_heading { padding-top: 0px; padding-bottom: 0px; padding-left: 5px; padding-right: 5px; color: #333333; background-color: #FFFFFF; font-size: 0px; font-weight: initial; text-transform: inherit; border-top-style: solid; border-top-width: 0.25px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; border-left-style: none; border-left-width: 1px; border-left-color: white; border-right-style: none; border-right-width: 1px; border-right-color: white; vertical-align: middle; text-align: left; }
- #vgswhvanxg .gt_empty_group_heading { padding: 0.5px; color: #333333; background-color: #FFFFFF; font-size: 0px; font-weight: initial; border-top-style: solid; border-top-width: 0.25px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; vertical-align: middle; }
- #vgswhvanxg .gt_from_md> :first-child { margin-top: 0; }
- #vgswhvanxg .gt_from_md> :last-child { margin-bottom: 0; }
- #vgswhvanxg .gt_row { padding-top: 2px; padding-bottom: 2px; padding-left: 5px; padding-right: 5px; margin: 10px; border-top-style: none; border-top-width: 1px; border-top-color: #D3D3D3; border-left-style: none; border-left-width: 0px; border-left-color: white; border-right-style: none; border-right-width: 0px; border-right-color: white; vertical-align: middle; overflow-x: hidden; }
- #vgswhvanxg .gt_stub { color: #333333; background-color: #FFFFFF; font-size: 16px; font-weight: initial; text-transform: inherit; border-right-style: hidden; border-right-width: 2px; border-right-color: #D3D3D3; padding-left: 5px; padding-right: 5px; }
- #vgswhvanxg .gt_stub_row_group { color: #333333; background-color: #FFFFFF; font-size: 100%; font-weight: initial; text-transform: inherit; border-right-style: solid; border-right-width: 2px; border-right-color: #D3D3D3; padding-left: 5px; padding-right: 5px; vertical-align: top; }
- #vgswhvanxg .gt_row_group_first td { border-top-width: 0.25px; }
- #vgswhvanxg .gt_row_group_first th { border-top-width: 0.25px; }
- #vgswhvanxg .gt_striped { color: #333333; background-color: #F4F4F4; }
- #vgswhvanxg .gt_table_body { border-top-style: solid; border-top-width: 0px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 2px; border-bottom-color: black; }
- #vgswhvanxg .gt_grand_summary_row { color: #333333; background-color: #FFFFFF; text-transform: inherit; padding-top: 8px; padding-bottom: 8px; padding-left: 5px; padding-right: 5px; }
- #vgswhvanxg .gt_first_grand_summary_row_bottom { border-top-style: double; border-top-width: 6px; border-top-color: #D3D3D3; }
- #vgswhvanxg .gt_last_grand_summary_row_top { border-bottom-style: double; border-bottom-width: 6px; border-bottom-color: #D3D3D3; }
- #vgswhvanxg .gt_sourcenotes { color: #333333; background-color: #FFFFFF; border-bottom-style: none; border-bottom-width: 2px; border-bottom-color: #D3D3D3; border-left-style: none; border-left-width: 2px; border-left-color: #D3D3D3; border-right-style: none; border-right-width: 2px; border-right-color: #D3D3D3; }
- #vgswhvanxg .gt_sourcenote { font-size: 10px; padding-top: 4px; padding-bottom: 4px; padding-left: 5px; padding-right: 5px; text-align: left; }
- #vgswhvanxg .gt_left { text-align: left; }
- #vgswhvanxg .gt_center { text-align: center; }
- #vgswhvanxg .gt_right { text-align: right; font-variant-numeric: tabular-nums; }
- #vgswhvanxg .gt_font_normal { font-weight: normal; }
- #vgswhvanxg .gt_font_bold { font-weight: bold; }
- #vgswhvanxg .gt_font_italic { font-style: italic; }
- #vgswhvanxg .gt_super { font-size: 65%; }
- #vgswhvanxg .gt_footnote_marks { font-size: 75%; vertical-align: 0.4em; position: initial; }
- #vgswhvanxg .gt_asterisk { font-size: 100%; vertical-align: 0; }
+#pnqljzzlit p { margin: 0; padding: 0; }
+ #pnqljzzlit .gt_table { display: table; border-collapse: collapse; line-height: normal; margin-left: auto; margin-right: auto; color: #333333; font-size: 16px; font-weight: normal; font-style: normal; background-color: #FFFFFF; width: auto; border-top-style: solid; border-top-width: 2px; border-top-color: #A8A8A8; border-right-style: none; border-right-width: 2px; border-right-color: #D3D3D3; border-bottom-style: hidden; border-bottom-width: 2px; border-bottom-color: #A8A8A8; border-left-style: none; border-left-width: 2px; border-left-color: #D3D3D3; }
+ #pnqljzzlit .gt_caption { padding-top: 4px; padding-bottom: 4px; }
+ #pnqljzzlit .gt_title { color: #333333; font-size: 16px; font-weight: initial; padding-top: 6px; padding-bottom: 6px; padding-left: 5px; padding-right: 5px; border-bottom-color: #FFFFFF; border-bottom-width: 0; }
+ #pnqljzzlit .gt_subtitle { color: #333333; font-size: 85%; font-weight: initial; padding-top: 5px; padding-bottom: 7px; padding-left: 5px; padding-right: 5px; border-top-color: #FFFFFF; border-top-width: 0; }
+ #pnqljzzlit .gt_heading { background-color: #FFFFFF; text-align: center; border-bottom-color: #FFFFFF; border-left-style: none; border-left-width: 1px; border-left-color: #D3D3D3; border-right-style: none; border-right-width: 1px; border-right-color: #D3D3D3; }
+ #pnqljzzlit .gt_bottom_border { border-bottom-style: solid; border-bottom-width: 2px; border-bottom-color: #D3D3D3; }
+ #pnqljzzlit .gt_col_headings { border-top-style: solid; border-top-width: 2px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; border-left-style: none; border-left-width: 1px; border-left-color: #D3D3D3; border-right-style: none; border-right-width: 1px; border-right-color: #D3D3D3; }
+ #pnqljzzlit .gt_col_heading { color: #333333; background-color: #FFFFFF; font-size: 16px; font-weight: normal; text-transform: inherit; border-left-style: none; border-left-width: 0px; border-left-color: white; border-right-style: none; border-right-width: 0px; border-right-color: white; vertical-align: bottom; padding-top: 2px; padding-bottom: 7px; padding-left: 5px; padding-right: 5px; overflow-x: hidden; }
+ #pnqljzzlit .gt_column_spanner_outer { color: #333333; background-color: #FFFFFF; font-size: 16px; font-weight: normal; text-transform: inherit; padding-top: 0; padding-bottom: 0; padding-left: 4px; padding-right: 4px; }
+ #pnqljzzlit .gt_column_spanner_outer:first-child { padding-left: 0; }
+ #pnqljzzlit .gt_column_spanner_outer:last-child { padding-right: 0; }
+ #pnqljzzlit .gt_column_spanner { border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; vertical-align: bottom; padding-top: 2px; padding-bottom: 2px; overflow-x: hidden; display: inline-block; width: 100%; }
+ #pnqljzzlit .gt_spanner_row { border-bottom-style: hidden; }
+ #pnqljzzlit .gt_group_heading { padding-top: 0px; padding-bottom: 0px; padding-left: 5px; padding-right: 5px; color: #333333; background-color: #FFFFFF; font-size: 0px; font-weight: initial; text-transform: inherit; border-top-style: solid; border-top-width: 0.25px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; border-left-style: none; border-left-width: 1px; border-left-color: white; border-right-style: none; border-right-width: 1px; border-right-color: white; vertical-align: middle; text-align: left; }
+ #pnqljzzlit .gt_empty_group_heading { padding: 0.5px; color: #333333; background-color: #FFFFFF; font-size: 0px; font-weight: initial; border-top-style: solid; border-top-width: 0.25px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 0.25px; border-bottom-color: black; vertical-align: middle; }
+ #pnqljzzlit .gt_from_md> :first-child { margin-top: 0; }
+ #pnqljzzlit .gt_from_md> :last-child { margin-bottom: 0; }
+ #pnqljzzlit .gt_row { padding-top: 2px; padding-bottom: 2px; padding-left: 5px; padding-right: 5px; margin: 10px; border-top-style: none; border-top-width: 1px; border-top-color: #D3D3D3; border-left-style: none; border-left-width: 0px; border-left-color: white; border-right-style: none; border-right-width: 0px; border-right-color: white; vertical-align: middle; overflow-x: hidden; }
+ #pnqljzzlit .gt_stub { color: #333333; background-color: #FFFFFF; font-size: 16px; font-weight: initial; text-transform: inherit; border-right-style: hidden; border-right-width: 2px; border-right-color: #D3D3D3; padding-left: 5px; padding-right: 5px; }
+ #pnqljzzlit .gt_stub_row_group { color: #333333; background-color: #FFFFFF; font-size: 100%; font-weight: initial; text-transform: inherit; border-right-style: solid; border-right-width: 2px; border-right-color: #D3D3D3; padding-left: 5px; padding-right: 5px; vertical-align: top; }
+ #pnqljzzlit .gt_row_group_first td { border-top-width: 0.25px; }
+ #pnqljzzlit .gt_row_group_first th { border-top-width: 0.25px; }
+ #pnqljzzlit .gt_striped { color: #333333; background-color: #F4F4F4; }
+ #pnqljzzlit .gt_table_body { border-top-style: solid; border-top-width: 0px; border-top-color: black; border-bottom-style: solid; border-bottom-width: 2px; border-bottom-color: black; }
+ #pnqljzzlit .gt_grand_summary_row { color: #333333; background-color: #FFFFFF; text-transform: inherit; padding-top: 8px; padding-bottom: 8px; padding-left: 5px; padding-right: 5px; }
+ #pnqljzzlit .gt_first_grand_summary_row_bottom { border-top-style: double; border-top-width: 6px; border-top-color: #D3D3D3; }
+ #pnqljzzlit .gt_last_grand_summary_row_top { border-bottom-style: double; border-bottom-width: 6px; border-bottom-color: #D3D3D3; }
+ #pnqljzzlit .gt_sourcenotes { color: #333333; background-color: #FFFFFF; border-bottom-style: none; border-bottom-width: 2px; border-bottom-color: #D3D3D3; border-left-style: none; border-left-width: 2px; border-left-color: #D3D3D3; border-right-style: none; border-right-width: 2px; border-right-color: #D3D3D3; }
+ #pnqljzzlit .gt_sourcenote { font-size: 10px; padding-top: 4px; padding-bottom: 4px; padding-left: 5px; padding-right: 5px; text-align: left; }
+ #pnqljzzlit .gt_left { text-align: left; }
+ #pnqljzzlit .gt_center { text-align: center; }
+ #pnqljzzlit .gt_right { text-align: right; font-variant-numeric: tabular-nums; }
+ #pnqljzzlit .gt_font_normal { font-weight: normal; }
+ #pnqljzzlit .gt_font_bold { font-weight: bold; }
+ #pnqljzzlit .gt_font_italic { font-style: italic; }
+ #pnqljzzlit .gt_super { font-size: 65%; }
+ #pnqljzzlit .gt_footnote_marks { font-size: 75%; vertical-align: 0.4em; position: initial; }
+ #pnqljzzlit .gt_asterisk { font-size: 100%; vertical-align: 0; }
  
 </style>
 
@@ -728,7 +734,7 @@ Warning
 </div>
 </div>
 <div class="callout-body-container callout-body">
-<p><code>Preconditioner</code> instances are tied to specific fixed effect structures. <code>within</code> validates that the preconditioner’s DOF count matches the new design; a dimension mismatch raises <code>ValueError</code>. It does <em>not</em> check whether the FE <em>structure</em> matches when the dimensions happen to coincide; reusing on a different-but-same-size FE design will still run but may converge more slowly or fail to converge. It is the user’s responsibility to ensure that the preconditioner is reused on the same FE structure.</p>
+<p><code>Preconditioner</code> instances are tied to specific fixed effect structures. <code>within</code> validates that the preconditioner’s DOF count matches the new design; a dimension mismatch raises <code>ValueError</code>. It does <em>not</em> check whether the fixed effect <em>structure</em> matches when the dimensions happen to coincide; reusing on a different-but-same-size fixed effect design will still run but may converge more slowly or fail to converge. It is the user’s responsibility to ensure that the preconditioner is reused on the same fixed effect structure.</p>
 </div>
 </div>
 
@@ -1139,8 +1145,8 @@ Warning
   </script>
 <nav class="page-navigation">
   <div class="nav-page nav-page-previous">
-      <a href="../how-to/index.html" class="pagination-link" aria-label="All Guides">
-        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">All Guides</span>
+      <a href="../how-to/estimation-examples.html" class="pagination-link" aria-label="Estimation &amp; Post-Estimation Examples">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Estimation &amp; Post-Estimation Examples</span>
       </a>          
   </div>
   <div class="nav-page nav-page-next">

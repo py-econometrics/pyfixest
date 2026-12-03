@@ -1,7 +1,10 @@
 # QuantregEstimationOptions
 
+Import with `from pyfixest.estimation.state import QuantregEstimationOptions`.
+
 ``` python
 QuantregEstimationOptions(
+    *,
     ssc,
     drop_singletons,
     drop_intercept,
@@ -25,19 +28,9 @@ QuantregEstimationOptions(
 
 Estimation options of a quantile-regression fit.
 
-Published as `fit.options` by `quantreg()` fits.
+Stored as `fit.options` on `quantreg()` fits, inheriting all fields from `EstimationOptions`.
 
-## Parameters
-
-| Name | Type | Description | Default |
-|----|----|----|----|
-| quantile | float | The quantile of the conditional distribution that was fitted. | *required* |
-| method | ('fn', 'pfn') | Frisch-Newton interior point solver, with or without preprocessing. | `"fn"` |
-| quantile_tol | float | Convergence tolerance of the interior point solver. | *required* |
-| quantile_maxiter | int or None | Maximum number of solver iterations; `None` defers to the solver’s sample-size-dependent default. | *required* |
-| seed | int or None | Seed of the subsampling draws of the `"pfn"` method. | *required* |
-
-## Examples
+## Quick example
 
 ``` python
 import pyfixest as pf
@@ -47,3 +40,17 @@ fit.options.quantile, fit.options.method
 ```
 
     (0.25, 'fn')
+
+## Parameters
+
+| Name | Type | Description | Default |
+|----|----|----|----|
+| quantile | float | The quantile of the conditional distribution that was fitted. | *required* |
+| method | str | `"fn"` for Frisch-Newton, or `"pfn"` for its preprocessed variant. | *required* |
+| quantile_tol | float | Convergence tolerance of the interior point solver. | *required* |
+| quantile_maxiter | int or None | Maximum number of solver iterations; `None` defers to the solver’s sample-size-dependent default. | *required* |
+| seed | int or None | Seed of the subsampling draws of the `"pfn"` method. | *required* |
+
+## See Also
+
+[EstimationOptions](../reference/estimation.state.EstimationOptions.llms.md).

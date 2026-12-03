@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="Every vcov option and the models that support it, small-sample corrections, the wild bootstrap, randomization inference and multiple testing.">
+
+<title>Inference reference – PyFixest</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../">
+<link href="../figures/pyfixest-logo.png" rel="icon" type="image/png">
+<script src="../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../site_libs/quarto-html/popper.min.js"></script>
+<script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-4a0610749eeff5ab924a4729b5181608.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../site_libs/bootstrap/bootstrap-77229d6cf674c6a6bc24b822007b3e61.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<!-- Cloudflare Web Analytics --><script defer="" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon="{&quot;token&quot;: &quot;bfa3a9287252444c8aa02b664fea7f09&quot;}"></script><!-- End Cloudflare Web Analytics -->
+
+
+</head>
+
+<body class="nav-fixed quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../index.html">
+    <span class="navbar-title">PyFixest</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../getting-started.html"> 
+<span class="menu-text">Getting Started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../tutorials/index.html"> 
+<span class="menu-text">Tutorials</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../how-to/index.html"> 
+<span class="menu-text">Guides</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../reference/index.html"> 
+<span class="menu-text">Function Reference</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-more" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">More</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-more">    
+        <li class="dropdown-header">Explanation</li>
+        <li>
+    <a class="dropdown-item" href="../explanation/difficult-fixed-effects.html">
+ <span class="dropdown-text">When Are Fixed Effects Problems Difficult?</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../explanation/ssc.html">
+ <span class="dropdown-text">On Small Sample Corrections</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../explanation/compare-fixest-pyfixest.html">
+ <span class="dropdown-text">Does PyFixest Match fixest?</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../explanation/blog-posts.html">
+ <span class="dropdown-text">Case Studies &amp; Blog Posts</span></a>
+  </li>  
+        <li><hr class="dropdown-divider"></li>
+        <li>
+    <a class="dropdown-item" href="../textbook-replications/index.html">
+ <span class="dropdown-text">Textbook Replications</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../changelog.html">
+ <span class="dropdown-text">Changelog</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../contributing.html">
+ <span class="dropdown-text">Contributing</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../acknowledgements.html">
+ <span class="dropdown-text">Acknowledgements</span></a>
+  </li>  
+        <li><hr class="dropdown-divider"></li>
+        <li>
+    <a class="dropdown-item" href="../skills.html">
+ <span class="dropdown-text">Agent Skill</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../llms.txt">
+ <span class="dropdown-text">llms.txt</span></a>
+  </li>  
+    </ul>
+  </li>
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/py-econometrics/pyfixest/"> <i class="bi bi-github" role="img" aria-label="PyFixest on GitHub">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#inference-reference" id="toc-inference-reference" class="nav-link active" data-scroll-target="#inference-reference">Inference reference</a>
+  <ul class="collapse">
+  <li><a href="#vcov-values" id="toc-vcov-values" class="nav-link" data-scroll-target="#vcov-values"><code>vcov</code> values</a></li>
+  <li><a href="#clustering-rules" id="toc-clustering-rules" class="nav-link" data-scroll-target="#clustering-rules">Clustering rules</a></li>
+  <li><a href="#hac-newey-west-and-driscoll-kraay" id="toc-hac-newey-west-and-driscoll-kraay" class="nav-link" data-scroll-target="#hac-newey-west-and-driscoll-kraay">HAC: Newey-West and Driscoll-Kraay</a></li>
+  <li><a href="#small-sample-corrections-pf.ssc" id="toc-small-sample-corrections-pf.ssc" class="nav-link" data-scroll-target="#small-sample-corrections-pf.ssc">Small-sample corrections: <code>pf.ssc()</code></a></li>
+  <li><a href="#changing-inference-after-fitting" id="toc-changing-inference-after-fitting" class="nav-link" data-scroll-target="#changing-inference-after-fitting">Changing inference after fitting</a></li>
+  <li><a href="#confidence-intervals-and-wald-tests" id="toc-confidence-intervals-and-wald-tests" class="nav-link" data-scroll-target="#confidence-intervals-and-wald-tests">Confidence intervals and Wald tests</a></li>
+  <li><a href="#wild-cluster-bootstrap" id="toc-wild-cluster-bootstrap" class="nav-link" data-scroll-target="#wild-cluster-bootstrap">Wild cluster bootstrap</a></li>
+  <li><a href="#randomization-inference-and-causal-cluster-variance" id="toc-randomization-inference-and-causal-cluster-variance" class="nav-link" data-scroll-target="#randomization-inference-and-causal-cluster-variance">Randomization inference and causal cluster variance</a></li>
+  <li><a href="#multiple-testing-adjustments" id="toc-multiple-testing-adjustments" class="nav-link" data-scroll-target="#multiple-testing-adjustments">Multiple-testing adjustments</a></li>
+  </ul></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content"><header id="title-block-header" class="quarto-title-block"></header>
+
+
+
+
+<!-- The agent skill ships this file inside the package; edit it there. -->
+<section id="inference-reference" class="level1">
+<h1>Inference reference</h1>
+<p>Standard errors, small-sample corrections, and resampling and multiple-testing procedures. Every example runs as written; later blocks reuse earlier names. API reference: https://pyfixest.org/reference/index.html; small-sample details: https://pyfixest.org/explanation/ssc.html</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyfixest <span class="im">as</span> pf</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>data <span class="op">=</span> pf.get_data()</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>fit <span class="op">=</span> pf.feols(<span class="st">"Y ~ X1 + X2 | f1"</span>, data, vcov<span class="op">=</span>{<span class="st">"CRV1"</span>: <span class="st">"f1"</span>})</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="vcov-values" class="level2">
+<h2 class="anchored" data-anchor-id="vcov-values"><code>vcov</code> values</h2>
+<p>The default is <code>vcov="iid"</code> for <code>feols</code>, <code>fepois</code> and <code>feglm</code>, with or without fixed effects, and <code>"nid"</code> for <code>quantreg</code>. There are no <code>cluster=</code> or <code>se=</code> arguments.</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th><code>vcov=</code></th>
+<th>Variance estimator</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>"iid"</code></td>
+<td>homoskedastic</td>
+</tr>
+<tr class="even">
+<td><code>"hetero"</code> or <code>"HC1"</code></td>
+<td>heteroskedasticity-robust (same estimator)</td>
+</tr>
+<tr class="odd">
+<td><code>"HC2"</code>, <code>"HC3"</code></td>
+<td>leverage-adjusted robust</td>
+</tr>
+<tr class="even">
+<td><code>{"CRV1": "f1"}</code></td>
+<td>cluster-robust by column <code>f1</code></td>
+</tr>
+<tr class="odd">
+<td><code>{"CRV1": "f1 + f2"}</code></td>
+<td>multiway clustering; any number of columns joined by <code>+</code></td>
+</tr>
+<tr class="even">
+<td><code>{"CRV3": "f1"}</code></td>
+<td>leave-one-cluster-out jackknife (refits the model per cluster)</td>
+</tr>
+<tr class="odd">
+<td><code>"NW"</code></td>
+<td>Newey-West HAC; needs <code>vcov_kwargs</code></td>
+</tr>
+<tr class="even">
+<td><code>"DK"</code></td>
+<td>Driscoll-Kraay HAC; needs <code>vcov_kwargs</code></td>
+</tr>
+<tr class="odd">
+<td><code>"nid"</code></td>
+<td><code>quantreg</code> only: Hendricks-Koenker sandwich</td>
+</tr>
+</tbody>
+</table>
+<p>Which model supports which (unsupported calls raise <code>VcovTypeNotSupportedError</code> or <code>NotImplementedError</code>):</p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+<col style="width: 16%">
+</colgroup>
+<thead>
+<tr class="header">
+<th></th>
+<th><code>feols</code></th>
+<th><code>feols</code> IV</th>
+<th><code>fepois</code></th>
+<th><code>feglm</code></th>
+<th><code>quantreg</code></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>iid</code>, <code>hetero</code>, <code>HC1</code></td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr class="even">
+<td><code>HC2</code>, <code>HC3</code></td>
+<td>no fixed effects</td>
+<td>no</td>
+<td>no fixed effects</td>
+<td>no fixed effects</td>
+<td>same as <code>hetero</code></td>
+</tr>
+<tr class="odd">
+<td><code>CRV1</code>, one cluster</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr class="even">
+<td><code>CRV1</code>, multiway</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr class="odd">
+<td><code>CRV3</code></td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td><code>family="poisson"</code> only</td>
+<td>no</td>
+</tr>
+<tr class="even">
+<td><code>NW</code>, <code>DK</code></td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+</tr>
+</tbody>
+</table>
+<p>Varying-slope models (<code>| f1[X2]</code>) support neither <code>CRV3</code> nor HAC. To check a fitted model, read <code>fit.capabilities.crv3_inference</code>, <code>.hac_inference</code> and <code>.multiway_clustering</code>.</p>
+</section>
+<section id="clustering-rules" class="level2">
+<h2 class="anchored" data-anchor-id="clustering-rules">Clustering rules</h2>
+<ul>
+<li>Pass a string: <code>{"CRV1": "f1 + f2"}</code>. A list, <code>"twoway"</code>, <code>"~f1"</code> and <code>"cluster"</code> are rejected.</li>
+<li>The cluster column must have no missing values in the estimation sample (<code>NanInClusterVarError</code>); drop those rows before fitting.</li>
+<li>To cluster on an interaction, add it as a column and cluster on that:</li>
+</ul>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>data[<span class="st">"f1_f2"</span>] <span class="op">=</span> data[<span class="st">"f1"</span>].astype(<span class="bu">str</span>) <span class="op">+</span> <span class="st">"_"</span> <span class="op">+</span> data[<span class="st">"f2"</span>].astype(<span class="bu">str</span>)</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>pf.feols(<span class="st">"Y ~ X1"</span>, data.dropna(subset<span class="op">=</span>[<span class="st">"f1"</span>]), vcov<span class="op">=</span>{<span class="st">"CRV1"</span>: <span class="st">"f1_f2"</span>})</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="hac-newey-west-and-driscoll-kraay" class="level2">
+<h2 class="anchored" data-anchor-id="hac-newey-west-and-driscoll-kraay">HAC: Newey-West and Driscoll-Kraay</h2>
+<p><code>vcov_kwargs</code> accepts exactly the keys <code>time_id</code>, <code>panel_id</code> and <code>lag</code>. Consecutive time values are treated as one period apart.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>panel <span class="op">=</span> pf.get_worker_panel()  <span class="co"># worker_id, firm_id, year, log_wage, tenure, ...</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>hac <span class="op">=</span> {<span class="st">"time_id"</span>: <span class="st">"year"</span>, <span class="st">"panel_id"</span>: <span class="st">"worker_id"</span>, <span class="st">"lag"</span>: <span class="dv">2</span>}</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>pf.feols(<span class="st">"log_wage ~ tenure | worker_id"</span>, panel, vcov<span class="op">=</span><span class="st">"NW"</span>, vcov_kwargs<span class="op">=</span>hac)</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>pf.feols(<span class="st">"log_wage ~ tenure | worker_id"</span>, panel, vcov<span class="op">=</span><span class="st">"DK"</span>, vcov_kwargs<span class="op">=</span>hac)</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>series <span class="op">=</span> panel.groupby(<span class="st">"year"</span>, as_index<span class="op">=</span><span class="va">False</span>)[[<span class="st">"log_wage"</span>, <span class="st">"tenure"</span>]].mean()</span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>pf.feols(<span class="st">"log_wage ~ tenure"</span>, series, vcov<span class="op">=</span><span class="st">"NW"</span>, vcov_kwargs<span class="op">=</span>{<span class="st">"time_id"</span>: <span class="st">"year"</span>, <span class="st">"lag"</span>: <span class="dv">1</span>})</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<ul>
+<li>Panel NW and DK need <code>time_id</code> and <code>panel_id</code>; without <code>lag</code> they use <code>floor(T ** 0.25)</code> lags, with <code>T</code> the number of distinct periods.</li>
+<li>Time-series NW (no <code>panel_id</code>) needs <code>lag</code> and unique time values.</li>
+</ul>
+</section>
+<section id="small-sample-corrections-pf.ssc" class="level2">
+<h2 class="anchored" data-anchor-id="small-sample-corrections-pf.ssc">Small-sample corrections: <code>pf.ssc()</code></h2>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>pf.ssc()  <span class="co"># Ssc(k_adj=True, k_fixef='nonnested', G_adj=True, G_df='min')</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>pf.feols(<span class="st">"Y ~ X1 | f1"</span>, data, vcov<span class="op">=</span>{<span class="st">"CRV1"</span>: <span class="st">"f1"</span>}, ssc<span class="op">=</span>pf.ssc(k_adj<span class="op">=</span><span class="va">False</span>, G_adj<span class="op">=</span><span class="va">False</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 33%">
+<col style="width: 33%">
+<col style="width: 33%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Argument</th>
+<th>Values</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>k_adj</code></td>
+<td><code>True</code>, <code>False</code></td>
+<td>multiply by <code>(N - 1) / (N - k)</code></td>
+</tr>
+<tr class="even">
+<td><code>k_fixef</code></td>
+<td><code>"nonnested"</code>, <code>"full"</code>, <code>"none"</code></td>
+<td>how fixed effects count in <code>k</code>; <code>"nonnested"</code> skips effects nested in a cluster</td>
+</tr>
+<tr class="odd">
+<td><code>G_adj</code></td>
+<td><code>True</code>, <code>False</code></td>
+<td>multiply cluster-robust estimates by <code>G / (G - 1)</code></td>
+</tr>
+<tr class="even">
+<td><code>G_df</code></td>
+<td><code>"min"</code>, <code>"conventional"</code></td>
+<td>multiway: one <code>G</code> (the smallest) or each dimension’s own <code>G</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><code>ssc=</code> is set when fitting; <code>fit.vcov(...)</code> keeps the fit’s <code>ssc</code>. Refit to change it.</li>
+<li>A dict such as <code>{"k_adj": False}</code> also works. The old names <code>adj</code>, <code>fixef_k</code>, <code>cluster_adj</code> and <code>cluster_df</code> emit a <code>PyfixestDeprecationWarning</code>.</li>
+<li><code>feols</code> p-values use a t distribution with <code>N - k</code> degrees of freedom, or <code>G - 1</code> when clustered (the smallest <code>G</code> for multiway clustering). GLMs use the normal distribution. <code>fit.variance_covariance.df_t</code> holds the value.</li>
+</ul>
+</section>
+<section id="changing-inference-after-fitting" class="level2">
+<h2 class="anchored" data-anchor-id="changing-inference-after-fitting">Changing inference after fitting</h2>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>fit.vcov(<span class="st">"hetero"</span>).summary()  <span class="co"># recomputes in place and returns the fit</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>fit.vcov({<span class="st">"CRV1"</span>: <span class="st">"f1 + f2"</span>})</span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>fit.variance_covariance.spec  <span class="co"># VcovSpec(vcov_type='CRV', vcov_type_detail='CRV1', ...)</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>fit.variance_covariance.G  <span class="co"># cluster counts per dimension</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>multi <span class="op">=</span> pf.feols(<span class="st">"Y ~ csw(X1, X2)"</span>, data, vcov<span class="op">=</span><span class="st">"hetero"</span>)</span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>multi.vcov({<span class="st">"CRV1"</span>: <span class="st">"group_id"</span>})  <span class="co"># every model at once</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<ul>
+<li><code>fit.vcov()</code> mutates <code>fit</code>; <code>coef()</code>, <code>se()</code>, <code>tidy()</code>, <code>summary()</code> and <code>etable()</code> then show the new inference.</li>
+<li>It needs the stored data: fits made with <code>lean=True</code> or <code>store_data=False</code> raise <code>MissingModelDataError</code>. Choose <code>vcov=</code> when fitting instead.</li>
+<li><code>fit.vcov(..., data=df)</code> raises <code>ValueError</code>; there is no <code>data</code> argument.</li>
+<li>There is no <code>summary(vcov=...)</code>; call <code>fit.vcov(...).summary()</code>.</li>
+</ul>
+</section>
+<section id="confidence-intervals-and-wald-tests" class="level2">
+<h2 class="anchored" data-anchor-id="confidence-intervals-and-wald-tests">Confidence intervals and Wald tests</h2>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>fit.confint(alpha<span class="op">=</span><span class="fl">0.10</span>)  <span class="co"># 90% intervals, DataFrame</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>fit.tidy(alpha<span class="op">=</span><span class="fl">0.10</span>)  <span class="co"># estimates with 90% intervals</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>fit.confint(inference_type<span class="op">=</span><span class="st">"simult"</span>, seed<span class="op">=</span><span class="dv">1</span>)  <span class="co"># simultaneous confidence intervals; seed makes them reproducible</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>fit.wald_test()  <span class="co"># joint test that all coefficients are zero (F)</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>fit.wald_test(R<span class="op">=</span>np.array([[<span class="fl">1.0</span>, <span class="op">-</span><span class="fl">1.0</span>]]), q<span class="op">=</span>np.array([<span class="fl">0.0</span>]), distribution<span class="op">=</span><span class="st">"chi2"</span>)  <span class="co"># X1 = X2</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><code>wald_test()</code> returns a <code>WaldTest</code> (<code>stat</code>, <code>pvalue</code>, <code>df1</code>, <code>df2</code>, <code>distribution</code>). For any <code>R</code> other than the identity, or a nonzero <code>q</code>, pass <code>distribution="chi2"</code>; with the default <code>"F"</code> pyfixest switches to chi2 and warns. <code>confint(joint=True)</code> is deprecated; use <code>inference_type="simult"</code>.</p>
+<p>Anytime-valid inference (SAVI) works for <code>feols</code> without IV, fixed effects or weights, and with an iid or heteroskedasticity-robust variance estimator:</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>ols <span class="op">=</span> pf.feols(<span class="st">"Y ~ X1 + X2"</span>, data, vcov<span class="op">=</span><span class="st">"hetero"</span>)</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>ols.confint(inference_type<span class="op">=</span><span class="st">"savi"</span>)</span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>ols.evalue()  <span class="co"># Series of e-values</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>ols.pvalue_savi()</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="wild-cluster-bootstrap" class="level2">
+<h2 class="anchored" data-anchor-id="wild-cluster-bootstrap">Wild cluster bootstrap</h2>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb8"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>fit.wildboottest(reps<span class="op">=</span><span class="dv">999</span>, param<span class="op">=</span><span class="st">"X1"</span>, cluster<span class="op">=</span><span class="st">"f1"</span>, seed<span class="op">=</span><span class="dv">1</span>)  <span class="co"># needs pip install wildboottest</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Returns a Series with <code>t value</code>, <code>Pr(&gt;|t|)</code>, <code>bootstrap_type</code> and <code>inference</code>. <code>param</code> is required. Without <code>cluster=</code>, it uses the fit’s cluster variable, or a heteroskedastic wild bootstrap if the fit is not clustered. Other arguments: <code>weights_type="rademacher"</code>, <code>impose_null=True</code>, <code>bootstrap_type="11"</code>. Only unweighted <code>feols</code> fits without IV or varying slopes support it.</p>
+</section>
+<section id="randomization-inference-and-causal-cluster-variance" class="level2">
+<h2 class="anchored" data-anchor-id="randomization-inference-and-causal-cluster-variance">Randomization inference and causal cluster variance</h2>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb9"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>fit.ritest(resampvar<span class="op">=</span><span class="st">"X1"</span>, reps<span class="op">=</span><span class="dv">199</span>, rng<span class="op">=</span>np.random.default_rng(<span class="dv">1</span>))  <span class="co"># H0: X1 = 0</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a>fit.ritest(resampvar<span class="op">=</span><span class="st">"X1=-0.9"</span>, reps<span class="op">=</span><span class="dv">199</span>, <span class="bu">type</span><span class="op">=</span><span class="st">"randomization-t"</span>, rng<span class="op">=</span>np.random.default_rng(<span class="dv">1</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><code>ritest()</code> permutes the treatment column and returns a Series with the p-value <code>Pr(&gt;|t|)</code> and its Monte Carlo interval. <code>type="randomization-c"</code> (the default) is faster; <code>"randomization-t"</code> uses the t-statistic. With <code>cluster="g"</code>, the treatment must be constant within each cluster, and cluster-level values are permuted. It supports <code>feols</code> without IV and <code>fepois</code>.</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb10"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>small <span class="op">=</span> data.dropna().assign(D<span class="op">=</span><span class="kw">lambda</span> d: (d[<span class="st">"X1"</span>] <span class="op">&gt;</span> <span class="dv">0</span>).astype(<span class="bu">int</span>))</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>pf.feols(<span class="st">"Y ~ D"</span>, small).ccv(treatment<span class="op">=</span><span class="st">"D"</span>, cluster<span class="op">=</span><span class="st">"group_id"</span>, seed<span class="op">=</span><span class="dv">1</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p><code>ccv()</code> needs a 0/1 treatment and a <code>feols</code> fit without fixed effects or weights.</p>
+</section>
+<section id="multiple-testing-adjustments" class="level2">
+<h2 class="anchored" data-anchor-id="multiple-testing-adjustments">Multiple-testing adjustments</h2>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb11"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>models <span class="op">=</span> pf.feols(<span class="st">"sw(Y, Y2) ~ X1 | f1"</span>, data, vcov<span class="op">=</span>{<span class="st">"CRV1"</span>: <span class="st">"f1"</span>})</span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>pf.bonferroni(models, param<span class="op">=</span><span class="st">"X1"</span>)</span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>pf.rwolf(models, param<span class="op">=</span><span class="st">"X1"</span>, reps<span class="op">=</span><span class="dv">199</span>, seed<span class="op">=</span><span class="dv">1</span>)  <span class="co"># Romano-Wolf, wild bootstrap</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>pf.wyoung(models, param<span class="op">=</span><span class="st">"X1"</span>, reps<span class="op">=</span><span class="dv">199</span>, seed<span class="op">=</span><span class="dv">1</span>)  <span class="co"># Westfall-Young</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<p>Each takes a <code>FixestMulti</code> or a list of fits and returns a DataFrame with one column per model and an added row (<code>Bonferroni Pr(&gt;|t|)</code>, <code>RW Pr(&gt;|t|)</code>, <code>WY Pr(&gt;|t|)</code>). <code>rwolf()</code> and <code>wyoung()</code> also take <code>sampling_method="ri"</code> for randomization inference.</p>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>PyFixest</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    </div>
+    <div class="nav-footer-right">
+      <ul class="footer-items list-unstyled">
+    <li class="nav-item">
+    <a class="nav-link" href="../changelog.html">
+<p>Changelog</p>
+</a>
+  </li>  
+    <li class="nav-item">
+    <a class="nav-link" href="../contributing.html">
+<p>Contributing</p>
+</a>
+  </li>  
+    <li class="nav-item">
+    <a class="nav-link" href="https://github.com/py-econometrics/pyfixest/">
+<p>GitHub</p>
+</a>
+  </li>  
+</ul>
+    </div>
+  </div>
+</footer>
+
+
+
+
+</body></html>

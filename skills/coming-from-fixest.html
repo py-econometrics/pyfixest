@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+<meta name="description" content="R fixest spellings and their PyFixest equivalents, and the behaviour that differs.">
+
+<title>Coming from R fixest – PyFixest</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="../site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="../site_libs/quarto-nav/headroom.min.js"></script>
+<script src="../site_libs/clipboard/clipboard.min.js"></script>
+<script src="../site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="../site_libs/quarto-search/fuse.min.js"></script>
+<script src="../site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="../">
+<link href="../figures/pyfixest-logo.png" rel="icon" type="image/png">
+<script src="../site_libs/quarto-html/quarto.js" type="module"></script>
+<script src="../site_libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="../site_libs/quarto-html/popper.min.js"></script>
+<script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="../site_libs/quarto-html/anchor.min.js"></script>
+<link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-4a0610749eeff5ab924a4729b5181608.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="../site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="../site_libs/bootstrap/bootstrap-77229d6cf674c6a6bc24b822007b3e61.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+<!-- Cloudflare Web Analytics --><script defer="" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon="{&quot;token&quot;: &quot;bfa3a9287252444c8aa02b664fea7f09&quot;}"></script><!-- End Cloudflare Web Analytics -->
+
+
+</head>
+
+<body class="nav-fixed quarto-light">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="../index.html">
+    <span class="navbar-title">PyFixest</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" role="menu" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link" href="../getting-started.html"> 
+<span class="menu-text">Getting Started</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../tutorials/index.html"> 
+<span class="menu-text">Tutorials</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../how-to/index.html"> 
+<span class="menu-text">Guides</span></a>
+  </li>  
+  <li class="nav-item">
+    <a class="nav-link" href="../reference/index.html"> 
+<span class="menu-text">Function Reference</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-more" role="link" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">More</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-more">    
+        <li class="dropdown-header">Explanation</li>
+        <li>
+    <a class="dropdown-item" href="../explanation/difficult-fixed-effects.html">
+ <span class="dropdown-text">When Are Fixed Effects Problems Difficult?</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../explanation/ssc.html">
+ <span class="dropdown-text">On Small Sample Corrections</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../explanation/compare-fixest-pyfixest.html">
+ <span class="dropdown-text">Does PyFixest Match fixest?</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../explanation/blog-posts.html">
+ <span class="dropdown-text">Case Studies &amp; Blog Posts</span></a>
+  </li>  
+        <li><hr class="dropdown-divider"></li>
+        <li>
+    <a class="dropdown-item" href="../textbook-replications/index.html">
+ <span class="dropdown-text">Textbook Replications</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../changelog.html">
+ <span class="dropdown-text">Changelog</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../contributing.html">
+ <span class="dropdown-text">Contributing</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../acknowledgements.html">
+ <span class="dropdown-text">Acknowledgements</span></a>
+  </li>  
+        <li><hr class="dropdown-divider"></li>
+        <li>
+    <a class="dropdown-item" href="../skills.html">
+ <span class="dropdown-text">Agent Skill</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="../llms.txt">
+ <span class="dropdown-text">llms.txt</span></a>
+  </li>  
+    </ul>
+  </li>
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/py-econometrics/pyfixest/"> <i class="bi bi-github" role="img" aria-label="PyFixest on GitHub">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+            <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#coming-from-r-fixest" id="toc-coming-from-r-fixest" class="nav-link active" data-scroll-target="#coming-from-r-fixest">Coming from R fixest</a>
+  <ul class="collapse">
+  <li><a href="#formulas" id="toc-formulas" class="nav-link" data-scroll-target="#formulas">Formulas</a></li>
+  <li><a href="#estimation-arguments" id="toc-estimation-arguments" class="nav-link" data-scroll-target="#estimation-arguments">Estimation arguments</a></li>
+  <li><a href="#standard-errors" id="toc-standard-errors" class="nav-link" data-scroll-target="#standard-errors">Standard errors</a></li>
+  <li><a href="#results" id="toc-results" class="nav-link" data-scroll-target="#results">Results</a></li>
+  <li><a href="#tables-and-plots" id="toc-tables-and-plots" class="nav-link" data-scroll-target="#tables-and-plots">Tables and plots</a></li>
+  <li><a href="#behaviour-that-differs" id="toc-behaviour-that-differs" class="nav-link" data-scroll-target="#behaviour-that-differs">Behaviour that differs</a></li>
+  </ul></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content"><header id="title-block-header" class="quarto-title-block"></header>
+
+
+
+
+<!-- The agent skill ships this file inside the package; edit it there. -->
+<section id="coming-from-r-fixest" class="level1">
+<h1>Coming from R fixest</h1>
+<p>pyfixest follows R <code>fixest</code> (checked against <code>fixest</code> 0.14) where Python allows, but several spellings differ and some features are missing. Search this file for the R spelling. Numerical comparisons: https://pyfixest.org/explanation/compare-fixest-pyfixest.html</p>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> pyfixest <span class="im">as</span> pf</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>data <span class="op">=</span> pf.get_data()</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>fit <span class="op">=</span> pf.feols(<span class="st">"Y ~ X1 + X2 | f1"</span>, data, vcov<span class="op">=</span>{<span class="st">"CRV1"</span>: <span class="st">"f1"</span>})</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<section id="formulas" class="level2">
+<h2 class="anchored" data-anchor-id="formulas">Formulas</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>R <code>fixest</code></th>
+<th>pyfixest</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>x^2</code>, <code>I(x^2)</code></td>
+<td><code>I(x**2)</code>; <code>^</code> is not a power</td>
+</tr>
+<tr class="even">
+<td><code>factor(x)</code>, <code>as.factor(x)</code></td>
+<td><code>C(x)</code> or <code>i(x)</code></td>
+</tr>
+<tr class="odd">
+<td><code>i(f, ref = 1)</code></td>
+<td><code>i(f, ref=1)</code></td>
+</tr>
+<tr class="even">
+<td><code>i(f, k)</code>, numeric <code>k</code></td>
+<td><code>i(f, k)</code>: one <code>k</code> slope per level of <code>f</code></td>
+</tr>
+<tr class="odd">
+<td><code>i(f, i.k)</code>, <code>i(f, factor(k))</code></td>
+<td><code>i(f, C(k))</code></td>
+</tr>
+<tr class="even">
+<td><code>i(f, keep = ...)</code></td>
+<td>no <code>keep</code>; filter rows or merge levels with <code>bin=</code></td>
+</tr>
+<tr class="odd">
+<td><code>\| f1^f2</code></td>
+<td><code>\| f1:f2</code> (<code>^</code> still runs, with a <code>PyfixestDeprecationWarning</code>)</td>
+</tr>
+<tr class="even">
+<td><code>\| f1[x]</code>, <code>\| f1[[x]]</code></td>
+<td>same</td>
+</tr>
+<tr class="odd">
+<td><code>y ~ x \| f \| d ~ z</code></td>
+<td><code>y ~ x + [d ~ z] \| f</code></td>
+</tr>
+<tr class="even">
+<td><code>y ~ x \| d ~ z</code></td>
+<td><code>y ~ x + [d ~ z]</code></td>
+</tr>
+<tr class="odd">
+<td><code>\| d1 + d2 ~ z1 + z2</code></td>
+<td>not supported: one endogenous regressor per model</td>
+</tr>
+<tr class="even">
+<td><code>c(y1, y2) ~ x</code></td>
+<td><code>sw(y1, y2) ~ x</code></td>
+</tr>
+<tr class="odd">
+<td><code>sw()</code>, <code>csw()</code>, <code>sw0()</code>, <code>csw0()</code>, <code>mvsw()</code></td>
+<td>same</td>
+</tr>
+<tr class="even">
+<td><code>..ctrl</code>, <code>setFixest_fml()</code>, <code>xpd()</code>, <code>.[x]</code>, <code>..("^x")</code></td>
+<td>build the string in Python</td>
+</tr>
+<tr class="odd">
+<td><code>l(x, 1)</code>, <code>f(x)</code>, <code>d(x)</code>, <code>panel.id = ~id + t</code></td>
+<td>compute lags in pandas, see below</td>
+</tr>
+<tr class="even">
+<td><code>poly(x, 2)</code>, <code>log(x)</code></td>
+<td>available; <code>np.</code> functions also work</td>
+</tr>
+<tr class="odd">
+<td><code>sunab(cohort, period)</code></td>
+<td><code>pf.event_study(..., estimator="saturated")</code></td>
+</tr>
+</tbody>
+</table>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>data <span class="op">=</span> data.sort_values([<span class="st">"f1"</span>, <span class="st">"f2"</span>])</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>data[<span class="st">"X2_lag"</span>] <span class="op">=</span> data.groupby(<span class="st">"f1"</span>)[<span class="st">"X2"</span>].shift(<span class="dv">1</span>)</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>data[<span class="st">"X2_diff"</span>] <span class="op">=</span> data[<span class="st">"X2"</span>] <span class="op">-</span> data[<span class="st">"X2_lag"</span>]</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>pf.feols(<span class="st">"Y ~ X2_lag + X2_diff | f1"</span>, data)</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>controls <span class="op">=</span> [<span class="st">"X2"</span>, <span class="st">"Z2"</span>]</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>pf.feols(<span class="ss">f"Y ~ X1 + </span><span class="sc">{</span><span class="st">' + '</span><span class="sc">.</span>join(controls)<span class="sc">}</span><span class="ss"> | f1"</span>, data)  <span class="co"># replaces ..ctrl</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="estimation-arguments" class="level2">
+<h2 class="anchored" data-anchor-id="estimation-arguments">Estimation arguments</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>R <code>fixest</code></th>
+<th>pyfixest</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>feglm(family = binomial)</code></td>
+<td><code>pf.feglm(..., family="logit")</code></td>
+</tr>
+<tr class="even">
+<td><code>feglm(family = binomial("probit"))</code></td>
+<td><code>family="probit"</code></td>
+</tr>
+<tr class="odd">
+<td><code>feglm(family = gaussian)</code>, <code>poisson</code></td>
+<td><code>family="gaussian"</code>, <code>"poisson"</code>, or <code>pf.fepois()</code></td>
+</tr>
+<tr class="even">
+<td><code>femlm()</code>, <code>fenegbin()</code>, <code>feNmlm()</code></td>
+<td>not available</td>
+</tr>
+<tr class="odd">
+<td><code>weights = ~w</code></td>
+<td><code>weights="w"</code> (<code>weights_type="fweights"</code> for frequency weights)</td>
+</tr>
+<tr class="even">
+<td><code>offset = ~log(e)</code></td>
+<td><code>offset="log(e)"</code> (<code>fepois</code>, and <code>feglm</code> with <code>family="poisson"</code>)</td>
+</tr>
+<tr class="odd">
+<td><code>split = ~k</code>, <code>fsplit = ~k</code></td>
+<td><code>split="k"</code>, <code>fsplit="k"</code></td>
+</tr>
+<tr class="even">
+<td><code>subset = ~x &gt; 0</code></td>
+<td>filter the DataFrame first</td>
+</tr>
+<tr class="odd">
+<td><code>fixef.rm = "singleton"</code></td>
+<td><code>fixef_rm="singleton"</code> (default) or <code>"none"</code></td>
+</tr>
+<tr class="even">
+<td><code>fixef.tol</code>, <code>fixef.iter</code></td>
+<td><code>demeaner=pf.MapDemeaner(fixef_tol=1e-8, fixef_maxiter=10_000)</code></td>
+</tr>
+<tr class="odd">
+<td><code>collin.tol</code>, <code>lean</code></td>
+<td><code>collin_tol</code>, <code>lean</code></td>
+</tr>
+<tr class="even">
+<td><code>nthreads</code></td>
+<td>no argument</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="standard-errors" class="level2">
+<h2 class="anchored" data-anchor-id="standard-errors">Standard errors</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>R <code>fixest</code></th>
+<th>pyfixest</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>cluster = ~f1</code>, <code>vcov = ~f1</code></td>
+<td><code>vcov={"CRV1": "f1"}</code></td>
+</tr>
+<tr class="even">
+<td><code>vcov = "cluster"</code></td>
+<td>name the column: <code>vcov={"CRV1": "f1"}</code></td>
+</tr>
+<tr class="odd">
+<td><code>vcov = "twoway"</code>, <code>~f1 + f2</code></td>
+<td><code>vcov={"CRV1": "f1 + f2"}</code></td>
+</tr>
+<tr class="even">
+<td><code>vcov = ~f1^f2</code></td>
+<td>add the interaction as a column and cluster on it</td>
+</tr>
+<tr class="odd">
+<td><code>se = "hetero"</code>, <code>vcov = "hetero"</code></td>
+<td><code>vcov="hetero"</code></td>
+</tr>
+<tr class="even">
+<td><code>vcov = NW(2) ~ id + t</code>, <code>panel.id</code></td>
+<td><code>vcov="NW", vcov_kwargs={"panel_id": "id", "time_id": "t", "lag": 2}</code></td>
+</tr>
+<tr class="odd">
+<td><code>vcov = DK(2) ~ t</code>, <code>vcov = "DK"</code></td>
+<td><code>vcov="DK"</code> with the same <code>vcov_kwargs</code>; <code>panel_id</code> is required</td>
+</tr>
+<tr class="even">
+<td><code>vcov = "conley"</code></td>
+<td>not available</td>
+</tr>
+<tr class="odd">
+<td><code>ssc(K.adj, K.fixef, G.adj, G.df)</code></td>
+<td><code>pf.ssc(k_adj=, k_fixef=, G_adj=, G_df=)</code></td>
+</tr>
+<tr class="even">
+<td><code>K.fixef = "nested"</code></td>
+<td><code>k_fixef="nonnested"</code> (the default in both)</td>
+</tr>
+<tr class="odd">
+<td><code>ssc(t.df = ...)</code></td>
+<td>no argument</td>
+</tr>
+<tr class="even">
+<td><code>ssc = ssc(adj = FALSE)</code> (old names)</td>
+<td><code>ssc=pf.ssc(k_adj=False)</code></td>
+</tr>
+<tr class="odd">
+<td><code>summary(fit, vcov = ...)</code></td>
+<td><code>fit.vcov(...).summary()</code></td>
+</tr>
+</tbody>
+</table>
+<p>Both packages default to iid standard errors and drop singleton fixed-effect groups. Details: <code>inference.md</code> in this folder.</p>
+</section>
+<section id="results" class="level2">
+<h2 class="anchored" data-anchor-id="results">Results</h2>
+<div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>fit.coef(), fit.se(), fit.tstat(), fit.pvalue()  <span class="co"># coef(), se(), tstat(), pvalue()</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>fit.confint(alpha<span class="op">=</span><span class="fl">0.10</span>)  <span class="co"># confint(fit, level = 0.9)</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>fit.variance_covariance.vcov  <span class="co"># vcov(fit), an ndarray</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>fit.sample_info.n_obs  <span class="co"># nobs(fit)</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>fit.fitstat.r2, fit.fitstat.r2_within  <span class="co"># r2(fit, "r2"), r2(fit, "wr2")</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>fit.resid(), fit.predict()  <span class="co"># resid(fit), fitted(fit)</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>fit.predict(newdata<span class="op">=</span>data.head())  <span class="co"># predict(fit, newdata)</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>fe <span class="op">=</span> fit.fixef()  <span class="co"># fixef(fit): one DataFrame, not a list</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>fe[fe[<span class="st">"variable"</span>] <span class="op">==</span> <span class="st">"f1"</span>]</span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>fit.collinearity.dropped_coef_names  <span class="co"># fit$collin.var</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a>iv <span class="op">=</span> pf.feols(<span class="st">"Y ~ X2 + [X1 ~ Z1] | f1"</span>, data)</span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a>iv.first_stage.model.summary()  <span class="co"># summary(fit, stage = 1)</span></span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a>iv.first_stage.diagnostics.f_stat  <span class="co"># fitstat(fit, ~ivf)</span></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>multi <span class="op">=</span> pf.feols(<span class="st">"sw(Y, Y2) ~ X1"</span>, data)</span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>multi.fetch_model(<span class="dv">0</span>, print_fml<span class="op">=</span><span class="va">False</span>)  <span class="co"># est[[1]]; multi[0] fails</span></span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>multi.all_fitted_models[<span class="st">"Y2 ~ 1 + X1"</span>]  <span class="co"># est[lhs = "Y2"]; keys are canonical formulas</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</section>
+<section id="tables-and-plots" class="level2">
+<h2 class="anchored" data-anchor-id="tables-and-plots">Tables and plots</h2>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>R <code>fixest</code></th>
+<th>pyfixest</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>etable(f1, f2)</code></td>
+<td><code>pf.etable([f1, f2])</code>: one list; the second positional argument is <code>type</code></td>
+</tr>
+<tr class="even">
+<td><code>etable(..., tex = TRUE)</code></td>
+<td><code>type="tex"</code> (also <code>"md"</code>, <code>"df"</code>, <code>"html"</code>, <code>"typst"</code>, <code>"docx"</code>, <code>"gt"</code>)</td>
+</tr>
+<tr class="odd">
+<td><code>dict = c(x1 = "Label")</code></td>
+<td><code>labels={"x1": "Label"}</code></td>
+</tr>
+<tr class="even">
+<td><code>headers = ...</code></td>
+<td><code>model_heads=[...]</code></td>
+</tr>
+<tr class="odd">
+<td><code>keep</code>, <code>drop</code> (regex)</td>
+<td><code>keep=[...]</code>, <code>drop=[...]</code> (regex)</td>
+</tr>
+<tr class="even">
+<td><code>file = "t.tex"</code></td>
+<td><code>file_name="t.tex"</code></td>
+</tr>
+<tr class="odd">
+<td><code>coefplot(fit)</code>, <code>iplot(fit)</code></td>
+<td><code>pf.coefplot([fit])</code>, <code>pf.iplot(fit)</code></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="behaviour-that-differs" class="level2">
+<h2 class="anchored" data-anchor-id="behaviour-that-differs">Behaviour that differs</h2>
+<ul>
+<li><strong>Clustering on interactions</strong> (<code>~f1^f2</code>) raises <code>ValueError</code>; create the column.</li>
+<li><strong><code>i(f, k, ref2=...)</code> with a numeric <code>k</code></strong> raises <code>ValueError</code> instead of ignoring <code>ref2</code>; write <code>i(f, C(k), ref2=...)</code>.</li>
+<li><strong><code>i(a) * x</code></strong>: <code>x</code> is the slope of the reference level of <code>a</code>; <code>fixest</code> reports the last level’s slope. Fitted values agree.</li>
+<li><strong>Level order of strings</strong> is by code point, so <code>"Banana"</code> sorts before <code>"apple"</code>; R sorts by locale. Set <code>ref=</code> explicitly to match.</li>
+<li><strong><code>i()</code> without an intercept</strong> (<code>0 + i(f, x) + i(f, g)</code>) keeps every cell of later <code>i()</code> terms; <code>fixest</code> drops one.</li>
+<li><strong>Categorical IV instruments without an intercept</strong>, as in <code>Y ~ 0 + X2 + [X1 ~ i(f)]</code>, keep every level; <code>fixest</code> drops a reference level.</li>
+<li><strong><code>i()</code> with <code>split=</code></strong>: levels and <code>ref</code> are checked within each split sample; a <code>ref</code> missing from one sample raises <code>ValueError</code>.</li>
+<li><strong>Fixed-effect columns</strong> need a numeric, <code>"string"</code> or <code>"category"</code> dtype and identifier names; <code>predict()</code> needs the fitted dtype.</li>
+<li><strong>Stepwise operators</strong> combine with other operators: <code>csw(x1, x2):z</code> is allowed.</li>
+<li><strong>Indefinite variance-covariance matrices</strong> are not repaired (no <code>vcov_fix</code>), so a negative variance gives a <code>NaN</code> standard error.</li>
+<li><strong><code>feglm(family="gaussian")</code></strong> matches <code>feols()</code> exactly, including the small-sample correction.</li>
+<li><strong>Multiple estimation names</strong> are canonical formulas (<code>Y ~ 1 + X1</code>); print <code>list(multi.all_fitted_models)</code> before indexing.</li>
+</ul>
+
+
+</section>
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+<footer class="footer">
+  <div class="nav-footer">
+    <div class="nav-footer-left">
+<p>PyFixest</p>
+</div>   
+    <div class="nav-footer-center">
+      &nbsp;
+    </div>
+    <div class="nav-footer-right">
+      <ul class="footer-items list-unstyled">
+    <li class="nav-item">
+    <a class="nav-link" href="../changelog.html">
+<p>Changelog</p>
+</a>
+  </li>  
+    <li class="nav-item">
+    <a class="nav-link" href="../contributing.html">
+<p>Contributing</p>
+</a>
+  </li>  
+    <li class="nav-item">
+    <a class="nav-link" href="https://github.com/py-econometrics/pyfixest/">
+<p>GitHub</p>
+</a>
+  </li>  
+</ul>
+    </div>
+  </div>
+</footer>
+
+
+
+
+</body></html>

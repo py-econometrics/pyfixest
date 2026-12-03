@@ -1,53 +1,60 @@
 # Fepois
 
+Import with `from pyfixest.estimation import Fepois`.
+
+Fitted Poisson model returned by `pf.fepois()`.
+
+`pf.feglm(..., family="poisson")` returns the same class. Fitted with IWLS.
+
+## Quick example
+
 ``` python
-Fepois(
-    FixestFormula,
-    data,
-    *,
-    options,
-    lookup_demeaned_data,
-    lookup_preconditioner=None,
-    sample_split=None,
-)
+import pyfixest as pf
+
+fit = pf.fepois("Y ~ X1 + X2 | f1", pf.get_data(model="Fepois"))
+fit.tidy()
+fit.predict(type="response")[:3]
 ```
 
-Estimate a Poisson regression model.
-
-Non user-facing class to estimate a Poisson regression model via Iterated Weighted Least Squares (IWLS).
-
-Inherits from the Feglm class. Users should not directly instantiate this class, but rather use the [fepois()](../reference/estimation.api.fepois.fepois.llms.md) function. IRLS residualization is orchestrated by `Feglm` through `DemeanCache`, reusing preconditioners while projecting with each solve’s current weights.
-
-The method implements the algorithm from Stata’s `ppmlhdfe` module.
+    array([0.99839534, 1.09343944, 1.18729966])
 
 ## Attributes
 
 | Name | Type | Description |
 |----|----|----|
-| model_matrix | ModelMatrix | Model frames containing the response, regressors, and other model inputs. |
-| observation_weights | ObservationWeights | User-scale observation weights. |
-| working_state | GlmWorkingState | Final within-scale IRLS design, response, weights, predictors and residuals. |
-| fitted_values | FittedValues | The linear predictor and the response mean of the final IRLS iteration. |
-| sandwich | SandwichComponents | IRLS scores, the Hessian X’ W X with the final working weights, and its inverse. |
-| coefnames | list\[str\] | Names of the coefficients in the design matrix X. |
-| options | GlmEstimationOptions | The estimation options the model was built with, including the IRLS `maxiter` and `tol`, the separation check, and the offset. |
-| \_data | pd.DataFrame | The data frame used in the estimation. None if arguments `lean = True` or `store_data = False`. |
+| options | GlmEstimationOptions | Estimation options, IWLS controls, separation check, acceleration, and offset expression. |
+| working_state | GlmWorkingState | Final IWLS design, working dependent variable, working weights, predictors, and residuals. Removed by `lean=True`. |
+| fitted_values | FittedValues | Linear predictor and fitted mean in estimation-sample order. Removed by `lean=True`. |
+| sandwich | SandwichComponents | IWLS scores, weighted Hessian, and its inverse. Removed by `lean=True`. |
+| fitstat | FitStatistics | Deviance, likelihood measures, and Pearson statistic. Null likelihood and pseudo R-squared are unavailable for weighted fits. |
+| convergence | bool | Whether IWLS converged. |
 
-## Examples
+## Notes
 
-`Fepois` is returned by [fepois()](../reference/estimation.api.fepois.fepois.llms.md) and is not constructed directly. Post-estimation methods are inherited from [Feols](../reference/estimation.models.feols_.Feols.llms.md).
+Use `fit.coef().index` for coefficient names. Supported operations are listed in [model support](../reference-guide/model-support.llms.md). Predictions and fixed-effect estimates are on the link scale by default. Prediction standard errors and prediction intervals raise `NotImplementedError`.
 
-``` python
-import pyfixest as pf
+## See Also
 
-data = pf.get_data(model="Fepois")
-fit = pf.fepois("Y ~ X1 + X2 | f1", data)
+[pf.fepois()](../reference/estimation.api.fepois.fepois.llms.md), [Feglm](../reference/estimation.models.feglm_.Feglm.llms.md).
 
-fit.tidy()
-```
+## Methods
 
-|             | Estimate  | Std. Error | t value   | Pr(\>\|t\|) | 2.5%      | 97.5%    |
-|-------------|-----------|------------|-----------|-------------|-----------|----------|
-| Coefficient |           |            |           |             |           |          |
-| X1          | 0.001864  | 0.040712   | 0.045784  | 0.963482    | -0.077930 | 0.081658 |
-| X2          | -0.014261 | 0.010903   | -1.307958 | 0.190888    | -0.035631 | 0.007109 |
+| Method | Purpose |
+|----|----|
+| [fit.tidy()](../reference/estimation.models.feols_.Feols.tidy.llms.md#pyfixest.estimation.models.feols_.Feols.tidy) | Tidy model outputs. |
+| [fit.coef()](../reference/estimation.models.feols_.Feols.coef.llms.md#pyfixest.estimation.models.feols_.Feols.coef) | Estimated coefficients as a pandas `Series`. |
+| [fit.se()](../reference/estimation.models.feols_.Feols.se.llms.md#pyfixest.estimation.models.feols_.Feols.se) | Coefficient standard errors as a pandas `Series`. |
+| [fit.tstat()](../reference/estimation.models.feols_.Feols.tstat.llms.md#pyfixest.estimation.models.feols_.Feols.tstat) | Coefficient t-statistics as a pandas `Series`. |
+| [fit.pvalue()](../reference/estimation.models.feols_.Feols.pvalue.llms.md#pyfixest.estimation.models.feols_.Feols.pvalue) | Coefficient p-values as a pandas `Series`. |
+| [fit.confint()](../reference/estimation.models.feols_.Feols.confint.llms.md#pyfixest.estimation.models.feols_.Feols.confint) | Compute pointwise, simultaneous or SAVI confidence intervals. |
+| [fit.resid()](../reference/estimation.models.feglm_.Feglm.resid.llms.md#pyfixest.estimation.models.feglm_.Feglm.resid) | Return residuals from a fitted GLM. |
+| [fit.vcov()](../reference/estimation.models.feols_.Feols.vcov.llms.md#pyfixest.estimation.models.feols_.Feols.vcov) | Update a fitted model’s variance-covariance matrix and inference in place. |
+| [fit.wald_test()](../reference/estimation.models.feols_.Feols.wald_test.llms.md#pyfixest.estimation.models.feols_.Feols.wald_test) | Conduct Wald test. |
+| [fit.summary()](../reference/estimation.models.feols_.Feols.summary.llms.md#pyfixest.estimation.models.feols_.Feols.summary) | Print a model summary. |
+| [fit.etable()](../reference/estimation.models.feols_.Feols.etable.llms.md#pyfixest.estimation.models.feols_.Feols.etable) | Create a regression table. |
+| [fit.coefplot()](../reference/estimation.models.feols_.Feols.coefplot.llms.md#pyfixest.estimation.models.feols_.Feols.coefplot) | Plot model coefficients. |
+| [fit.iplot()](../reference/estimation.models.feols_.Feols.iplot.llms.md#pyfixest.estimation.models.feols_.Feols.iplot) | Plot coefficients generated by `i()` terms. |
+| [fit.predict()](../reference/estimation.models.feglm_.Feglm.predict.llms.md#pyfixest.estimation.models.feglm_.Feglm.predict) | Return predicted values from a fitted GLM. |
+| [fit.fixef()](../reference/estimation.models.feols_.Feols.fixef.llms.md#pyfixest.estimation.models.feols_.Feols.fixef) | Recover fixed-effect estimates for a fitted model. |
+| [fit.ritest()](../reference/estimation.models.feols_.Feols.ritest.llms.md#pyfixest.estimation.models.feols_.Feols.ritest) | Run a randomization inference test for one coefficient. |
+| [fit.plot_ritest()](../reference/estimation.models.feols_.Feols.plot_ritest.llms.md#pyfixest.estimation.models.feols_.Feols.plot_ritest) | Plot the distribution of stored randomization inference statistics. |

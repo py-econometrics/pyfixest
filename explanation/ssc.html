@@ -6,8 +6,9 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
+<meta name="description" content="How fixest and PyFixest adjust standard errors and degrees of freedom in finite samples.">
 
-<title>On Small Sample Corrections – PyFixest</title>
+<title>Small-sample corrections – PyFixest</title>
 <style>
 /* Default styles provided by pandoc.
 ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
@@ -45,7 +46,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-4a0610749eeff5ab924a4729b5181608.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-739820889637912ae7e84db58e97c720.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-77229d6cf674c6a6bc24b822007b3e61.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -182,7 +183,7 @@ window.Quarto = {
         <li><hr class="dropdown-divider"></li>
         <li>
     <a class="dropdown-item" href="../skills.html">
- <span class="dropdown-text">Skills.md</span></a>
+ <span class="dropdown-text">Agent Skill</span></a>
   </li>  
         <li>
     <a class="dropdown-item" href="../llms.txt">
@@ -254,7 +255,7 @@ window.Quarto = {
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#small-sample-adjustments" id="toc-small-sample-adjustments" class="nav-link active" data-scroll-target="#small-sample-adjustments">Small Sample Adjustments</a>
+  <li><a href="#small-sample-adjustments" id="toc-small-sample-adjustments" class="nav-link active" data-scroll-target="#small-sample-adjustments">Small-sample corrections</a>
   <ul class="collapse">
   <li><a href="#k_adj-true" id="toc-k_adj-true" class="nav-link" data-scroll-target="#k_adj-true"><code>k_adj = True</code></a></li>
   <li><a href="#k_fixef" id="toc-k_fixef" class="nav-link" data-scroll-target="#k_fixef"><code>k_fixef</code></a>
@@ -276,9 +277,14 @@ window.Quarto = {
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">On Small Sample Corrections</h1>
+<h1 class="title">Small-sample corrections</h1>
 </div>
 
+<div>
+  <div class="description">
+    How fixest and PyFixest adjust standard errors and degrees of freedom in finite samples.
+  </div>
+</div>
 
 
 <div class="quarto-title-meta">
@@ -293,21 +299,25 @@ window.Quarto = {
 </header>
 
 
-<p>The <code>fixest</code> R package provides various options for small sample corrections. While it has an excellent <a href="https://cran.r-project.org/web/packages/fixest/vignettes/standard_errors.html">vignette</a> on the topic, reproducing its behavior in <code>pyfixest</code> took more time than expected. So that future developers (and my future self) can stay sane, I’ve compiled all of my hard-earned understanding of how small sample adjustments work in <code>fixest</code> and how they are implemented in <code>pyfixest</code> in this document.</p>
-<p>In both <code>fixest</code> and <code>pyfixest</code>, small sample corrections are controlled by the <code>ssc</code> function. In <code>pyfixest</code>, <code>ssc</code> accepts four arguments: <code>k_adj</code>, <code>G_adj</code>, <code>k_fixef</code> and <code>G_df</code>.</p>
+<p>This page documents how small-sample corrections work in <code>fixest</code> and how <code>pyfixest</code> implements them. The <code>fixest</code> R package provides various options for small-sample corrections, which its <a href="https://cran.r-project.org/web/packages/fixest/vignettes/standard_errors.html">vignette</a> describes in detail.</p>
+<p>In both <code>fixest</code> and <code>pyfixest</code>, small-sample corrections are controlled by the <code>ssc</code> function. In <code>pyfixest</code>, <code>ssc</code> accepts four arguments: <code>k_adj</code>, <code>G_adj</code>, <code>k_fixef</code> and <code>G_df</code>. The defaults are <code>pf.ssc(k_adj=True, k_fixef="nonnested", G_adj=True, G_df="min")</code>.</p>
 <p>Based on these inputs, the adjusted variance-covariance matrix is computed as:</p>
-<pre><code>vcov_k_adj = adj_val(N, df_k) if k_adj else 1
-          * G_adj_val(G, G_df) if G_adj else 1
-          * vcov</code></pre>
+<pre><code>vcov_adjusted = k_adj_val * G_adj_val * vcov</code></pre>
+<p>with</p>
+<pre><code>k_adj_val = (N - 1) / (N - df_k)   if k_adj is True (N / (N - df_k) for heteroskedastic errors)
+          = 1                      otherwise
+
+G_adj_val = G / (G - 1)            if G_adj is True and the errors are clustered or HAC
+          = 1                      otherwise</code></pre>
 <p>Where:</p>
 <ul>
-<li><strong><code>k_adj</code></strong>: Enables or disables the first scalar adjustment.</li>
-<li><strong><code>G_adj</code></strong>: Enables or disables the second scalar adjustment. This argument is only relevant / applied to clustered errors.</li>
+<li><strong><code>k_adj</code></strong>: Enables or disables the first scalar adjustment, <code>k_adj_val</code>.</li>
+<li><strong><code>G_adj</code></strong>: Enables or disables the second scalar adjustment, <code>G_adj_val</code>. This argument only has an effect for clustered and HAC errors. It has no effect for IID or heteroskedastic errors.</li>
 <li><strong><code>vcov</code></strong>: The unadjusted variance-covariance matrix.</li>
-<li><strong><code>df_k</code></strong>: The number of estimated parameters considered in the first adjustment. Impacts <code>adj_val</code>.</li>
+<li><strong><code>df_k</code></strong>: The number of estimated parameters considered in the first adjustment. Impacts <code>k_adj_val</code>.</li>
 <li><strong><code>k_fixef</code></strong>: Determines how <code>df_k</code> is computed (how fixed effects are counted).</li>
-<li><strong><code>G_df</code></strong>: Determines how <code>G_adj_val</code> is computed (only relevant for multi-way clustering).</li>
-<li><strong><code>G</code></strong>: The number of unique clusters (<code>G = N</code> for heteroskedastic errors).</li>
+<li><strong><code>G_df</code></strong>: Determines which <code>G</code> is used in <code>G_adj_val</code> (only relevant for multi-way clustering).</li>
+<li><strong><code>G</code></strong>: The number of unique clusters. For HAC errors, <code>G</code> is the number of time periods. <code>G</code> is not used for IID or heteroskedastic errors.</li>
 </ul>
 <p>Outside of this formula, we have <strong><code>df_t</code></strong>, which is the degrees of freedom used for p-values and confidence intervals:</p>
 <ul>
@@ -316,18 +326,18 @@ window.Quarto = {
 </ul>
 <hr>
 <section id="small-sample-adjustments" class="level1">
-<h1>Small Sample Adjustments</h1>
+<h1>Small-sample corrections</h1>
 <section id="k_adj-true" class="level2">
 <h2 class="anchored" data-anchor-id="k_adj-true"><code>k_adj = True</code></h2>
 <p>If <code>k_adj = True</code>, the adjustment factor is:</p>
-<p><code>adj_val = (N - 1) / (N - df_k)</code></p>
+<p><code>k_adj_val = (N - 1) / (N - df_k)</code></p>
 <p>If <code>k_adj = False</code>, no adjustment is applied.</p>
-<p>Note that for <code>k_adj = True</code> and heteroskedastic errors, the applied correction is <code>N / (N-k)</code>.</p>
+<p>Note that for <code>k_adj = True</code> and heteroskedastic errors, the applied correction is <code>N / (N - df_k)</code>.</p>
 <hr>
 </section>
 <section id="k_fixef" class="level2">
 <h2 class="anchored" data-anchor-id="k_fixef"><code>k_fixef</code></h2>
-<p>The <code>k_fixef</code> argument controls how fixed effects contribute to <code>df_k</code>, and thus to <code>adj_val</code>. It supports three options:</p>
+<p>The <code>k_fixef</code> argument controls how fixed effects contribute to <code>df_k</code>, and thus to <code>k_adj_val</code>. It supports three options:</p>
 <ul>
 <li><strong><code>"none"</code></strong></li>
 <li><strong><code>"full"</code></strong></li>
@@ -354,27 +364,23 @@ window.Quarto = {
 </section>
 <section id="k_fixef-nonnested" class="level3">
 <h3 class="anchored" data-anchor-id="k_fixef-nonnested"><code>k_fixef = "nonnested"</code></h3>
-<p>Fixed effects may be <strong>nested</strong> within cluster variables (e.g., district FEs nested in state clusters). If <code>k_fixef = "nonnested"</code>, nested fixed effects do not count toward <code>k_fe</code>:</p>
+<p>Fixed effects may be <strong>nested</strong> within cluster variables (e.g., district fixed effects nested in state clusters). If <code>k_fixef = "nonnested"</code>, nested fixed effects do not count toward <code>k_fe</code>:</p>
 <p><code>k_fe = sum_{i=1}^{n_fe} levels(f_i) - k_fe_nested - (n_fe - 1)</code></p>
 <p>where <code>k_fe_nested</code> is the count of nested fixed effects. For cluster fixed effects, <code>k_fe_nested = G</code>, the number of clusters.</p>
 <blockquote class="blockquote">
-<p>⚠️ <em>Note:</em> If you already subtracted a level from a nested FE, you may need to add it back.</p>
+<p>⚠️ <em>Note:</em> If you already subtracted a level from a nested fixed effect, you may need to add it back.</p>
 </blockquote>
 <hr>
 </section>
 </section>
 <section id="g_adj" class="level2">
 <h2 class="anchored" data-anchor-id="g_adj"><code>G_adj</code></h2>
-<p>This argument is only relevant for clustered errors.</p>
+<p>This argument only has an effect for clustered and HAC errors.</p>
 <p>If <code>G_adj = True</code>, we apply a second correction:</p>
-<p><code>G_df_val = G / (G - 1)</code></p>
-<p>Where:</p>
-<ul>
-<li><code>G</code> is the number of clusters for clustered errors, or <code>N</code> for heteroskedastic errors.</li>
-<li>This follows the approach in R’s <code>sandwich</code> package, interpreting heteroskedastic errors as “singleton clusters.”</li>
-</ul>
+<p><code>G_adj_val = G / (G - 1)</code></p>
+<p>Where <code>G</code> is the number of clusters for clustered errors, or the number of time periods for HAC errors.</p>
 <blockquote class="blockquote">
-<p><em>Tip:</em> If <code>G_adj = True</code> for IID errors, <code>G_df_val</code> defaults to <code>1</code>. For <em>heteroskedastic erros</em>, despite its name, <code>G_adj=True</code> will apply an adjustment of (N-1) / N, as there are <span class="math inline">\(G = N\)</span> singleton clusters.</p>
+<p><em>Tip:</em> If <code>G_adj = True</code> for IID errors, <code>G_df_val</code> defaults to <code>1</code>. For <em>heteroskedastic errors</em>, despite its name, <code>G_adj=True</code> will apply an adjustment of (N-1) / N, as there are <span class="math inline">\(G = N\)</span> singleton clusters. <em>Tip:</em> For IID and heteroskedastic errors, <code>G_adj</code> has no effect, so <code>G_adj_val = 1</code> whether <code>G_adj</code> is <code>True</code> or <code>False</code>. For heteroskedastic errors, only <code>k_adj</code> matters: <code>k_adj = True</code> applies <code>N / (N - df_k)</code>. For IID errors, <code>k_adj = True</code> applies <code>(N - 1) / (N - df_k)</code>.</p>
 </blockquote>
 <hr>
 </section>
@@ -402,11 +408,11 @@ window.Quarto = {
 <li><strong>Two-way</strong>: <code>df_t = min(G_1 - 1, G_2 - 1)</code></li>
 <li><strong>Three-way</strong>: <code>df_t = min(G_1 - 1, G_2 - 1, G_3 - 1)</code> <em>(not currently supported)</em></li>
 </ul>
-<p>See <a href="https://github.com/py-econometrics/pyfixest/blob/864da9c0d1797aff70e3f5b420e4c73f7256642d/pyfixest/estimation/feols_.py#L851">this implementation</a> for details.</p>
+<p>See <a href="https://github.com/py-econometrics/pyfixest/blob/master/pyfixest/estimation/internals/vcov_utils.py">this implementation</a> for details.</p>
 </section>
 <section id="in-code" class="level1">
 <h1>In Code</h1>
-<p>All of the above logic is implemented <a href="https://github.com/py-econometrics/pyfixest/blob/69acf9d22eab4300853d80264ee6d01bc4bdcb35/pyfixest/utils/utils.py#L108">here</a>.</p>
+<p>All of the above logic is implemented in <a href="../reference/utils.utils.get_ssc.html"><code>get_ssc()</code></a>.</p>
 
 
 </section>

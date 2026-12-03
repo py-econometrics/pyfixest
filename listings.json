@@ -2,6 +2,7 @@
   {
     "listing": "/how-to/index.html",
     "items": [
+      "/how-to/estimation-examples.html",
       "/how-to/marginaleffects.html",
       "/how-to/anytime-valid-inference.html",
       "/how-to/regression_decomposition.html",

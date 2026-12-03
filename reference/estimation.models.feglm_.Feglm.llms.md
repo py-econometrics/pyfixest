@@ -1,128 +1,61 @@
 # Feglm
 
-``` python
-Feglm(
-    FixestFormula,
-    data,
-    *,
-    options,
-    lookup_demeaned_data,
-    lookup_preconditioner=None,
-    sample_split=None,
-)
-```
+Import with `from pyfixest.estimation.models.feglm_ import Feglm`.
 
-Base class for the estimation of a fixed-effects GLM model.
+Fitted generalized linear model returned by `pf.feglm()`.
 
-Returned by [feglm()](../reference/estimation.api.feglm.feglm.llms.md). Fixed effects are handled via iteratively reweighted least squares with demeaning, following Stammann (2018), [arXiv:1707.01815](https://arxiv.org/pdf/1707.01815). The `family` argument selects a subclass that declares its `GlmFamily`. `poisson` dispatches to [Fepois](../reference/estimation.models.fepois_.Fepois.llms.md).
+The `family` argument selects the subclass: `Felogit`, `Feprobit`, `Fegaussian`, or `Fepois`.
 
-## Examples
+## Quick example
 
 ``` python
-import numpy as np
 import pyfixest as pf
 
 data = pf.get_data()
-data["Y_bin"] = np.where(data["Y"] > 0, 1, 0)
-
+data["Y_bin"] = (data["Y"] > 0).astype(int)
 fit = pf.feglm("Y_bin ~ X1 + X2 | f1", data, family="logit")
 fit.tidy()
+fit.predict(type="response")[:3]
 ```
 
-|             | Estimate  | Std. Error | t value   | Pr(\>\|t\|)  | 2.5%      | 97.5%     |
-|-------------|-----------|------------|-----------|--------------|-----------|-----------|
-| Coefficient |           |            |           |              |           |           |
-| X1          | -1.016344 | 0.109325   | -9.296552 | 0.000000e+00 | -1.230617 | -0.802071 |
-| X2          | -0.165899 | 0.028450   | -5.831291 | 5.500026e-09 | -0.221660 | -0.110139 |
+    array([0.81723087, 0.88176707, 0.4080184 ])
+
+## Attributes
+
+| Name | Type | Description |
+|----|----|----|
+| options | GlmEstimationOptions | Estimation options plus IWLS tolerance, iteration limit, separation check, and acceleration. |
+| working_state | GlmWorkingState | Final IWLS working dependent variable, design, working weights, and working residuals. Removed by `lean=True`. |
+| fitted_values | FittedValues | Linear predictor (`link`) and fitted mean (`response`), in estimation-sample order. Removed by `lean=True`. |
+| sandwich | SandwichComponents | Final scores, weighted Hessian, and its inverse. Removed by `lean=True`. |
+| convergence | bool | Whether IWLS converged. |
+
+## Notes
+
+Supported operations differ by family; see [model support](../reference-guide/model-support.llms.md). Predictions and fixed-effect estimates are on the link scale by default; pass `type="response"` to `predict()` for predicted means or probabilities.
+
+Fixed effects are absorbed within IWLS following Stammann (2018), [arXiv:1707.01815](https://arxiv.org/abs/1707.01815).
+
+## See Also
+
+[pf.feglm()](../reference/estimation.api.feglm.feglm.llms.md), [Fepois](../reference/estimation.models.fepois_.Fepois.llms.md).
 
 ## Methods
 
-| Name | Description |
+| Method | Purpose |
 |----|----|
-| [Feglm.get_fit](#pyfixest.estimation.models.feglm_.Feglm.get_fit) | Fit the GLM via IRLS and write results onto self.\* attributes. |
-| [Feglm.predict](#pyfixest.estimation.models.feglm_.Feglm.predict) | Return predicted values from regression model. |
-| [Feglm.prepare_model_matrix](#pyfixest.estimation.models.feglm_.Feglm.prepare_model_matrix) | Prepare model inputs for estimation. |
-| [Feglm.resid](#pyfixest.estimation.models.feglm_.Feglm.resid) | Return residuals from a fitted GLM. |
-| [Feglm.residualize](#pyfixest.estimation.models.feglm_.Feglm.residualize) | Residualize v and X with current working weights and a reused preconditioner. |
-
-### Feglm.get_fit
-
-``` python
-get_fit()
-```
-
-Fit the GLM via IRLS and write results onto self.\* attributes.
-
-### Feglm.predict
-
-``` python
-predict(
-    newdata=None,
-    atol=1e-06,
-    btol=1e-06,
-    type='link',
-    se_fit=False,
-    interval=None,
-    alpha=0.05,
-)
-```
-
-Return predicted values from regression model.
-
-Return a flat np.array with predicted values of the regression model. If new fixed effect levels are introduced in `newdata`, predicted values for such observations will be set to NaN.
-
-#### Parameters
-
-| Name | Type | Description | Default |
-|----|----|----|----|
-| newdata | Union\[None, pd.DataFrame\] | A pd.DataFrame with the new data, to be used for prediction. If None (default), uses the data used for fitting the model. | `None` |
-| atol | Float | Stopping tolerance for scipy.sparse.linalg.lsqr(). See https://docs.scipy.org/doc/ scipy/reference/generated/scipy.sparse.linalg.lsqr.html | `1e-6` |
-| btol | Float | Another stopping tolerance for scipy.sparse.linalg.lsqr(). See https://docs.scipy.org/doc/ scipy/reference/generated/scipy.sparse.linalg.lsqr.html | `1e-6` |
-| type | str | The type of prediction to be computed. Can be either “response” (default) or “link”. If type=“response”, the output is at the level of the response variable, i.e., it is the expected predictor E(Y\|X). If “link”, the output is at the level of the explanatory variables, i.e., the linear predictor X @ beta. | `'link'` |
-| atol | Float | Stopping tolerance for scipy.sparse.linalg.lsqr(). See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html | `1e-6` |
-| btol | Float | Another stopping tolerance for scipy.sparse.linalg.lsqr(). See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html | `1e-6` |
-| se_fit | bool \| None | Prediction standard errors are not supported for GLMs. Passing True raises NotImplementedError. Defaults to False. | `False` |
-| interval | PredictionErrorOptions \| None | Prediction intervals are not supported for GLMs. Passing ‘prediction’ raises NotImplementedError. Defaults to None. | `None` |
-| alpha | float | The alpha level for the confidence interval. Defaults to 0.05. Only used if interval = “prediction” is not None. | `0.05` |
-
-#### Returns
-
-| Name | Type       | Description                              |
-|------|------------|------------------------------------------|
-|      | np.ndarray | Predicted values on the requested scale. |
-
-### Feglm.prepare_model_matrix
-
-``` python
-prepare_model_matrix()
-```
-
-Prepare model inputs for estimation.
-
-### Feglm.resid
-
-``` python
-resid(type='response')
-```
-
-Return residuals from a fitted GLM.
-
-#### Parameters
-
-| Name | Type | Description | Default |
-|----|----|----|----|
-| type | str | The type of residuals to return. Either “response” (default) or “working”. | `'response'` |
-
-#### Returns
-
-| Name | Type       | Description                                |
-|------|------------|--------------------------------------------|
-|      | np.ndarray | A flat array with the requested residuals. |
-
-### Feglm.residualize
-
-``` python
-residualize(v, X, flist, weights, tol)
-```
-
-Residualize v and X with current working weights and a reused preconditioner.
+| [fit.tidy()](../reference/estimation.models.feols_.Feols.tidy.llms.md#pyfixest.estimation.models.feols_.Feols.tidy) | Tidy model outputs. |
+| [fit.coef()](../reference/estimation.models.feols_.Feols.coef.llms.md#pyfixest.estimation.models.feols_.Feols.coef) | Estimated coefficients as a pandas `Series`. |
+| [fit.se()](../reference/estimation.models.feols_.Feols.se.llms.md#pyfixest.estimation.models.feols_.Feols.se) | Coefficient standard errors as a pandas `Series`. |
+| [fit.tstat()](../reference/estimation.models.feols_.Feols.tstat.llms.md#pyfixest.estimation.models.feols_.Feols.tstat) | Coefficient t-statistics as a pandas `Series`. |
+| [fit.pvalue()](../reference/estimation.models.feols_.Feols.pvalue.llms.md#pyfixest.estimation.models.feols_.Feols.pvalue) | Coefficient p-values as a pandas `Series`. |
+| [fit.confint()](../reference/estimation.models.feols_.Feols.confint.llms.md#pyfixest.estimation.models.feols_.Feols.confint) | Compute pointwise, simultaneous or SAVI confidence intervals. |
+| [fit.resid()](../reference/estimation.models.feglm_.Feglm.resid.llms.md#pyfixest.estimation.models.feglm_.Feglm.resid) | Return residuals from a fitted GLM. |
+| [fit.vcov()](../reference/estimation.models.feols_.Feols.vcov.llms.md#pyfixest.estimation.models.feols_.Feols.vcov) | Update a fitted model’s variance-covariance matrix and inference in place. |
+| [fit.wald_test()](../reference/estimation.models.feols_.Feols.wald_test.llms.md#pyfixest.estimation.models.feols_.Feols.wald_test) | Conduct Wald test. |
+| [fit.summary()](../reference/estimation.models.feols_.Feols.summary.llms.md#pyfixest.estimation.models.feols_.Feols.summary) | Print a model summary. |
+| [fit.etable()](../reference/estimation.models.feols_.Feols.etable.llms.md#pyfixest.estimation.models.feols_.Feols.etable) | Create a regression table. |
+| [fit.coefplot()](../reference/estimation.models.feols_.Feols.coefplot.llms.md#pyfixest.estimation.models.feols_.Feols.coefplot) | Plot model coefficients. |
+| [fit.iplot()](../reference/estimation.models.feols_.Feols.iplot.llms.md#pyfixest.estimation.models.feols_.Feols.iplot) | Plot coefficients generated by `i()` terms. |
+| [fit.predict()](../reference/estimation.models.feglm_.Feglm.predict.llms.md#pyfixest.estimation.models.feglm_.Feglm.predict) | Return predicted values from a fitted GLM. |
+| [fit.fixef()](../reference/estimation.models.feols_.Feols.fixef.llms.md#pyfixest.estimation.models.feols_.Feols.fixef) | Recover fixed-effect estimates for a fitted model. |

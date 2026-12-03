@@ -2,128 +2,148 @@
 
 > Fast high-dimensional fixed effects regression in Python, closely mirroring the syntax of the R package fixest.
 
-## Pages
+Coding agents: before writing PyFixest code, read the [PyFixest agent skill](https://pyfixest.org/skills.llms.md). It covers the current API, and the same skill ships inside the installed package at `skills/pyfixest/SKILL.md`. Its list of the R fixest, Stata and statsmodels habits that most often break PyFixest code:
 
-- [skills](skills.llms.md)
-- [difficult-fixed-effects](explanation/difficult-fixed-effects.llms.md)
-- [acknowledgements](acknowledgements.llms.md)
-- [Quantile Regression](tutorials/quantile-regression.llms.md)
-- [Instrumental Variables](tutorials/instrumental-variables.llms.md)
-- [Formula Syntax](tutorials/formula-syntax.llms.md)
-- [Learning Econometrics with PyFixest](textbook-replications/resources.llms.md)
-- [The Mixtape with PyFixest](textbook-replications/mixtape.llms.md)
-- [Causal Inference for the Brave and True](textbook-replications/brave_true.llms.md)
-- [utils.utils.get_ssc](reference/utils.utils.get_ssc.llms.md)
-- [utils.utils.Ssc](reference/utils.utils.Ssc.llms.md)
-- [utils.utils.DegreesOfFreedomCounts](reference/utils.utils.DegreesOfFreedomCounts.llms.md)
-- [utils.dgps.get_twin_data](reference/utils.dgps.get_twin_data.llms.md)
-- [utils.dgps.get_ivf_data](reference/utils.dgps.get_ivf_data.llms.md)
-- [utils.dgps.get_bartik_data](reference/utils.dgps.get_bartik_data.llms.md)
-- [report.qplot](reference/report.qplot.llms.md)
-- [report.etable](reference/report.etable.llms.md)
-- [index](reference/index.llms.md)
-- [estimation.state.WithinIvData](reference/estimation.state.WithinIvData.llms.md)
-- [estimation.state.VcovSpec](reference/estimation.state.VcovSpec.llms.md)
-- [estimation.state.SandwichComponents](reference/estimation.state.SandwichComponents.llms.md)
-- [estimation.state.QuantregSolution](reference/estimation.state.QuantregSolution.llms.md)
-- [estimation.state.ObservationWeights](reference/estimation.state.ObservationWeights.llms.md)
-- [estimation.state.ModelDescription](reference/estimation.state.ModelDescription.llms.md)
-- [estimation.state.GlmEstimationOptions](reference/estimation.state.GlmEstimationOptions.llms.md)
-- [estimation.state.FixedEffectCounts](reference/estimation.state.FixedEffectCounts.llms.md)
-- [estimation.state.FittedValues](reference/estimation.state.FittedValues.llms.md)
-- [estimation.state.FirstStageDiagnostics](reference/estimation.state.FirstStageDiagnostics.llms.md)
-- [estimation.state.EstimationSample](reference/estimation.state.EstimationSample.llms.md)
-- [estimation.state.DroppedRowCounts](reference/estimation.state.DroppedRowCounts.llms.md)
-- [estimation.state.CoefficientTable](reference/estimation.state.CoefficientTable.llms.md)
-- [estimation.quantreg.quantreg_.Quantreg](reference/estimation.quantreg.quantreg_.Quantreg.llms.md)
-- [estimation.post_estimation.multcomp.wyoung](reference/estimation.post_estimation.multcomp.wyoung.llms.md)
-- [estimation.post_estimation.multcomp.bonferroni](reference/estimation.post_estimation.multcomp.bonferroni.llms.md)
-- [estimation.models.feols_.Feols.wildboottest](reference/estimation.models.feols_.Feols.wildboottest.llms.md)
-- [estimation.models.feols_.Feols.vcov](reference/estimation.models.feols_.Feols.vcov.llms.md)
-- [estimation.models.feols_.Feols.tstat](reference/estimation.models.feols_.Feols.tstat.llms.md)
-- [estimation.models.feols_.Feols.se](reference/estimation.models.feols_.Feols.se.llms.md)
-- [estimation.models.feols_.Feols.resid](reference/estimation.models.feols_.Feols.resid.llms.md)
-- [estimation.models.feols_.Feols.pvalue_savi](reference/estimation.models.feols_.Feols.pvalue_savi.llms.md)
-- [estimation.models.feols_.Feols.predict](reference/estimation.models.feols_.Feols.predict.llms.md)
-- [estimation.models.feols_.Feols.evalue](reference/estimation.models.feols_.Feols.evalue.llms.md)
-- [estimation.models.feols_.Feols.confint](reference/estimation.models.feols_.Feols.confint.llms.md)
-- [estimation.models.feols_.Feols.ccv](reference/estimation.models.feols_.Feols.ccv.llms.md)
-- [estimation.models.feglm_.Feglm](reference/estimation.models.feglm_.Feglm.llms.md)
-- [estimation.formula.parse.Formula](reference/estimation.formula.parse.Formula.llms.md)
-- [estimation.demean](reference/estimation.demean.llms.md)
-- [estimation.api.fepois.fepois](reference/estimation.api.fepois.fepois.llms.md)
-- [estimation.api.feglm.feglm](reference/estimation.api.feglm.feglm.llms.md)
-- [did.visualize.panelview](reference/did.visualize.panelview.llms.md)
-- [did.saturated_twfe.EventStudyDesign](reference/did.saturated_twfe.EventStudyDesign.llms.md)
-- [did.estimation.event_study](reference/did.estimation.event_study.llms.md)
-- [demeaners.MapDemeaner](reference/demeaners.MapDemeaner.llms.md)
-- [demeaners.BaseDemeaner](reference/demeaners.BaseDemeaner.llms.md)
-- [core.demean.Preconditioner](reference/core.demean.Preconditioner.llms.md)
-- [Translating Stata to PyFixest](how-to/stata-2-pyfixest.llms.md)
-- [Variance Reduction in AB Tests](how-to/panel_variance_reduction.llms.md)
-- [Marginal Effects and Hypothesis Tests via `marginaleffects`](how-to/marginaleffects.llms.md)
-- [Choosing a Demeaner Backend](how-to/demeaner-backends.llms.md)
-- [A first Regression with PyFixest](getting-started.llms.md)
-- [Does `PyFixest` match `fixest`?](explanation/compare-fixest-pyfixest.llms.md)
-- [changelog](changelog.llms.md)
-- [Contributing](contributing.llms.md)
-- [On Small Sample Corrections](explanation/ssc.llms.md)
-- [When to Use Anytime-Valid Inference](how-to/anytime-valid-inference.llms.md)
-- [Guides](how-to/index.llms.md)
-- [Migrating Fitted-Model Attributes from PyFixest 0.60](how-to/migrate-fit-attributes.llms.md)
-- [How much do Covariates Matter?](how-to/regression_decomposition.llms.md)
-- [PyFixest](index.llms.md)
-- [core.detect_singletons.detect_singletons](reference/core.detect_singletons.detect_singletons.llms.md)
-- [demeaners.LsmrDemeaner](reference/demeaners.LsmrDemeaner.llms.md)
-- [did.estimation.did2s](reference/did.estimation.did2s.llms.md)
-- [did.estimation.lpdid](reference/did.estimation.lpdid.llms.md)
-- [did.saturated_twfe.SaturatedEventStudy](reference/did.saturated_twfe.SaturatedEventStudy.llms.md)
-- [estimation.FixestMulti_.FixestMulti](reference/estimation.FixestMulti_.FixestMulti.llms.md)
-- [estimation.api.feols.feols](reference/estimation.api.feols.feols.llms.md)
-- [estimation.api.quantreg.quantreg](reference/estimation.api.quantreg.quantreg.llms.md)
-- [estimation.formula.model_matrix.create_model_matrix](reference/estimation.formula.model_matrix.create_model_matrix.llms.md)
-- [estimation.formula.transforms.factor_interaction.factor_interaction](reference/estimation.formula.transforms.factor_interaction.factor_interaction.llms.md)
-- [estimation.models.feiv_.Feiv](reference/estimation.models.feiv_.Feiv.llms.md)
-- [estimation.models.feols_.Feols.coef](reference/estimation.models.feols_.Feols.coef.llms.md)
-- [estimation.models.feols_.Feols.decompose](reference/estimation.models.feols_.Feols.decompose.llms.md)
-- [estimation.models.feols_.Feols.fixef](reference/estimation.models.feols_.Feols.fixef.llms.md)
-- [estimation.models.feols_.Feols.pvalue](reference/estimation.models.feols_.Feols.pvalue.llms.md)
-- [estimation.models.feols_.Feols](reference/estimation.models.feols_.Feols.llms.md)
-- [estimation.models.feols_.Feols.ritest](reference/estimation.models.feols_.Feols.ritest.llms.md)
-- [estimation.models.feols_.Feols.tidy](reference/estimation.models.feols_.Feols.tidy.llms.md)
-- [estimation.models.feols_.Feols.update](reference/estimation.models.feols_.Feols.update.llms.md)
-- [estimation.models.feols_.Feols.wald_test](reference/estimation.models.feols_.Feols.wald_test.llms.md)
-- [estimation.models.fepois_.Fepois](reference/estimation.models.fepois_.Fepois.llms.md)
-- [estimation.post_estimation.multcomp.rwolf](reference/estimation.post_estimation.multcomp.rwolf.llms.md)
-- [estimation.post_estimation.savi.optimal_mixture_precision](reference/estimation.post_estimation.savi.optimal_mixture_precision.llms.md)
-- [estimation.state.Capabilities](reference/estimation.state.Capabilities.llms.md)
-- [estimation.state.CollinearityCheck](reference/estimation.state.CollinearityCheck.llms.md)
-- [estimation.state.EstimationOptions](reference/estimation.state.EstimationOptions.llms.md)
-- [estimation.state.FirstStage](reference/estimation.state.FirstStage.llms.md)
-- [estimation.state.FitStatistics](reference/estimation.state.FitStatistics.llms.md)
-- [estimation.state.FixedEffect](reference/estimation.state.FixedEffect.llms.md)
-- [estimation.state.FixedEffectEstimates](reference/estimation.state.FixedEffectEstimates.llms.md)
-- [estimation.state.GlmWorkingState](reference/estimation.state.GlmWorkingState.llms.md)
-- [estimation.state.ModelMatrix](reference/estimation.state.ModelMatrix.llms.md)
-- [estimation.state.QuantregEstimationOptions](reference/estimation.state.QuantregEstimationOptions.llms.md)
-- [estimation.state.RitestStatistics](reference/estimation.state.RitestStatistics.llms.md)
-- [estimation.state.VarianceCovariance](reference/estimation.state.VarianceCovariance.llms.md)
-- [estimation.state.WaldTest](reference/estimation.state.WaldTest.llms.md)
-- [estimation.state.WithinLinearData](reference/estimation.state.WithinLinearData.llms.md)
-- [report.coefplot](reference/report.coefplot.llms.md)
-- [report.iplot](reference/report.iplot.llms.md)
-- [report.summary](reference/report.summary.llms.md)
-- [utils.dgps.get_encouragement_data](reference/utils.dgps.get_encouragement_data.llms.md)
-- [utils.dgps.get_motherhood_event_study_data](reference/utils.dgps.get_motherhood_event_study_data.llms.md)
-- [utils.dgps.get_worker_panel](reference/utils.dgps.get_worker_panel.llms.md)
-- [utils.utils.SmallSampleCorrection](reference/utils.utils.SmallSampleCorrection.llms.md)
-- [utils.utils.get_data](reference/utils.utils.get_data.llms.md)
-- [utils.utils.ssc](reference/utils.utils.ssc.llms.md)
-- [Textbook Replications](textbook-replications/index.llms.md)
-- [Replicating Examples from "The Effect"](textbook-replications/replicating-the-effect.llms.md)
-- [Difference-in-Differences Estimation](tutorials/difference-in-differences.llms.md)
-- [Tutorials](tutorials/index.llms.md)
-- [OLS with Fixed Effects](tutorials/ols-fixed-effects.llms.md)
-- [Regression Tables](tutorials/regression-tables.llms.md)
-- [blog-posts](explanation/blog-posts.llms.md)
-- [pyfixest](pyfixest.llms.md)
+- `^` is not a power: write `I(X1**2)`, not `X1^2` or `I(X1^2)`.
+- `factor(x)`, Stata `i.x`: write `C(x)` or `i(x)`. `i(f, k)` with a numeric
+  `k` gives one `k` slope per `f` level; `i(f, C(k))` gives f-by-k dummies.
+- `| f1^f2`, `Y ~ X1 | f1 | X2 ~ Z1` and `Y1 + Y2 ~ X1` are deprecated:
+  write `| f1:f2`, `Y ~ X1 + [X2 ~ Z1] | f1` and `sw(Y1, Y2) ~ X1`.
+- There are no `cluster=` or `se=` arguments and no `~` in arguments:
+  `vcov={"CRV1": "f1"}`, `vcov={"CRV1": "f1 + f2"}` (not `"twoway"`),
+  `vcov="hetero"` (Stata `robust`), `weights="w"`, `split="k"`.
+- Stata `reghdfe y x, absorb(f1 f2) vce(cluster f1)` is
+  `pf.feols("y ~ x | f1 + f2", data, vcov={"CRV1": "f1"})`.
+- `pf.etable(fit1, fit2)` fails because the second argument is `type`: pass a
+  list, `pf.etable([fit1, fit2])`.
+- From pyfixest 0.60 or earlier: `fixef_tol=`, `fixef_maxiter=` and
+  `demeaner_backend=` are gone, use `demeaner=`; `pf.ssc(adj=, fixef_k=,
+  cluster_adj=, cluster_df=)` became `k_adj, k_fixef, G_adj, G_df`;
+  `confint(joint=True)` became `inference_type="simult"`; `pf.dtable` is
+  removed; `wald_test()` returns a `WaldTest` with `.stat` and `.pvalue`, not
+  a Series.
+- `summary(fit, vcov=...)` becomes `fit.vcov(...).summary()`.
+- statsmodels: no `.fit()` step; `fit.params`, `fit.bse`, `fit.nobs`,
+  `fit.rsquared` are the methods `fit.coef()`, `fit.se()` and the fields
+  `fit.sample_info.n_obs`, `fit.fitstat.r2`.
+
+## Start here
+
+- [PyFixest overview](https://pyfixest.org/pyfixest.llms.md): Features, installation (CPU and GPU), a quickstart, benchmarks and citation.
+- [A first regression with PyFixest](https://pyfixest.org/getting-started.llms.md): Install PyFixest, fit a first fixed-effects regression with clustered errors and compare models.
+- [Agent skill for PyFixest](https://pyfixest.org/skills.llms.md): Read before writing PyFixest code: the current API and its pitfalls, for coding agents.
+
+## Agent skill reference files
+
+- [Formula syntax reference](https://pyfixest.org/skills/formula-syntax.llms.md): Every formula operator, including `i()`, varying slopes, IV and multiple estimation, with runnable examples.
+- [Inference reference](https://pyfixest.org/skills/inference.llms.md): Every `vcov` option and the models that support it, small-sample corrections, bootstrap and multiple testing.
+- [Coming from R fixest](https://pyfixest.org/skills/coming-from-fixest.llms.md): R `fixest` spellings and their PyFixest equivalents, and the behaviour that differs.
+- [Migrating code to PyFixest 0.70](https://pyfixest.org/skills/migrating-to-0.70.llms.md): Deprecated and removed 0.60 spellings and attributes, with their replacements.
+
+## Tutorials
+
+- [OLS with fixed effects](https://pyfixest.org/tutorials/ols-fixed-effects.llms.md): What fixed effects absorb, with twin-study and worker-firm (AKM) applications.
+- [Formula syntax](https://pyfixest.org/tutorials/formula-syntax.llms.md): Fixed effects, interactions, `i()`, IV and multiple-estimation operators in model formulas.
+- [Instrumental variables](https://pyfixest.org/tutorials/instrumental-variables.llms.md): 2SLS with fixed effects, first-stage results and the effective F-statistic.
+- [Regression tables](https://pyfixest.org/tutorials/regression-tables.llms.md): `etable()` tables: labels, significance stars, kept and dropped variables, and output formats.
+- [Difference-in-differences](https://pyfixest.org/tutorials/difference-in-differences.llms.md): TWFE, event studies, DID2S and local projections under staggered adoption.
+- [Quantile regression](https://pyfixest.org/tutorials/quantile-regression.llms.md): `quantreg()`: solvers, the quantile process, inference and performance.
+
+## How-to guides
+
+- [Choose a demeaner backend](https://pyfixest.org/how-to/demeaner-backends.llms.md): Pick and configure the fixed-effects demeaning algorithm (MAP or LSMR, CPU or GPU).
+- [Marginal effects and hypothesis tests](https://pyfixest.org/how-to/marginaleffects.llms.md): Average marginal effects and linear and non-linear tests with the `marginaleffects` package.
+- [Anytime-valid inference](https://pyfixest.org/how-to/anytime-valid-inference.llms.md): SAVI p-values, e-values and confidence sequences for experiments that are monitored and stopped early.
+- [Regression decomposition](https://pyfixest.org/how-to/regression_decomposition.llms.md): Gelbach decomposition: how much each covariate explains of a change in a coefficient.
+- [Translate Stata to PyFixest](https://pyfixest.org/how-to/stata-2-pyfixest.llms.md): `reg` and `reghdfe` commands with robust and clustered errors, and their PyFixest equivalents.
+- [Variance reduction in A/B tests](https://pyfixest.org/how-to/panel_variance_reduction.llms.md): CUPED, regression adjustment and panel fixed-effects estimators to gain power.
+- [Migrate fitted-model attributes from 0.60](https://pyfixest.org/how-to/migrate-fit-attributes.llms.md): Where 0.60 private attributes live on fitted models in 0.70 (`fit.model`, `fit.options`, ...).
+
+## Explanation
+
+- [When are fixed effects problems difficult?](https://pyfixest.org/explanation/difficult-fixed-effects.llms.md): Why the structure of the fixed effects drives runtime, and how the demeaning algorithms compare.
+- [Small sample corrections](https://pyfixest.org/explanation/ssc.llms.md): The `ssc()` options and how they enter standard errors and degrees of freedom.
+- [Does PyFixest match fixest?](https://pyfixest.org/explanation/compare-fixest-pyfixest.llms.md): Intentional formula differences from R's fixest, and side-by-side OLS and Poisson results.
+
+## API reference: guides
+
+- [Working with fitted models](https://pyfixest.org/reference-guide/fitted-models.llms.md): Choose an estimator, inspect a fitted model, compare models, and find common post-estimation operations.
+- [Model support for post-estimation](https://pyfixest.org/reference-guide/model-support.llms.md): Live capability table and design, weight, fixed-effect, and variance-estimator restrictions.
+- [Retaining data in fitted models](https://pyfixest.org/reference-guide/model-retention.llms.md): What `store_data=False` and `lean=True` remove, and which operations still work.
+- [Choose an example dataset](https://pyfixest.org/reference-guide/example-data.llms.md): Simulated datasets for fixed effects, IV, panels, and event studies.
+- [Errors and remedies](https://pyfixest.org/reference-guide/errors.llms.md): Common formula, inference, convergence, and retention errors and how to fix them.
+
+## API reference: estimation
+
+- [Function reference index](https://pyfixest.org/reference/index.llms.md): Every documented function and class with a one-line summary, including internals.
+- [pf.feols](https://pyfixest.org/reference/estimation.api.feols.feols.llms.md): OLS and IV regression with high-dimensional fixed effects; all `vcov`, weight and solver options.
+- [pf.fepois](https://pyfixest.org/reference/estimation.api.fepois.fepois.llms.md): Poisson regression with fixed effects (PPML).
+- [pf.feglm](https://pyfixest.org/reference/estimation.api.feglm.feglm.llms.md): GLMs with fixed effects: logit, probit, Gaussian and Poisson families.
+- [pf.quantreg](https://pyfixest.org/reference/estimation.api.quantreg.quantreg.llms.md): Linear quantile regression for one or several quantiles.
+- [pf.event_study](https://pyfixest.org/reference/did.estimation.event_study.llms.md): Event-study and difference-in-differences estimation (TWFE, DID2S, saturated).
+- [pf.did2s](https://pyfixest.org/reference/did.estimation.did2s.llms.md): Gardner's two-stage difference-in-differences estimator.
+- [pf.lpdid](https://pyfixest.org/reference/did.estimation.lpdid.llms.md): Local-projections difference-in-differences estimator.
+- [SaturatedEventStudy](https://pyfixest.org/reference/did.saturated_twfe.SaturatedEventStudy.llms.md): Saturated event study with cohort-specific effect curves.
+- [pf.panelview](https://pyfixest.org/reference/did.visualize.panelview.llms.md): Plot treatment status, or the outcome, over time for each unit of a panel.
+
+## API reference: fitted models
+
+- [Feols](https://pyfixest.org/reference/estimation.models.feols_.Feols.llms.md): The fitted OLS model returned by `feols()`; every attribute and method of a fit.
+- [Feiv](https://pyfixest.org/reference/estimation.models.feiv_.Feiv.llms.md): The fitted IV (2SLS) model, with first-stage results and diagnostics.
+- [Fepois](https://pyfixest.org/reference/estimation.models.fepois_.Fepois.llms.md): The fitted Poisson model returned by `fepois()`.
+- [Feglm](https://pyfixest.org/reference/estimation.models.feglm_.Feglm.llms.md): The fitted GLM returned by `feglm()`.
+- [Quantreg](https://pyfixest.org/reference/estimation.quantreg.quantreg_.Quantreg.llms.md): The fitted quantile regression returned by `quantreg()`.
+- [FixestMulti](https://pyfixest.org/reference/estimation.FixestMulti_.FixestMulti.llms.md): Container for multiple estimations from one call; `to_list()`, `fetch_model()`, joint `tidy()`.
+
+## API reference: post-estimation methods
+
+- [fit.tidy()](https://pyfixest.org/reference/estimation.models.feols_.Feols.tidy.llms.md): Coefficient table as a DataFrame: estimates, standard errors, t-statistics, p-values and intervals.
+- [fit.coef()](https://pyfixest.org/reference/estimation.models.feols_.Feols.coef.llms.md): Estimated coefficients.
+- [fit.se()](https://pyfixest.org/reference/estimation.models.feols_.Feols.se.llms.md): Standard errors.
+- [fit.tstat()](https://pyfixest.org/reference/estimation.models.feols_.Feols.tstat.llms.md): t-statistics.
+- [fit.pvalue()](https://pyfixest.org/reference/estimation.models.feols_.Feols.pvalue.llms.md): p-values.
+- [fit.confint()](https://pyfixest.org/reference/estimation.models.feols_.Feols.confint.llms.md): Confidence intervals, pointwise or simultaneous.
+- [fit.resid()](https://pyfixest.org/reference/estimation.models.feols_.Feols.resid.llms.md): Residuals.
+- [fit.vcov()](https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.llms.md): Recompute inference with another covariance estimator (iid, heteroskedastic, clustered, HAC).
+- [fit.predict()](https://pyfixest.org/reference/estimation.models.feols_.Feols.predict.llms.md): Predictions on the estimation sample or new data, optionally with standard errors.
+- [fit.fixef()](https://pyfixest.org/reference/estimation.models.feols_.Feols.fixef.llms.md): Recover the estimated fixed-effect coefficients.
+- [fit.wald_test()](https://pyfixest.org/reference/estimation.models.feols_.Feols.wald_test.llms.md): Wald test of linear restrictions on the coefficients.
+- [fit.wildboottest()](https://pyfixest.org/reference/estimation.models.feols_.Feols.wildboottest.llms.md): Wild (cluster) bootstrap test of a single coefficient.
+- [fit.ritest()](https://pyfixest.org/reference/estimation.models.feols_.Feols.ritest.llms.md): Randomization inference test of a single coefficient.
+- [fit.ccv()](https://pyfixest.org/reference/estimation.models.feols_.Feols.ccv.llms.md): Causal cluster variance estimator (Abadie et al., 2023).
+- [fit.decompose()](https://pyfixest.org/reference/estimation.models.feols_.Feols.decompose.llms.md): Gelbach decomposition of a coefficient across covariates.
+- [fit.update()](https://pyfixest.org/reference/estimation.models.feols_.Feols.update.llms.md): Update OLS coefficients with new observations without refitting.
+- [fit.evalue()](https://pyfixest.org/reference/estimation.models.feols_.Feols.evalue.llms.md): SAVI e-values for anytime-valid inference.
+- [fit.pvalue_savi()](https://pyfixest.org/reference/estimation.models.feols_.Feols.pvalue_savi.llms.md): SAVI sequential p-values for anytime-valid inference.
+- [pf.bonferroni](https://pyfixest.org/reference/estimation.post_estimation.multcomp.bonferroni.llms.md): Bonferroni-adjusted p-values across models.
+- [pf.rwolf](https://pyfixest.org/reference/estimation.post_estimation.multcomp.rwolf.llms.md): Romano-Wolf adjusted p-values across models (bootstrap).
+- [pf.wyoung](https://pyfixest.org/reference/estimation.post_estimation.multcomp.wyoung.llms.md): Westfall-Young adjusted p-values across models (bootstrap).
+
+## API reference: tables and plots
+
+- [pf.etable](https://pyfixest.org/reference/report.etable.llms.md): Regression table for one or more models as Great Tables, DataFrame, Markdown, LaTeX, Typst or Word.
+- [pf.summary](https://pyfixest.org/reference/report.summary.llms.md): Print a text summary of one or more fitted models.
+- [pf.coefplot](https://pyfixest.org/reference/report.coefplot.llms.md): Coefficient plot with confidence intervals for one or more models.
+- [pf.iplot](https://pyfixest.org/reference/report.iplot.llms.md): Plot coefficients of `i()` interactions, such as event-study estimates.
+- [pf.qplot](https://pyfixest.org/reference/report.qplot.llms.md): Plot coefficients across quantiles from `quantreg()`.
+
+## API reference: example data
+
+- [pf.get_data](https://pyfixest.org/reference/utils.utils.get_data.llms.md): Random example data with covariates, fixed effects `f1` to `f3` and an instrument, used throughout the docs.
+- [pf.get_twin_data](https://pyfixest.org/reference/utils.dgps.get_twin_data.llms.md): Twin-study data on the returns to education.
+- [pf.get_worker_panel](https://pyfixest.org/reference/utils.dgps.get_worker_panel.llms.md): Worker-firm panel with two-way fixed effects.
+- [pf.get_ivf_data](https://pyfixest.org/reference/utils.dgps.get_ivf_data.llms.md): IV data for the motherhood penalty with an IVF instrument.
+- [pf.get_bartik_data](https://pyfixest.org/reference/utils.dgps.get_bartik_data.llms.md): Shift-share (Bartik) IV data on immigration and wages.
+- [pf.get_encouragement_data](https://pyfixest.org/reference/utils.dgps.get_encouragement_data.llms.md): IV data from an A/B encouragement design.
+- [pf.get_motherhood_event_study_data](https://pyfixest.org/reference/utils.dgps.get_motherhood_event_study_data.llms.md): Fertility-timing panel for event studies of the motherhood penalty.
+
+## Optional
+
+- [Causal Inference for the Brave and True](https://pyfixest.org/textbook-replications/brave_true.llms.md): Panel-data and difference-in-differences chapters replicated with PyFixest.
+- [Causal Inference: The Mixtape](https://pyfixest.org/textbook-replications/mixtape.llms.md): Panel-data and difference-in-differences chapters replicated with PyFixest.
+- [The Effect](https://pyfixest.org/textbook-replications/replicating-the-effect.llms.md): Regression, fixed-effects and difference-in-differences chapters replicated with PyFixest.
+- [Learning econometrics with PyFixest](https://pyfixest.org/textbook-replications/resources.llms.md): Textbooks, courses and notebooks that teach with PyFixest.
+- [Case studies and blog posts](https://pyfixest.org/explanation/blog-posts.llms.md): Uses of PyFixest in industry and research, written up elsewhere.
+- [Changelog](https://pyfixest.org/changelog.llms.md): Release notes, including deprecations and breaking changes.
+- [Contributing](https://pyfixest.org/contributing.llms.md): Development setup, tests and how to propose changes.
+- [Acknowledgements](https://pyfixest.org/acknowledgements.llms.md): Software and papers PyFixest builds on.

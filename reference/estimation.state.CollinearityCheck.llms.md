@@ -1,20 +1,16 @@
 # CollinearityCheck
 
+Import with `from pyfixest.estimation.state import CollinearityCheck`.
+
 ``` python
-CollinearityCheck(dropped_coef_names, mask, coefnames)
+CollinearityCheck(*, dropped_coef_names, mask, coefnames)
 ```
 
-Outcome of one rank check that removes collinear design columns.
+Result of one rank check that removes collinear design columns.
 
-## Parameters
+Access as `fit.collinearity`. IV fits also expose `fit.collinearity_instruments`.
 
-| Name | Type | Description | Default |
-|----|----|----|----|
-| dropped_coef_names | tuple\[str, …\] | Names of the columns removed, in input order. Empty when the design had full rank. | *required* |
-| mask | tuple\[bool, …\] | One entry per checked column, `True` where the column was dropped. | *required* |
-| coefnames | tuple\[str, …\] | Names of the retained columns, in input order. | *required* |
-
-## Examples
+## Quick example
 
 ``` python
 import pyfixest as pf
@@ -26,22 +22,40 @@ fit.collinearity.dropped_coef_names, fit.collinearity.coefnames
 
     (('f1',), ('X1',))
 
+## Parameters
+
+| Name | Type | Description | Default |
+|----|----|----|----|
+| dropped_coef_names | tuple\[str, …\] | Names of the columns removed, in input order. Empty when the design had full rank. | *required* |
+| mask | tuple\[bool, …\] | One entry per checked column, `True` where the column was dropped. | *required* |
+| coefnames | tuple\[str, …\] | Names of the retained columns, in input order. | *required* |
+
 ## Attributes
 
 | Name | Description |
 |----|----|
-| [CollinearityCheck.any_dropped](#pyfixest.estimation.state.CollinearityCheck.any_dropped) | Whether the check removed at least one column. |
+| [fit.collinearity.any_dropped](#pyfixest.estimation.state.CollinearityCheck.any_dropped) | Whether the check removed at least one column. |
+
+### fit.collinearity.any_dropped
+
+Access as `fit.collinearity.any_dropped`.
+
+`any_dropped`
+
+Whether the check removed at least one column.
 
 ## Methods
 
-| Name | Description |
+| Method | Purpose |
 |----|----|
-| [CollinearityCheck.select](#pyfixest.estimation.state.CollinearityCheck.select) | Return `columns` without the columns this check dropped. |
+| [fit.collinearity.select()](#pyfixest.estimation.state.CollinearityCheck.select) | Return `columns` without the columns this check dropped. |
 
-### CollinearityCheck.select
+### fit.collinearity.select()
+
+Access as `fit.collinearity.select(...)`.
 
 ``` python
-select(columns)
+fit.collinearity.select(columns)
 ```
 
 Return `columns` without the columns this check dropped.

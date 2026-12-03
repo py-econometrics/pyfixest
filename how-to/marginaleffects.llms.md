@@ -1,5 +1,7 @@
 # Marginal Effects and Hypothesis Tests via `marginaleffects`
 
+Use marginaleffects with PyFixest to compute marginal effects and run linear or non-linear hypothesis tests.
+
 `PyFixest` integrates with the excellent [marginaleffects](https://github.com/vincentarelbundock/pymarginaleffects) package. Among many other things, `marginaleffects` allows you to compute:
 
 - average marginal effects,
@@ -65,7 +67,7 @@ shape: (30, 4)
 
 ## Linear hypothesis tests
 
-Suppose we want to test the linear restriction \\X_1 = X_2\\. The `hypotheses()` function uses the model’s estimated covariance matrix, so it works naturally with `PyFixest` objects.
+Suppose we want to test the linear restriction \\X_1 = X_2\\. The `hypotheses()` function uses the fitted model’s variance-covariance matrix.
 
 ``` python
 hypotheses(fit, "X1 - X2 = 0")

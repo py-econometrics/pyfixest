@@ -1,94 +1,75 @@
-# did2s
+# pf.did2s()
+
+Access as `pf.did2s(...)` after `import pyfixest as pf`.
 
 ``` python
-did2s(data, yname, first_stage, second_stage, treatment, cluster, weights=None)
+pf.did2s(data, yname, first_stage, second_stage, treatment, cluster, weights=None)
 ```
 
-Estimate a Difference-in-Differences model using Gardner’s two-step DID2S estimator.
+Estimate a difference-in-differences model with Gardner’s two-stage DID2S estimator.
 
-## Parameters
+Implements Gardner (2022, [arXiv](https://arxiv.org/abs/2207.05943)): the first stage estimates fixed effects (and any first-stage regressors) on untreated observations, and the second stage regresses the outcome minus those first-stage fitted values on the treatment terms.
 
-| Name | Type | Description | Default |
-|----|----|----|----|
-| data | pd.DataFrame | The DataFrame containing all variables. | *required* |
-| yname | str | The name of the dependent variable. | *required* |
-| first_stage | str | The formula for the first stage, starting with ‘~’. It must not contain varying slopes such as `unit[year]`. | *required* |
-| second_stage | str | The formula for the second stage, starting with ‘~’. | *required* |
-| treatment | str | The name of the treatment variable. | *required* |
-| cluster | str | The name of the cluster variable. Inference is fixed at estimation time, and post-estimation `vcov()` updates are rejected. | *required* |
-
-## Returns
-
-| Name | Type | Description |
-|----|----|----|
-|  | object | A fitted model object of class [Feols](../reference/estimation.models.feols_.Feols.llms.md). |
-
-## Examples
+## Quick example
 
 ``` python
-import pandas as pd
-import numpy as np
 import pyfixest as pf
 
-url = "https://raw.githubusercontent.com/py-econometrics/pyfixest/master/pyfixest/did/data/df_het.csv"
-df_het = pd.read_csv(url)
-df_het.head()
-```
-
-|  | unit | state | group | unit_fe | g | year | year_fe | treat | rel_year | rel_year_binned | error | te | te_dynamic | dep_var |
-|----|----|----|----|----|----|----|----|----|----|----|----|----|----|----|
-| 0 | 1 | 33 | Group 2 | 7.043016 | 2010 | 1990 | 0.066159 | False | -20.0 | -6 | -0.086466 | 0 | 0.0 | 7.022709 |
-| 1 | 1 | 33 | Group 2 | 7.043016 | 2010 | 1991 | -0.030980 | False | -19.0 | -6 | 0.766593 | 0 | 0.0 | 7.778628 |
-| 2 | 1 | 33 | Group 2 | 7.043016 | 2010 | 1992 | -0.119607 | False | -18.0 | -6 | 1.512968 | 0 | 0.0 | 8.436377 |
-| 3 | 1 | 33 | Group 2 | 7.043016 | 2010 | 1993 | 0.126321 | False | -17.0 | -6 | 0.021870 | 0 | 0.0 | 7.191207 |
-| 4 | 1 | 33 | Group 2 | 7.043016 | 2010 | 1994 | -0.106921 | False | -16.0 | -6 | -0.017603 | 0 | 0.0 | 6.918492 |
-
-In a first step, we estimate a classical event study model:
-
-``` python
-# estimate the model
+data = pf.get_motherhood_event_study_data(n_per_country=8, seed=2026)
 fit = pf.did2s(
-    df_het,
-    yname="dep_var",
+    data, yname="log_earnings",
     first_stage="~ 0 | unit + year",
-    second_stage="~i(rel_year, ref=-1.0)",
-    treatment="treat",
-    cluster="state",
+    second_stage="~ i(rel_year, ref=-1)",
+    treatment="treat", cluster="country",
 )
-
 fit.tidy().head()
 ```
 
 |  | Estimate | Std. Error | t value | Pr(\>\|t\|) | 2.5% | 97.5% |
 |----|----|----|----|----|----|----|
 | Coefficient |  |  |  |  |  |  |
-| rel_year::-inf | 3.133615e-08 | 5.155857e-09 | 6.077778 | 1.228051e-09 | 2.123060e-08 | 4.144171e-08 |
-| rel_year::-20.0 | -5.822583e-02 | 3.580900e-02 | -1.626011 | 1.039541e-01 | -1.284120e-01 | 1.196035e-02 |
-| rel_year::-19.0 | -6.032235e-03 | 3.034072e-02 | -0.198816 | 8.424072e-01 | -6.550051e-02 | 5.343604e-02 |
-| rel_year::-18.0 | -6.152322e-03 | 3.509400e-02 | -0.175310 | 8.608370e-01 | -7.493709e-02 | 6.263245e-02 |
-| rel_year::-17.0 | -1.253329e-02 | 2.483369e-02 | -0.504689 | 6.137796e-01 | -6.120770e-02 | 3.614111e-02 |
+| rel_year::-999 | 6.724466e-09 | 3.080631e-09 | 2.182821 | 0.029286 | 6.790576e-10 | 1.276987e-08 |
+| rel_year::-14 | 3.432419e-03 | 3.140417e-02 | 0.109298 | 0.912988 | -5.819489e-02 | 6.505973e-02 |
+| rel_year::-13 | -4.366388e-02 | 3.019233e-02 | -1.446191 | 0.148444 | -1.029131e-01 | 1.558532e-02 |
+| rel_year::-12 | 1.063816e-02 | 3.039819e-02 | 0.349960 | 0.726444 | -4.901502e-02 | 7.029134e-02 |
+| rel_year::-11 | 2.707498e-02 | 3.107107e-02 | 0.871389 | 0.383756 | -3.389864e-02 | 8.804861e-02 |
 
-We can also inspect the model visually:
+## Parameters
+
+| Name | Type | Description | Default |
+|----|----|----|----|
+| data | pd.DataFrame | Panel `DataFrame` containing all variables. | *required* |
+| yname | str | Name of the outcome variable. | *required* |
+| first_stage | str | First-stage formula starting with `~`, e.g. `"~ 0 | unit + year"`. Must include fixed effects and must not include varying slopes such as `unit[year]`. | *required* |
+| second_stage | str | Second-stage formula starting with `~`. Must not contain fixed effects and must not suppress the intercept (`0` or `-1`). | *required* |
+| treatment | str | Name of the treatment column, coded as boolean or 0/1 numeric with untreated observations `False` or `0`. The first stage is fitted on untreated observations. | *required* |
+| cluster | str | Name of the cluster variable. Inference is fixed at estimation time, and post-estimation `vcov()` updates are rejected. | *required* |
+| weights | str | Name of the column in `data` holding analytic observation weights, used in both stages. Defaults to `None` (equal weights). | `None` |
+
+## Returns
+
+| Name | Type | Description |
+|----|----|----|
+|  | Feols | A fitted [Feols](../reference/estimation.models.feols_.Feols.llms.md) model. |
+
+## Examples
+
+Plot the dynamic effects, or replace the second stage for a pooled effect:
 
 ``` python
-fit.iplot(figsize= [1200, 400], coord_flip=False).show()
-```
-
-To estimate a pooled effect, we need to slightly update the second stage formula:
-
-``` python
-fit = pf.did2s(
-    df_het,
-    yname="dep_var",
-    first_stage="~ 0 | unit + year",
-    second_stage="~i(treat)",
-    treatment="treat",
-    cluster="state"
+pf.iplot(fit, coord_flip=False, plot_backend="matplotlib")
+pooled = pf.did2s(
+    data, yname="log_earnings", first_stage="~ 0 | unit + year",
+    second_stage="~ treat", treatment="treat", cluster="country",
 )
-fit.tidy().head()
+pooled.tidy()
 ```
 
-|             | Estimate | Std. Error | t value   | Pr(\>\|t\|) | 2.5%     | 97.5%    |
-|-------------|----------|------------|-----------|-------------|----------|----------|
-| Coefficient |          |            |           |             |          |          |
-| treat::True | 2.230482 | 0.024709   | 90.271433 | 0.0         | 2.182052 | 2.278911 |
+|             | Estimate  | Std. Error | t value   | Pr(\>\|t\|)  | 2.5%      | 97.5%     |
+|-------------|-----------|------------|-----------|--------------|-----------|-----------|
+| Coefficient |           |            |           |              |           |           |
+| treat       | -0.394326 | 0.060052   | -6.566386 | 8.244316e-11 | -0.512168 | -0.276484 |
+
+## See Also
+
+[pf.event_study()](../reference/did.estimation.event_study.llms.md) : Fit a static or saturated event-study model. [pf.panelview()](../reference/did.visualize.panelview.llms.md) : Inspect treatment timing before fitting. [Difference-in-differences tutorial](../tutorials/difference-in-differences.llms.md) : Compare estimators and event-time plots.

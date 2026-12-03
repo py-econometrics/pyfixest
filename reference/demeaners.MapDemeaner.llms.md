@@ -1,5 +1,7 @@
 # MapDemeaner
 
+Access as `pf.MapDemeaner` after `import pyfixest as pf`.
+
 ``` python
 MapDemeaner(fixef_maxiter=10000, fixef_tol=1e-06, backend='rust')
 ```
@@ -8,12 +10,12 @@ Method of Alternating Projections (MAP) demeaner.
 
 Projects out the fixed effects using the method of alternating projections until convergence. See [Choosing a Demeaner Backend](../how-to/demeaner-backends.llms.md) for when to use which backend.
 
-## Examples
+## Quick example
 
 ``` python
 import pyfixest as pf
 
-data = pf.get_data()
+data = pf.get_data(seed=1234)
 
 fit = pf.feols("Y ~ X1 | f1 + f2", data, demeaner=pf.MapDemeaner(fixef_tol=1e-08))
 fit.tidy()
@@ -24,27 +26,14 @@ fit.tidy()
 | Coefficient |           |            |            |             |        |          |
 | X1          | -0.919255 | 0.059997   | -15.321564 | 0.0         | -1.037 | -0.80151 |
 
-## Methods
+## Parameters
 
-| Name | Description |
-|----|----|
-| [MapDemeaner.demean](#pyfixest.demeaners.MapDemeaner.demean) | Demean `x` by the fixed effects in `flist` via MAP. |
-| [MapDemeaner.with_tol](#pyfixest.demeaners.MapDemeaner.with_tol) | Override the `fixef_tol`, used for IWLS acceleration. |
+| Name | Type | Description | Default |
+|----|----|----|----|
+| fixef_maxiter | int | Positive maximum number of projection sweeps. Defaults to `10_000`. | `10000` |
+| fixef_tol | float | Convergence tolerance, strictly between 0 and 1. Defaults to `1e-6`. | `1e-06` |
+| backend | ('rust', 'numba') | Demeaner backend for alternating projections. Defaults to `"rust"`. `"numba"` requires `pip install pyfixest[numba]`. | `"rust"` |
 
-### MapDemeaner.demean
+## See Also
 
-``` python
-demean(x, flist, weights=None, cached_preconditioner=None)
-```
-
-Demean `x` by the fixed effects in `flist` via MAP.
-
-`cached_preconditioner` is accepted for interface uniformity with :meth:`LsmrDemeaner.demean` and ignored: MAP does not use a preconditioner, so the third return value is always `None`. MAP requires a group-code array and raises `TypeError` for explicit `within.Effect` objects.
-
-### MapDemeaner.with_tol
-
-``` python
-with_tol(tol)
-```
-
-Override the `fixef_tol`, used for IWLS acceleration.
+[LsmrDemeaner](../reference/demeaners.LsmrDemeaner.llms.md) : Sparse least-squares alternative. [pf.feols()](../reference/estimation.api.feols.feols.llms.md) : Pass the configuration via `demeaner=`. [Choosing a demeaner backend](../how-to/demeaner-backends.llms.md) : Compare demeaner backends.

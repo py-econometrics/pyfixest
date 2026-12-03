@@ -1,5 +1,7 @@
 # The Mixtape with PyFixest
 
+PyFixest translations of the panel data and difference-in-differences examples from Scott Cunningham’s Causal Inference: The Mixtape.
+
 In this notebook, we translate some of the Python code in [Scott Cunningham’s mixtape](https://mixtape.scunning.com/) to PyFixest.
 
 ``` python
@@ -71,7 +73,6 @@ fml_fe = f"lnw ~ {covars} | id"
 ```
 
 ``` python
-%%capture
 fit_pooled = pf.feols(fml=fml_pooled, data=balanced_sasp, vcov={"CRV1": "id"})
 fit_fe = pf.feols(fml=fml_fe, data=balanced_sasp, vcov={"CRV1": "id"})
 ```
@@ -92,7 +93,7 @@ pf.etable(
 
 [TABLE]
 
-Our point estimates match the Stata results that Scott reports in the mixtape exactly. The standard errors differ slightly due to differences in small sample adjustments in Stata and Pyfixest. See [here](https://py-econometrics.github.io/pyfixest/ssc.html) for an overview of how pyfixest handles small sample adjustments (tldr - exactly like r-fixest).
+Our point estimates match the Stata results that Scott reports in the mixtape exactly. The standard errors differ slightly due to differences in small-sample corrections in Stata and Pyfixest. See [here](https://py-econometrics.github.io/pyfixest/ssc.html) for an overview of how pyfixest applies small-sample corrections (tldr - exactly like r-fixest).
 
 ## Chapter 9: Difference-in-Differences
 

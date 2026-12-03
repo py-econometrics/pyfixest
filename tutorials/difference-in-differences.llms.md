@@ -18,15 +18,7 @@ import pandas as pd
 import pyfixest as pf
 from pyfixest.report.utils import rename_event_study_coefs
 from pyfixest.utils.dgps import get_sharkfin
-
-%load_ext watermark
-%watermark --iversions
-%load_ext autoreload
-%autoreload 2
 ```
-
-    pyfixest: 0.70.0
-    pandas  : 3.0.1
 
 ``` python
 # one-shot adoption data - parallel trends is true
@@ -156,7 +148,7 @@ pf.panelview(
 
 ![](difference-in-differences_files/figure-html/cell-9-output-1.png)
 
-## One-shot adoption: Static and Dynamic Specifications
+## One-shot adoption: Static and Dynamic Models
 
 After taking a first look at the data, let’s turn to estimation. We return to the `df_one_cohort` data set (without staggered treatment rollout).
 
@@ -200,7 +192,7 @@ fit_dynamic_twfe.iplot(
     figsize=[1200, 400],
     yintercept=0,
     xintercept=13.5,
-    labels=rename_event_study_coefs(fit_dynamic_twfe._coefnames),
+    labels=rename_event_study_coefs(list(fit_dynamic_twfe.coef().index)),
 )
 ```
 
@@ -212,13 +204,13 @@ Based on a cursory glance, one would conclude that parallel trends does not hold
 
 This is an example of a false positive in testing for pre-trends produced by *pointwise* inference (where each element of the coefficient vector is tested separately).
 
-As an alternative, we can use simultaneous confidence bands of the form \\\[a, b\] = (\[a_k, b_k\])\_{k=1}^K\\ such that
+As an alternative, we can use simultaneous confidence intervals of the form \\\[a, b\] = (\[a_k, b_k\])\_{k=1}^K\\ such that
 
 \\ P(\beta \in \[a, b\]) = P(\beta_k \in \[a_k, b_k\] \forall k) \rightarrow 1 - \alpha \\
 
-These bands can be constructed by using a carefully chosen critical value \\c\\ that [accounts for the covariance between coefficients using the multiplier bootstrap](https://www.annualreviews.org/docserver/fulltext/statistics/10/1/annurev-statistics-040120-022239.pdf?expires=1724543273&id=id&accname=guest&checksum=0D11ADF816FFFA0AE21BD7EDC6DB1801#page=14). In pointwise inference, the critical value is \\c = z\_{1 - \alpha/2} = 1.96\\ for \\\alpha = 0.05\\; the corresponding critical value for simultaneous inference is typically larger. These are also known as `sup-t` bands in the literature (see lec 3 of the NBER SI methods lectures linked above).
+These intervals can be constructed by using a carefully chosen critical value \\c\\ that [accounts for the covariance between coefficients using the multiplier bootstrap](https://doi.org/10.1146/annurev-statistics-040120-022239). In pointwise inference, the critical value is \\c = z\_{1 - \alpha/2} = 1.96\\ for \\\alpha = 0.05\\; the corresponding critical value for simultaneous inference is typically larger. These are also known as `sup-t` bands in the literature (see lec 3 of the NBER SI methods lectures linked above).
 
-This is implemented in the `confint(joint=True)` method in the `feols` class. If we pass the `joint='both'` argument to `iplot`, we get the simultaneous confidence bands (for all event study coefficients) in addition to the pointwise confidence intervals. Note that simultaneous inference for all event study coefficients may be overly conservative, especially when the number of coefficients is large; one may instead choose to perform joint inference for [all pre-treatment coefficients and all post-treatment coefficients separately](https://gist.github.com/apoorvalal/8a7687d3620577fd5214f1d43fc740b3).
+This is implemented in the `confint(inference_type="simult")` method of the `Feols` class. If we pass the `joint='both'` argument to `iplot`, we get the simultaneous confidence intervals (for all event study coefficients) in addition to the pointwise confidence intervals. Note that simultaneous inference for all event study coefficients may be overly conservative, especially when the number of coefficients is large; one may instead choose to perform joint inference for [all pre-treatment coefficients and all post-treatment coefficients separately](https://gist.github.com/apoorvalal/8a7687d3620577fd5214f1d43fc740b3).
 
 ``` python
 fit_dynamic_twfe.iplot(
@@ -228,11 +220,11 @@ fit_dynamic_twfe.iplot(
     yintercept=0,
     xintercept=13.5,
     joint="both",
-    labels=rename_event_study_coefs(fit_dynamic_twfe._coefnames),
+    labels=rename_event_study_coefs(list(fit_dynamic_twfe.coef().index)),
 )
 ```
 
-The joint confidence bands are wider than the pointwise confidence intervals, and they include zero for all pre-treatment coefficients. This is consistent with the parallel trends assumption.
+The simultaneous confidence intervals are wider than the pointwise confidence intervals, and they include zero for all pre-treatment coefficients. This is consistent with the parallel trends assumption.
 
 ## Event Study under Staggered Adoption via `feols()`, `event_study()`, `did2s()`, `lpdid()`
 
@@ -358,7 +350,7 @@ In this case, we might be willing to rely on the simple TWFE model to produce un
 
 ### Gardner’s 2-Step Estimator
 
-To do the same via Gardners 2-stage estimator, we employ the the `pf.did2s()` function:
+To do the same via Gardner’s 2-stage estimator, we employ the `pf.did2s()` function:
 
 ``` python
 fit_did2s = pf.did2s(
@@ -402,7 +394,7 @@ fit_twfe.iplot(
     figsize=figsize,
     xintercept=18.5,
     yintercept=0,
-    labels=rename_event_study_coefs(fit_twfe._coefnames),  # rename coefficients
+    labels=rename_event_study_coefs(list(fit_twfe.coef().index)),  # rename coefficients
 ).show()
 ```
 

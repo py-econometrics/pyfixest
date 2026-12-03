@@ -1,5 +1,7 @@
 # Contributing
 
+How to report bugs, suggest features, and contribute code or docs to PyFixest.
+
 ## Overview
 
 Thanks for showing interest in contributing to `pyfixest`! We appreciate all contributions and constructive feedback, whether that be reporting bugs, requesting new features, or suggesting improvements to documentation.
@@ -8,7 +10,8 @@ If you’d like to get involved, but are not yet sure how, please feel free to s
 
 The repository’s local developer guides are authoritative:
 
-- [Architecture](https://github.com/py-econometrics/pyfixest/blob/master/docs/developer/architecture.md)
+- [Coding standards](https://github.com/py-econometrics/pyfixest/blob/master/CODING_STANDARDS.md)
+- [Architectural decisions](https://github.com/py-econometrics/pyfixest/tree/master/docs/adr)
 - [Testing and verification](https://github.com/py-econometrics/pyfixest/blob/master/docs/developer/testing.md)
 - [`fixest` compatibility](https://github.com/py-econometrics/pyfixest/blob/master/docs/developer/fixest-compatibility.md)
 - [Git and pull-request style](https://github.com/py-econometrics/pyfixest/blob/master/docs/developer/git-and-pr-style.md)

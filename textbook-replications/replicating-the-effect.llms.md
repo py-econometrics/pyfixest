@@ -1,18 +1,14 @@
 # Replicating Examples from “The Effect”
 
+PyFixest versions of the regression, fixed effects, and difference-in-differences examples from Nick Huntington-Klein’s The Effect.
+
 This notebook replicates code examples from Nick Huntington-Klein’s book on causal inference, [The Effect](https://theeffectbook.net/).
 
 ``` python
 from causaldata import Mroz, gapminder, organ_donations, restaurant_inspections
 
 import pyfixest as pf
-
-%load_ext watermark
-%watermark --iversions
 ```
-
-    pyfixest  : 0.70.0
-    causaldata: 0.1.5
 
 ## Chapter 4: Describing Relationships
 
@@ -103,7 +99,7 @@ pf.feols(
 
 ``` python
 fit = pf.feols(fml="inspection_score ~ Year + Weekend", data=df)
-fit.wildboottest(reps=999, param="Year")
+fit.wildboottest(reps=999, param="Year", seed=123)
 ```
 
     param                 Year

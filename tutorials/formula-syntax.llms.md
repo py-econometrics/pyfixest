@@ -2,7 +2,7 @@
 
 Core Estimation
 
-In this tutorial, we showcase all of PyFixest formulas syntax; including syntax for fitting models with fixed effects, interactions, and multiple-estimation operators.
+In this tutorial, we showcase all of PyFixest’s formula syntax; including syntax for fitting models with fixed effects, interactions, and stepwise operators.
 
 ## Setup
 
@@ -21,11 +21,11 @@ data.head()
 | 3 | 3.319513 | -2.656368 | 1.0 | 1.560402 | 1.0 | 10.0 | 11.0 | 3.0 | 2.869997 | 0.467570 | 0.021123 |
 | 4 | 0.134420 | -1.866416 | 2.0 | -3.472232 | 19.0 | 20.0 | 6.0 | 14.0 | 0.835819 | -3.115669 | 0.790815 |
 
-`PyFixest` specifies different regression models by Wilkinson Formulas via the `formulaic` package. Wilkinson formulas should be familiar to you if you have used R’s `lm()` or `statsmodels` formula API. Many additional ideas implemented in `PyFixest` have been developed in the `fixest` package (most notably multiple estimation syntax, the i-operator, sample splitting). By default, all formula options presented here are supported by all models available via the `pf.feols()`, `pf.feglm()`, and `pf.fepois()` APIs.
+`PyFixest` specifies different regression models by Wilkinson Formulas via the `formulaic` package. Wilkinson formulas should be familiar to you if you have used R’s `lm()` or `statsmodels` formula API. Many additional ideas implemented in `PyFixest` have been developed in the `fixest` package (most notably multiple estimation, the i-operator, sample splitting). With one exception, all formula options presented here are supported by all models available via the `pf.feols()`, `pf.feglm()`, and `pf.fepois()` APIs: the instrument block for IV estimation is only available in `pf.feols()`.
 
 ## Basic Syntax
 
-In the simplest case, we regress covariates `X1` and `X2` on `Y`.
+In the simplest case, we regress the dependent variable `Y` on `X1` and `X2`.
 
 ``` python
 fit1 = pf.feols("Y ~ X1 + X2", data=data)
@@ -48,7 +48,7 @@ fit1.summary()
     ---
     RMSE: 2.09 R2: 0.177 
 
-In the covariate part of the formula, transformations supported by `formulaic` are also supported by `PyFixest`. To name just a few important ones, you can create categorical variables via the `C()` operator:
+On the right-hand side of the main equation, transformations supported by `formulaic` are also supported by `PyFixest`. To name just a few important ones, you can create categorical variables via the `C()` operator:
 
 ``` python
 fit2 = pf.feols("Y ~ X1 + X2 + C(f1)", data=data)
@@ -92,15 +92,15 @@ We can interact two fixed effects via the `:` operator. If you are coming from `
 fit7 = pf.feols("Y ~ X1 + X2 | f1:f2", data=data)
 ```
 
-For details on fixed effects regression, take a look at the [OLS with Fixed Effects](../tutorials/ols-fixed-effects.llms.md) vignette.
+For details on fixed effects regression, take a look at the [OLS with Fixed Effects](../tutorials/ols-fixed-effects.llms.md) tutorial.
 
-Fixed effects must be data columns or interactions of data columns. Their names must be valid Python identifiers, cannot be Python keywords, and must use Python’s normalized identifier spelling. Rename FE columns containing spaces or punctuation before estimation. FE transforms such as `I(f1 + f2)` and `C(f1)` are unsupported; create the transformed column in `data` first.
+Fixed effects must be data columns or interactions of data columns. Their names must be valid Python identifiers, cannot be Python keywords, and must use Python’s normalized identifier spelling. Rename fixed-effect columns containing spaces or punctuation before estimation. Fixed-effect transforms such as `I(f1 + f2)` and `C(f1)` are unsupported; create the transformed column in `data` first.
 
-Outcome, covariate, and instrument names can still be quoted with backticks, for example `` "Y ~ `my covariate` | firm" ``.
+Dependent-variable, regressor, and instrument names can still be quoted with backticks, for example `` "Y ~ `my regressor` | firm" ``.
 
 ### Varying slopes
 
-Use `f1[X2]` to let the slope on `X2` vary across levels of `f1`, or `f1[[X2]]` to include only the slopes. Separate several slopes with commas, as in `f1[X2, Z1]`. Slopes also work with interacted groups (`f1:f2[X2]`) and arithmetic expressions (`f1[X2**2]`).
+Use `f1[X2]` to let the slope on `X2` vary across levels of `f1`, or `f1[[X2]]` to include only the slopes. Separate several slopes with commas, as in `f1[X2, Z1]`. Slopes also work with interacted groups (`f1:f2[X2]`) and arithmetic expressions (`f1[X2**2]`). After `|`, `a[b]` is reserved for varying-slope syntax.
 
 ``` python
 fit_slopes = pf.feols("Y ~ X1 | f1[X2] + f2", data=data)
@@ -125,10 +125,10 @@ pf.feols("Y ~ X1 | f1[[X2]]", data=data).coef()
 
 ## Instrumental Variables (IV) Syntax
 
-For IV estimation, `PyFixest` 0.70 uses Formulaic’s bracketed multistage syntax. The endogenous variable and its instruments go in a square-bracket block on the right-hand side. Fixed effects stay behind the `|`, exactly as in a model without instruments:
+For IV estimation, `PyFixest` 0.70 uses Formulaic’s bracketed multistage syntax. The endogenous regressor and its instruments go in a square-bracket block on the right-hand side. Fixed effects stay behind the `|`, exactly as in a model without instruments:
 
 ``` python
-"Y ~ exogenous_controls + [endogenous ~ instruments] | fixed_effects"
+"Y ~ exogenous_regressors + [endogenous ~ instruments] | fixed_effects"
 ```
 
 Here is a minimal example with fixed effects:
@@ -154,13 +154,13 @@ fit_iv.summary()
 
 The main formula decides whether both stages have an intercept: `Y ~ 0 + [X1 ~ Z1]` omits it from the first and second stage. A `0`, `-1` or `1` inside the brackets has no effect.
 
-Before version `0.70.0`, `PyFixest` supported instrumental variables syntax similar to `fixest`’s. For example, the IV model above would have been written as `Y ~ X2 | f1 + f2 | X1 ~ Z1`. This syntax is deprecated: it raises a `DeprecationWarning` in 0.70 and will become an error in a future release. See the [formula-parsing changelog](../changelog.llms.md#formula-parsing-on-formulaic) for details.
+Before version `0.70.0`, `PyFixest` supported instrumental variables syntax similar to `fixest`’s. For example, the IV model above would have been written as `Y ~ X2 | f1 + f2 | X1 ~ Z1`. This syntax is deprecated: it raises a `PyfixestDeprecationWarning` (a `FutureWarning`) and will become an error in a future release. See the [formula-parsing changelog](../changelog.llms.md#formulas-parsed-by-formulaic) for details.
 
-For all the details on IV estimation, take a look at the [Instrumental Variables](../tutorials/instrumental-variables.llms.md) vignette.
+For all the details on IV estimation, take a look at the [Instrumental Variables](../tutorials/instrumental-variables.llms.md) tutorial.
 
-## The `i()` operator for interacting fixed effects
+## The `i()` operator for categorical regressors
 
-For interacting fixed effects, we include a specialised operator `i()`
+To enter and interact categorical regressors, we include a specialised operator `i()`.
 
 If you simply wrap a variable into `i()`, it will be treated just as the `C()` operator (see above).
 
@@ -179,7 +179,7 @@ fit_i1 = pf.feols("Y ~ i(f1, ref = 1)", data=data)
 You can also easily interact variables:
 
 ``` python
-# set 1 as reference level
+# interact the levels of f1 with f2 (continuous slope)
 fit_i2 = pf.feols("Y ~ i(f1, f2)", data=data)
 ```
 
@@ -218,11 +218,11 @@ fit_bin.summary()
     ---
     RMSE: 2.264 R2: 0.035 
 
-## Multiple Estimation Syntax
+## Multiple Estimation
 
-Last, `PyFixest` provides syntactic sugar to fit multiple estimations in one go. This not only economizes on lines-of-code, but also allows for performance optimizations via caching. When several models are fit on the same sample and share the same fixed-effect structure, `PyFixest` can reuse already-demeaned columns across models. For the LSMR demeaner backend, it can also reuse the fixed-effect preconditioner across models with the same structure. If you fit many regression models on a fixed set of fixed effects and many overlapping covariates or dependent variables, and performance is poor, we highly recommend you to try out multiple estimations.
+Last, `PyFixest` provides syntactic sugar to fit several models in one call. This not only economizes on lines-of-code, but also allows for performance optimizations via caching. When several models are fit on the same estimation sample and share the same fixed-effect structure, `PyFixest` can reuse already-demeaned columns across models. For the LSMR demeaner with the `within` backend, it can also reuse the fixed-effect preconditioner across models with the same structure. If you fit many regression models on a fixed set of fixed effects and many overlapping regressors or dependent variables, and performance is poor, we highly recommend you to try multiple estimation.
 
-For multiple estimations, we provide 5 custom operators: `sw`, `csw`, `sw0`, `csw0` and `mvsw`. Use `sw()` on the left-hand side for multiple dependent variables.
+For multiple estimation, we provide 5 stepwise operators: `sw`, `csw`, `sw0`, `csw0` and `mvsw`. Use `sw()` on the left-hand side for multiple dependent variables.
 
 ### Multiple dependent variables
 
@@ -294,7 +294,7 @@ pf.etable(fit_mvsw)
 
 ### Combining operators
 
-Multiple estimation operators can be combined. For example, `y ~ csw(x1, x2) + sw(z1, z2)` expands to `y ~ x1 + z1`, `y ~ x1 + z2`, `y ~ x1 + x2 + z1`, `y ~ x1 + x2 + z2`.
+Stepwise operators can be combined. For example, `y ~ csw(x1, x2) + sw(z1, z2)` expands to `y ~ x1 + z1`, `y ~ x1 + z2`, `y ~ x1 + x2 + z1`, `y ~ x1 + x2 + z2`.
 
 ``` python
 fit_combo = pf.feols("Y ~ csw(X1, X2) + sw(Z1, X1:Z1)", data=data)
@@ -305,7 +305,7 @@ pf.etable(fit_combo)
 
 ### Multiple Estimation, caching and performance
 
-The speedup from multiple-estimation syntax is most visible when models have the same fixed effects and overlapping covariates. Below, we therefore benchmark
+The speedup from multiple estimation is most visible when models have the same fixed effects and overlapping regressors. Below, we therefore benchmark
 
 ``` text
 y ~ csw(x1, x2, ..., x16) | indiv_id + firm_id + year
@@ -313,21 +313,21 @@ y ~ csw(x1, x2, ..., x16) | indiv_id + firm_id + year
 
 to demonstrate the speed gains possible with multiple estimation and caching.
 
-In the specified multiple estimation formula, we fit sixteen models via one`csw()` call. Those sixteen models fit can be sped up by caching already demeaned variables. The idea is very simple - after the first fit, `y` and `x1` are already demeaned, so we do not have to do it again in fit 2. After fit 2, `x2` is demeaned, so we do not need to do it again in fit 3, and so on.
+In the specified multiple estimation formula, we fit sixteen models via one `csw()` call. Those sixteen model fits can be sped up by caching already demeaned variables. The idea is very simple - after the first fit, `y` and `x1` are already demeaned, so we do not have to do it again in fit 2. After fit 2, `x2` is demeaned, so we do not need to do it again in fit 3, and so on.
 
-In contrast, if you fit the sixteen models one by one, you have to demean `y` and `x1` in all 16 specifications and set up the preconditioner for every fit.
+In contrast, if you fit the sixteen models one by one, you have to demean `y` and `x1` in all 16 models and set up the preconditioner for every fit.
 
 How much faster could the caching of already-demeaned variables potentially make the estimation?
 
 For simplicity, let’s assume that the demeaning step takes 100% of the runtime of a call to `pf.feols()`, and that the runtime of demeaning scales perfectly linearly in the number of columns that are demeaned.
 
-In the 16 separate regression fits, in total we would have to demean `y` and `x1` 16 times, `x2` 15 times, …, and `x16` once. So in total, we would have to demean `16 + 16 + 15 + 14 + ... + 1 = 152` columns across the sixteen separate fits. In contrast, in the multiple-estimation path, we only have to demean each of the 17 unique columns (`y`, `x1`, …, `x16`) once. If demeaning were 100% of the algorithm runtime and scaled perfectly linearly in the number of columns, the upper bound on the speedup from caching already-demeaned variables would be `152 / 17 = 8.9x`.
+In the 16 separate regression fits, in total we would have to demean `y` and `x1` 16 times, `x2` 15 times, …, and `x16` once. So in total, we would have to demean `16 + 16 + 15 + 14 + ... + 1 = 152` columns across the sixteen separate fits. In contrast, in the multiple estimation path, we only have to demean each of the 17 unique columns (`y`, `x1`, …, `x16`) once. If demeaning were 100% of the algorithm runtime and scaled perfectly linearly in the number of columns, the upper bound on the speedup from caching already-demeaned variables would be `152 / 17 = 8.9x`.
 
 In practice, the realized speedup is lower because each model still pays for formula and model-matrix construction, sample handling, fitting the OLS model, inference, and post-processing.
 
 Note that in addition to caching already-demeaned variables, all model fits can also share preconditioners. As building a preconditioner can be costly (in particular the “additive” preconditioner), this can lead to large speedups when fitting many models on the same sample with the same fixed effects.
 
-To demonstrate realistic speed gains, we compare the multiple-estimation call specified above with fitting the same sixteen formulas one by one using the `fixest` benchmark DGPs described in [When Are Fixed Effects Estimations Difficult?](../explanation/difficult-fixed-effects.llms.md).
+To demonstrate realistic speed gains, we compare the multiple estimation call specified above with fitting the same sixteen formulas one by one using the `fixest` benchmark DGPs described in [When Are Fixed Effects Problems Difficult?](../explanation/difficult-fixed-effects.llms.md).
 
 Show benchmark code
 
@@ -426,21 +426,21 @@ for dgp_name in ["simple", "difficult"]:
 
 |     | DGP       | Demeaner      | Separate fits (s) | Multiple estimation (s) | Speedup |
 |-----|-----------|---------------|-------------------|-------------------------|---------|
-| 0   | simple    | MAP (rust)    | 0.677             | 0.504                   | 1.34x   |
-| 1   | simple    | LSMR diagonal | 0.847             | 0.439                   | 1.93x   |
-| 2   | simple    | LSMR additive | 2.117             | 0.602                   | 3.52x   |
-| 3   | difficult | MAP (rust)    | 32.995            | 7.350                   | 4.49x   |
-| 4   | difficult | LSMR diagonal | 3.498             | 1.103                   | 3.17x   |
-| 5   | difficult | LSMR additive | 2.051             | 0.601                   | 3.41x   |
+| 0   | simple    | MAP (rust)    | 1.141             | 0.772                   | 1.48x   |
+| 1   | simple    | LSMR diagonal | 1.345             | 0.711                   | 1.89x   |
+| 2   | simple    | LSMR additive | 3.075             | 0.862                   | 3.57x   |
+| 3   | difficult | MAP (rust)    | 62.235            | 15.151                  | 4.11x   |
+| 4   | difficult | LSMR diagonal | 6.168             | 1.818                   | 3.39x   |
+| 5   | difficult | LSMR additive | 3.109             | 0.913                   | 3.41x   |
 
-Absolute timings depend on your machine, but the direction is the important part: multiple estimation avoids recomputing the same within-transform work for every formula.
+Absolute timings depend on your machine, but the direction is the important part: multiple estimation avoids repeating the same demeaning for every formula.
 
-## Regressions on Multiple Samples
+## Sample Splits
 
 Via the `split` and `fsplit` argument, you can easily separate identical models on different samples.
 
-- `split` estimates separate models by subgroup.
-- `fsplit` does the same but also keeps the full-sample fit.
+- `split` estimates a separate model on each sample split, defined by the values of a variable.
+- `fsplit` does the same but also fits the model on the full estimation sample.
 
 ``` python
 fit_split = pf.feols("Y ~ X1 + X2 | f1", data=data, split="f2")
@@ -470,7 +470,7 @@ The instrument block moves onto the right-hand side, so an IV model without fixe
 
 ## Where to Go Next
 
-- [OLS with Fixed Effects](../tutorials/ols-fixed-effects.llms.md): practical FE estimation patterns.
+- [OLS with Fixed Effects](../tutorials/ols-fixed-effects.llms.md): practical fixed effects estimation patterns.
 - [Difference-in-Differences](../tutorials/difference-in-differences.llms.md): event-study applications with `i()`.
 - [Regression Tables](../tutorials/regression-tables.llms.md): organize and export many-model workflows.
 - [How-To: Translating Stata to PyFixest](../how-to/stata-2-pyfixest.llms.md): syntax mapping and defaults.
