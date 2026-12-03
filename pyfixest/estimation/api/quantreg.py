@@ -6,13 +6,12 @@ from typing import Any
 
 from pyfixest.demeaners import MapDemeaner
 from pyfixest.estimation.api.utils import (
-    _estimation_input_checks,
     _resolve_ssc,
-    _resolve_vcov,
+    _validate_separation_check,
     _warn_argument_without_effect,
+    estimation_config,
 )
-from pyfixest.estimation.config import EstimationConfig, QuantileProcess
-from pyfixest.estimation.formula.parse import Formula
+from pyfixest.estimation.config import QuantileProcess
 from pyfixest.estimation.internals.literals import (
     FixedRmOptions,
     QuantregMethodOptions,
@@ -249,28 +248,10 @@ def quantreg(
 
     if isinstance(vcov, str) and vcov in ["HC1", "HC2", "HC3"]:
         vcov = "hetero"
-    vcov_spec = _resolve_vcov(vcov, None)
 
     _quantreg_input_checks(quantile, tol, maxiter)
-
-    _estimation_input_checks(
-        fml=fml,
-        data=data,
-        vcov=vcov_spec,
-        weights=weights,
-        ssc=ssc,
-        fixef_rm=fixef_rm,
-        collin_tol=collin_tol,
-        copy_data=copy_data,
-        store_data=store_data,
-        lean=lean,
-        weights_type=weights_type,
-        split=split,
-        fsplit=fsplit,
-        separation_check=separation_check,
-    )
     if separation_check is not None:
-        _warn_argument_without_effect(function="quantreg", argument="separation_check")
+        _validate_separation_check(separation_check)
 
     options = QuantregEstimationOptions(
         ssc=ssc,
@@ -294,18 +275,21 @@ def quantreg(
         quantile_maxiter=maxiter,
         seed=seed,
     )
-    config = EstimationConfig(
+    config = estimation_config(
         method="quantreg",
+        fml=fml,
         data=data,
-        formulas=tuple(Formula.parse(fml)),
+        vcov=vcov,
+        vcov_kwargs=None,
         options=options,
-        vcov=vcov_spec,
         split=split,
         fsplit=fsplit,
         quantile_process=QuantileProcess(quantiles=quantile, multi_method=multi_method)
         if isinstance(quantile, list)
         else None,
     )
+    if separation_check is not None:
+        _warn_argument_without_effect(function="quantreg", argument="separation_check")
 
     plan = plan_formulas(config)
     if plan.is_iv:

@@ -7,7 +7,10 @@ from typing import Any
 import pandas as pd
 
 from pyfixest.errors import PyfixestDeprecationWarning
-from pyfixest.estimation.internals.model_state import VcovSpec
+from pyfixest.estimation.config import EstimationConfig, QuantileProcess
+from pyfixest.estimation.formula.parse import Formula
+from pyfixest.estimation.internals.literals import EstimationMethod, VcovTypeOptions
+from pyfixest.estimation.internals.model_state import EstimationOptions, VcovSpec
 from pyfixest.utils.dev_utils import (
     DataFrameType,
     _find_stack_level,
@@ -64,62 +67,114 @@ def _bare_column_hint(name: str) -> str:
     return ""
 
 
-def _estimation_input_checks(
-    fml: str,
-    data: DataFrameType,
-    vcov: VcovSpec,
-    weights: str | None,
-    ssc: Ssc,
-    fixef_rm: str,
-    collin_tol: float,
-    copy_data: bool,
-    store_data: bool,
-    lean: bool,
-    weights_type: str,
-    split: str | None,
-    fsplit: str | None,
-    separation_check: list[str] | None = None,
-):
-    if not isinstance(fml, str):
-        raise TypeError(
-            f"fml must be a formula string such as 'y ~ x'; got {type(fml).__name__}."
-        )
-    if not isinstance(data, pd.DataFrame):
-        data = _narwhals_to_pandas(data)
+def _validate_fixef_rm(fixef_rm: str) -> None:
+    """Check `fixef_rm` before the options reduce it to `drop_singletons`."""
     if not isinstance(fixef_rm, str):
         raise TypeError(f"fixef_rm must be a string; got {fixef_rm!r}.")
-    if not isinstance(collin_tol, float):
-        raise TypeError(f"collin_tol must be a float; got {collin_tol!r}.")
-
     if fixef_rm not in ["none", "singleton"]:
         raise ValueError(
             f"fixef_rm must be either 'none' or 'singleton'; got {fixef_rm!r}."
         )
+
+
+def _validate_separation_check(separation_check: list[str]) -> None:
+    """Check that `separation_check` is a list of `'fe'` and `'ir'` entries."""
+    if not isinstance(separation_check, list):
+        raise TypeError(f"separation_check must be a list; got {separation_check!r}.")
+    if not all(x in ["fe", "ir"] for x in separation_check):
+        raise ValueError(
+            "separation_check must be a list of strings containing 'fe' "
+            f"and/or 'ir'; got {separation_check!r}."
+        )
+
+
+def estimation_config(
+    method: EstimationMethod,
+    fml: str,
+    data: DataFrameType,
+    vcov: VcovTypeOptions | dict[str, str] | None,
+    vcov_kwargs: Mapping[str, str | int] | None,
+    options: EstimationOptions,
+    split: str | None,
+    fsplit: str | None,
+    quantile_process: QuantileProcess | None = None,
+) -> EstimationConfig:
+    """Check the shared estimation arguments and build an `EstimationConfig`.
+
+    Resolves `vcov` and `vcov_kwargs` into a `VcovSpec`. Checks `fml`, the
+    shared estimation options, `split`, `fsplit`, and the columns that the
+    variance estimator names. Parses `fml` into its model formulas last.
+
+    Parameters
+    ----------
+    method : EstimationMethod
+        The estimator to fit, such as ``"feols"`` or ``"fepois"``.
+    fml : str
+        The user's formula.
+    data : DataFrameType
+        The user's data. Column checks run on a pandas conversion of
+        non-pandas data; the `EstimationConfig` stores `data` as given.
+    vcov, vcov_kwargs
+        The user's variance estimator and its options.
+    options : EstimationOptions
+        The estimation options the caller built. This function checks their
+        `weights`, `weights_type`, `collin_tol`, `copy_data`, `store_data`,
+        and `lean`.
+    split, fsplit : str or None
+        The column of a sample split, if any.
+    quantile_process : QuantileProcess or None
+        The quantiles of a `quantreg()` call with several quantiles.
+
+    Returns
+    -------
+    EstimationConfig
+        The record the runner fits models from.
+
+    Notes
+    -----
+    The caller resolves `ssc`, `context`, and the demeaner, checks
+    `fixef_rm` and `separation_check` before it builds `options`, and runs
+    the checks specific to its estimation function.
+    """
+    vcov_spec = _resolve_vcov(vcov, vcov_kwargs)
+
+    if not isinstance(fml, str):
+        raise TypeError(
+            f"fml must be a formula string such as 'y ~ x'; got {type(fml).__name__}."
+        )
+    columns = (
+        data if isinstance(data, pd.DataFrame) else _narwhals_to_pandas(data)
+    ).columns
+
+    collin_tol = options.collin_tol
+    if not isinstance(collin_tol, float):
+        raise TypeError(f"collin_tol must be a float; got {collin_tol!r}.")
     if not 0 < collin_tol < 1:
         raise ValueError(
             f"collin_tol must be greater than 0 and less than 1; got {collin_tol!r}."
         )
 
+    weights = options.weights
     if not (isinstance(weights, str) or weights is None):
         raise ValueError(f"weights must be a string or None; got weights={weights!r}.")
-    if weights is not None and weights not in data.columns:
+    if weights is not None and weights not in columns:
         raise ValueError(
             f"weights must be a column in data; got weights={weights!r}."
             + _bare_column_hint(weights)
         )
 
     for name, value in (
-        ("copy_data", copy_data),
-        ("store_data", store_data),
-        ("lean", lean),
+        ("copy_data", options.copy_data),
+        ("store_data", options.store_data),
+        ("lean", options.lean),
     ):
         if not isinstance(value, bool):
             raise TypeError(f"{name} must be True or False; got {value!r}.")
 
-    if weights_type not in ["aweights", "fweights"]:
+    if options.weights_type not in ["aweights", "fweights"]:
         raise ValueError(
             "weights_type must be 'aweights' (analytic weights) or "
-            f"'fweights' (frequency weights); got {weights_type!r}."
+            f"'fweights' (frequency weights); got {options.weights_type!r}."
         )
 
     if split is not None and not isinstance(split, str):
@@ -135,42 +190,44 @@ def _estimation_input_checks(
             "use the same column for both."
         )
 
-    if isinstance(split, str) and split not in data.columns:
+    if isinstance(split, str) and split not in columns:
         raise KeyError(
             f"Column '{split}' not found in data. Pass an existing column to split."
             + _bare_column_hint(split)
         )
 
-    if isinstance(fsplit, str) and fsplit not in data.columns:
+    if isinstance(fsplit, str) and fsplit not in columns:
         raise KeyError(
             f"Column '{fsplit}' not found in data. Pass an existing column to fsplit."
             + _bare_column_hint(fsplit)
         )
 
-    if separation_check is not None:
-        if not isinstance(separation_check, list):
-            raise TypeError(
-                f"separation_check must be a list; got {separation_check!r}."
-            )
-
-        if not all(x in ["fe", "ir"] for x in separation_check):
-            raise ValueError(
-                "separation_check must be a list of strings containing 'fe' "
-                f"and/or 'ir'; got {separation_check!r}."
-            )
-
-    for column in vcov.clustervar:
-        if column not in data.columns:
+    for column in vcov_spec.clustervar:
+        if column not in columns:
             raise ValueError(
                 f"The variable {column!r} is not in the data. "
                 "Pass an existing cluster variable, for example "
-                f"vcov={{{vcov.vcov_type_detail!r}: '<column>'}}."
+                f"vcov={{{vcov_spec.vcov_type_detail!r}: '<column>'}}."
                 + _bare_column_hint(column)
             )
-    for option, column in (("time_id", vcov.time_id), ("panel_id", vcov.panel_id)):
-        if column is not None and column not in data.columns:
+    for option, column in (
+        ("time_id", vcov_spec.time_id),
+        ("panel_id", vcov_spec.panel_id),
+    ):
+        if column is not None and column not in columns:
             raise ValueError(
                 f"The variable {column!r} is not in the data. "
                 f"Pass an existing column to {option} in vcov_kwargs."
                 + _bare_column_hint(column)
             )
+
+    return EstimationConfig(
+        method=method,
+        data=data,
+        formulas=tuple(Formula.parse(fml)),
+        options=options,
+        vcov=vcov_spec,
+        split=split,
+        fsplit=fsplit,
+        quantile_process=quantile_process,
+    )
