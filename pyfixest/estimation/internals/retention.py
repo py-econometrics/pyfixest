@@ -1,4 +1,4 @@
-"""Storage policy for fitted-model state."""
+"""Retention policy for fitted-model state."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pyfixest.errors import MissingModelDataError
 
 @dataclass(frozen=True, slots=True)
 class RetentionPolicy:
-    """Record the fitted-model storage options."""
+    """Fitted-model retention options."""
 
     store_data: bool = True
     lean: bool = False

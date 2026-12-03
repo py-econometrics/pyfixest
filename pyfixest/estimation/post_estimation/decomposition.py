@@ -845,7 +845,7 @@ class GelbachDecomposition:
         return summary_data
 
     def _convert_to_dataframe(self, summary_data: dict) -> pd.DataFrame:
-        """Convert summary data dict to DataFrame with proper formatting."""
+        """Transpose summary rows into a DataFrame and blank out `_ci` index labels."""
         df = pd.DataFrame(summary_data).T
         df.columns = ["direct_effect", "full_effect", "explained_effect"]
 

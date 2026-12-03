@@ -25,24 +25,26 @@ def _find_collinear_variables_nb(
     X: np.ndarray, tol: float = 1e-10
 ) -> tuple[np.ndarray, int, bool]:
     """
-    Detect multicollinear variables.
+    Identify collinear columns from a symmetric cross-product matrix.
 
-    Detect multicollinear variables, replicating Laurent Berge's C++ implementation
-    from the fixest package. See the fixest repo [here](https://github.com/lrberge/fixest/blob/a4d1a9bea20aa7ab7ab0e0f1d2047d8097971ad7/src/lm_related.cpp#L130)
+    Replicates Laurent Berge's Cholesky-based collinearity check from
+    [fixest](https://github.com/lrberge/fixest/blob/a4d1a9bea20aa7ab7ab0e0f1d2047d8097971ad7/src/lm_related.cpp#L130).
 
     Parameters
     ----------
     X : numpy.ndarray
-        A symmetric matrix X used to check for multicollinearity.
-    tol : float
-        The tolerance level for the multicollinearity check.
+        Symmetric matrix (typically `X'X`) to check for collinearity.
+    tol : float, optional
+        Pivot tolerance below which a column is marked collinear. Defaults to `1e-10`.
 
     Returns
     -------
-    - id_excl (numpy.ndarray): A boolean array, where True indicates a collinear
-        variable.
-    - n_excl (int): The number of collinear variables.
-    - all_removed (bool): True if all variables are identified as collinear.
+    id_excl : numpy.ndarray
+        1D boolean mask of length `X.shape[1]`, `True` for collinear columns.
+    n_excl : int
+        Number of collinear columns.
+    all_removed : bool
+        `True` if every column is collinear.
     """
     K = X.shape[1]
     R = np.zeros((K, K))

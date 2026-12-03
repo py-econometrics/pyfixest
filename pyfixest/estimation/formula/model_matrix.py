@@ -80,11 +80,12 @@ class ModelMatrix:
     levels and varying-slope variables, instruments, observation weights, and
     offsets as specified by the formula and estimation options.
 
-    Construction filters rows; later filtering goes through `without_rows()`,
-    so row identity, dropped-row tracking, and cache keys stay aligned with
-    the estimation sample. The retained tables are read-only: within and
-    solver transforms produce separate arrays, and prediction and refits reuse
-    the fitted encoding when they need the original design.
+    Construction filters rows; later filters such as GLM separation call
+    `without_rows()`, returning a filtered copy so row identity, dropped-row
+    tracking, and cache keys stay aligned with the estimation sample. The
+    retained tables are read-only: demeaning and solver transforms produce
+    separate arrays, and prediction and refits reuse the fitted encoding when
+    they need the original design.
 
     Available as `fit.model_matrix` when retained by the fitted model (see
     [data retention](/reference-guide/model-retention.qmd)); for direct use,
@@ -116,11 +117,6 @@ class ModelMatrix:
     fit = pf.feols("Y ~ X1 | f1", pf.get_data(seed=1234))
     fit.model_matrix.dependent.head()
     ```
-
-    This instance retains the model matrix after construction.
-    Estimator-level row filters such as GLM
-    separation call `without_rows`, which returns a filtered copy instead of
-    mutating the instance.
 
     Attributes
     ----------
@@ -411,42 +407,17 @@ class ModelMatrix:
 
     @property
     def dependent(self) -> pd.DataFrame:
-        """
-        Get the dependent variable from the model.
-
-        Returns
-        -------
-        pd.DataFrame
-            `DataFrame` containing the dependent variable (left-hand side
-            of the main equation).
-        """
+        """Dependent variable (left-hand side of the main equation)."""
         return self._data.loc[:, self._dependent_column_names or []]
 
     @property
     def independent(self) -> pd.DataFrame:
-        """
-        Get the regressors of the main equation.
-
-        Returns
-        -------
-        pd.DataFrame
-            `DataFrame` containing the regressors of the main equation.
-            Intercept columns are excluded when a fixed effect has level
-            intercepts or `drop_intercept=True`.
-        """
+        """Regressors of the main equation, excluding the intercept when absorbed or dropped."""
         return self._data.loc[:, self._independent_column_names or []]
 
     @property
     def fixed_effects(self) -> pd.DataFrame | None:
-        """
-        Get the fixed-effect levels.
-
-        Returns
-        -------
-        pd.DataFrame or None
-            `DataFrame` containing the fixed-effect levels encoded as integers,
-            or `None` if no fixed effects are specified in the model.
-        """
+        """Integer-encoded fixed-effect levels, or `None` without fixed effects."""
         if self._fixed_effects_column_names is None:
             return None
         return self._data.loc[:, self._fixed_effects_column_names].rename(
@@ -458,16 +429,7 @@ class ModelMatrix:
 
     @property
     def fixed_effect_specifications(self) -> tuple[FixedEffectSpecification, ...]:
-        """
-        Get the specification of each materialized fixed effect.
-
-        Returns
-        -------
-        tuple[FixedEffectSpecification, ...]
-            Specifications in the column order of `fixed_effects`, which say
-            whether each effect has an intercept and which slopes it has.
-            Empty without fixed effects.
-        """
+        """Fixed-effect specifications in `fixed_effects` column order; empty without fixed effects."""
         return tuple(
             self._fixed_effect_specification_by_column[column]
             for column in self._fixed_effects_column_names or []
@@ -508,31 +470,14 @@ class ModelMatrix:
 
     @property
     def endogenous(self) -> pd.DataFrame | None:
-        """
-        Get the endogenous regressor in an IV model.
-
-        Returns
-        -------
-        pd.DataFrame or None
-            The endogenous regressor in an IV model, or `None` for other models.
-        """
+        """Endogenous regressor in an IV model, or `None` otherwise."""
         if self._endogenous_column_names is None:
             return None
         return self._data.loc[:, self._endogenous_column_names]
 
     @property
     def instruments(self) -> pd.DataFrame | None:
-        """
-        Get the instruments in an IV model.
-
-        Returns
-        -------
-        pd.DataFrame or None
-            `DataFrame` containing the instrumental variable(s) (right-hand side
-            of the first-stage equation in IV estimation), or `None` if not
-            using instrumental variables. Intercept columns are excluded when
-            fixed effects are present.
-        """
+        """Instrument matrix (right-hand side of the first stage), or `None` without IV."""
         if self._instruments_column_names is None:
             return None
         return self._data.loc[:, self._instruments_column_names]
@@ -563,45 +508,21 @@ class ModelMatrix:
 
     @property
     def weights(self) -> pd.DataFrame | None:
-        """
-        Get the observation weights for weighted estimation.
-
-        Returns
-        -------
-        pd.DataFrame or None
-            `DataFrame` containing the observation weights (must be non-negative
-            numeric values), or `None` if no weights are specified.
-        """
+        """Non-negative observation weights, or `None` when unweighted."""
         if self._weights_column_names is None:
             return None
         return self._data.loc[:, self._weights_column_names]
 
     @property
     def offset(self) -> pd.DataFrame | None:
-        """
-        Get the evaluated offset for GLM estimation.
-
-        Returns
-        -------
-        pd.DataFrame or None
-            `DataFrame` containing the evaluated offset expression, which is
-            added to the linear predictor with a fixed coefficient of 1, or
-            `None` if no offset is specified.
-        """
+        """Evaluated offset added to the linear predictor with coefficient 1, or `None`."""
         if self._offset_column_names is None:
             return None
         return self._data.loc[:, self._offset_column_names]
 
     @property
     def model_spec(self) -> _ModelSpecMapping:
-        """
-        Get the underlying formulaic model specification.
-
-        Returns
-        -------
-        Mapping[str, formulaic.ModelSpec]
-            Formulaic specifications keyed by model-matrix role.
-        """
+        """Underlying Formulaic `ModelSpec` mapping keyed by model-matrix role."""
         return self._model_spec
 
     @property
@@ -635,11 +556,7 @@ def create_model_matrix(
     context: int | Mapping[str, Any] = 0,
 ) -> ModelMatrix:
     r"""
-    Create a `ModelMatrix` from a formula and data.
-
-    This function constructs model matrices for econometric estimation by parsing
-    the formula and extracting the dependent variable, regressors, fixed effects,
-    instruments, and observation weights from the provided data.
+    Materialize a `ModelMatrix` from a parsed `Formula` and data.
 
     Parameters
     ----------

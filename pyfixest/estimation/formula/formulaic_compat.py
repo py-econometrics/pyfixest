@@ -319,24 +319,19 @@ def rows_with_unseen_contrast_levels(
     newdata: pd.DataFrame,
     evaluated_factors: Mapping[str, Any],
 ) -> np.ndarray:
-    """
-    Flag `newdata` rows whose formulaic-encoded categorical level was not seen at fit time.
+    """Flag `newdata` rows whose Formulaic contrast level was unseen at fit time.
 
-    `ModelSpec.factor_contrasts` records the levels of the *evaluated* factor:
-    `C(np.floor(X2))` stores levels of `floor(X2)`, not of `X2`. The check can
-    therefore not be done on the factor's source columns, which is what
-    `ModelSpec.factor_variables` reports.
-
-    Formulaic's materializer caches each evaluated factor before contrast
-    encoding. Comparing those values with the fitted contrast levels avoids
-    confusing source columns such as `X2` with evaluated factors such as
-    `C(np.floor(X2))`.
+    `ModelSpec.factor_contrasts` records levels of the *evaluated* factor
+    (e.g., `floor(X2)` for `C(np.floor(X2))`), not the source column `X2`
+    reported by `ModelSpec.factor_variables`. Comparing `evaluated_factors`
+    from Formulaic's materializer cache against the fitted contrast levels
+    checks the actual encoded values.
 
     Returns
     -------
     np.ndarray
-        Boolean mask of length `len(newdata)`; True where a row carries an
-        unseen (or missing) categorical level.
+        Boolean mask of length `len(newdata)`; True where a row has an
+        unseen or missing level.
     """
     mask = np.zeros(newdata.shape[0], dtype=bool)
     for factor, contrast_state in rhs_spec.factor_contrasts.items():

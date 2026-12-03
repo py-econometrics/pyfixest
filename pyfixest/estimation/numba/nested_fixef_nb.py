@@ -9,28 +9,26 @@ def _count_fixef_fully_nested_all(
     cluster_data: np.ndarray,
     fe_data: np.ndarray,
 ) -> tuple[np.ndarray, int]:
-    """
-
-    Compute the number of nested fixed effects over all fixed effects.
+    """Identify fixed effects fully nested within any cluster variable.
 
     Parameters
     ----------
-    all_fixef_array : np.ndarray
-        A 1D array with the names of all fixed effects in the model.
-    cluster_colnames : np.ndarray
-        A 1D array with the names of all cluster variables in the model.
-    cluster_data : np.ndarray
-        A 2D array with the cluster data.
-    fe_data : np.ndarray
-        A 2D array with the fixed effects.
+    all_fixef_array : numpy.ndarray
+        1D array of fixed-effect names.
+    cluster_colnames : numpy.ndarray
+        1D array of cluster variable names.
+    cluster_data : numpy.ndarray
+        2D array of cluster variable values, one column per cluster variable.
+    fe_data : numpy.ndarray
+        2D array of fixed-effect level codes, one column per fixed effect.
 
     Returns
     -------
-    k_fe_nested : np.ndarray
-        A numpy array with shape (all_fixef_array.size, ) containing boolean values that
-        indicate whether a given fixed effect is fully nested within a cluster or not.
+    k_fe_nested : numpy.ndarray
+        Boolean array of shape `(all_fixef_array.size,)`, `True` for fixed
+        effects fully nested within at least one cluster variable.
     n_fe_fully_nested : int
-        The number of fixed effects that are fully nested within a clusters.
+        Count of fixed effects fully nested within at least one cluster variable.
     """
     k_fe_nested_flag = np.zeros(all_fixef_array.size, dtype=np.bool_)
     n_fe_fully_nested = 0
@@ -61,21 +59,19 @@ def _count_fixef_fully_nested_all(
 
 @nb.njit
 def _count_fixef_fully_nested(clusters: np.ndarray, f: np.ndarray) -> bool:
-    """
-    Check if a given fixed effect is fully nested within a given cluster.
+    """Return whether a single fixed effect is fully nested within a cluster variable.
 
     Parameters
     ----------
-    clusters : np.ndarray
-        A vector of cluster assignments.
-    f : np.ndarray
-        A matrix of fixed effects.
+    clusters : numpy.ndarray
+        1D array of cluster assignments.
+    f : numpy.ndarray
+        1D array of fixed-effect level codes.
 
     Returns
     -------
-    np.array(np.bool_)
-        An array of booleans indicating whether each fixed effect is fully nested within clusters.
-        True if the fixed effect is fully nested within clusters, False otherwise.
+    bool
+        `True` if every level of `f` maps to a single cluster in `clusters`.
     """
     unique_vals = np.unique(f)
     n_unique_vals = len(unique_vals)

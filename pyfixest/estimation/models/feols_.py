@@ -355,7 +355,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         )
 
     def prepare_model_matrix(self):
-        """Build and retain the canonical formula-derived estimator inputs."""
+        """Build and store the model matrix from the formula and data."""
         if len(self._data) == 0:
             self._raise_empty_sample(dropped=DroppedRowCounts())
         model_matrix = create_model_matrix(
@@ -376,7 +376,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         return model_matrix
 
     def _publish_model_matrix(self, model_matrix):
-        """Publish structurally immutable formula, sample, and weight state."""
+        """Store formula, sample, and observation-weight metadata from `model_matrix`."""
         if model_matrix.n_rows == 0:
             self._raise_empty_sample(dropped=model_matrix.dropped_by_stage)
         self.model_matrix = model_matrix
@@ -440,7 +440,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """Validate estimator-specific response constraints, if any."""
 
     def _set_observation_weights(self) -> ObservationWeights:
-        """Build canonical user-scale observation weights for this row sample."""
+        """Build `ObservationWeights` from the model matrix's weights column."""
         weights = self.model_matrix.weights
         if weights is None:
             return ObservationWeights.unweighted()
@@ -494,13 +494,13 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def preconditioner(self) -> Preconditioner | None:
         """The within preconditioner used during demeaning, if any.
 
-        ``None`` when no preconditioner participated in the solve —
-        ``preconditioner='off'``, single-FE designs (MAP fallback), or any
-        non-within backend. Otherwise the instance built on the first solve
-        for this model's row sample, or the additive Schwarz preconditioner
-        that replaced it when a later adaptive solve escalated. Pass it back via
-        ``LsmrDemeaner(backend='within', preconditioner=...)`` to skip the
-        setup phase on a later fit over the same design.
+        ``None`` when no preconditioner was used (``preconditioner='off'``,
+        single-fixed-effect designs using the MAP fallback, or other demeaner
+        backends). Otherwise the instance built on the first solve for this
+        model's row sample, or the additive Schwarz preconditioner that
+        replaced it when a later adaptive solve escalated. Pass it back via
+        ``LsmrDemeaner(backend='within', preconditioner=...)`` to skip setup on
+        a later fit over the same design.
         """
         return self._demean_cache.lookup_preconditioner.get(
             self.sample_info.dropped_row_index
@@ -509,7 +509,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def _drop_multicollinear_within_data(
         self, within_data: WithinLinearData
     ) -> WithinLinearData:
-        """Return demeaned data after the established unweighted rank check."""
+        """Drop collinear regressors from demeaned data using an unweighted rank check."""
         design = within_data.design
         if design.shape[1] == 0:
             # Fixed-effects-only model: nothing to check, but the attribute is
@@ -1037,26 +1037,22 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         q: float | np.ndarray | None = None,
         distribution: WaldDistributionOptions = "F",
     ) -> WaldTest:
-        """Conduct Wald test.
+        """Compute a Wald test for a linear hypothesis `R @ beta = q`.
 
-        Compute a Wald test for a linear hypothesis of the form `R * beta = q`.
-        where R is m x k matrix, beta is a k x 1 vector of coefficients,
-        and q is m x 1 vector.
-        By default, tests the joint null hypothesis that all coefficients are zero.
+        `R` is `m x k`, `beta` is `k x 1`, and `q` is `m x 1`. By default,
+        tests the joint null that all coefficients are zero.
 
         Parameters
         ----------
         R : array-like, optional
-            The matrix R of the linear hypothesis.
-            If `None`, defaults to an identity matrix.
+            Restriction matrix `R`. Defaults to `None` (identity matrix).
         q : array-like, optional
-            The vector q of the linear hypothesis.
-            If `None`, defaults to a vector of zeros.
+            Right-hand-side vector `q`. Defaults to `None` (vector of zeros).
         distribution : str, optional
-            The distribution to use for the p-value. Can be either `F` or `chi2`.
-            Defaults to `F`. The F distribution is only used for the joint null
-            that all coefficients are zero; any other restriction falls back to
-            `chi2` with a warning.
+            Reference distribution for the p-value: `"F"` (default) or
+            `"chi2"`. The F distribution is used only for the joint null that
+            all coefficients are zero; other restrictions fall back to `"chi2"`
+            with a warning.
 
         Returns
         -------
@@ -1596,9 +1592,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Parameters
         ----------
         output : str, optional
-            The type of output. Defaults to "numpy", in which case the returned matrices
-            Y and X are numpy arrays. If set to "sparse", the returned design matrix X will
-            be sparse.
+            Output format for the design matrix `X`: `"numpy"` (default) for a
+            dense array, or `"sparse"` for a `csc_matrix`.
 
         Returns
         -------
@@ -1677,15 +1672,12 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         only_coef: bool = False,
         digits=4,
     ) -> GelbachDecomposition:
-        """Implement the Gelbach (2016) decomposition method for mediation analysis.
+        """Decompose coefficient changes using Gelbach (2016).
 
         Compares a short model of the dependent variable on `decomp_var` (and
-        `x1_vars`) with the long model specified in the original `feols()` call.
-
-        For details, take a look at
-        "When do covariates matter?" by Gelbach (2016, JoLe). You can find
-        an ungated version of the paper on SSRN under the following link:
-        https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1425737 .
+        `x1_vars`) with the long model from the original `feols()` call. See
+        Gelbach (2016, *Journal of Labor Economics*;
+        [SSRN](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1425737)).
 
         Weighted fits are supported only with frequency weights
         (`weights_type="fweights"`) and only with `only_coef=True`; analytic
@@ -1697,31 +1689,30 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             Deprecated alias of `decomp_var`; passing it emits a
             `PyfixestDeprecationWarning`. Use `decomp_var` instead.
         x1_vars : list[str] or str, optional
-            Regressors that are included in both the short and the long
-            regression, as a list or as a `"+"`-separated string.
+            Regressors included in both the short and long models, as a list or
+            a `"+"`-separated string.
         decomp_var : str
-            The name of the focal regressor whose effect is to be decomposed into direct
-            and indirect components with respect to the rest of the right-hand side.
-            Required unless the deprecated `param` is passed.
+            Focal regressor whose coefficient change is decomposed into direct
+            and indirect components with respect to the rest of the right-hand
+            side. Required unless the deprecated `param` is passed.
         type : str, optional
-            The type of decomposition method to use. Defaults to `gelbach`, which
-            currently is the only supported option.
+            Decomposition method. Only `"gelbach"` (default) is supported.
         cluster : str, optional
-            The name of the cluster variable for the bootstrap. If `None`, uses the
-            cluster variable from the model fit. Only one-way clustering is
-            supported; a fit with multiway clustering raises ``ValueError`` unless
-            a single cluster variable is passed here. Defaults to `None`.
+            Cluster variable for the bootstrap. If `None` (default), uses the
+            cluster variable from the fit. Only one-way clustering is
+            supported; a fit with multiway clustering raises `ValueError`
+            unless a single cluster variable is passed here.
         combine_covariates : dict[str, list[str] | re.Pattern], optional
-            A dictionary that maps group names to the regressors combined into
-            that group, given as a list of names or as a compiled regular
-            expression. See the examples. Defaults to `None`.
+            Mapping from group names to regressors to combine, given as lists
+            of names or compiled regular expressions. See the examples.
+            Defaults to `None`.
         reps : int, optional
-            The number of bootstrap iterations to run. Defaults to 1000.
+            Number of bootstrap replications. Defaults to 1000.
         seed : int, optional
-            An integer to set the random seed. Defaults to `None`.
+            Random seed for the bootstrap. Defaults to `None`.
         nthreads : int, optional
-            The number of threads to use for the bootstrap. Defaults to `None`,
-            which uses all available cores.
+            Number of bootstrap threads. Defaults to `None` (all available
+            cores).
         agg_first : bool, optional
             If `True`, use the aggregate-first solver from Gelbach (2016).
             Defaults to `True` when `combine_covariates` is provided and
@@ -1735,8 +1726,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Returns
         -------
         GelbachDecomposition
-            A `GelbachDecomposition` object with the decomposition results.
-            Use `tidy()` and `etable()` to access the decomposition results.
+            Decomposition results; inspect them with `tidy()` and `etable()`.
 
         Examples
         --------
@@ -2668,7 +2658,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def update(
         self, X_new: np.ndarray, y_new: np.ndarray, inplace: bool = False
     ) -> np.ndarray:
-        """Update coefficients for new observations using Sherman-Morrison formula.
+        """Update coefficients for new observations using the Sherman-Morrison formula.
 
         Parameters
         ----------

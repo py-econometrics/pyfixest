@@ -83,35 +83,26 @@ def _select_order_coefs(
     drop: list | str | None = None,
     exact_match: bool | None = False,
 ):
-    r"""
-    Select and order the coefficients based on the pattern.
+    r"""Select and order coefficient names matching `keep`/`drop` patterns.
 
     Parameters
     ----------
-    coefs: list
-        Coefficient names to be selected and ordered.
-    keep: str or list of str, optional
-        The pattern for retaining coefficient names. You can pass a string (one
-        pattern) or a list (multiple patterns). Default is keeping all coefficients.
-        You should use regular expressions to select coefficients.
-            "age",            # would keep all coefficients containing age
-            r"^tr",           # would keep all coefficients starting with tr
-            r"\\d$",          # would keep all coefficients ending with number
-        Output will be in the order of the patterns.
-    drop: str or list of str, optional
-        The pattern for excluding coefficient names. You can pass a string (one
-        pattern) or a list (multiple patterns). Syntax is the same as for `keep`.
-        Default is keeping all coefficients. Parameter `keep` and `drop` can be
-        used simultaneously.
-    exact_match: bool, optional
-        Whether to use exact match for `keep` and `drop`. Default is False.
-        If True, the pattern will be matched exactly to the coefficient name
-        instead of using regular expressions.
+    coefs : list
+        Coefficient names to filter and order.
+    keep : str or list of str, optional
+        Regular-expression pattern(s) to keep, applied in order (e.g. `"age"`,
+        `r"^tr"`, `r"\d$"`). Keeps all coefficients by default.
+    drop : str or list of str, optional
+        Regular-expression pattern(s) to exclude, using the same syntax as
+        `keep`. Can be combined with `keep`.
+    exact_match : bool, optional
+        If `True`, match `keep` and `drop` literally instead of as regular
+        expressions. Default is `False`.
 
     Returns
     -------
-    res: list
-        The filtered and ordered coefficient names.
+    list
+        Filtered and ordered coefficient names.
     """
     if keep is None:
         keep = []

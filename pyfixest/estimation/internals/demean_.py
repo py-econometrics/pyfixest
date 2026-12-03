@@ -42,8 +42,6 @@ class DemeanedData:
 class DemeanCache:
     """Model-side helper around the demeaner strategies, with two caches.
 
-    `Compute once, never forget`:
-
     - `lookup_demeaned_data`: already-demeaned columns from previous fits.
     - `lookup_preconditioner`: the preconditioner from the first fit on a
        data set / na index combination.
@@ -178,11 +176,11 @@ class DemeanCache:
         Parameters
         ----------
         Y : NDArray[np.float64]
-            Response array, shape ``(n_rows, n_responses)``.
+            Dependent-variable array, shape ``(n_rows, n_depvars)``.
         X : NDArray[np.float64]
             Design array, shape ``(n_rows, n_regressors)``.
         y_keys : Sequence[Hashable]
-            Ordered response keys corresponding to the columns of ``Y``.
+            Ordered keys corresponding to the columns of ``Y``.
         x_keys : Sequence[Hashable]
             Ordered regressor keys corresponding to the columns of ``X``.
         fe : np.ndarray, list[within.Effect], or None
@@ -191,9 +189,9 @@ class DemeanCache:
         weights : NDArray[np.float64] or None
             Observation weights passed to the demeaning.
         na_index : frozenset[int]
-            Row-removal identity used to share cached data between model fits.
+            Dropped-row indices keying shared cache entries across fits.
         demeaner : AnyDemeaner
-            Configured within-transformation strategy.
+            Demeaner used for fixed-effect projection.
 
         Returns
         -------

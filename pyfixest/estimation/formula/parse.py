@@ -93,14 +93,14 @@ def _render_formula_part(
 
 @dataclass(frozen=True, slots=True)
 class FixedEffectSpecification:
-    """Specification for materialization of fixed effect term.
+    """Parsed specification of one fixed-effect term.
 
     Attributes
     ----------
     levels : Term
         Formulaic term that identifies the fixed-effect levels.
     intercept : bool
-        Whether the effect includes a constant loading for every level.
+        Whether the effect includes level intercepts.
     slopes : tuple[Term, ...]
         Formulaic terms representing varying slopes by fixed-effect level.
     """
@@ -492,27 +492,27 @@ class Formula:
 
     @property
     def is_instrumental_variable(self) -> bool:
-        """Boolean indicating whether the formula is an instrumental variable specification."""
+        """Whether the formula includes an instrument block."""
         return is_structured_formula(self._right_hand_side)
 
     @property
     def is_fixed_effects(self) -> bool:
-        """Boolean indicating whether the formula is a fixed effects specification."""
+        """Whether the formula includes fixed effects."""
         return isinstance(self._formula.rhs, tuple) and any(
             terms_without_intercept(self._formula.rhs[-1])
         )
 
     @property
     def absorbs_intercept(self) -> bool:
-        """Whether any fixed effect supplies group-specific intercepts.
+        """Whether any fixed effect has level intercepts.
 
-        Ordinary fixed effects such as `firm` absorb the model constant
-        through their group-specific intercepts. Effects with varying slopes
-        and intercepts, such as `firm[z]`, do so as well.
+        Ordinary fixed effects such as `firm` absorb the intercept through
+        their level intercepts. Effects with varying slopes and intercepts,
+        such as `firm[z]`, do so as well.
 
         Returns False when there are no fixed effects or all effects are
         slope-only, such as `firm[[z]]`. This describes the declared fixed
-        effects independently of whether the structural formula requests an
+        effects independently of whether the main equation requests an
         intercept; it does not inspect numerical values or matrix rank.
         """
         return any(

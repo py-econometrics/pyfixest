@@ -9,16 +9,16 @@ if TYPE_CHECKING:
 
 
 class FittedModel(Protocol):
-    """Structural contract consumed by the generic estimation pipeline."""
+    """Interface expected by the estimation pipeline."""
 
     _X_is_empty: bool
 
     def prepare_model_matrix(self) -> object:
-        """Prepare and retain estimator inputs derived from the formula."""
+        """Build and store the model matrix from the formula and data."""
         ...
 
     def _validate_response(self) -> None:
-        """Validate estimator-specific dependent-variable constraints."""
+        """Check that the dependent variable is valid for this estimator."""
         ...
 
     def get_fit(self) -> object:
@@ -26,7 +26,7 @@ class FittedModel(Protocol):
         ...
 
     def _publish_fit_statistics(self) -> None:
-        """Publish the goodness-of-fit measures of the fitted model."""
+        """Compute and store the model's fit statistics."""
         ...
 
     def _check_vcov_support(self, spec: VcovSpec) -> None:
@@ -34,19 +34,19 @@ class FittedModel(Protocol):
         ...
 
     def _vcov_from_spec(self, spec: VcovSpec) -> object:
-        """Compute the variance-covariance matrix of a parsed, supported estimator."""
+        """Compute the variance-covariance matrix for `spec`."""
         ...
 
     def get_inference(self) -> object:
-        """Compute coefficient-level inference from the variance-covariance matrix."""
+        """Compute standard errors, test statistics, p-values, and confidence intervals."""
         ...
 
     def _finalize_fit(self) -> None:
-        """Run estimator-specific post-fit orchestration."""
+        """Run any estimator-specific steps after inference."""
         ...
 
     def _iter_fitted_models(self) -> Iterable[Feols]:
-        """Yield concrete fitted models produced by this pipeline object."""
+        """Yield each fitted model produced by this fit."""
         ...
 
 

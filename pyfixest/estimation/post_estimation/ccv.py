@@ -32,13 +32,13 @@ def _compute_CCV(
     Y : np.array
         Array with the dependent variable.
     X : np.array
-        Array of the regression design matrix.
+        Design matrix.
     W : np.array
         Array with the treatment variable.
     rng : np.random.default_rng
         Random number generator.
     data : pd.DataFrame
-        Dataframe with the data.
+        Estimation-sample DataFrame.
     treatment : str
         Name of the treatment variable.
     cluster_vec : np.array

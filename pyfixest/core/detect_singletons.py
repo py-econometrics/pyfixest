@@ -6,44 +6,36 @@ from pyfixest.core._core_impl import _detect_singletons_rs
 
 def detect_singletons(ids: NDArray[np.integer]) -> NDArray[np.bool_]:
     r"""
-    Detect singletons in a dataset.
+    Detect singleton rows in fixed-effect level codes.
 
-    This function iterates over the columns of a 2D numpy array representing
-    fixed effects to identify singletons.
-    An observation is considered a singleton if it is the only one in its group
-    (fixed effect identifier).
+    A row is a singleton if its level in any fixed effect occurs only once
+    among the remaining rows. Detection cascades across columns until no
+    singletons remain.
 
     Parameters
     ----------
-    ids : np.ndarray
-        A 2D numpy array representing fixed effects, with a shape of `(n_samples,
-        n_features)`.
-        Elements should be non-negative integers representing fixed effect identifiers.
+    ids : numpy.ndarray
+        2D integer array of shape `(n_samples, n_fixed_effects)` with
+        nonnegative fixed-effect level codes representable as `uint32`.
 
     Returns
     -------
     numpy.ndarray
-        A boolean array of shape `(n_samples,)`, indicating which observations have
-        a singleton.
+        Boolean array of shape `(n_samples,)`, `True` for singleton rows.
 
     Notes
     -----
-    The algorithm iterates over columns to identify fixed effects. After each
-    column is processed, it updates the record of non-singleton rows. This approach
-    accounts for the possibility that removing an observation in one column can
-    lead to the emergence of new singletons in subsequent columns.
+    Levels are counted in physical rows even under frequency weights: a row
+    with weight greater than one is still a singleton if it is alone in its
+    level.
 
-    Groups are counted in physical rows, also under frequency weights: a row
-    whose weight exceeds one is still a singleton if it is alone in its group.
-
-    The wrapper converts integer inputs to a column-major uint32 working
-    array internally. Callers do not need to choose an input memory layout.
-    Use nonnegative identifiers representable as uint32.
+    Inputs are copied into a column-major `uint32` array internally, so
+    callers do not need to match a specific memory layout.
 
     Examples
     --------
     Each row is an observation, each column a fixed effect. Only the last
-    observation is alone in both of its groups.
+    observation is alone in both of its levels.
 
     ```{python}
     import numpy as np

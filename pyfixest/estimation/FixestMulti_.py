@@ -14,10 +14,10 @@ from pyfixest.estimation.models.fepois_ import Fepois
 
 
 class FixestMulti(TidyColumnAccessors):
-    """Fitted-model container returned by a multiple-estimation call.
+    """Container of fitted models returned by a multiple-estimation call.
 
-    Returned by `pf.feols()`, `pf.fepois()`, `pf.feglm()`, or `pf.quantreg()`
-    whenever one call fits several models—through multiple dependent variables,
+    Produced by `pf.feols()`, `pf.fepois()`, `pf.feglm()`, or `pf.quantreg()`
+    when one call fits several models via multiple dependent variables,
     stepwise operators (`sw()`, `sw0()`, `csw()`, `csw0()`, `mvsw()`), sample
     splits (`split`/`fsplit`), or multiple quantiles. Obtain it from an
     estimation function rather than instantiating it directly.

@@ -112,15 +112,13 @@ def iplot(
         example, `"f1::"` matches all `f1` interaction terms and `r"::[12]$"`
         matches levels 1 and 2. `None` retains all `i()` coefficients. Set
         `exact_match=True` to match complete coefficient names.
-    drop: str or list of str, optional
-        The pattern for excluding coefficient names. You can pass a string (one
-        pattern) or a list (multiple patterns). Syntax is the same as for `keep`.
-        Default is keeping all coefficients. Parameter `keep` and `drop` can be
-        used simultaneously.
-    exact_match: bool, optional
-        Whether to use exact match for `keep` and `drop`. Default is `False`.
-        If `True`, the pattern will be matched exactly to the coefficient name
-        instead of using regular expressions.
+    drop : str or list of str, optional
+        Coefficient names or regular-expression patterns to exclude; uses the
+        same matching rules as `keep` and can be combined with it. `None`
+        excludes nothing.
+    exact_match : bool, optional
+        Match `keep` and `drop` against complete coefficient names instead of
+        regular expressions. Default is `False`.
     plot_backend: str, optional
         Plotting backend: `"lets_plot"` (default if installed) or
         `"matplotlib"`. Requesting `"lets_plot"` when it is not installed
@@ -293,15 +291,13 @@ def coefplot(
         `X1` and `"^X"` matches names starting with `X`. `None` retains all
         coefficients. Set `exact_match=True` to match complete coefficient
         names.
-    drop: str or list of str, optional
-        The pattern for excluding coefficient names. You can pass a string (one
-        pattern) or a list (multiple patterns). Syntax is the same as for `keep`.
-        Default is keeping all coefficients. Parameter `keep` and `drop` can be
-        used simultaneously.
-    exact_match: bool, optional
-        Whether to use exact match for `keep` and `drop`. Default is `False`.
-        If `True`, the pattern will be matched exactly to the coefficient name
-        instead of using regular expressions.
+    drop : str or list of str, optional
+        Coefficient names or regular-expression patterns to exclude; uses the
+        same matching rules as `keep` and can be combined with it. `None`
+        excludes nothing.
+    exact_match : bool, optional
+        Match `keep` and `drop` against complete coefficient names instead of
+        regular expressions. Default is `False`.
     plot_backend: str, optional
         Plotting backend: `"lets_plot"` (default if installed) or
         `"matplotlib"`. Requesting `"lets_plot"` when it is not installed
@@ -517,7 +513,7 @@ def qplot(
 
 
 def _coefplot(plot_backend, *, figsize, **plot_kwargs):
-    """Coefplot function that dispatches to the correct plotting backend."""
+    """Dispatch coefficient plotting to the selected backend."""
     figsize = set_figsize(figsize, plot_backend)
     if plot_backend == "lets_plot":
         if not _HAS_LETS_PLOT:
@@ -554,7 +550,7 @@ def _coefplot_lets_plot(
     Parameters
     ----------
     df : pandas.DataFrame
-        The dataframe containing the data used for the model fitting.
+        Tidy coefficient table to plot.
     figsize : tuple
         The size of the figure.
     alpha : float
@@ -570,7 +566,7 @@ def _coefplot_lets_plot(
     flip_coord : bool, optional
         Whether to flip the coordinates of the plot. Default is True.
     labels : dict, optional
-        A dictionary to relabel the variables. The keys are the original variable names and the values the new names.
+        Map original coefficient names to display names.
     cat_template : str, optional
         Template to relabel categorical variables. None by default, which applies no relabeling.
         Other options include combinations of "{variable}" and "{value}", e.g. "{variable}::{value}",
@@ -666,7 +662,7 @@ def _coefplot_matplotlib(
     Parameters
     ----------
     df : pandas.DataFrame
-        The dataframe containing the data used for the model fitting.
+        Tidy coefficient table to plot.
         Must include a 'fml' column identifying different models.
     figsize : tuple
         The size of the figure.
@@ -683,7 +679,7 @@ def _coefplot_matplotlib(
     flip_coord : bool, optional
         Whether to flip the coordinates of the plot. Default is True.
     labels : dict, optional
-        A dictionary to relabel the variables. The keys are the original variable names and the values the new names.
+        Map original coefficient names to display names.
     cat_template : str, optional
         Template to relabel categorical variables. None by default, which applies no relabeling.
         Other options include combinations of "{variable}" and "{value}", e.g. "{variable}::{value}",
@@ -885,14 +881,14 @@ def _get_model_df(
         The fitted model.
     alpha : float
         The significance level for the confidence intervals.
-    joint : Optional[Union[str, bool]]
-        Whether to plot simultaneous confidence intervals for the coefficients. If `True`, simultaneous confidence intervals
-        are plotted. If `False`, "standard" confidence intervals are plotted. If `both`, both are plotted in
-        one figure. Default is `None`, which returns the standard confidence intervals.
+    joint : str, bool, or None
+        `True` for simultaneous confidence intervals only, `"both"` to include
+        simultaneous and pointwise intervals, or `False` / `None` for
+        pointwise intervals only.
     seed : int, optional
         The seed for the random number generator. Default is `None`. Only used when `joint` is `True` or `both`.
     rename_models : dict, optional
-        A dictionary to rename the models. The keys are the original model names and the values the new names.
+        Map original model names to display names.
 
     Returns
     -------

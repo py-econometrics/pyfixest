@@ -365,7 +365,7 @@ class ObservationWeights:
 
     @classmethod
     def unweighted(cls) -> ObservationWeights:
-        """Construct the representation of an unweighted fit."""
+        """Return unweighted observation weights."""
         return cls(values=None, weights_type=None)
 
     @classmethod
@@ -375,13 +375,13 @@ class ObservationWeights:
         *,
         weights_type: WeightsTypeOptions,
     ) -> ObservationWeights:
-        """Construct canonical weighted state from user-scale weights."""
+        """Build observation weights from user-scale values."""
         observation_weights = np.asarray(weights, dtype=np.float64).reshape(-1)
         return cls(values=observation_weights, weights_type=weights_type)
 
     @property
     def is_weighted(self) -> bool:
-        """Whether this state contains user-supplied observation weights."""
+        """Whether observation weights were supplied."""
         return self.values is not None
 
 
@@ -1192,9 +1192,9 @@ class Capabilities:
         Whether post-estimation ``vcov()`` updates are available. ``did2s()``
         fits require refitting with the desired cluster variable instead.
     crv3_inference : bool
-        Whether ``vcov()`` accepts ``"CRV3"``. The jackknife refits the model
-        on leave-one-cluster-out samples, so it is restricted to estimators
-        whose refit replays the original estimation contract.
+        Whether ``vcov()`` accepts ``"CRV3"``. The jackknife refits on
+        leave-one-cluster-out samples, so it is restricted to estimators that
+        support refitting with the same estimation options.
     hac_inference : bool
         Whether ``vcov()`` accepts the Newey-West and Driscoll-Kraay
         estimators.

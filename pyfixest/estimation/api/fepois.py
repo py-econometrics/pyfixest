@@ -46,8 +46,7 @@ def fepois(
     """
     Estimate Poisson regression with fixed effects via the `ppmlhdfe` IWLS solver.
 
-    Use this estimation function for count dependent variables; pass `offset`
-    to model rates.
+    Use for count dependent variables; pass `offset` to model rates.
 
     Parameters
     ----------
@@ -88,11 +87,9 @@ def fepois(
         observations). See [this blog post](https://notstatschat.rbind.io/2020/08/04/weights-in-statistics/).
 
     offset : str | None, optional
-        Default is `None`. Formulaic expression that evaluates to one numeric
-        column in `data`. The offset is added to the linear predictor with its
-        coefficient fixed at 1. Only Poisson models support an offset. This is
-        useful for modeling rates when exposure differs across observations, e.g.
-        `offset="log(population)"`.
+        Formulaic expression evaluating to one numeric column in `data`, added
+        to the linear predictor with its coefficient fixed at 1 (e.g.
+        `offset="log(population)"` for rates). Defaults to `None`.
 
     ssc : Ssc | Mapping[str, Any] | None, optional
         Small-sample correction for inference, created with
@@ -139,9 +136,8 @@ def fepois(
         `- 1` in the formula. This option is mainly used by `did2s()`.
 
     copy_data : bool, optional
-        Whether to copy the data before estimation, by default `True`. If `False`,
-        the data is not copied, which can save memory but may lead to unintended
-        changes in the input data.
+        Whether to copy `data` before estimation (default `True`). Setting
+        `False` saves memory but may mutate `data` in place.
 
     store_data : bool, optional
         Keep the estimation sample and model matrix on the fitted model
@@ -158,12 +154,10 @@ def fepois(
         [data retention](/reference-guide/model-retention.qmd).
 
     context : int | Mapping[str, Any] | None, optional
-        Additional context variables to be used by formulaic during the
-        creation of the model matrix. This can include custom factorization
-        functions, transformations, or any other variables that need to be
-        available in the formula environment. An int is a frame offset
-        relative to the caller (`0` = the frame that calls `fepois()`); a
-        mapping supplies the names directly.
+        Extra names passed to Formulaic when building the model matrix (such as
+        custom transforms or variables referenced in the formula). An `int` is a
+        frame offset relative to the caller (`0` = the frame calling `fepois()`);
+        a mapping supplies the names directly.
 
     split : str | None, optional
         Column name for a sample split, e.g. `split="var"`: fits one model per
@@ -175,17 +169,16 @@ def fepois(
 
     accelerate : bool, optional
         Whether to use `ppmlhdfe` acceleration (warm starts and adaptive
-        fixed-effect tolerances) for models with fixed effects. Results agree
-        with the unaccelerated fit up to convergence tolerance and converge
-        faster, so we recommend keeping it set to `True`.
+        fixed-effect tolerances) when fixed effects are present. Defaults to
+        `True`; matches the unaccelerated fit within tolerance while converging
+        faster.
 
     Returns
     -------
     `Fepois` | `FixestMulti`
-        A [Fepois](/reference/estimation.models.fepois_.Fepois.qmd) fitted
-        model for a single model. Multiple models or sample splits
-        (`split`/`fsplit`) return a
-        [FixestMulti](/reference/estimation.FixestMulti_.FixestMulti.qmd)
+        A [Fepois](/reference/estimation.models.fepois_.Fepois.qmd) fit for a
+        single model. Multiple models or sample splits (`split`/`fsplit`)
+        return a [FixestMulti](/reference/estimation.FixestMulti_.FixestMulti.qmd)
         container; use `fits.to_list()` to extract individual fits.
 
     Notes

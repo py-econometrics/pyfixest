@@ -249,7 +249,7 @@ class Feiv(Feols):
                 )
 
     def get_fit(self) -> None:
-        """Fit a IV model using a 2SLS estimator."""
+        """Fit an IV model using 2SLS."""
         within_data = self._demean()
         instruments, instrument_collinearity = drop_multicollinear_variables(
             X=within_data.instruments,
@@ -412,10 +412,10 @@ class Feiv(Feols):
         self.IV_weakness_test(iv_diag_stat)
 
     def IV_weakness_test(self, iv_diag_statistics: list[str] | None = None) -> None:
-        """Implement IV weakness test (F-test).
+        """Compute first-stage weak-instrument F-statistics.
 
-        This method covers hetero-robust and clustered-robust F statistics.
-        It republishes `first_stage` with two updated statistics:
+        Supports heteroskedasticity- and cluster-robust variance estimators
+        and republishes `first_stage` with:
 
         - `first_stage.diagnostics.f_stat`: F statistic of the first stage
         - `first_stage.diagnostics.eff_f`: effective F statistic
@@ -423,7 +423,7 @@ class Feiv(Feols):
 
         Notes
         -----
-        `f_stat` is adjusted to the specification of vcov.
+        `f_stat` uses the first-stage model's variance estimator.
 
         Parameters
         ----------
