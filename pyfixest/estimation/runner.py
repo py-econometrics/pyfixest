@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import warnings
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 import pandas as pd
@@ -8,16 +10,15 @@ import pandas as pd
 from pyfixest.core.demean import Preconditioner
 from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
+from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demean_ import DemeanedData
+from pyfixest.estimation.internals.literals import EstimationMethod
+from pyfixest.estimation.internals.model_state import SampleSplit
 from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
-from pyfixest.estimation.plan_ import (
-    ParsedFormula,
-    build_all_splits,
-    expand_specs,
-    fit_one,
-)
+from pyfixest.estimation.plan_ import MODEL_REGISTRY, ModelSpec, fit_one
+from pyfixest.estimation.protocols import ModelFactory
 from pyfixest.utils.dev_utils import _find_stack_level, _narwhals_to_pandas
 
 
@@ -44,43 +45,195 @@ def _split_plan(config: EstimationConfig) -> tuple[bool, bool, str | None]:
     return run_full, run_split, splitvar
 
 
+@dataclass(frozen=True)
+class _FormulaPlan:
+    """Grouped model formulas and dispatch flags for one estimation call.
+
+    `formula_dict` maps each fixed-effect key (`None` when there are no fixed
+    effects) to the model formulas sharing it. `is_iv` is True when any model
+    formula has an instrument block. `is_multiple_estimation` is True when the
+    call fits more than one model, through multiple formulas, a sample split,
+    or multiple quantiles.
+    """
+
+    formula_dict: dict[str | None, list[Formula]]
+    is_iv: bool
+    is_multiple_estimation: bool
+
+
+def _plan_formulas(config: EstimationConfig) -> _FormulaPlan:
+    """Group model formulas by fixed effects and detect IV and multiple estimation."""
+    run_split = config.split is not None or config.fsplit is not None
+    formula_dictionary: dict[str | None, list[Formula]] = {}
+    for formula in config.formulas:
+        key = formula.fixed_effects_key
+        formula_dictionary.setdefault(key, []).append(formula)
+    process = config.quantile_process
+    is_multiple_estimation = (
+        sum(len(v) for v in formula_dictionary.values()) > 1
+        or run_split
+        or (process is not None and len(process.quantiles) > 1)
+    )
+    is_iv = any(
+        f.is_instrumental_variable
+        for formulas in formula_dictionary.values()
+        for f in formulas
+    )
+    return _FormulaPlan(
+        formula_dict=formula_dictionary,
+        is_iv=is_iv,
+        is_multiple_estimation=is_multiple_estimation,
+    )
+
+
+def _resolve_model_class(
+    method: EstimationMethod, *, is_iv: bool, fits_quantile_process: bool
+) -> ModelFactory:
+    """Pick the model class to instantiate for `method`.
+
+    IV formulas dispatch to the registry entry's `iv_model_cls` and raise
+    `NotImplementedError` when the estimator has none. A quantile process
+    dispatches to `quantile_process_model_cls` and raises `TypeError` when the
+    entry has none.
+    """
+    entry = MODEL_REGISTRY[method]
+    if is_iv:
+        if entry.iv_model_cls is None:
+            raise NotImplementedError(_iv_rejection_message(method))
+        return entry.iv_model_cls
+    if fits_quantile_process:
+        if entry.quantile_process_model_cls is None:
+            raise TypeError(f"{method!r} models cannot fit a quantile process.")
+        return entry.quantile_process_model_cls
+    return entry.model_cls
+
+
+def _iv_rejection_message(method: EstimationMethod) -> str:
+    """Name the estimation function of `method` that cannot fit IV formulas."""
+    if method == "quantreg":
+        return (
+            "quantreg() does not support an instrument block. Use feols() if the "
+            "intended model is linear IV. See https://pyfixest.org/tutorials/quantile-regression.html"
+        )
+    family = "poisson" if method == "fepois" else method.removeprefix("feglm-")
+    return (
+        f"feglm(family={family!r}) does not support an instrument block. "
+        "Use feols() if the intended model is linear IV. "
+        "See https://pyfixest.org/tutorials/instrumental-variables.html"
+    )
+
+
+def _build_all_splits(
+    *,
+    run_full: bool,
+    run_split: bool,
+    splitvar: str | None,
+    data: pd.DataFrame,
+) -> list[SampleSplit | None]:
+    """List the sample splits in the order the runner will visit them.
+
+    An unsplit estimation has the single split ``None``. Otherwise the
+    full sample comes first if requested, followed by the sorted unique
+    values of the split column.
+    """
+    if not run_split:
+        return [None]
+    if splitvar is None:
+        raise RuntimeError("Sample splitting was requested without a split column.")
+    all_splits: list[SampleSplit | None] = []
+    if run_full:
+        all_splits.append(SampleSplit(var=splitvar, value=None))
+    all_splits.extend(
+        SampleSplit(var=splitvar, value=value)
+        for value in data[splitvar].dropna().drop_duplicates().sort_values().tolist()
+    )
+    return all_splits
+
+
+def _expand_specs(
+    *,
+    config: EstimationConfig,
+    model_cls: ModelFactory,
+    formula_dict: Mapping[str | None, list[Formula]],
+    data: pd.DataFrame,
+    splits: list[SampleSplit | None],
+) -> list[ModelSpec]:
+    """Build one `ModelSpec` per model the user's call expands into.
+
+    We iterate splits, then fixed-effect keys, then formulas. The order is
+    by design: specs that share a cache key
+    end up next to each other in the list, so the runner can
+    reuse its demean and preconditioner caches across them and
+    drop them as soon as the cache key changes. Every spec shares
+    the one options value the estimation function built.
+    """
+    entry = MODEL_REGISTRY[config.method]
+    if not isinstance(config.options, entry.options_cls):
+        raise TypeError(
+            f"{config.method!r} models take {entry.options_cls.__name__}; "
+            f"got {type(config.options).__name__}."
+        )
+
+    return [
+        ModelSpec(
+            method=config.method,
+            model_cls=model_cls,
+            formula=formula,
+            fixef_key=fixef_key,
+            data=data,
+            options=config.options,
+            sample_split=sample_split,
+            quantile_process=config.quantile_process,
+        )
+        for sample_split in splits
+        for fixef_key in formula_dict
+        for formula in formula_dict[fixef_key]
+    ]
+
+
 def run_estimation(
     config: EstimationConfig,
-    parsed: ParsedFormula,
     *,
-    apply_retention: bool,
+    apply_retention: bool = True,
 ) -> Feols | Fepois | Feiv | FixestMulti:
-    """Fit every spec the user's call expands into; unwrap when a single model was asked for.
+    """Fit every model in `config` and unwrap a single fitted model.
 
-    Prepares the runtime inputs (data, split plan), builds a
-    `FixestMulti` results container, fits models based on the planner's
-    specs block-by-block (sharing the demean / preconditioner cache within
-    each `cache_key` block), and returns either the multi-object or the
-    single fitted model.
+    Groups the model formulas, picks the model class, prepares the data and
+    sample splits, fits each spec (sharing the demeaning and preconditioner
+    caches within each `cache_key` block), and returns either a `FixestMulti`
+    container or the single fitted model. An IV formula for an estimator
+    without an IV model class raises `NotImplementedError` before the data is
+    converted.
 
-    With `apply_retention`, each model drops the state its `store_data` and
-    `lean` options omit as soon as it is fitted, so a multiple estimation
-    never holds every model's full state at once. The estimation functions
-    set it; refits leave it off and get complete models.
+    With `apply_retention`, each fitted model drops the state its `store_data`
+    and `lean` options omit as soon as it is fitted, so a multiple estimation
+    never holds every fitted model's full state at once. Estimation functions
+    keep the default; refits turn it off and get complete fitted models.
     """
+    plan = _plan_formulas(config)
+    model_cls = _resolve_model_class(
+        method=config.method,
+        is_iv=plan.is_iv,
+        fits_quantile_process=config.quantile_process is not None,
+    )
     data = _prepare_data(config)
     run_full, run_split, splitvar = _split_plan(config)
 
-    fixest = FixestMulti(formula_dict=parsed.formula_dict)
+    fixest = FixestMulti(formula_dict=plan.formula_dict)
 
-    all_splits = build_all_splits(
+    all_splits = _build_all_splits(
         run_full=run_full,
         run_split=run_split,
         splitvar=splitvar,
         data=data,
     )
 
-    specs = expand_specs(
+    specs = _expand_specs(
         config=config,
-        formula_dict=parsed.formula_dict,
+        model_cls=model_cls,
+        formula_dict=plan.formula_dict,
         data=data,
         splits=all_splits,
-        is_iv=parsed.is_iv,
     )
 
     _NO_CACHE_KEY: Any = object()
@@ -132,6 +285,6 @@ def run_estimation(
             stacklevel=_find_stack_level(),
         )
 
-    if parsed.is_multiple_estimation:
+    if plan.is_multiple_estimation:
         return fixest
     return fixest.fetch_model(0, print_fml=False)
