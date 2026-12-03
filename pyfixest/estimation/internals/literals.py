@@ -35,28 +35,23 @@ InferenceType = Literal["regular", "simult", "savi"]
 
 
 def _validate_literal_argument(arg: Any, literal: Any, *, name: str) -> None:
-    """
-    Validate if the given argument matches one of the allowed literal types.
-
-    This function checks whether the provided `arg` is among the valid types
-    returned by `get_args(literal)`. If not, it raises a ValueError with an
-    appropriate error message.
+    """Raise ``ValueError`` if ``arg`` is not one of the values in ``literal``.
 
     Parameters
     ----------
     arg : Any
-        The argument to validate.
+        Value to validate.
     literal : Any
-        A Literal type that defines the allowed values for `arg`.
+        ``Literal[...]`` annotation defining the allowed values.
     name : str
-        Public keyword for the rejected option.
+        Public keyword name used in the error message.
 
     Raises
     ------
     TypeError
-        If `literal` does not have valid types.
+        If ``literal`` has no ``Literal`` arguments.
     ValueError
-        If `arg` is not one of the valid types defined by `literal`.
+        If ``arg`` is not among the allowed values.
     """
     valid_types = get_args(literal)
 

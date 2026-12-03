@@ -16,7 +16,7 @@ def _catch_import_issue(name: str, strict: bool) -> bool | None:
 
 
 def check_r_install(package_names: str | list[str], strict: bool = False) -> bool:
-    "Catch R import issues for package_names and raise ImportError if strict is True, otherwise pass a bool for passing check."
+    """Return `True` if all given R packages are installed; if any are missing, raise `ImportError` when `strict=True` or return `False`."""
     utils = importr("utils")
     package_list = package_names if isinstance(package_names, list) else [package_names]
     installed_packages = utils.installed_packages()

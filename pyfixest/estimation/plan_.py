@@ -151,11 +151,10 @@ class ModelSpec:
     """A single model to fit, with everything the runner needs to do it.
 
     The fields are the constructor inputs that don't change over the
-    course of the run; `fit_one` passes them to `model_cls`. The cache
-    dicts (`lookup_demeaned_data` and, for non-quantreg methods,
-    `lookup_preconditioner`) are deliberately *not* in here — the runner
-    injects them at fit time so that specs sharing the same `cache_key`
-    can share the cache.
+    course of the run; `fit_one` passes them to `model_cls`. Cache dicts
+    (`lookup_demeaned_data` and, outside `quantreg`, `lookup_preconditioner`)
+    are omitted here and injected by the runner at fit time so specs with the
+    same `cache_key` share them.
     """
 
     method: EstimationMethod
@@ -184,8 +183,8 @@ def build_all_splits(
 
     An unsplit estimation has the single split ``None``. Otherwise the
     full sample comes first if requested, followed by the sorted unique
-    values of the split column. The order matches what `FixestMulti` did
-    before the refactor, which keeps cache blocks contiguous downstream.
+    values of the split column. This order keeps specs with the same
+    cache key contiguous.
     """
     if not run_split:
         return [None]
@@ -211,12 +210,10 @@ def expand_specs(
 ) -> list[ModelSpec]:
     """Build one `ModelSpec` per model the user's call expands into.
 
-    We iterate splits, then fixef keys, then formulas. The order is
-    by design: specs that share a cache key
-    end up next to each other in the list, so the runner can
-    reuse its demean and preconditioner caches across them and
-    drop them as soon as the cache key changes. Every spec shares
-    the one options value the estimation function built.
+    Iterates over splits, then fixed-effect keys, then formulas, keeping specs
+    with the same `cache_key` adjacent so the runner can reuse and evict
+    demean and preconditioner caches block by block. Every spec shares the one
+    options value the estimation function built.
     """
     entry = MODEL_REGISTRY[config.method]
     if not isinstance(config.options, entry.options_cls):

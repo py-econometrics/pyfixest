@@ -28,8 +28,8 @@ def _compute_prediction_error(
     """
     Fill a DataFrame with predictions and confidence intervals.
 
-    X must have shape (nobs, k). Rows containing NaN in X produce NaN se_fit and
-    confidence intervals via natural NaN propagation in the einsum.
+    X must have shape (nobs, k). Rows with NaN in X yield NaN standard errors
+    and intervals.
 
     Parameters
     ----------
@@ -42,7 +42,7 @@ def _compute_prediction_error(
     X : np.ndarray
         The design matrix, shape (nobs, k).
     alpha : float
-        The confidence level.
+        Significance level (between 0 and 1).
 
     Returns
     -------

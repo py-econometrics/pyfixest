@@ -1,9 +1,4 @@
-"""
-Visualization functions for Gelbach decomposition results.
-
-This module provides standalone visualization functions for creating waterfall charts
-from Gelbach decomposition data, separated from the main decomposition logic.
-"""
+"""Waterfall plots for Gelbach decomposition results."""
 
 from dataclasses import dataclass
 from typing import NamedTuple
@@ -14,7 +9,7 @@ import pandas as pd
 
 @dataclass
 class PlotConfig:
-    """Configuration for coefplot styling and behavior."""
+    """Layout and styling constants for decomposition waterfall plots."""
 
     figsize: tuple[int, int] = (12, 8)
 
@@ -77,36 +72,32 @@ def create_decomposition_plot(
     labels: dict | None = None,
     notes: str | None = None,
 ) -> None:
-    """
-    Create a waterfall chart showing Gelbach decomposition results.
-
-    This is a standalone function that creates decomposition plots without
-    requiring a GelbachDecomposition instance.
+    """Create a waterfall chart of Gelbach decomposition results.
 
     Parameters
     ----------
     decomposition_data : pd.DataFrame
-        DataFrame with decomposition results from tidy() method.
+        Decomposition results from `tidy()`.
     depvarname : str
         Name of the dependent variable.
     decomp_var : str
         Name of the decomposition variable.
     annotate_shares : bool, optional
-        Whether to show percentage shares in parentheses. Default True.
-    title : Optional[str], optional
-        Chart title. If None, uses default title.
-    figsize : Optional[tuple[int, int]], optional
-        Figure size (width, height) in inches. Default (12, 8).
-    keep : Optional[Union[list, str]], optional
+        Whether to show percentage shares in parentheses. Default is `True`.
+    title : str, optional
+        Chart title. Uses a default title when `None`.
+    figsize : tuple[int, int], optional
+        Figure size `(width, height)` in inches. Default is `(12, 8)`.
+    keep : list[str] or str, optional
         Pattern for retaining mediator names.
-    drop : Optional[Union[list, str]], optional
+    drop : list[str] or str, optional
         Pattern for excluding mediator names.
     exact_match : bool, optional
-        Whether to use exact match for keep/drop. Default False.
-    labels : Optional[dict], optional
-        Dictionary to relabel mediator variables.
-    notes : Optional[str], optional
-        Custom notes to display below the chart.
+        Whether to use exact matching for `keep` and `drop`. Default is `False`.
+    labels : dict[str, str], optional
+        Map mediator names to display labels.
+    notes : str, optional
+        Custom notes shown below the chart.
     """
     try:
         import matplotlib.pyplot as plt
@@ -139,7 +130,7 @@ def _prepare_plot_data(
     exact_match: bool,
     labels: dict | None,
 ) -> dict:
-    """Prepare all data needed for plotting."""
+    """Extract levels, filter and sort mediators, and compute bar geometry and y-axis limits."""
     from pyfixest.utils.dev_utils import _select_order_coefs
 
     levels = decomposition_data[
@@ -304,7 +295,7 @@ def _create_bar_data(
 
 
 def _calculate_axis_limits(bar_data: list[BarData]) -> tuple[float, float]:
-    """Calculate appropriate axis limits for the plot."""
+    """Return padded y-axis limits covering all bars and zero."""
     config = PlotConfig()
 
     all_bar_tops = [bar.bottom + bar.height for bar in bar_data]
@@ -480,7 +471,7 @@ def _add_mediator_label(
     explained_effect: float,
     spacing_unit: float,
 ) -> None:
-    """Add label for mediator bars with smart placement."""
+    """Label a mediator bar inside the bar if it fits, or outside otherwise."""
     if not annotate_shares:
         ax.text(
             bar.position,
@@ -592,7 +583,7 @@ def _position_internal_labels(
 def _position_labels_to_avoid_overlap(
     ax, bar: BarData, lines: list[str], spacing_unit: float, config: PlotConfig
 ) -> None:
-    """Position labels outside the bar to avoid overlap, with smart ordering for readability."""
+    """Stack labels below positive bars or above negative bars, with the value closest to the bar."""
     if bar.value >= 0:
         direction = -1  # Place below positive bars
         start_y = bar.bottom - (spacing_unit * config.outside_label_offset)
@@ -638,7 +629,7 @@ def _finalize_plot(
     annotate_shares: bool,
     notes: str | None,
 ) -> None:
-    """Finalize the plot with titles, labels, and styling."""
+    """Set axis ticks, title, grid, zero line, and optional footer notes."""
     try:
         import matplotlib.pyplot as plt
     except ImportError:

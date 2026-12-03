@@ -69,18 +69,16 @@ def etable(
     **kwargs,
 ) -> pd.DataFrame | GT | Document | str | None:
     r"""
-    Generate a table summarizing the results of multiple regression models.
+    Format one or more fitted models as a regression table.
 
-    This function uses the maketables package internally to create publication-ready
-    regression tables. It supports various output formats including HTML (via Great Tables),
-    markdown, LaTeX, Typst, and Word.
+    Built on `maketables`, with output to Great Tables (`"gt"`), a pandas
+    `DataFrame`, Markdown, HTML, LaTeX, Typst, or Word.
 
     Parameters
     ----------
     models : Feols, Fepois, Feiv, Feglm, Quantreg, FixestMulti, or list
         A fitted model, a list of fitted models, or the `FixestMulti`
         result of multiple estimation.
-        The models to be summarized in the table.
     type : str, optional
         Output format: `"df"` (pandas `DataFrame`), `"md"` (printed Markdown),
         `"html"` (HTML string), `"gt"` (Great Tables, default), `"tex"`
@@ -98,12 +96,11 @@ def etable(
         maketables syntax, for example `"b:.3f* \n (se:.3f)"` with 3 decimal places.
         Spaces ` `, parentheses `()`, brackets `[]`, newlines `\n` are supported.
         For further available formatting rules, see `maketables.ETable`.
-    custom_stats: dict, optional
-        A dictionary of custom statistics that can be used in the `coef_fmt` string to be displayed
-        in the coefficient cells analogously to `b`, `se` etc. The keys are the names of the custom
-        statistics, and the values are lists of lists, where each inner list contains the custom
-        statistic values for all coefficients each model.
-        Note that `b`, `se`, `t`, or `p` are reserved and cannot be used as keys.
+    custom_stats : dict, optional
+        Extra cell statistics available in `coef_fmt` alongside `b`, `se`, `t`,
+        and `p`. Maps each statistic name to a list of per-model lists, each
+        aligned with that model's coefficients. Keys `b`, `se`, `t`, and `p`
+        are reserved.
     custom_model_stats: dict, optional
         A dictionary of custom model statistics or model information displayed in a new line in the
         bottom panel of the table. The keys are the names of the statistics (i.e. entry in the first column)
@@ -113,21 +110,17 @@ def etable(
         requested pattern order. For example, "X1" matches names containing
         X1 and "^X" matches names starting with X. `None` retains all coefficients.
         Use `exact_match=True` to match complete coefficient names.
-    drop: str or list of str, optional
-        The pattern for excluding coefficient names. You can pass a string (one
-        pattern) or a list (multiple patterns). Syntax is the same as for `keep`.
-        Default is keeping all coefficients. Parameter `keep` and `drop` can be
-        used simultaneously.
-    exact_match: bool, optional
-        Whether to use exact match for `keep` and `drop`. Default is `False`.
-        If `True`, the pattern will be matched exactly to the coefficient name
-        instead of using regular expressions.
-    labels: dict, optional
-        A dictionary to relabel the variables. The keys in this dictionary are the
-        original coefficient names, available from `fit.coef().index`;
-        values are the names to display.
-        Note that interaction terms will also be relabeled using the labels of the individual variables.
-        The command is applied after the `keep` and `drop` commands.
+    drop : str or list of str, optional
+        Coefficient names or regular-expression patterns to exclude; uses the
+        same matching rules as `keep` and can be combined with it. `None`
+        excludes nothing.
+    exact_match : bool, optional
+        Match `keep` and `drop` against complete coefficient names instead of
+        regular expressions. Default is `False`.
+    labels : dict, optional
+        Map original coefficient names (`fit.coef().index`) to display names,
+        applied after `keep` and `drop`. Interaction terms inherit labels from
+        their component variables.
     cat_template: str, optional
         Template to relabel categorical variables. `None` by default, which uses
         the maketables default "{variable}={value}" (e.g. `job[T.Admin]` is
@@ -136,17 +129,13 @@ def etable(
         `{variable}--{value}`, `{variable}{value}` or just `{value}`.
     show_fe: bool, optional
         Whether to show the rows with fixed effects markers. Default is `True`.
-    felabels: dict, optional
-        A dictionary to relabel the fixed effects. Only needed if you want to relabel
-        the FE lines with a different label than the one specified for the respective
-        variable in the labels dictionary.
-        The command is applied after the `keep` and `drop` commands.
-    fe_present: str, optional
-        Symbol shown when a fixed effect is present in a model (default `"x"`).
-        Common alternatives include `"Y"`, `"YES"`, `"✓"`, or any custom string.
-    fe_absent: str, optional
-        Symbol shown when a fixed effect is absent from a model (default `"-"`).
-        Common alternatives include `"N"`, `"NO"`, `"✗"`, `""`, or any custom string.
+    felabels : dict, optional
+        Override display labels for fixed-effect rows when they should differ
+        from `labels`. Applied after `keep` and `drop`.
+    fe_present : str, optional
+        Marker shown when a fixed effect is included (default `"x"`).
+    fe_absent : str, optional
+        Marker shown when a fixed effect is omitted (default `"-"`).
     notes: str, optional
         Custom table notes. Default shows the significance levels and the format of
         the coefficient cell.
@@ -355,9 +344,8 @@ def summary(
     r"""
     Print a summary for each fitted model.
 
-    For each model, this method prints a header indicating the fixed-effects and the
-    dependent variable, followed by a table of coefficient estimates with standard
-    errors, t-values, and p-values.
+    Prints each model's estimator, dependent variable, fixed effects, sample,
+    inference, coefficient table, and fit statistics.
 
     Parameters
     ----------

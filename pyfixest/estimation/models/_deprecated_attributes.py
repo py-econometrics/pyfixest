@@ -29,7 +29,7 @@ class Alias:
     read : Callable[[Any], Any]
         Rebuild the former representation from the current fitted model. It raises
         `AttributeError` while the typed state it reads is not published or
-        was dropped by the storage options.
+        was dropped by the retention options.
     """
 
     replacement: str

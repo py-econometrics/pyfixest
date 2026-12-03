@@ -229,7 +229,7 @@ def get_encouragement_data(N=4000, seed=1234):
 
     Wald identity in the population (finite-sample estimates vary):
         ITT  = E[Y|Z=1] - E[Y|Z=0] = 2.0 * 0.55 = 1.10
-        LATE = ITT / first_stage   = 1.10 / 0.55 = 2.0  ✓
+        LATE = ITT / first_stage   = 1.10 / 0.55 = 2.0
     ```
 
     Examples
@@ -595,7 +595,7 @@ def get_twin_data(N_pairs=500, seed=42):
     N_pairs : int, optional
         Number of twin pairs. Total observations = 2 * `N_pairs`. Default is 500.
     seed : int, optional
-        Random seed for reproducibility. Default is 42.
+        Random seed. Default is 42.
 
     Returns
     -------
@@ -685,7 +685,7 @@ def get_worker_panel(N_workers=500, N_firms=50, N_years=11, seed=42):
     N_years : int, optional
         Number of years in the panel (starting from 2000). Default is 11.
     seed : int, optional
-        Random seed for reproducibility. Default is 42.
+        Random seed. Default is 42.
 
     Returns
     -------
@@ -707,9 +707,6 @@ def get_worker_panel(N_workers=500, N_firms=50, N_years=11, seed=42):
     fit = pf.feols("log_wage ~ experience + tenure | worker_id + firm_id", data)
     fit.summary()
     ```
-
-    The true effects are returned as the columns `worker_fe` and `firm_fe`, so
-    estimates can be compared against them.
 
     See Also
     --------
@@ -777,10 +774,9 @@ def get_motherhood_event_study_data(
     r"""
     Generate a fertility-timing panel for motherhood-penalty event studies.
 
-    The DGP encodes:
-    - stronger post-birth penalties in DACH than in Scandinavia
-    - endogenous fertility timing: slower career trajectories lead to earlier births
-    - nontrivial share of never-treated units
+    Post-birth penalties are larger in DACH than in Scandinavia, slower career
+    growth leads to earlier births (endogenous timing), and a subset of units
+    are never treated.
 
     Parameters
     ----------
@@ -791,7 +787,7 @@ def get_motherhood_event_study_data(
     end_year : int, optional
         Last year in the panel (inclusive). Default is 2020.
     seed : int, optional
-        Random seed for reproducibility. Default is 2026.
+        Random seed. Default is 2026.
 
     Returns
     -------
@@ -812,9 +808,6 @@ def get_motherhood_event_study_data(
     data = pf.get_motherhood_event_study_data()
     data.head()
     ```
-
-    `g` is the year of first birth and `rel_year` the event time. Never-treated
-    units (no birth in the panel) are coded `g = 0` and `rel_year = -999`.
 
     See Also
     --------

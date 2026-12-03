@@ -1,13 +1,8 @@
 """
-Compiled LSMR scalar-step kernel and packed-state protocol.
+Compiled LSMR scalar-step kernel and packed-state layout.
 
-This module contains the densest part of the LSMR implementation:
-the packed tensor state layout (31 index constants), the fused
-``_scalar_step`` kernel that ``torch.compile`` turns into a single
-Metal/CUDA kernel, and the helpers that create and cache it.
-
-Separated from ``lsmr_torch.py`` so the protocol is co-located with
-the only code that reads/writes it, and can be unit-tested in isolation.
+Defines the 31-slot packed tensor state, the ``_scalar_step`` kernel fused
+into a single Metal/CUDA kernel by ``torch.compile``, and its cache helpers.
 """
 
 from __future__ import annotations
