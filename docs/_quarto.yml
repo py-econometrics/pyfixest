@@ -216,7 +216,7 @@ quartodoc:
       - tidy
       - summary
   - title: Decomposition
-    desc: Decompose coefficient differences and inspect, tabulate, or plot the returned decomposition.
+    desc: Decompose coefficient differences and inspect, format, or plot the results.
     contents:
     - estimation.models.feols_.Feols.decompose
     - name: estimation.post_estimation.decomposition.GelbachDecomposition
@@ -253,8 +253,8 @@ quartodoc:
     - utils.dgps.get_worker_panel
     - utils.dgps.get_motherhood_event_study_data
   - title: Fitted models
-    desc: Returned by estimation functions; obtain them through estimation functions rather than
-      constructing them directly. Methods shared across classes link to their main reference page.
+    desc: Returned by estimation functions rather than constructed directly. Methods shared across
+      classes link to their main reference page.
     contents:
     - name: estimation.models.feols_.Feols
       include_inherited: true
@@ -367,9 +367,9 @@ quartodoc:
       - iplot
       - predict
   - title: Fitted state
-    desc: Structured attributes exposed on a fitted model (such as `fit.options` and `fit.fitstat`).
-      Access them through the fitted model rather than instantiating them; most classes can be imported
-      from `pyfixest.estimation.state` for type annotations. See
+    desc: Structured attributes on a fitted model (such as `fit.options` and `fit.fitstat`), accessed
+      on the fit rather than instantiated directly; most classes can be imported from
+      `pyfixest.estimation.state` for type annotations. See
       [when state attributes are populated](/reference-guide/model-retention.qmd#when-state-attributes-are-populated).
     contents:
     - estimation.state.EstimationOptions

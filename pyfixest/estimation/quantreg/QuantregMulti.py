@@ -182,7 +182,7 @@ class QuantregMulti:
         return self.all_quantregs
 
     def _publish_fit_statistics(self) -> None:
-        "Publish the goodness-of-fit measures of every quantile."
+        """Compute and store fit statistics for every quantile."""
         for quantreg in self.all_quantregs.values():
             quantreg._publish_fit_statistics()
 
@@ -209,7 +209,7 @@ class QuantregMulti:
         """Quantile regression has no additional response constraint."""
 
     def _finalize_fit(self) -> None:
-        """Quantile models require no additional post-fit orchestration."""
+        """No-op; quantile models run no post-fit steps."""
 
     def _iter_fitted_models(self) -> tuple[Quantreg, ...]:
         """Yield each fitted quantile to the result container."""

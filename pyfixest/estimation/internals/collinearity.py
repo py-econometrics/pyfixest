@@ -16,29 +16,26 @@ def drop_multicollinear_variables(
     collin_tol: float,
     matrix: Literal["design", "instrument"] = "design",
 ) -> tuple[np.ndarray, CollinearityCheck]:
-    """
-    Check for collinear regressors and instruments in the design and instrument matrices.
+    """Drop collinear columns from a design or instrument matrix.
 
     Parameters
     ----------
     X : numpy.ndarray
-        The design matrix X.
+        Design or instrument matrix, shape ``(N, k)``.
     names : list[str]
-        The names of the coefficients.
+        Column names corresponding to ``X``.
     collin_tol : float
-        The tolerance level for the multicollinearity check.
-    matrix : {"design", "instrument"}
-        The matrix that `X` holds. It only selects the wording of the warning.
+        Collinearity tolerance.
+    matrix : {"design", "instrument"}, default "design"
+        Matrix role; only affects the warning wording.
 
     Returns
     -------
     Xd : numpy.ndarray
-        The design matrix X after checking for multicollinearity.
+        ``X`` with collinear columns removed.
     check : CollinearityCheck
-        The names of the dropped columns, the mask over X's input columns,
-        and the names of the retained columns. The design matrix stays out of
-        the value so that a fitted model can publish the check without keeping
-        the design alive under `lean=True`.
+        Dropped column names, boolean drop mask over the input columns, and
+        retained column names.
     """
     tXX = np.ascontiguousarray(X.T @ X, dtype=np.float64)
     id_excl, n_excl, all_removed = find_collinear_variables(tXX, collin_tol)

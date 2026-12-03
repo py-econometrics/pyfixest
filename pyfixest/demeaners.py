@@ -32,13 +32,7 @@ _PRECONDITIONER_SUPPORT: dict[LsmrBackend, tuple[set[str], str]] = {
 
 
 def _resolve_preconditioner(backend: LsmrBackend, requested: LsmrPreconditioner) -> str:
-    """Resolve `preconditioner` against the supported set of Preconditioners for the
-    specified backend.
-
-    `"auto"` always resolves silently to the backend's default.
-    An explicit but unsupported value emits a `UserWarning` and is replaced
-    with the natural default.
-    """
+    """Resolve `preconditioner` for `backend`, warning and falling back to its default if unsupported."""
     supported, default = _PRECONDITIONER_SUPPORT[backend]
     if requested == "auto" or requested in supported:
         return default if requested == "auto" else requested
@@ -427,38 +421,35 @@ class LsmrDemeaner(BaseDemeaner):
         weights: np.ndarray | None = None,
         cached_preconditioner: Preconditioner | None = None,
     ) -> tuple[np.ndarray, bool, Preconditioner | None]:
-        """Demean ``x`` by the fixed effects in ``flist`` via LSMR.
+        """Demean `x` by the fixed effects in `flist` via LSMR.
 
         Parameters
         ----------
-        flist : np.ndarray or list[within.Effect]
-            Encoded group identifiers, or complete effects containing group
-            codes, intercept flags, and varying-slope variables. Only the ``within``
-            backend accepts explicit effects; ``torch`` raises ``TypeError``.
+        x : numpy.ndarray
+            Numeric array of shape `(n_samples, n_features)` to demean.
+        flist : numpy.ndarray or list[within.Effect]
+            Integer-encoded fixed-effect level codes, or explicit
+            `within.Effect` objects carrying level codes, intercept flags,
+            and varying-slope variables. Only the `"within"` demeaner
+            backend accepts explicit effects; `"torch"` raises `TypeError`.
+        weights : numpy.ndarray or None, optional
+            Positive observation weights of shape `(n_samples,)`, or `None`
+            for equal weights.
         cached_preconditioner : Preconditioner or None, optional
-            A preconditioner saved by the caller from an earlier within solve
-            on the same fixed-effect design. This is separate from
-            ``self.preconditioner``: the latter is the user's requested
-            configuration, while ``cached_preconditioner`` is the model's
-            internal "reuse this if it still matches" handle. The cache is
-            used when the current request is a string preconditioner
-            built with the same configuration (``"additive"`` or
-            ``"diagonal"``); an ``"adaptive"`` request also reuses an
-            escalated additive Schwarz preconditioner. If the
-            user explicitly supplied a ``Preconditioner`` on the demeaner,
-            that object is passed through and the model cache is ignored.
+            Preconditioner retained from an earlier `"within"` solve on the
+            same fixed-effect design. Reused when `self.preconditioner` is a
+            matching string (or `"adaptive"` with an escalated
+            `"additive"` cache); ignored if `self.preconditioner` is an
+            explicit `Preconditioner` instance.
 
         Returns
         -------
-        tuple[np.ndarray, bool, Preconditioner | None]
-            The demeaned array, a convergence flag, and the within
-            preconditioner actually used during the solve. The third element
-            is ``None`` for non-within backends, when
-            ``preconditioner='off'`` was requested, or when the single-FE MAP
-            fallback path was taken inside ``demean_within`` — in those cases
-            no preconditioner participated in the solve. Callers (e.g. the
-            ``DemeanCache``) can cache the returned instance to amortise
-            setup across subsequent solves on the same design.
+        tuple[numpy.ndarray, bool, Preconditioner | None]
+            The demeaned array, a convergence flag, and the `within`
+            preconditioner used during the solve (`None` for `"torch"`,
+            `preconditioner="off"`, or the single-fixed-effect MAP fallback).
+            Callers such as `DemeanCache` can store the returned
+            preconditioner for reuse on the same design.
         """
         if self.backend == "within":
             return self._demean_within(
@@ -516,11 +507,7 @@ class LsmrDemeaner(BaseDemeaner):
         flist: np.ndarray,
         weights: np.ndarray | None,
     ) -> tuple[np.ndarray, bool, Preconditioner | None]:
-        """Demean via PyTorch LSMR with its built-in diagonal preconditioner.
-
-        The third return value is always `None`: no within preconditioner
-        participates in the solve.
-        """
+        """Demean via PyTorch LSMR with diagonal preconditioning; always returns `None` for the `within` preconditioner."""
         # Call the resolver for its UserWarning side effect on incompatible
         # requests; torch LSMR always uses its diagonal preconditioner.
         _ = _resolve_preconditioner(

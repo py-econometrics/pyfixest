@@ -173,7 +173,7 @@ class Quantreg(Feols):
         )
 
     def to_array(self):
-        "Publish quantile-regression arrays from the formula state."
+        """Store the dependent variable and design matrix as float64 arrays."""
         response = self.model_matrix.dependent.to_numpy(dtype=np.float64)
         design = self.model_matrix.independent.to_numpy(dtype=np.float64)
         self.within_data = WithinLinearData(response=response, design=design)
@@ -187,7 +187,7 @@ class Quantreg(Feols):
         self._set_within_data(self._drop_multicollinear_within_data(self.within_data))
 
     def _check_varying_slopes_support(self) -> None:
-        """Defer to the rejection of every fixed effect in `prepare_model_matrix`."""
+        """No-op; `prepare_model_matrix` rejects all fixed effects."""
 
     def prepare_model_matrix(self):
         "Prepare model inputs for estimation."

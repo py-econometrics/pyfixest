@@ -66,7 +66,7 @@ def _savi_e_value(
     The formula is the g-prior/asymptotic t expression from Lindon, Ham,
     Tingley, and Bojinov (2026) for a restriction with numerator dimension
     `dfn` and denominator degrees of freedom `dfd`.
-    It For coefficient-wise t tests, pass `t_statistic ** 2` as `f_statistic`
+    For coefficient-wise t tests, pass `t_statistic ** 2` as `f_statistic`
     and `dfn=1`.
     """
     f_statistic = np.asarray(f_statistic, dtype=float)

@@ -192,8 +192,8 @@ class ResultAccessorMixin(TidyColumnAccessors):
         -----
         SAVI currently supports unweighted, non-IV `feols` models without
         absorbed fixed effects. The variance estimator must be iid or
-        heteroskedasticity robust (`hetero`, `HC1`, `HC2`, or `HC3`). Note that
-        for `HC2`/`HC3`, pyfixest's default small-sample correction scales the
+        heteroskedasticity robust (`hetero`, `HC1`, `HC2`, or `HC3`). For
+        `HC2`/`HC3`, pyfixest's default small-sample correction scales the
         variance by `n / (n - k)` while the R implementation in `avlm` does not.
         Inference is coefficient-wise, without multiplicity adjustment. Fix
         `mixture_precision` before monitoring. Values of at least `1 / alpha`
@@ -215,7 +215,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
         [fit.pvalue_savi()](/reference/estimation.models.feols_.Feols.pvalue_savi.qmd) reports `min(1, 1 / evalue)`.
         [fit.confint()](/reference/estimation.models.feols_.Feols.confint.qmd) supports `inference_type="savi"`.
         [pf.optimal_mixture_precision()](/reference/estimation.post_estimation.savi.optimal_mixture_precision.qmd)
-        connects planning, tuning and inference in a working example.
+        chooses `mixture_precision` for a planned sample size.
         """
         from pyfixest.estimation.post_estimation.savi import (
             _evalue,
@@ -264,7 +264,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
         [fit.evalue()](/reference/estimation.models.feols_.Feols.evalue.qmd) returns the underlying e-values;
         [fit.pvalue()](/reference/estimation.models.feols_.Feols.pvalue.qmd) returns ordinary fixed-sample p-values.
         [pf.optimal_mixture_precision()](/reference/estimation.post_estimation.savi.optimal_mixture_precision.qmd)
-        shows tuning at a planned sample size.
+        chooses `mixture_precision` for a planned sample size.
         """
         from pyfixest.estimation.post_estimation.savi import (
             _pvalue_savi,
@@ -320,10 +320,10 @@ class ResultAccessorMixin(TidyColumnAccessors):
         inference_type: InferenceType = "regular",
     ) -> pd.DataFrame:
         """
-        Tidy model outputs.
+        Return the coefficient table as a pandas `DataFrame`.
 
-        Return a pandas `DataFrame` with the point estimates, standard errors,
-        t-statistics, p-values and confidence intervals.
+        Includes point estimates, standard errors, t-statistics, p-values, and
+        confidence intervals.
 
         Parameters
         ----------
@@ -462,19 +462,16 @@ class ResultAccessorMixin(TidyColumnAccessors):
             https://www.causalml-book.org/assets/chapters/CausalML_chap_4.pdf,
             Remark 4.4.1 for details.
         keep : str or list of str, optional
-            The pattern for retaining coefficient names. You can pass a string (one
-            pattern) or a list (multiple patterns). Default is keeping all coefficients.
-            Patterns are regular expressions; see the Notes for examples.
-            Output will be in the order of the patterns.
+            Regular-expression pattern or list of patterns for coefficients to
+            retain, in the given order. Defaults to `None` (keep all). See
+            Notes for examples.
         drop : str or list of str, optional
-            The pattern for excluding coefficient names. You can pass a string (one
-            pattern) or a list (multiple patterns). Syntax is the same as for `keep`.
-            Default is keeping all coefficients. Parameter `keep` and `drop` can be
-            used simultaneously.
+            Regular-expression pattern or list of patterns for coefficients to
+            exclude, using the same syntax as `keep`. Defaults to `None`
+            (exclude none); can be combined with `keep`.
         exact_match : bool, optional
-            Whether to use exact match for `keep` and `drop`. Default is `False`.
-            If `True`, the pattern will be matched exactly to the coefficient name
-            instead of using regular expressions.
+            If `True`, match `keep` and `drop` literally against coefficient
+            names instead of as regular expressions. Defaults to `False`.
         reps : int, optional
             The number of simulation draws for the simultaneous confidence
             intervals. Defaults to 10_000. Only used when
@@ -509,8 +506,8 @@ class ResultAccessorMixin(TidyColumnAccessors):
         absorbed fixed effects. The variance estimator must be iid or
         heteroskedasticity robust (`hetero`, `HC1`, `HC2`, or `HC3`). With
         `HC2`/`HC3`, pyfixest's default small-sample correction scales the
-        variance by `n / (n - k)`. You need to pass `ssc(k_adj=False)` to reproduce `avlm`,
-        which applies no such correction.
+        variance by `n / (n - k)`. Pass `ssc=pf.ssc(k_adj=False)` to match
+        `avlm`, which applies no such correction.
 
         `keep` and `drop` take regular expressions, for example:
 

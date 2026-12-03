@@ -350,25 +350,23 @@ def _lpdid_estimate(
 def _pooled_adjustment(
     df: pd.DataFrame, y: str, pool_lead: int, idname: str
 ) -> np.ndarray:
-    """
-    Calculate post-treatment means rather than just using a single y value from t+h.
+    """Average the outcome across periods `t` through `t + pool_lead` for each unit.
 
     Parameters
     ----------
-    - df: pandas.DataFrame
-        The dataset used in the analysis.
-    - y: str
-        The column name that denotes the outcome variable.
-    - pool_lead: int
-        The number of post-periods that should be used when calculating the
-        post-treatment mean.
-    - idname: str
-        The name of the id variable.
+    df : pandas.DataFrame
+        Panel data sorted by unit and period.
+    y : str
+        Outcome column name.
+    pool_lead : int
+        Maximum post-treatment horizon included in the mean.
+    idname : str
+        Panel unit column name.
 
     Returns
     -------
     np.ndarray
-        The average of all future values in the analysis.
+        Mean of `y` over periods `t` through `t + pool_lead` for each row.
     """
     x = np.zeros(df.shape[0])
 
