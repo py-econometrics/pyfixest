@@ -99,28 +99,17 @@ def _resolve_model_class(
     entry = MODEL_REGISTRY[method]
     if is_iv:
         if entry.iv_model_cls is None:
-            raise NotImplementedError(_iv_rejection_message(method))
+            raise NotImplementedError(
+                f"IV estimation is not supported for {entry.estimator}. "
+                "Use feols() if the intended model is linear IV. "
+                "See https://pyfixest.org/tutorials/instrumental-variables.html"
+            )
         return entry.iv_model_cls
     if fits_quantile_process:
         if entry.quantile_process_model_cls is None:
             raise TypeError(f"{method!r} models cannot fit a quantile process.")
         return entry.quantile_process_model_cls
     return entry.model_cls
-
-
-def _iv_rejection_message(method: EstimationMethod) -> str:
-    """Name the estimation function of `method` that cannot fit IV formulas."""
-    if method == "quantreg":
-        return (
-            "quantreg() does not support an instrument block. Use feols() if the "
-            "intended model is linear IV. See https://pyfixest.org/tutorials/quantile-regression.html"
-        )
-    family = "poisson" if method == "fepois" else method.removeprefix("feglm-")
-    return (
-        f"feglm(family={family!r}) does not support an instrument block. "
-        "Use feols() if the intended model is linear IV. "
-        "See https://pyfixest.org/tutorials/instrumental-variables.html"
-    )
 
 
 def _build_all_splits(
