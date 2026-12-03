@@ -67,14 +67,15 @@ def _bare_column_hint(name: str) -> str:
     return ""
 
 
-def _validate_fixef_rm(fixef_rm: str) -> None:
-    """Check `fixef_rm` before estimation options reduce it to `drop_singletons`."""
+def _parse_fixef_rm(fixef_rm: object) -> bool:
+    """Return whether `fixef_rm` asks to drop singleton fixed-effect levels."""
     if not isinstance(fixef_rm, str):
         raise TypeError(f"fixef_rm must be a string; got {fixef_rm!r}.")
     if fixef_rm not in ["none", "singleton"]:
         raise ValueError(
             f"fixef_rm must be either 'none' or 'singleton'; got {fixef_rm!r}."
         )
+    return fixef_rm == "singleton"
 
 
 def _validate_separation_check(separation_check: list[str]) -> None:
@@ -108,10 +109,10 @@ def estimation_config(
     convert non-pandas `data` to pandas, while the returned `EstimationConfig`
     keeps `data` as given.
 
-    Callers validate `fixef_rm` and `separation_check` before building
-    `options`, because `options` reduces `fixef_rm` to `drop_singletons`,
-    `feglm()` filters `"ir"` before constructing `options`, and `quantreg()`
-    does not store `separation_check` on `options`.
+    Callers parse `fixef_rm` into `drop_singletons` and validate
+    `separation_check` before building `options`, because `options` stores
+    only `drop_singletons`, `feglm()` filters `"ir"` before constructing
+    `options`, and `quantreg()` does not store `separation_check` on `options`.
 
     Parameters
     ----------
