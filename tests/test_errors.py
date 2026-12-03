@@ -1378,6 +1378,21 @@ def test_IV_Diag_unsupported_statistics():
         feiv_instance.IV_Diag(statistics=unsupported_statistics)
 
 
+@pytest.mark.parametrize("family", ["poisson", "logit"])
+@pytest.mark.parametrize(
+    ("fixef_rm", "error", "message"),
+    [
+        (1, TypeError, "fixef_rm must be a string; got 1."),
+        ("f1", ValueError, "fixef_rm must be either 'none' or 'singleton'; got 'f1'."),
+    ],
+)
+def test_feglm_rejects_invalid_fixef_rm(family, fixef_rm, error, message):
+    data = pf.get_data()
+    data["Y"] = (data["Y"] > 0).astype(int)
+    with pytest.raises(error, match=re.escape(message)):
+        pf.feglm("Y ~ X1 | f1", data=data, family=family, fixef_rm=fixef_rm)
+
+
 @pytest.mark.parametrize(
     ("function", "argument", "value"),
     [
@@ -1524,6 +1539,20 @@ def test_separation_check_validations():
         match=r"separation_check must be a list of strings containing 'fe' and/or 'ir'; got \['fe', 'invalid'\]\.",
     ):
         pf.fepois("Y ~ X1", data=data, separation_check=["fe", "invalid"])
+
+
+@pytest.mark.parametrize(
+    ("estimator", "kwargs"),
+    [
+        (pf.feglm, {"family": "logit", "separation_check": ("fe", "ir")}),
+        (pf.quantreg, {"separation_check": "fe"}),
+    ],
+)
+def test_separation_check_must_be_a_list(estimator, kwargs):
+    data = pf.get_data()
+    data["Y"] = (data["Y"] > 0).astype(int)
+    with pytest.raises(TypeError, match="separation_check must be a list"):
+        estimator("Y ~ X1", data=data, **kwargs)
 
 
 @pytest.mark.parametrize("family", ["logit", "probit"])
