@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from pyfixest.estimation import feols, fepois
+from pyfixest.estimation import feols
 from pyfixest.utils.utils import get_data, ssc
 
 
@@ -204,24 +204,6 @@ def test_CRV3_fixef(N, seed, beta_type, error_type):
         raise ValueError("HC3 and CRV3 ses with fweights are not the same.")
     if not np.allclose(res_crv3e["t value"], res_crv3f["t value"]):
         raise ValueError("HC3 and CRV3 t values with fweights are not the same.")
-
-
-@pytest.mark.extended
-def run_crv3_poisson():
-    data = get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Fepois")
-    fit = fepois(
-        fml="Y~X1 + C(f2)",
-        data=data,
-        vcov={"CRV3": "f1"},
-        ssc=ssc(k_adj=False, G_adj=False),
-    )
-
-    fit = fepois(  # noqa: F841
-        fml="Y~X1 |f1 + f2",
-        data=data,
-        vcov={"CRV3": "f1"},
-        ssc=ssc(k_adj=False, G_adj=False),
-    )
 
 
 @pytest.mark.parametrize("vcov", ["NW", "DK"])
