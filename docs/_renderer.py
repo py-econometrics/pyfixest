@@ -83,7 +83,6 @@ _PARAMETER_GROUPS = {
         "seed",
     },
     "Data and retention": {"copy_data", "store_data", "lean"},
-    "Compatibility options": {"reps"},
 }
 
 

@@ -1378,24 +1378,9 @@ def test_IV_Diag_unsupported_statistics():
         feiv_instance.IV_Diag(statistics=unsupported_statistics)
 
 
-def test_errors_deprecated_bootstrap_arguments():
-    data = pf.get_data()
-
-    with pytest.raises(TypeError, match="`reps` must be of type int"):
-        pf.feols("Y ~ X1", data=data, reps=1.2)  # type: ignore[arg-type]
-
-    with pytest.raises(ValueError, match="`reps` must be strictly positive"):
-        pf.feols("Y ~ X1", data=data, reps=-1)
-
-    with pytest.raises(TypeError, match="`seed` must be of type int"):
-        pf.feols("Y ~ X1", data=data, seed=1.2)  # type: ignore[arg-type]
-
-
 @pytest.mark.parametrize(
     ("function", "argument", "value"),
     [
-        ("feols", "reps", 200),
-        ("feols", "seed", 1),
         ("quantreg", "separation_check", ["fe"]),
     ],
 )

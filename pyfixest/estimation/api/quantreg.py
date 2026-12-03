@@ -265,8 +265,6 @@ def quantreg(
         store_data=store_data,
         lean=lean,
         weights_type=weights_type,
-        reps=None,
-        seed=None,
         split=split,
         fsplit=fsplit,
         separation_check=separation_check,

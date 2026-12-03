@@ -282,8 +282,8 @@ def test_refit_reuses_preconditioner_on_the_fit_sample(variant):
 
 
 # estimation arguments that are not options of a single fit: the caller of a
-# refit chooses the formula, data and covariance, the refit data is already one
-# model's sample, and the compression arguments are deprecated
+# refit chooses the formula, data and covariance, and the refit data is already
+# one model's sample
 _ARGUMENTS_OUTSIDE_OPTIONS = {
     "fml",
     "data",
@@ -291,8 +291,6 @@ _ARGUMENTS_OUTSIDE_OPTIONS = {
     "vcov_kwargs",
     "split",
     "fsplit",
-    "reps",
-    "seed",
 }
 _OPTION_OF_ARGUMENT = {
     "fixef_rm": "drop_singletons",
