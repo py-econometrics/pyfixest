@@ -291,7 +291,6 @@ _ARGUMENTS_OUTSIDE_OPTIONS = {
     "vcov_kwargs",
     "split",
     "fsplit",
-    "use_compression",
     "reps",
     "seed",
 }

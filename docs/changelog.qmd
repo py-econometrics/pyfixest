@@ -16,6 +16,16 @@ fit2 = pf.feols("Y ~ X1 + X2", data = df)
 fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 ```
 
+## Unreleased
+
+### Breaking Changes
+
+- Removed the `use_compression` argument of `feols()`. It has been deprecated
+  since 0.60.0, when `use_compression=True` started raising a
+  `NotImplementedError`. Passing the argument now raises a `TypeError`. For
+  out-of-memory regression on large datasets, use
+  [`duckreg`](https://github.com/py-econometrics/duckreg).
+
 ## PyFixest 0.70.1
 
 This release focuses on improving the documentation for both human and agentic

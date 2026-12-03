@@ -47,7 +47,6 @@ def feols(
     weights_type: WeightsTypeOptions = "aweights",
     solver: SolverOptions = "scipy.linalg.solve",
     demeaner: AnyDemeaner | None = None,
-    use_compression: bool = False,
     reps: int = 100,
     context: int | Mapping[str, Any] | None = None,
     seed: int | None = None,
@@ -154,12 +153,6 @@ def feols(
         See [choosing a demeaner backend](/how-to/demeaner-backends.qmd) for
         the optional Numba and PyTorch demeaner backends.
 
-    use_compression : bool, optional
-        Deprecated and no longer supported. Passing `use_compression=True`
-        raises a `NotImplementedError`. For out-of-memory regression on large
-        datasets, consider using the
-        [duckreg](https://github.com/py-econometrics/duckreg) package instead.
-
     reps : int, optional
         Deprecated; has no effect. Passing a value other than 100 emits a
         `PyfixestDeprecationWarning`.
@@ -258,9 +251,6 @@ def feols(
     demeaner = _resolve_demeaner(demeaner)
     _warn_if_experimental_torch_demeaner(demeaner)
 
-    if not isinstance(use_compression, bool):
-        raise TypeError("The function argument `use_compression` must be of type bool.")
-
     _estimation_input_checks(
         fml=fml,
         data=data,
@@ -279,13 +269,6 @@ def feols(
         fsplit=fsplit,
     )
 
-    if use_compression:
-        raise NotImplementedError(
-            "The `use_compression` argument is deprecated and no longer supported. "
-            "The compressed regression and Mundlak implementation has been removed. "
-            "For out-of-memory regression on large datasets, consider using the "
-            "`duckreg` package (https://github.com/py-econometrics/duckreg) instead."
-        )
     if reps != 100:
         _warn_argument_without_effect(function="feols", argument="reps")
     if seed is not None:
