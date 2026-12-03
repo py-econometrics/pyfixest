@@ -694,10 +694,29 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         spec = VcovSpec.from_user_input(vcov, vcov_kwargs)
         if self._X_is_empty:
             # Fixed-effects-only model: no coefficients, so there is no
-            # covariance to compute; estimation skips this step as well.
+            # covariance to compute; estimation skips this step as well, after
+            # rejecting cluster and HAC columns that are not in the data.
+            self._check_vcov_columns(spec)
             return self
         self._check_vcov_support(spec)
         return self._vcov_from_spec(spec)
+
+    def _check_vcov_columns(self, spec: VcovSpec) -> None:
+        """Reject cluster and HAC columns absent from a retained estimation sample."""
+        if not hasattr(self, "_data"):
+            return
+        columns = (*spec.clustervar, spec.time_id, spec.panel_id)
+        missing = [
+            column
+            for column in columns
+            if column is not None and column not in self._data.columns
+        ]
+        if missing:
+            raise ValueError(
+                f"vcov() columns {missing!r} are absent from the model's estimation "
+                "sample. Pass existing columns to vcov() or refit with those "
+                "columns included."
+            )
 
     def _check_vcov_support(self, spec: VcovSpec) -> None:
         """Reject a variance estimator this model cannot compute.
@@ -771,27 +790,14 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """Bundle the model counts that enter the small-sample correction.
 
         The cluster count and the nested fixed-effect counts depend on the
-        variance estimator; `small_sample_correction` sets them. Once the GLM
-        separation check dropped rows, only fixed effects that keep several
-        levels count.
+        variance estimator; `small_sample_correction` sets them.
         """
-        fixef_counts = self.fixef_counts
-        n_fe = fixef_counts.n_fixef
-        if self.sample_info.dropped_by_stage.separation:
-            n_fe = sum(
-                n_levels > 1 and has_intercept
-                for n_levels, has_intercept in zip(
-                    fixef_counts.n_levels_by_fe,
-                    fixef_counts.has_intercept_by_fe,
-                    strict=True,
-                )
-            )
         return DegreesOfFreedomCounts(
             N=self.sample_info.n_obs,
             k=self._k,
-            k_fe=fixef_counts.n_levels,
-            n_fe=n_fe,
-            k_slopes=fixef_counts.n_slope_coefficients,
+            k_fe=self.fixef_counts.n_levels,
+            n_fe=self.fixef_counts.n_fixef,
+            k_slopes=self.fixef_counts.n_slope_coefficients,
             G=1,
         )
 
@@ -1090,7 +1096,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         if not run_heteroskedastic and cluster_list[0] not in self._data.columns:
             raise ValueError(
                 f"wildboottest() cluster={cluster_list[0]!r} is absent from the model's "
-                "estimation sample. Pass an existing cluster column or refit with it included."
+                "estimation sample. Pass an existing cluster variable or refit with it included."
             )
 
         try:
@@ -1295,7 +1301,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         if cluster not in self._data.columns:
             raise ValueError(
                 f"ccv() cluster={cluster!r} is absent from the model's estimation sample. "
-                "Pass an existing cluster column or refit with it included."
+                "Pass an existing cluster variable or refit with it included."
             )
 
         # Abadie et al. (2023): the cluster component in the CCV mixture and
