@@ -16,6 +16,14 @@ fit2 = pf.feols("Y ~ X1 + X2", data = df)
 fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 ```
 
+## PyFixest 0.70.2
+
+### Bug Fixes
+
+- `fepois()` and `feglm()` fits whose separation check leaves a fixed effect
+  with a single level now count that fixed effect in the small-sample
+  correction. Their standard errors were slightly too large before.
+
 ## PyFixest 0.70.1
 
 This release focuses on improving the documentation for both human and agentic
