@@ -70,7 +70,7 @@ def vcov_columns(*, spec: VcovSpec, data: pd.DataFrame) -> VcovColumns:
         ]
         if missing:
             raise ValueError(
-                f"Clustering columns {missing!r} are absent from the model's estimation sample. "
+                f"Cluster variables {missing!r} are absent from the model's estimation sample. "
                 "Pass existing columns to vcov() or refit with those columns included."
             )
         return VcovColumns(clusters=data_pandas[list(spec.clustervar)])

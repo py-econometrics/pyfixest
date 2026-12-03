@@ -69,9 +69,10 @@ def _validate_unit_interval_float(value: float, name: str) -> None:
 
     if isinstance(value, bool) or not isinstance(value, Real):
         raise TypeError(f"`{name}` must be a real number; got {value!r}.")
-    if value <= 0:
+    # Negated comparisons so that NaN, which fails every comparison, is rejected.
+    if not value > 0:
         raise ValueError(f"`{name}` must be strictly positive; got {value!r}.")
-    if value >= 1:
+    if not value < 1:
         raise ValueError(f"`{name}` must be less than one; got {value!r}.")
 
 

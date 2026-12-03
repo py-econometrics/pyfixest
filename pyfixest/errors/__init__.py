@@ -197,8 +197,8 @@ class EmptyVcovError(Exception):
         self,
         message: str = (
             "This model has no variance-covariance matrix because it estimated "
-            "no coefficients: its formula only demeans the outcome by fixed "
-            "effects, such as 'Y ~ 1 | f1'. Add regressors to the formula to get "
+            "no coefficients: its formula only demeans the dependent variable by "
+            "fixed effects, such as 'Y ~ 1 | f1'. Add regressors to the formula to get "
             "standard errors and inference."
         ),
     ) -> None:
