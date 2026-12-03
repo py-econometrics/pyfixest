@@ -20,3 +20,8 @@ would silently report the old inference.
 - Multiple-estimation containers apply `vcov()` to all their fits or to none.
 - An estimator returns its complete components, and the fitted model is
   constructed from them in one step; no step runs on a partly built fit.
+- One function computes the variance-covariance matrix from the values an
+  estimator supplies, and picks the sandwich or the quantile kernels by the
+  type of those values. This replaces the per-estimator subclass hooks of
+  ADR 0002 for inference: the branch is on two kinds of input, not on
+  estimator names.
