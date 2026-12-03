@@ -117,7 +117,6 @@ from pyfixest.utils.utils import (
 )
 
 decomposition_type = Literal["gelbach"]
-prediction_type = Literal["response", "link"]
 
 
 def _fixed_effect_names(model_matrix: ModelMatrix) -> tuple[str, ...]:
