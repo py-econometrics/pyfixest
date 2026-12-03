@@ -121,6 +121,10 @@ and warning messages clearer across the library and fixed several bugs from
 
 ### Bug Fixes
 
+- A data column named `i`, `log`, `C`, or `I` that the formula also calls as a
+  function now raises a `ValueError` naming the shadowing column, instead of
+  formulaic's `'Series' object is not callable`
+  ([#1797](https://github.com/py-econometrics/pyfixest/issues/1797)).
 - Missing `time_id` values in time-series Newey–West inference no longer abort
   the Python process; they now raise a `ValueError` naming the column and the
   number of affected rows, while HAC errors name the `time_id` and `panel_id`
