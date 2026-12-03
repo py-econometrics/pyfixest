@@ -1540,17 +1540,17 @@ def test_separation_check_validations():
 
 
 @pytest.mark.parametrize(
-    ("estimator", "kwargs"),
+    ("function", "kwargs"),
     [
         (pf.feglm, {"family": "logit", "separation_check": ("fe", "ir")}),
         (pf.quantreg, {"separation_check": "fe"}),
     ],
 )
-def test_separation_check_must_be_a_list(estimator, kwargs):
+def test_separation_check_must_be_a_list(function, kwargs):
     data = pf.get_data()
     data["Y"] = (data["Y"] > 0).astype(int)
     with pytest.raises(TypeError, match="separation_check must be a list"):
-        estimator("Y ~ X1", data=data, **kwargs)
+        function("Y ~ X1", data=data, **kwargs)
 
 
 @pytest.mark.parametrize("family", ["logit", "probit"])

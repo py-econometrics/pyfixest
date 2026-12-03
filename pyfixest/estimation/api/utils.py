@@ -68,7 +68,7 @@ def _bare_column_hint(name: str) -> str:
 
 
 def _validate_fixef_rm(fixef_rm: str) -> None:
-    """Check `fixef_rm` before the options reduce it to `drop_singletons`."""
+    """Check `fixef_rm` before estimation options reduce it to `drop_singletons`."""
     if not isinstance(fixef_rm, str):
         raise TypeError(f"fixef_rm must be a string; got {fixef_rm!r}.")
     if fixef_rm not in ["none", "singleton"]:
@@ -78,7 +78,7 @@ def _validate_fixef_rm(fixef_rm: str) -> None:
 
 
 def _validate_separation_check(separation_check: list[str]) -> None:
-    """Check that `separation_check` is a list of `'fe'` and `'ir'` entries."""
+    """Check that `separation_check` is a list of `'fe'` or `'ir'` values."""
     if not isinstance(separation_check, list):
         raise TypeError(f"separation_check must be a list; got {separation_check!r}.")
     if not all(x in ["fe", "ir"] for x in separation_check):
@@ -99,42 +99,42 @@ def estimation_config(
     fsplit: str | None,
     quantile_process: QuantileProcess | None = None,
 ) -> EstimationConfig:
-    """Check the shared estimation arguments and build an `EstimationConfig`.
+    """Validate shared inputs and build an `EstimationConfig`.
 
-    Resolves `vcov` and `vcov_kwargs` into a `VcovSpec`. Checks `fml`, the
-    shared estimation options, `split`, `fsplit`, and the columns that the
-    variance estimator names. Parses `fml` into its model formulas last.
+    Resolves `vcov` and `vcov_kwargs` into a `VcovSpec`, checks `fml`, `split`,
+    `fsplit`, the columns named by the variance estimator, and the shared
+    fields of `options` (`weights`, `weights_type`, `collin_tol`, `copy_data`,
+    `store_data`, `lean`), then parses `fml` into model formulas. Column checks
+    convert non-pandas `data` to pandas, while the returned `EstimationConfig`
+    keeps `data` as given.
+
+    Callers validate `fixef_rm` and `separation_check` before building
+    `options`, because `options` reduces `fixef_rm` to `drop_singletons`,
+    `feglm()` filters `"ir"` before constructing `options`, and `quantreg()`
+    does not store `separation_check` on `options`.
 
     Parameters
     ----------
     method : EstimationMethod
-        The estimator to fit, such as ``"feols"`` or ``"fepois"``.
+        Key in `MODEL_REGISTRY` selecting the estimator's model class, such as
+        `"feols"` or `"fepois"`.
     fml : str
-        The user's formula.
+        Formula passed to the estimation function.
     data : DataFrameType
-        The user's data. Column checks run on a pandas conversion of
-        non-pandas data; the `EstimationConfig` stores `data` as given.
+        Input data table.
     vcov, vcov_kwargs
-        The user's variance estimator and its options.
+        Variance estimator and its keyword arguments.
     options : EstimationOptions
-        The estimation options the caller built. This function checks their
-        `weights`, `weights_type`, `collin_tol`, `copy_data`, `store_data`,
-        and `lean`.
+        Estimation options built by the caller.
     split, fsplit : str or None
-        The column of a sample split, if any.
+        Column name for a sample split, if any.
     quantile_process : QuantileProcess or None
-        The quantiles of a `quantreg()` call with several quantiles.
+        Quantiles for a `quantreg()` call with several quantiles.
 
     Returns
     -------
     EstimationConfig
-        The record the runner fits models from.
-
-    Notes
-    -----
-    The caller resolves `ssc`, `context`, and the demeaner, checks
-    `fixef_rm` and `separation_check` before it builds `options`, and runs
-    the checks specific to its estimation function.
+        Record passed to `run_estimation`.
     """
     vcov_spec = _resolve_vcov(vcov, vcov_kwargs)
 
