@@ -451,6 +451,36 @@ and full inference for the `0 +` models. Observed with R 4.5.3 and `fixest`
 
 **Status:** Intentional; pending maintainer review
 
+### `fixef_rm` values
+
+**pyfixest:** `fixef_rm` accepts only `"none"` and `"singleton"` and controls
+singleton removal alone. Any other value, such as `"perfect_fit"`, raises a
+`ValueError`. In `feglm` and `fepois`, `separation_check` controls whether
+separated observations are dropped, so a `fixest` value maps to a pair:
+`"perfect_fit"` is `fixef_rm="singleton"` with `separation_check=["fe"]` (both
+defaults), `"singletons"` is `"singleton"` with `[]`, `"infinite_coef"` is
+`"none"` with `["fe"]`, and `"none"` is `"none"` with `[]`. `feols` has no
+separation to check, so there `"perfect_fit"` and `"singletons"` both map to
+`fixef_rm="singleton"`, and `"infinite_coef"` and `"none"` to `"none"`.
+
+**`fixest`:** `fixest` 0.14.1 accepts `"none"`, `"perfect_fit"` (the default),
+`"singletons"`, and `"infinite_coef"` in one `fixef.rm` argument, with partial
+matching, so `"perfect"` and `"singleton"` are also accepted. In a GLM,
+`fixef.rm = "singleton"` keeps separated observations, while pyfixest's
+`fixef_rm="singleton"` drops them through the default `separation_check`.
+
+**Rationale:** Singleton removal applies to every estimator, but separation
+applies only to GLMs and has two detection methods, which `separation_check`
+selects. Keeping `fixef_rm` to two values lets `fit.options` record it as the
+boolean `drop_singletons`.
+
+**Tests:** `tests/test_errors.py::test_feols_errors` checks that `"perfect"` is
+rejected. The mappings above gave the same `fepois` and `feols` observation
+counts as each `fixef.rm` value on a seven-row example with a singleton level
+and a separated level; R 4.5.3 and `fixest` 0.14.1 on 2026-12-03.
+
+**Status:** Intentional; pending maintainer review
+
 ## Adding an entry
 
 Add an entry in the same PR that introduces or changes the difference: a
