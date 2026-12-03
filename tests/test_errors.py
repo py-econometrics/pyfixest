@@ -2463,6 +2463,16 @@ def test_estimation_rejects_nan_tolerances_and_bool_iwls_maxiter():
         pf.feglm("Y ~ X1", data=data, family="gaussian", iwls_maxiter=False)
 
 
+def test_estimation_accepts_numpy_integers_for_iwls_maxiter():
+    data = pf.get_data(N=20, model="Fepois")
+    poisson_fit = pf.fepois("Y ~ X1", data=data, iwls_maxiter=np.int64(25))
+    assert poisson_fit.options.maxiter == 25
+    gaussian_fit = pf.feglm(
+        "Y ~ X1", data=pf.get_data(N=20), family="gaussian", iwls_maxiter=np.int64(25)
+    )
+    assert gaussian_fit.options.maxiter == 25
+
+
 def test_invalid_weights_report_the_column_and_count():
     data = pf.get_data(N=20).assign(weight=-1.0)
     with pytest.raises(ValueError, match=r"weights column 'weight'.*20 negative"):
