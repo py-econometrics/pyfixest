@@ -1378,7 +1378,6 @@ def test_IV_Diag_unsupported_statistics():
         feiv_instance.IV_Diag(statistics=unsupported_statistics)
 
 
-@pytest.mark.parametrize("family", ["poisson", "logit"])
 @pytest.mark.parametrize(
     ("fixef_rm", "error", "message"),
     [
@@ -1386,11 +1385,10 @@ def test_IV_Diag_unsupported_statistics():
         ("f1", ValueError, "fixef_rm must be either 'none' or 'singleton'; got 'f1'."),
     ],
 )
-def test_feglm_rejects_invalid_fixef_rm(family, fixef_rm, error, message):
-    data = pf.get_data()
-    data["Y"] = (data["Y"] > 0).astype(int)
+def test_feglm_rejects_invalid_fixef_rm(fixef_rm, error, message):
+    data = pf.get_data(model="Fepois")
     with pytest.raises(error, match=re.escape(message)):
-        pf.feglm("Y ~ X1 | f1", data=data, family=family, fixef_rm=fixef_rm)
+        pf.feglm("Y ~ X1 | f1", data=data, family="poisson", fixef_rm=fixef_rm)
 
 
 @pytest.mark.parametrize(

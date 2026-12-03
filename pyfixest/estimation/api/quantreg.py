@@ -252,7 +252,6 @@ def quantreg(
     _quantreg_input_checks(quantile, tol, maxiter)
     if separation_check is not None:
         _validate_separation_check(separation_check)
-        _warn_argument_without_effect(function="quantreg", argument="separation_check")
 
     options = QuantregEstimationOptions(
         ssc=ssc,
@@ -289,6 +288,8 @@ def quantreg(
         if isinstance(quantile, list)
         else None,
     )
+    if separation_check is not None:
+        _warn_argument_without_effect(function="quantreg", argument="separation_check")
 
     plan = plan_formulas(config)
     if plan.is_iv:

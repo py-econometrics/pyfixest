@@ -307,13 +307,8 @@ def feglm(
 
     _validate_fixef_rm(fixef_rm)
     _validate_separation_check(separation_check)
-    if family in ("logit", "probit") and "ir" in separation_check:
-        warnings.warn(
-            "separation_check='ir' is not applied to logit and probit models "
-            "and is ignored.",
-            UserWarning,
-            stacklevel=_find_stack_level(),
-        )
+    ignores_ir = family in ("logit", "probit") and "ir" in separation_check
+    if ignores_ir:
         separation_check = [method for method in separation_check if method != "ir"]
 
     options = GlmEstimationOptions(
@@ -345,6 +340,13 @@ def feglm(
         split=split,
         fsplit=fsplit,
     )
+    if ignores_ir:
+        warnings.warn(
+            "separation_check='ir' is not applied to logit and probit models "
+            "and is ignored.",
+            UserWarning,
+            stacklevel=_find_stack_level(),
+        )
 
     plan = plan_formulas(config)
     if plan.is_iv:
