@@ -29,7 +29,6 @@ from pyfixest.estimation.internals.literals import (
 from pyfixest.estimation.internals.model_state import GlmEstimationOptions
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
-from pyfixest.estimation.plan_ import plan_formulas
 from pyfixest.estimation.runner import run_estimation
 from pyfixest.utils.dev_utils import DataFrameType, _find_stack_level
 from pyfixest.utils.utils import Ssc, capture_context
@@ -361,12 +360,4 @@ def feglm(
         fsplit=fsplit,
     )
 
-    plan = plan_formulas(config)
-    if plan.is_iv:
-        raise NotImplementedError(
-            f"feglm(family={family!r}) does not support an instrument block. "
-            "Use feols() if the intended model is linear IV. "
-            "See https://pyfixest.org/tutorials/instrumental-variables.html"
-        )
-
-    return run_estimation(config, plan, apply_retention=True)
+    return run_estimation(config)

@@ -22,7 +22,6 @@ from pyfixest.estimation.internals.literals import (
     WeightsTypeOptions,
 )
 from pyfixest.estimation.internals.model_state import QuantregEstimationOptions
-from pyfixest.estimation.plan_ import plan_formulas
 from pyfixest.estimation.runner import run_estimation
 from pyfixest.utils.dev_utils import DataFrameType
 from pyfixest.utils.utils import Ssc, capture_context
@@ -307,11 +306,4 @@ def quantreg(
         else None,
     )
 
-    plan = plan_formulas(config)
-    if plan.is_iv:
-        raise NotImplementedError(
-            "quantreg() does not support an instrument block. Use feols() if the "
-            "intended model is linear IV. See https://pyfixest.org/tutorials/quantile-regression.html"
-        )
-
-    return run_estimation(config, plan, apply_retention=True)
+    return run_estimation(config)
