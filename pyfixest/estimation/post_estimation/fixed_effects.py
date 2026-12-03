@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -58,7 +58,9 @@ class FixedEffect:
         value_columns = pd.DataFrame(dict(enumerate(self.level_values))).astype(
             "string"
         )
-        return value_columns.agg(",".join, axis="columns").astype("string")
+        return cast(
+            "pd.Series", value_columns.agg(",".join, axis="columns").astype("string")
+        )
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)

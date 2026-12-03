@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from numbers import Real
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import maketables
 import numpy as np
@@ -319,7 +319,7 @@ def etable(
         print(result)
         return None
     elif type == "tex":
-        result = table.make(type="tex")
+        result = cast(str, table.make(type="tex"))
         if file_name is not None:
             with open(file_name, "w") as f:
                 f.write(result)
@@ -327,18 +327,18 @@ def etable(
     elif type == "html":
         return table.make(type="html")
     elif type == "gt":
-        result = table.make(type="gt")
+        result = cast("GT", table.make(type="gt"))
         if file_name is not None:
             with open(file_name, "w") as f:
                 f.write(result.as_raw_html())
         return result
     elif type == "docx":
-        document = table.make(type="docx", docx_style=docx_style)
+        document = cast("Document", table.make(type="docx", docx_style=docx_style))
         if file_name is not None:
             document.save(file_name)
         return document
     elif type == "typst":
-        result = table.make(type="typst")
+        result = cast(str, table.make(type="typst"))
         if file_name is not None:
             with open(file_name, "w") as f:
                 f.write(result)

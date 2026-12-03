@@ -289,8 +289,8 @@ def lstsq_numba(A, B):
 
 
 if nb is not None:
-    lstsq_numba = nb.njit()(lstsq_numba)
-    _run_ri = nb.njit()(_run_ri)
+    lstsq_numba: Any = nb.njit()(lstsq_numba)
+    _run_ri: Any = nb.njit()(_run_ri)
 
 
 def _get_ritest_pvalue(

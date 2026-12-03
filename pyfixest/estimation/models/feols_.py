@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import warnings
+from collections.abc import Mapping
 from dataclasses import replace
 from functools import partial
 from importlib import import_module
@@ -280,7 +281,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         lookup_preconditioner: dict[frozenset[int], Preconditioner] | None = None,
         sample_split: SampleSplit | None = None,
     ) -> None:
-        self.options = options
+        self._options = options
         self.model = self._describe_model(
             parsed_formula=FixestFormula, sample_split=sample_split
         )
@@ -1669,7 +1670,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         decomp_var: str | None = None,
         type: decomposition_type = "gelbach",
         cluster: str | None = None,
-        combine_covariates: dict[str, list[str]] | None = None,
+        combine_covariates: Mapping[str, list[str] | re.Pattern[str]] | None = None,
         reps: int = 1000,
         seed: int | None = None,
         nthreads: int | None = None,
@@ -1711,8 +1712,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             cluster variable from the model fit. Only one-way clustering is
             supported; a fit with multiway clustering raises ``ValueError`` unless
             a single cluster variable is passed here. Defaults to `None`.
-        combine_covariates : dict[str, list[str] | re.Pattern], optional
-            A dictionary that maps group names to the regressors combined into
+        combine_covariates : Mapping[str, list[str] | re.Pattern[str]], optional
+            A mapping that maps group names to the regressors combined into
             that group, given as a list of names or as a compiled regular
             expression. See the examples. Defaults to `None`.
         reps : int, optional
@@ -1868,7 +1869,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Y, X, xnames = self._model_matrix_one_hot(output="sparse")
 
+        resolved_covariates: dict[str, list[str]] | None = None
         if combine_covariates is not None:
+            resolved_covariates = {}
             for key, value in combine_covariates.items():
                 if isinstance(value, re.Pattern):
                     matched = [x for x in xnames if value.search(x)]
@@ -1877,7 +1880,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                             f"No regressors match combine_covariates pattern {value.pattern!r}. "
                             "Check the pattern against fit.coef().index."
                         )
-                    combine_covariates[key] = matched
+                    resolved_covariates[key] = matched
+                else:
+                    resolved_covariates[key] = value
 
         med = GelbachDecomposition(
             decomp_var=cast(str, decomp_var),
@@ -1886,7 +1891,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             depvarname=self.model.depvar,
             cluster_df=cluster_df,
             nthreads=nthreads_int,
-            combine_covariates=combine_covariates,
+            combine_covariates=resolved_covariates,
             agg_first=agg_first,
             only_coef=only_coef,
             atol=1e-12,
