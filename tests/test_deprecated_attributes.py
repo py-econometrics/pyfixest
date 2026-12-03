@@ -9,8 +9,6 @@ from pyfixest.estimation.models._deprecated_attributes import (
     Alias,
 )
 from tests.test_release_contract import (
-    ALIAS_CHANGES,
-    ALIAS_EXCEPTIONS,
     ALIAS_SPECIAL,
     LEGACY_ALIAS_CASES,
     LEGACY_CLASSES,
@@ -22,13 +20,12 @@ def test_every_alias_entry_has_a_release_comparison_or_exception():
     """Each retained class-specific alias is compared or explicitly excepted."""
     registry = {attribute.name: attribute for attribute in DEPRECATED_ATTRIBUTES}
     compared = set()
-    for case, (kind, _) in LEGACY_ALIAS_CASES.items():
+    for kind, _ in LEGACY_ALIAS_CASES.values():
         for name in legacy_aliases(kind):
-            if (case, name) not in ALIAS_CHANGES:
-                classes = registry[name].classes
-                owner = next(c for c in reversed(LEGACY_CLASSES[kind]) if c in classes)
-                compared.add((owner, name))
-    uncompared = set(ALIAS_SPECIAL) | set(ALIAS_EXCEPTIONS)
+            classes = registry[name].classes
+            owner = next(c for c in reversed(LEGACY_CLASSES[kind]) if c in classes)
+            compared.add((owner, name))
+    uncompared = set(ALIAS_SPECIAL)
     entries = {
         (owner, attribute.name)
         for attribute in DEPRECATED_ATTRIBUTES
