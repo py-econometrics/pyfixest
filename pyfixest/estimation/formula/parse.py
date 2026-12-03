@@ -402,9 +402,9 @@ class Formula:
         n_multistage_blocks = count_multistage_blocks(self._right_hand_side)
         if n_multistage_blocks > 1:
             raise FormulaSyntaxError(
-                "Multiple instrumental variable specifications are not supported. "
+                "Multiple instrument blocks are not supported. "
                 "Use a single `[endogenous ~ instruments]` block. "
-                f"Received {n_multistage_blocks} multistage blocks:\n "
+                f"Received {n_multistage_blocks} instrument blocks:\n "
                 f"{self._formula}"
             )
         if len(self.endogenous) > 1:
@@ -723,7 +723,7 @@ class Formula:
             non_iv = [f.render() for f in formulas if not f.is_instrumental_variable]
             raise FormulaSyntaxError(
                 "A multiple estimation call cannot mix IV and non-IV "
-                f"specifications. IV: {iv}; non-IV: {non_iv}. Fit the IV and "
+                f"models. IV: {iv}; non-IV: {non_iv}. Fit the IV and "
                 "non-IV models in separate calls."
             )
         return formulas

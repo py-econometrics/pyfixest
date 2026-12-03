@@ -160,7 +160,7 @@ def _did2s_estimate(
     if cluster not in data.columns:
         raise ValueError(
             f"The cluster variable {cluster} is not in the data. "
-            "Pass the name of an existing cluster column to did2s()."
+            "Pass the name of an existing cluster variable to did2s()."
         )
     if data[cluster].isna().any():
         raise NanInClusterVarError(

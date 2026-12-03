@@ -99,6 +99,30 @@ def test_separation_fe():
 
 
 @pytest.mark.against_r_core
+@pytest.mark.parametrize("vcov", ["iid", "hetero", {"CRV1": "group"}])
+def test_separation_leaving_a_one_level_fixed_effect_against_fixest(vcov):
+    """Every fixed effect counts in the small-sample correction after separation."""
+    rng = np.random.default_rng(8)
+    group = np.repeat(np.arange(10), 30)
+    half = group // 5
+    x = rng.normal(size=group.size)
+    y = rng.poisson(np.exp(0.2 + 0.3 * x + 0.2 * rng.normal(size=10)[group]))
+    # every observation of the second half is separated, so `half` keeps one level
+    data = pd.DataFrame({"y": y * (half == 0), "x": x, "group": group, "half": half})
+    fml = "y ~ x | group + half"
+
+    with pytest.warns(UserWarning, match="Dropped 150 rows because of separation."):
+        fit = pf.fepois(fml, data=data, vcov=vcov, iwls_tol=1e-12)
+    vcov_r = ro.Formula("~group") if isinstance(vcov, dict) else vcov
+    fit_r = fixest.fepois(ro.Formula(fml), data=data, vcov=vcov_r, glm_tol=1e-12)
+
+    assert fit.fixef_counts.n_levels_by_fe == (5, 1)
+    np.testing.assert_allclose(
+        fit.se().to_numpy(), fixest.se(fit_r), rtol=1e-7, err_msg="se"
+    )
+
+
+@pytest.mark.against_r_core
 @pytest.mark.parametrize("fml", ["Y ~ X1", "Y ~ X1 | f1"])
 def test_against_fixest(fml):
     data = pf.get_data(model="Fepois")
