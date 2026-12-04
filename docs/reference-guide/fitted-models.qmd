@@ -76,7 +76,7 @@ fit.vcov("HC1").tidy()
 
 [`fit.fixef()`](/reference/estimation.models.feols_.Feols.fixef.qmd) recovers
 the absorbed fixed-effect estimates and stores them on `fit.fixef_estimates`.
-With two or more fixed effects, individual level intercepts depend on
+With two or more fixed effects, individual fixed-effect estimates depend on
 normalization (see [`fit.fixef()`](/reference/estimation.models.feols_.Feols.fixef.qmd));
 for GLMs, estimates are on the link scale.
 

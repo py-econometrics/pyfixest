@@ -88,11 +88,12 @@ for example ``"Y ~ `my regressor` | firm"``.
 
 ### Varying slopes
 
-Use `f1[X2]` to let the slope on `X2` vary across levels of `f1`, or
-`f1[[X2]]` to include only the slopes. Separate several slopes with commas,
-as in `f1[X2, Z1]`. Slopes also work with interacted groups (`f1:f2[X2]`)
-and arithmetic expressions (`f1[X2**2]`). After `|`, `a[b]` is reserved for
-varying-slope syntax.
+Use `f1[X2]` to add the `f1` fixed effect together with a slope on `X2` for
+each level of `f1`, or `f1[[X2]]` to include only the varying slope without the
+`f1` fixed effect. Separate several slopes with commas, as in `f1[X2, Z1]`.
+Slopes also work with interacted fixed effects (`f1:f2[X2]`) and arithmetic
+expressions (`f1[X2**2]`). After `|`, `a[b]` is reserved for varying-slope
+syntax.
 
 ```{python}
 fit_slopes = pf.feols("Y ~ X1 | f1[X2] + f2", data=data)
@@ -105,10 +106,11 @@ and require the default `within` demeaner. `predict()`, `fixef()`,
 `wildboottest()`, `ritest()`, `decompose()`, and CRV3 or HAC inference are not
 yet supported for these models.
 
-Slope-only effects such as `f1[[X2]]` do not absorb the constant, so the model
-keeps and reports an `Intercept`. Effects with level-specific intercepts, such
-as `f1[X2]`, absorb it. Write `0 +` on the right-hand side to drop the
-intercept of a slope-only model:
+Varying slopes without a fixed effect, such as `f1[[X2]]`, do not absorb the
+intercept, so the model keeps and reports an `Intercept`. Fixed effects,
+including the `f1` in `f1[X2]`, absorb it. Write `0 +` on the right-hand side
+to drop the intercept when the model has only varying slopes without a fixed
+effect:
 
 ```{python}
 pf.feols("Y ~ X1 | f1[[X2]]", data=data).coef()

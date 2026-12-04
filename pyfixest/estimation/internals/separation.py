@@ -41,9 +41,9 @@ def check_for_separation(
     X : pd.DataFrame
         Regressors.
     fe : pd.DataFrame
-        Codes of the fixed effects that have level intercepts. Slope-only
-        effects are excluded, because they cannot diverge to fit a level of
-        dependent-variable values at the bound.
+        Codes of the fixed effects (excluding varying slopes without a fixed
+        effect, which cannot diverge to fit a level of dependent-variable
+        values at the bound).
     effects : np.ndarray or list[within.Effect]
         All fixed effects in the form the demeaner consumes.
     outcome_bounds : tuple[float, ...]

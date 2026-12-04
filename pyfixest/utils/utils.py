@@ -105,9 +105,10 @@ class DegreesOfFreedomCounts:
     k : int
         Number of estimated coefficients, excluding fixed effects.
     k_fe : int
-        Number of levels across the fixed effects with intercepts.
+        Number of levels across the fixed effects; varying slopes without a
+        fixed effect add none.
     n_fe : int
-        Number of fixed effects with intercepts; ``Y ~ X | f1 + f2`` has two.
+        Number of fixed effects; ``Y ~ X | f1 + f2[[z]]`` has one.
     k_fe_nested : int
         Fixed-effect levels nested within the cluster variables.
     n_fe_fully_nested : int
@@ -248,8 +249,8 @@ def ssc(
     - `"none"`: no fixed-effect levels.
 
     Varying-slope coefficients, one per level and slope, count under all three
-    options. A fixed effect with slopes only, such as `f1[[X2]]`, adds no
-    levels to the sum.
+    options. A varying slope without a fixed effect, such as `f1[[X2]]`, adds
+    no fixed-effect levels to the sum.
 
     Under two-way clustering, the variance-covariance matrix combines the
     matrices clustered by the first variable, the second variable and their

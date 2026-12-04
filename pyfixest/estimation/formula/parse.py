@@ -93,16 +93,16 @@ def _render_formula_part(
 
 @dataclass(frozen=True, slots=True)
 class FixedEffectSpecification:
-    """Specification for materialization of fixed effect term.
+    """Specification for materialization of a term after `|`.
 
     Attributes
     ----------
     levels : Term
-        Formulaic term that identifies the fixed-effect levels.
+        Formulaic term that identifies the levels.
     intercept : bool
-        Whether the effect includes a constant loading for every level.
+        Whether the term includes a fixed effect (an intercept per level).
     slopes : tuple[Term, ...]
-        Formulaic terms representing varying slopes by fixed-effect level.
+        Formulaic terms representing varying slopes across those levels.
     """
 
     levels: Term
@@ -156,8 +156,8 @@ class FixedEffectSpecification:
             raise FormulaSyntaxError(
                 f"Invalid fixed-effect term `{term}`: nested varying-slope "
                 "subscripts are not supported. Separate slopes with commas, "
-                "for example `f1[z1, z2]` (with fixed-effect intercepts) or "
-                "`f1[[z1, z2]]` (without fixed-effect intercepts)."
+                "for example `f1[z1, z2]` (with the `f1` fixed effect) or "
+                "`f1[[z1, z2]]` (varying slopes only)."
             )
         # Formula operators can silently change a Python level expression:
         # reparsing `f1 - f2` as a formula would leave only `f1`.
@@ -207,21 +207,21 @@ class FixedEffectSpecification:
 def _normalize_fixed_effect_specifications(
     specifications: Iterable[FixedEffectSpecification],
 ) -> tuple[FixedEffectSpecification, ...]:
-    """Normalize fixed effects by merging groups and deduplicating slopes.
+    """Normalize terms after `|` by merging shared levels and deduplicating slopes.
 
     Normalization follows these rules:
 
-    1. Combine specifications whose grouping levels compare equal as Formulaic
+    1. Combine specifications whose level variables compare equal as Formulaic
        terms, including equivalent interactions such as `f1:f2` and `f2:f1`.
     2. Keep each distinct slope once, removing duplicates both within a
        specification and across specifications on the same levels.
-    3. Include group-specific intercepts if any component requests them: a
-       plain `firm` or single-bracket `firm[...]` does; `firm[[...]]` does not.
-       Combining only slope-only specifications keeps the result slope-only.
-    4. Preserve the first occurrence's position for each grouping and each
+    3. Include the fixed effect if any component requests it: a plain `firm`
+       or single-bracket `firm[...]` does; `firm[[...]]` does not. Combining
+       only double-bracket specifications omits the fixed effect.
+    4. Preserve the first occurrence's position for each level variable and each
        slope within it. This is the order received from the formula parser,
        which may already have normalized or reordered the original formula.
-    5. Keep different grouping terms separate, even when they share a slope.
+    5. Keep different level variables separate, even when they share a slope.
        Equality is symbolic: no data values are compared and no algebraic
        simplification of slope expressions is performed.
 
@@ -235,7 +235,7 @@ def _normalize_fixed_effect_specifications(
     - `firm[[z]] + firm[[w]]` resolves to `firm[[z, w]]`.
     - `firm[z] + firm[[w]]` resolves to `firm[z, w]`.
     - `firm[z] + firm[w]` resolves to `firm[z, w]`.
-    - `firm[[z]] + region[[z]]` remains two separate slope-only effects.
+    - `firm[[z]] + region[[z]]` remains two separate varying-slope terms.
     """
     merged: dict[Term, FixedEffectSpecification] = {}
     for specification in specifications:
@@ -504,15 +504,13 @@ class Formula:
 
     @property
     def absorbs_intercept(self) -> bool:
-        """Whether any fixed effect supplies group-specific intercepts.
+        """Whether the formula includes a fixed effect that absorbs the intercept.
 
-        Ordinary fixed effects such as `firm` absorb the model constant
-        through their group-specific intercepts. Effects with varying slopes
-        and intercepts, such as `firm[z]`, do so as well.
+        Fixed effects such as `firm` and `firm[z]` absorb the intercept.
 
-        Returns False when there are no fixed effects or all effects are
-        slope-only, such as `firm[[z]]`. This describes the declared fixed
-        effects independently of whether the structural formula requests an
+        Returns False when there are no fixed effects or only varying slopes
+        without fixed effects, such as `firm[[z]]`. This describes the declared
+        terms after `|` independently of whether the main equation requests an
         intercept; it does not inspect numerical values or matrix rank.
         """
         return any(
