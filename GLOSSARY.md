@@ -106,9 +106,10 @@ _Avoid_: constant, structural intercept
 A categorical term after `|` in a formula that absorbs a separate intercept for
 each level instead of reporting them as coefficients, such as `f1` or the `f1`
 part of `f1[x]`. A varying slope written with double brackets, `f1[[x]]`,
-absorbs only the slopes without adding the `f1` fixed effect. `C()` and `i()`
-terms are categorical regressors, not fixed effects, even when they estimate
-the same intercepts.
+absorbs only the slopes without adding the `f1` fixed effect. API attributes
+named `fixed_effects` and `*_by_fe` index every term after `|`, including
+`f1[[x]]`. `C()` and `i()` terms are categorical regressors, not fixed effects,
+even when they estimate the same intercepts.
 _Avoid_: FE, fixef (in prose); fixed effect (for `C()` or `i()` terms);
 level intercept
 

@@ -129,7 +129,8 @@ class ModelMatrix:
     independent : pd.DataFrame
         The regressors of the main equation.
     fixed_effects : pd.DataFrame or None
-        Fixed-effect levels, encoded as integers.
+        Integer-encoded levels of each term after `|` (including varying slopes
+        without a fixed effect).
     effects : list[within.Effect] or None
         Complete fixed effects with level codes, intercept flags, and varying-slope
         variables, or None when no fixed effects are specified.
@@ -351,7 +352,7 @@ class ModelMatrix:
                 self._instruments_column_names = [
                     col for col in self._instruments_column_names if col != "Intercept"
                 ]
-        # Singleton detection only for fixed effects without slopes.
+        # Singleton detection only for fixed effects; `f1[[x]]` has none.
         intercept_columns = [
             column
             for column, specification in self._fixed_effect_specification_by_column.items()
@@ -439,13 +440,14 @@ class ModelMatrix:
     @property
     def fixed_effects(self) -> pd.DataFrame | None:
         """
-        Get the fixed-effect levels.
+        Get the integer-encoded levels of all terms after `|`.
 
         Returns
         -------
         pd.DataFrame or None
-            `DataFrame` containing the fixed-effect levels encoded as integers,
-            or `None` if no fixed effects are specified in the model.
+            `DataFrame` containing the integer-encoded levels for every term
+            after `|` (including varying slopes without a fixed effect), or
+            `None` if the formula has none.
         """
         if self._fixed_effects_column_names is None:
             return None

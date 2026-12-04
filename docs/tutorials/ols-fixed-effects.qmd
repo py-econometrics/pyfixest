@@ -16,7 +16,7 @@ You should have read the [Getting Started](../getting-started.qmd) page and have
 
 ## What Are Fixed Effects?
 
-A fixed effect model includes group-specific intercepts that absorb unobserved heterogeneity.
+A fixed-effect model includes a separate intercept for each level of a fixed effect to absorb unobserved heterogeneity.
 
 The canonical panel data model is:
 
