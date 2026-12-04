@@ -5,7 +5,7 @@ fitted model, and `models` for a `FixestMulti` container.
 
 | I want to | Start here |
 | --- | --- |
-| Fit OLS, IV, Poisson, a GLM, or quantile regression | [Choose an estimator](/reference-guide/fitted-models.qmd#choose-an-estimator) |
+| Fit OLS, IV, Poisson, a GLM, or quantile regression | [Choose an estimator](/reference-guide/fitted-models.qmd#choose-an-estimator); [OLS with fixed effects](/tutorials/ols-fixed-effects.qmd) |
 | Write fixed effects, instruments, interactions, or stepwise formulas | [Formula syntax](/tutorials/formula-syntax.qmd); [`i()`](/reference/estimation.formula.transforms.factor_interaction.factor_interaction.qmd) |
 | Inspect coefficients, sample details, or fit statistics | [Working with fitted models](/reference-guide/fitted-models.qmd) |
 | Cluster standard errors or configure small-sample corrections | [`fit.vcov()`](/reference/estimation.models.feols_.Feols.vcov.qmd); [`pf.ssc()`](/reference/utils.utils.ssc.qmd) |
