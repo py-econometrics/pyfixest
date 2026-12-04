@@ -403,7 +403,7 @@ def get_ssc(
     if ssc_options.k_adj:
         adj_value = (N - 1) / (N - df_k) if vcov_type != "hetero" else N / (N - df_k)
 
-    # Apply the cluster or period adjustment to CRV and HAC covariance estimators.
+    # G_adj applied with G = N for hetero but not for iid
     if vcov_type in ["CRV", "HAC"] and ssc_options.G_adj:
         if G < 2:
             unit = "clusters" if vcov_type == "CRV" else "time periods"

@@ -83,7 +83,7 @@ One reason PPML is popular is straightforward handling of zeros in the dependent
 
 This is central in modern work on nonnegative dependent variables, including recent discussion in:
 
-- Chen and Roth (2024), *Logs with Zeros? Some Problems and Solutions* ([QJE](https://academic.oup.com/qje/article-abstract/139/2/891/7473710)).
+- Bellégo, Benatia, and Pape (2024), *Dealing with Logs and Zeros in Regression Models* ([QJE](https://academic.oup.com/qje/article-abstract/139/2/891/7473710)).
 
 Quick contrast:
 

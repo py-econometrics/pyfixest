@@ -1949,7 +1949,7 @@ fit.confint(
 ).loc["treated"].round(3)
 ```
 
-In this example, the SAVI confidence sequence is wider than the fixed-time interval. The SAVI p-value is about $1.3 \times 10^{-5}$, compared with about $7.5 \times 10^{-10}$ for the fixed-time p-value. Both round to zero at three decimal places.
+As we can see, the SAVI confidence sequence is wider than the fixed-time interval. This is also true for the fixed-time p-value:
 
 ```{python}
 fit.pvalue().loc["treated"].round(3)

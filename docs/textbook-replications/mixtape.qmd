@@ -99,7 +99,7 @@ abortion = pd.read_stata(
 )
 abortion = abortion[~pd.isnull(abortion.lnr)]
 abortion_bf15 = abortion[abortion.bf15 == 1]
-# Filter out zero-weight observations explicitly.
+# pf throws error when weights are 0
 abortion_bf15 = abortion_bf15[abortion_bf15.totpop > 0]
 abortion_bf15["year"] = abortion_bf15["year"].astype(int)
 abortion_bf15.head()

@@ -29,7 +29,8 @@ def vcov_iid_qreg(
     estimate of the residual density at zero and the Hall-Sheather bandwidth.
     """
     h = get_hall_sheather_bandwidth(q=q, N=N)
-    # Interquartile range of the absolute residuals.
+    # interquartile range of u_hat - this is what both quantreg and statsmodels use
+    # (all three logical lines below in fact)
     rq = np.quantile(np.abs(u_hat), 0.75) - np.quantile(np.abs(u_hat), 0.25)
     sigma = np.std(Y)
     hk = np.minimum(sigma, rq / 1.34) * (norm.ppf(q + h) - norm.ppf(q - h))

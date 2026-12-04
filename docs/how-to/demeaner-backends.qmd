@@ -87,9 +87,10 @@ fit = pf.feols(
 ```
 
 The `MapDemeaner` accepts `fixef_tol` and `fixef_maxiter` arguments to control
-convergence. `LsmrDemeaner` uses `fixef_atol` and `fixef_btol`. The `within`
-and `torch` backends both use `max(fixef_atol, fixef_btol)` as their stopping
-tolerance.
+convergence. `LsmrDemeaner` uses `fixef_atol` and `fixef_btol`. For the
+`within` backend the two tolerances are collapsed to
+`max(fixef_atol, fixef_btol)` (the solver takes a single tolerance);
+`torch` uses both independently (SciPy LSMR convention).
 
 Both LSMR tolerances default to `1e-8`, matching `within`'s default.
 They control solver convergence, not the error in each demeaned value or

@@ -133,7 +133,7 @@ def test_coef_update():
 
 def test_rename_categoricals():
     coefnames = ["C(var)[T.1]", "C(var)[T.2]", "C(var2)[T.1]", "C(var2)[T.2]"]
-    with pytest.warns(PyfixestDeprecationWarning, match="rename_categoricals"):
+    with pytest.warns(PyfixestDeprecationWarning, match="_relabel_expvar"):
         renamed = rename_categoricals(coefnames)
     assert renamed == {
         "C(var)[T.1]": "var::1",
@@ -221,9 +221,7 @@ def test_rename_event_study_coefs():
         "Intercept",
     ]
 
-    with pytest.warns(
-        PyfixestDeprecationWarning, match="rename_event_study_coefs"
-    ) as record:
+    with pytest.warns(PyfixestDeprecationWarning, match="_relabel_expvar") as record:
         renamed = rename_event_study_coefs(coefnames)
     assert (
         sum(1 for w in record if issubclass(w.category, PyfixestDeprecationWarning))

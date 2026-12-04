@@ -20,7 +20,7 @@ More concretely, we have borrowed the following API conventions and ideas direct
 | **Formula syntax** | `feols()`, `fepois()`, `feglm()` function and argument names; the `i()` interaction operator; multiple estimation syntax via `sw()`, `sw0()`, `csw()`, `csw0()` |
 | **Multiple Estimation Optimizations** | The core idea that most of the work of fixed effects regression can be pooled / cached when estimating multiple models with the same fixed effects structure|
 | **Demeaning / FWL** | The alternating-projections algorithm in PyFixest is a standalone implementation in numba/rust, but uses the same convergence criteria and default parameters |
-| **Small-sample corrections** | PyFixest adopts the `ssc()` interface for small-sample corrections from fixest. The defaults for the four shared options match: `k_adj`, `k_fixef`, `G_adj`, and `G_df` in PyFixest correspond to `K.adj`, `K.fixef`, `G.adj`, and `G.df` in fixest (see fixest's [standard errors vignette](https://cran.r-project.org/web/packages/fixest/vignettes/standard_errors.html)). |
+| **Small-sample corrections** | The `ssc()` function to choose a small-sample correction, and all of its defaults - `adj`, `fixef_K`, `cluster_adj`, `cluster_df` - mirror fixest exactly (see fixest's [standard errors vignette](https://cran.r-project.org/web/packages/fixest/vignettes/standard_errors.html)) |
 | **Collinearity detection** | The algorithm is a Rust/Numba re-implementation of Laurent Berge's [C++ routine in fixest](https://github.com/lrberge/fixest/blob/a4d1a9bea20aa7ab7ab0e0f1d2047d8097971ad7/src/lm_related.cpp#L130), re-licensed under MIT with Laurent's permission |
 | **Post-estimation** | `etable()`, `coefplot()`, `iplot()`, `coef()` etc mirror fixest's output and plotting functionality |
 | **Updating inference after estimation** | As in `fixest`, you can update the variance estimator after estimation by calling `vcov()` on the fitted model (`Feols` in pyfixest and `fixest` in `fixest`) |
@@ -139,7 +139,7 @@ Here we list other foundational software without which a project like `PyFixest`
 
 # Papers and Algorithms
 
-- Bergé, L. R., Butts, K., & McDermott, G. (2026). "fixest: A fast and feature-rich framework for econometric estimations in R." [arXiv:2601.21749v2](https://arxiv.org/abs/2601.21749v2).
+- Bergé, L. R., Butts, K., & McDermott, G. (2026). "Fast and user-friendly econometrics estimations: The R package fixest." [arXiv:2601.21749](https://arxiv.org/abs/2601.21749).
 - Correia, S., Guimarães, P., & Zylkin, T. (2020). "ppmlhdfe: Fast Poisson estimation with high-dimensional fixed effects." *The Stata Journal*, 20(1). [arXiv:1903.01690](https://arxiv.org/abs/1903.01690).
 - Gaure, S. (2013). "OLS with multiple high dimensional category variables." *Computational Statistics & Data Analysis*, 66, 8-18. [Vignette: How lfe works](https://cran.r-project.org/web/packages/lfe/vignettes/lfehow.pdf).
 - Guimarães, P. & Portugal, P. (2010). "A simple feasible procedure to fit models with high-dimensional fixed effects." *The Stata Journal*, 10(4), 628-649. [DOI:10.1177/1536867X1101000406](https://doi.org/10.1177/1536867X1101000406).
