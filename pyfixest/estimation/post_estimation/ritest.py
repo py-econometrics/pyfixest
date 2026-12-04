@@ -317,7 +317,7 @@ def _get_ritest_pvalue(
         probs = ri_stats >= sample_stat
     else:
         raise ValueError(
-            "The `method` argument must be one of 'two-sided', 'right', 'left'."
+            "The `method` argument must be one of 'two-sided', 'greater', 'lower'."
         )
 
     p_value = probs.mean()

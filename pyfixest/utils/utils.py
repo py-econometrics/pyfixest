@@ -33,7 +33,8 @@ class Ssc:
         Which fixed-effect parameters count toward `k`: `"none"` (no
         fixed-effect parameters), `"full"` (all fixed-effect levels, minus one
         for each fixed effect after the first), or `"nonnested"` (as `"full"`,
-        excluding fixed effects nested within a cluster variable).
+        counting each fixed effect nested within a cluster variable as one
+        level before subtracting one for each fixed effect after the first).
     G_adj : bool, default True
         Apply the `G / (G - 1)` adjustment for clustered and HAC errors,
         where `G` is the number of clusters (or periods for HAC).
@@ -402,7 +403,7 @@ def get_ssc(
     if ssc_options.k_adj:
         adj_value = (N - 1) / (N - df_k) if vcov_type != "hetero" else N / (N - df_k)
 
-    # G_adj applied with G = N for hetero but not for iid
+    # Apply the cluster or period adjustment to CRV and HAC covariance estimators.
     if vcov_type in ["CRV", "HAC"] and ssc_options.G_adj:
         if G < 2:
             unit = "clusters" if vcov_type == "CRV" else "time periods"
@@ -569,8 +570,8 @@ def simultaneous_crit_val(
     Parameters
     ----------
     C: numpy.ndarray
-        Variance-covariance matrix. Symmetric, and contains as many rows/columns
-        as parameters of interest.
+        Correlation matrix of the estimates, with one row and column per
+        coefficient.
     S: int
         Number of replications
     alpha: float
@@ -581,8 +582,8 @@ def simultaneous_crit_val(
     Returns
     -------
     float
-        Critical value, larger than 1.96
-        (which is the crit-value for pointwise intervals)
+        Simulated `1 - alpha` quantile of the maximum absolute standardized
+        statistic.
     """
 
     def msqrt(C: np.ndarray) -> np.ndarray:

@@ -171,7 +171,7 @@ class SaturatedEventStudy(DID):
 
         if display_warning:
             warnings.warn(
-                "The SaturatedEventStudyClass is currently in beta. Please report any issues you may encounter.",
+                'The saturated event-study estimator (`estimator="saturated"`) is currently in beta. Please report any issues you may encounter.',
                 UserWarning,
                 stacklevel=_find_stack_level(),
             )

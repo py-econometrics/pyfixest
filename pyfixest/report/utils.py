@@ -85,7 +85,7 @@ def _rename_categorical(
         The renamed categorical variable.
     """
     warnings.warn(
-        "The function `_relabel_expvar` is deprecated, please rely on the `labels` and `cat_template` arguments of `pf.etable()` instead. ",
+        "The function `_rename_categorical` is deprecated, please rely on the `labels` and `cat_template` arguments of `pf.etable()` instead. ",
         DeprecationWarning,
         stacklevel=2,
     )
@@ -143,11 +143,11 @@ def rename_categoricals(
 
     Examples
     --------
-    rename_categorical(["C(var)[T.1]", "C(var)[T.2]", "C(var2)[T.1]", "C(var2)[T.2]"])
+    rename_categoricals(["C(var)[T.1]", "C(var)[T.2]", "C(var2)[T.1]", "C(var2)[T.2]"])
     {'C(var)[T.1]': 'var::1', 'C(var)[T.2]': 'var::2', 'C(var2)[T.1]': 'var2::1', 'C(var2)[T.2]': 'var2::2'}
     """
     warnings.warn(
-        "The function `_relabel_expvar` is deprecated as we have adjusted the naming of variables interacted via the i() operator with pyfixest 0.50. "
+        "The function `rename_categoricals` is deprecated as we have adjusted the naming of variables interacted via the i() operator with pyfixest 0.50. "
         "For regression tables, please rely on the `labels` and `cat_template` arguments of `pf.etable()` instead. ",
         PyfixestDeprecationWarning,
         stacklevel=2,
@@ -161,7 +161,7 @@ def rename_categoricals(
 
 def _rename_event_study_coefs(col_name: str):
     warnings.warn(
-        "The function `_relabel_expvar` is deprecated as we have adjusted the naming of variables interacted via the i() operator with pyfixest 0.50. "
+        "The function `_rename_event_study_coefs` is deprecated as we have adjusted the naming of variables interacted via the i() operator with pyfixest 0.50. "
         "For regression tables, please rely on the `labels` and `cat_template` arguments of `pf.etable()` instead. ",
         DeprecationWarning,
         stacklevel=2,
@@ -204,7 +204,7 @@ def rename_event_study_coefs(coef_names_list: list):
         }
     """
     warnings.warn(
-        "The function `_relabel_expvar` is deprecated as we have adjusted the naming of variables interacted via the i() operator with pyfixest 0.50. "
+        "The function `rename_event_study_coefs` is deprecated as we have adjusted the naming of variables interacted via the i() operator with pyfixest 0.50. "
         "For regression tables, please rely on the `labels` and `cat_template` arguments of `pf.etable()` instead. ",
         PyfixestDeprecationWarning,
         stacklevel=2,
@@ -236,9 +236,8 @@ def _post_processing_input_checks(
 
     Returns
     -------
-        List[Union[Feols, Fepois]]
-            A list of checked and validated models. The returned list contains only
-            Feols and Fepois types.
+        list[Feols | Fepois | Feiv]
+            A list of checked and validated fitted models.
 
     Raises
     ------
