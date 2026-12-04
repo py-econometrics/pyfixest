@@ -29,6 +29,12 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   `quantreg(seed=)` and the `reps` and `seed` arguments of post-estimation
   methods such as `wildboottest()` and `ritest()` are unchanged.
 
+### Bug Fixes
+
+- `LPDID.iplot()` no longer raises `KeyError: 'Coefficient'` for a pooled ATT
+  (`lpdid(att=True)`). Its coefficient table is now indexed by `Coefficient`,
+  as the dynamic table already was.
+
 ## PyFixest 0.70.1
 
 This release focuses on improving the documentation for both human and agentic
