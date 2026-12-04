@@ -36,4 +36,14 @@ except MissingModelDataError as error:
     print(error)
 ```
 
+## Legacy exception classes
+
+PyFixest no longer raises the following exception classes, which remain
+importable from `pyfixest.errors` for backwards compatibility:
+`UnsupportedMultipleEstimationSyntax`, `EndogVarsAsCovarsError`,
+`InstrumentsAsCovarsError`, `FixedEffectInteractionError`,
+`CovariateInteractionError`, `DepvarIsNotNumericError`,
+`MatrixNotFullRankError`, `EmptyDesignMatrixError`,
+`FeatureDeprecationError`, and `DuplicateKeyError`.
+
 See also [working with fitted models](/reference-guide/fitted-models.qmd).
