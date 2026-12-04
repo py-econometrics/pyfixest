@@ -20,7 +20,7 @@ This page is a structured outline, not a full textbook treatment.
 Build a practical workflow for:
 
 1. Estimating long-term treatment effects using surrogate indices.
-2. Correcting external validity issues via experimental selection correction (Athey-Chetty-Imbens style framing).
+2. Transporting experimental estimates to a target population using inverse-odds weights.
 
 Throughout, emphasize what can be implemented directly with `pyfixest`.
 
@@ -71,7 +71,7 @@ Planned `pyfixest` utilities:
 - `pf.etable()` for side-by-side robustness summaries.
 - Fixed-effects syntax `| fe1 + fe2` for panel or grouped structure.
 
-## 4. Experimental Selection Correction (Athey-Chetty-Imbens)
+## 4. Inverse-Odds Weighting for Transport
 
 - Motivation: experimental sample may not represent target policy population.
 - Define selection score / reweighting logic in outline form.
@@ -88,7 +88,7 @@ Minimal code placeholders to include in full write-up:
 ```python
 # selection model
 fit_sel = pf.feglm("in_experiment ~ x1 + x2 + x3 | region", data=stacked, family="logit")
-stacked["p_exp"] = fit_sel.predict(type="response")
+exp["p_exp"] = fit_sel.predict(newdata=exp, type="response")
 
 # transport weights for experiment units
 exp["w_transport"] = (1 - exp["p_exp"]) / exp["p_exp"]
@@ -133,5 +133,5 @@ Planned `pyfixest` output:
 
 ## 8. Planned References
 
-- Athey, Chetty, Imbens (experimental selection/external validity framing).
+- Westreich et al. (2017), [Transportability of Trial Results Using Inverse Odds of Sampling Weights](https://doi.org/10.1093/aje/kwx164).
 - Surrogate index / surrogate score papers in program-evaluation and policy-learning literatures.

@@ -258,7 +258,7 @@ We now introduce our baseline benchmark parametrization. All subsequent benchmar
 Before looking at problems with sparse(r) connections, it is worth confirming the
 baseline: when the bipartite graph is dense, the MAP algorithm converges really quickly.
 
-In this initial scenario, we hold the graph structure fixed at the defaults and - to spice up the benchmarks a bit - increase the number of workers $N$ from 10K to 10M.
+In this initial scenario, we hold the graph structure fixed at the defaults and increase the number of observations $N$ from 10K to 10M, with 1K to 1M workers observed for 10 periods each.
 
 ![Scale-sweep benchmark: runtime as dataset size increases on a well-connected graph.](figures/akm-benchmarks/bench_scale.png){width=85% fig-align="center"}
 

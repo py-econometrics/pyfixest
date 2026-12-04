@@ -166,7 +166,7 @@ For the full benchmark suite, see the [`benchmarks/`](https://github.com/py-econ
 
 ## Using PyFixest with Coding Agents
 
-PyFixest ships an agent skill inside the installed package at `pyfixest/skills/pyfixest/SKILL.md`. It tells coding agents how to call the current API and which R `fixest`, Stata and statsmodels habits to avoid. The [Agent Skill page](https://pyfixest.org/skills.html) shows how to copy it into your project, and [llms.txt](https://pyfixest.org/llms.txt) indexes the documentation for LLMs.
+PyFixest ships an agent skill inside the installed package at `pyfixest/skills/pyfixest/SKILL.md`. It tells coding agents how to call the current API and which R `fixest`, Stata and statsmodels habits to avoid. The [Agent Skill page](https://pyfixest.org/skills.html) shows how to locate it in your installed package and point your coding agent to it, and [llms.txt](https://pyfixest.org/llms.txt) indexes the documentation for LLMs.
 
 ## Acknowledgements
 

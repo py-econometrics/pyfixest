@@ -67,7 +67,7 @@ pixi task list
 ### Running tests
 
 ```{.bash .code-copy}
-# quick test suite (no R, no extended, no plots, no HAC)
+# quick Python test suite (excludes R, extended, and HAC tests)
 pixi run test-py
 
 # extended test suite
@@ -83,7 +83,7 @@ pixi run test-r-core
 # tests against R's fixest (extra R packages from CRAN)
 pixi run test-r-extended
 
-# run test_vs_fixest.py specifically
+# run the canonical estimator and multiway clustering comparisons with fixest
 pixi run test-r-fixest
 
 # HAC standard error tests (runs with pinned thread counts)
@@ -158,7 +158,7 @@ triggers maturin automatically. No manual build step is needed.
 **Rebuilds after `.rs` changes:** We use
 [maturin-import-hook](https://github.com/PyO3/maturin-import-hook) to
 automatically rebuild the Rust extension whenever you `import pyfixest` and
-the `.rs` source files have changed. The hook is installed via the `setup`
+the `.rs` source files have changed. The hook is installed via the `_setup`
 task, which runs automatically for pixi tasks that import `pyfixest`,
 including tests and docs builds. You never need to manually rebuild.
 

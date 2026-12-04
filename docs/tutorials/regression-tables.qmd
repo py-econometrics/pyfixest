@@ -88,11 +88,16 @@ pf.etable([fit1, fit2, fit3, fit4, fit5, fit6], coef_fmt="b \n (se) \n [p]")
 ```
 
 ## Significance levels and rounding
-Additionally, we can also overwrite the defaults for the reported significance levels and control the rounding of results via the `signif_code` and `digits` function arguments:
+Set significance cutoffs with `signif_code`. To set the number of decimal places with `digits`, supply a `coef_fmt` without explicit format specifiers. Include `*` in the format to show significance stars.
 
 
 ```{python}
-pf.etable([fit1, fit2, fit3, fit4, fit5, fit6], signif_code=[0.01, 0.05, 0.1], digits=5)
+pf.etable(
+    [fit1, fit2, fit3, fit4, fit5, fit6],
+    signif_code=[0.01, 0.05, 0.1],
+    digits=5,
+    coef_fmt="b*\n(se)",
+)
 ```
 
 
@@ -117,6 +122,7 @@ pf.etable(
     [fit1, fit2, fit3, fit4, fit5, fit6],
     signif_code=[0.01, 0.05, 0.1],
     digits=5,
+    coef_fmt="b*\n(se)",
     type="md",
 )
 ```
@@ -129,6 +135,7 @@ tab = pf.etable(
     [fit1, fit2, fit3, fit4, fit5, fit6],
     signif_code=[0.01, 0.05, 0.1],
     digits=2,
+    coef_fmt="b*\n(se)",
     type="tex",
 )
 ```
@@ -231,8 +238,7 @@ pf.etable(
 
 ## Rename categorical variables
 
-By default, categorical variables are returned using the formulaic "C(variable)[T.value]" notation. Via the `cat_template` argument,
-you can rename categorical variables via a specified template *{variable}={value}*. This works when either the variable is categorical in the DataFrame, or the C() or i() operators are used in the regression formula.
+Formulaic names categorical coefficients `variable[T.value]` for a categorical or string column and `C(variable)[T.value]` when the formula uses `C()`. `etable()` displays categorical terms as `{variable}={value}` by default. Change the display with `cat_template`, which also works for categorical terms created with `i()`.
 ```{python}
 
 # Add a categorical variable
@@ -435,7 +441,7 @@ DTable(
 ```
 
 
-You can also use custom aggregation functions to compute further statistics or affect how statistics are presented. Pyfixest provides two such functions `mean_std` and `mean_newline_std` which compute the mean and standard deviation and display both the same cell (either with line break between them or not). This allows to have more compact tables when you want to show statistics for many characteristics in the columns.
+You can also use custom aggregation functions to compute further statistics or affect how statistics are presented. `maketables.DTable()` provides two such statistics, `mean_std` and `mean_newline_std`, which display the mean and standard deviation in the same cell. This allows to have more compact tables when you want to show statistics for many characteristics in the columns.
 
 You can also hide the display of the statistics labels in the header with `hide_stats=True`. In that case a table note will be added naming the statistics displayed using its label (if you have not provided a custom note).
 

@@ -192,11 +192,11 @@ fit_dynamic_twfe.iplot(
 
 Event study plots like this are very informative, as they allow us to visually inspect the parallel trends assumption and also the dynamic effects of the treatment.
 
-Based on a cursory glance, one would conclude that parallel trends does not hold because one of the pre-treatment coefficient has a confidence interval that does not include zero. However, we know that parallel trends is true because the treatment is randomly assigned in the underlying DGP.
+In this simulation, all pointwise pre-treatment confidence intervals include zero. Treatment is randomly assigned in the data-generating process, so parallel trends holds.
 
 ## Pointwise vs Simultaneous Inference in Event Studies
 
-This is an example of a false positive in testing for pre-trends produced by _pointwise_ inference (where each element of the coefficient vector is tested separately).
+When each pre-treatment coefficient is tested separately, the chance of at least one false positive across the pre-treatment coefficients can exceed the nominal level of a single test.
 
 As an alternative, we can use simultaneous confidence intervals of the form $[a, b] = ([a_k, b_k])_{k=1}^K$ such that
 
@@ -296,8 +296,7 @@ You can employ the proposed test after running a saturated event study by callin
 fit_saturated.test_treatment_heterogeneity()
 ```
 
-In this case, we might be willing to rely on the simple TWFE model to produce unbiased estimates. If we're not, two "new" difference-in-differences
-estimators are implemented (beyond the already-presented saturated Sun-Abraham approach) that produce unbiased estimates under staggered assignment and heterogeneous treatment effects: Gardner's 2-Step Estimator and the Local Projections estimator from Dube et al.
+The test strongly rejects homogeneity of dynamic treatment effects across cohorts ($p < 0.001$). With staggered adoption and heterogeneous effects, the simple TWFE event-study coefficients can be biased. Beyond the saturated Sun–Abraham approach, PyFixest implements Gardner's two-step estimator and the local projections estimator of Dube et al.
 
 ### Gardner's 2-Step Estimator
 

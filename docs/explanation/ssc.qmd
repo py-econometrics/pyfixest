@@ -91,13 +91,7 @@ Fixed effects are fully counted. For `n_fe` total fixed effects and each fixed e
 
 ### `k_fixef = "nonnested"`
 
-Fixed effects may be **nested** within cluster variables (e.g., district fixed effects nested in state clusters). If `k_fixef = "nonnested"`, nested fixed effects do not count toward `k_fe`:
-
-`k_fe = sum_{i=1}^{n_fe} levels(f_i) - k_fe_nested - (n_fe - 1)`
-
-where `k_fe_nested` is the count of nested fixed effects. For cluster fixed effects, `k_fe_nested = G`, the number of clusters.
-
-> ⚠️ *Note:* If you already subtracted a level from a nested fixed effect, you may need to add it back.
+A fixed effect can be nested within a cluster variable, such as district effects within state clusters. With `k_fixef = "nonnested"`, count one level for each fully nested fixed effect. For `n_fe >= 1`, use `k_fe = sum_{i=1}^{n_fe} levels(f_i) - k_fe_nested + n_fe_fully_nested - (n_fe - 1)`, where `k_fe_nested` counts the levels in fully nested effects and `n_fe_fully_nested` counts those effects. A fixed effect equal to the clustering variable contributes one level before the usual subtraction for multiple fixed effects.
 
 ---
 
@@ -111,7 +105,6 @@ If `G_adj = True`, we apply a second correction:
 
 Where `G` is the number of clusters for clustered errors, or the number of time periods for HAC errors.
 
-> *Tip:* If `G_adj = True` for IID errors, `G_df_val` defaults to `1`. For *heteroskedastic errors*, despite its name, `G_adj=True` will apply an adjustment of (N-1) / N, as there are $G = N$ singleton clusters.
 > *Tip:* For IID and heteroskedastic errors, `G_adj` has no effect, so `G_adj_val = 1` whether `G_adj` is `True` or `False`. For heteroskedastic errors, only `k_adj` matters: `k_adj = True` applies `N / (N - df_k)`. For IID errors, `k_adj = True` applies `(N - 1) / (N - df_k)`.
 
 ---
@@ -134,12 +127,12 @@ where `A` and `B` are clustering dimensions, with `G_AB > G_A > G_B`.
 For computing critical values:
 
 - **OLS and IV**: use t-statistics with `df_t = N - df_k` (non-clustered) or `df_t = G - 1` (clustered).
-- **GLMs**: use z-statistics (normal approximation).
+- **Poisson, logit, and probit GLMs**: use z-statistics (normal approximation). **Gaussian GLMs**: use t-statistics as in OLS.
 
 For multi-way clustering:
 
 - **Two-way**: `df_t = min(G_1 - 1, G_2 - 1)`
-- **Three-way**: `df_t = min(G_1 - 1, G_2 - 1, G_3 - 1)` *(not currently supported)*
+- **Three or more ways**: `df_t = min(G_1 - 1, G_2 - 1, G_3 - 1, ...)`
 
 See [this implementation](https://github.com/py-econometrics/pyfixest/blob/master/pyfixest/estimation/internals/vcov_utils.py) for details.
 

@@ -19,7 +19,7 @@ from pyfixest.utils.dgps import get_sharkfin
 In this tutorial, we show how to use pyfixest to reduce the variance of your estimators in AB tests with repeated observations.
 
 For example, we may be a streaming platform and we want to estimate the effect of a new feature on the amount of time users spend watching videos. To do so,
-we randomly assign the treatment to half of our users. For 15 days prior to the experiment, we track the desired outcome (minutes watched) for each user. If
+we randomly assign the treatment to 500 of our 100,000 users. For 15 days prior to the experiment, we track the desired outcome (minutes watched) for each user. If
 users are not seen on the platform on a given day, the number of minutes watched is 0. Our experiment runs for 15 days. All in all, we have 30 days of data for each
 user.
 
@@ -68,7 +68,7 @@ pf.panelview(
 )
 ```
 
-We see that half of our users are treated after half the time.
+The 500 assigned users receive treatment from day 15 onward.
 
 In the next step, we will look at three different ways to compute the average treatment effect of our feature on the outcome:
 
@@ -94,9 +94,7 @@ $$
 where
 
 - $\tau$ = the true effect size
-- $\text{SE} = \frac{\sigma}{\sqrt{n}}$ = the standard error of the estimate
-- $\sigma$ = standard deviation of the outcome
-- $n$ = sample size per group (if balanced)
+- $\text{SE} = \sigma\sqrt{2/n}$ is the standard error of the difference in means for independent, balanced groups of size $n$ with common outcome standard deviation $\sigma$.
 
 So, anything that **increases the effect size**, **increases the sample size**, or **reduces outcome variance** will improve power. That's where our interest in variance reduction stems from.
 
@@ -109,8 +107,8 @@ $$
 
 We can compute it in a few lines of `pandas` by implementing three steps:
 - First, we throw away all pre-experimental data.
-- Then, we sum the post-treatment minutes watched into a single data point per user.
-- Finally, we compute the difference of means of total minutes watched between the treated and control group.
+- Then we average the post-treatment daily minutes watched for each user.
+- Finally, we subtract the control-group mean of those user averages from the treatment-group mean.
 Done!
 
 ```{python}
@@ -123,7 +121,7 @@ def _difference_in_means_pd(data):
         data_post.groupby(["user", "treat"])
         .agg({"minutes_watched": "mean"})
         .reset_index()
-        .rename(columns={"minutes_watched": "total_minutes_watched"})
+        .rename(columns={"minutes_watched": "average_daily_minutes_watched"})
     )
     # compute difference of means estimator
     return data_post_agg.groupby("treat").mean().diff()
@@ -196,10 +194,10 @@ def _regression_cuped(data):
 fit_cuped, data_cuped = _regression_cuped(data)
 ```
 
-Per user, we now log the total minutes watched before and after the treatment and then fit a regression model of the following form:
+For each user, we calculate the average daily minutes watched before and after treatment, then fit the following model:
 
 $$
-    \text{total minutes watched after treatment} = \alpha + \beta \text{treat} + \gamma (\text{total minutes watched before treatment} - \text{avg total minutes watched before treatment}) + \epsilon
+    \text{average daily minutes watched after treatment} = \alpha + \beta \text{treat} + \gamma (\text{average daily minutes watched before treatment} - \text{mean pre-treatment average across users}) + \epsilon
 $$
 
 ```{python}
@@ -212,7 +210,7 @@ We can compare with the previous results:
 pf.etable([fit_difference_in_means, fit_cuped])
 ```
 
-Point estimates for the difference-in-means estimator is -0.536, while it is 0.201 for the Cuped estimator. But most importantly, the standard errors are much smaller for the CUPED estimator (0.03 vs 0.209). Because we have fitted a model with pre-treatment regressors, we have used heteroskedasticity-robust standard errors, which should be more conservative than the iid errors used in the difference-in-means regression.
+Point estimates for the difference-in-means estimator is -0.536, while it is 0.201 for the Cuped estimator. But most importantly, the standard errors are much smaller for the CUPED estimator (0.03 vs 0.209). The CUPED regression uses heteroskedasticity-robust standard errors to allow residual variance to differ across users.
 
 ## Panel Estimator
 
@@ -346,7 +344,7 @@ se_sim_18 = _run_simulation(N=100_000, sigma_unit=18, n_sim=20)
 display(se_sim_18)
 ```
 
-So we manage to reduce our standard errors by around 6x! This is pretty fantastic news, as it implies that we can run our experiment on a much smaller sample, but still achieve the same level of power! This is what we want to verify in the last step.
+The difference-in-means standard error is about seven times the CUPED and panel standard errors in this simulation. This is pretty fantastic news, as it implies that we can run our experiment on a much smaller sample, but still achieve the same level of power! This is what we want to verify in the last step.
 
 ## Power Simulation
 
@@ -430,13 +428,13 @@ se_sim_1 = _run_simulation(N=100_000, sigma_unit=4, n_sim=10)
 display(se_sim_1)
 ```
 
-All of a sudden, the difference-in-means estimator has lower variance!
+With less between-user variation, the difference-in-means standard error falls sharply, but it is still about 1.6 times the CUPED and panel standard errors.
 
 ```{python}
 display(se_sim_18)
 ```
 
-The reason we do not achieve variance reduction this time is that adding pre-treatment regressors or unit fixed effects simply explains less unobserved variance than before.
+The variance reduction is smaller because pre-treatment outcomes and unit fixed effects explain less of the remaining variation.
 
 ## Other useful links
 
