@@ -227,12 +227,14 @@ def test_regex():
         reps=100,
     )
 
+    combine_covariates = {"g1": re.compile(r"x2[1-2]"), "g2": ["x23"]}
     fit2.decompose(
         param="x1",
-        combine_covariates={"g1": re.compile(r"x2[1-2]"), "g2": ["x23"]},
+        combine_covariates=combine_covariates,
         seed=3,
         reps=100,
     )
+    assert isinstance(combine_covariates["g1"], re.Pattern)
 
     for key, value in fit1.GelbachDecompositionResults.results.absolute.items():
         np.testing.assert_allclose(

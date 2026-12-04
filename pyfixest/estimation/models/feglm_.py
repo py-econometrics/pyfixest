@@ -85,7 +85,11 @@ class Feglm(Feols):
     [Fepois](/reference/estimation.models.fepois_.Fepois.qmd).
     """
 
-    options: GlmEstimationOptions
+    @property
+    def options(self) -> GlmEstimationOptions:
+        """Estimation options plus IWLS tolerance, iteration limit, separation checks."""
+        return cast(GlmEstimationOptions, self._options)
+
     _n_fe_after_separation: int | None = None
     # Iterative IRLS fit: no single least-squares solve to shortcut.
     _closed_form_ols = False
