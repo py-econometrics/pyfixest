@@ -45,6 +45,7 @@ from pyfixest.estimation.internals.fit_statistics import (
 )
 from pyfixest.estimation.internals.inference import (
     SandwichVcovInputs,
+    VcovInputs,
     compute_variance_covariance,
     vcov_columns,
 )
@@ -800,8 +801,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             G=1,
         )
 
-    def _vcov_inputs(self) -> SandwichVcovInputs:
-        "Pass the fit's stored values to the sandwich variance estimators."
+    def _vcov_inputs(self) -> VcovInputs:
+        "Pass the fit's stored values to the variance estimators."
         observation_weights = self.observation_weights.values
         closed_form_crv3 = self._closed_form_ols and not self.model.has_fixef
         return SandwichVcovInputs(

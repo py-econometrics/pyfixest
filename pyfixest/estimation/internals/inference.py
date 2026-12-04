@@ -2,19 +2,22 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
-from itertools import compress
-from typing import cast
+from itertools import combinations, compress
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
+from pyfixest.core.nested_fixed_effects import count_fixef_fully_nested_all
+from pyfixest.errors import NanInClusterVarError
 from pyfixest.estimation.internals.literals import (
     HacVcovTypeOptions,
     HeteroVcovTypeOptions,
     IidRuleOptions,
+    QuantregMethodOptions,
 )
 from pyfixest.estimation.internals.model_state import (
     FixedEffectCounts,
@@ -31,14 +34,11 @@ from pyfixest.estimation.internals.vcov_ import (
     vcov_iid_glm,
     vcov_iid_ols,
 )
-from pyfixest.estimation.internals.vcov_utils import (
-    ClusterPrep,
-    VcovTerm,
-    combine_terms,
-    prepare_cluster_state,
-)
 from pyfixest.utils.dev_utils import _narwhals_to_pandas
 from pyfixest.utils.utils import DegreesOfFreedomCounts, Ssc, get_ssc
+
+if TYPE_CHECKING:
+    from pyfixest.estimation.quantreg.frisch_newton_ip import QuantregSolution
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -147,10 +147,48 @@ class SandwichVcovInputs:
     fixef_counts: FixedEffectCounts
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class QuantileVcovInputs:
+    """What the quantile variance estimators read from a quantile regression fit.
+
+    Attributes
+    ----------
+    design : NDArray[np.float64]
+        Design matrix, shape (N, k).
+    response : NDArray[np.float64]
+        Dependent variable, shape (N,).
+    residuals : NDArray[np.float64]
+        Residuals at the fitted quantile.
+    coefficients : NDArray[np.float64]
+        Estimated coefficients, shape (k,).
+    quantile : float
+        The fitted quantile.
+    n_rows : int
+        Number of rows of the estimation sample.
+    method : QuantregMethodOptions
+        The solver, which decides how nid refits start.
+    fit : Callable
+        Solves the quantile regression of `response` on `design` at another
+        quantile, for nid inference.
+    """
+
+    design: NDArray[np.float64]
+    response: NDArray[np.float64]
+    residuals: NDArray[np.float64]
+    coefficients: NDArray[np.float64]
+    quantile: float
+    n_rows: int
+    method: QuantregMethodOptions
+    fit: Callable[..., QuantregSolution]
+
+
+VcovInputs = SandwichVcovInputs | QuantileVcovInputs
+
+
 def compute_variance_covariance(
     *,
     spec: VcovSpec,
-    inputs: SandwichVcovInputs,
+    inputs: VcovInputs,
     counts: DegreesOfFreedomCounts,
     columns: VcovColumns,
     ssc_options: Ssc,
@@ -164,8 +202,9 @@ def compute_variance_covariance(
     ----------
     spec : VcovSpec
         The variance estimator.
-    inputs : SandwichVcovInputs
-        The fit's values the estimator reads.
+    inputs : SandwichVcovInputs or QuantileVcovInputs
+        The fit's values the estimator reads; their type selects the
+        estimator family.
     counts : DegreesOfFreedomCounts
         The model's observation, coefficient, and fixed-effect counts.
     columns : VcovColumns
@@ -179,19 +218,31 @@ def compute_variance_covariance(
                 "Clustered inference needs the cluster columns. "
                 "Please report this pyfixest bug."
             )
-        # Only level intercepts can be nested in clusters; every
-        # varying-slope coefficient counts.
-        has_intercept = inputs.fixef_counts.has_intercept_by_fe
-        fixef_codes = inputs.fixef_codes()
-        cluster = prepare_cluster_state(
-            cluster_df=columns.clusters,
-            ssc=ssc_options,
-            fixef=tuple(compress(inputs.fixef_names, has_intercept)),
-            fe=None if fixef_codes is None else fixef_codes.loc[:, list(has_intercept)],
-            n_levels_by_fe=tuple(
-                compress(inputs.fixef_counts.n_levels_by_fe, has_intercept)
-            ),
-        )
+        if isinstance(inputs, QuantileVcovInputs):
+            # quantile regression has no fixed effects
+            cluster = prepare_cluster_state(
+                cluster_df=columns.clusters,
+                ssc=ssc_options,
+                fixef=(),
+                fe=None,
+                n_levels_by_fe=(),
+            )
+        else:
+            # Only level intercepts can be nested in clusters; every
+            # varying-slope coefficient counts.
+            has_intercept = inputs.fixef_counts.has_intercept_by_fe
+            fixef_codes = inputs.fixef_codes()
+            cluster = prepare_cluster_state(
+                cluster_df=columns.clusters,
+                ssc=ssc_options,
+                fixef=tuple(compress(inputs.fixef_names, has_intercept)),
+                fe=None
+                if fixef_codes is None
+                else fixef_codes.loc[:, list(has_intercept)],
+                n_levels_by_fe=tuple(
+                    compress(inputs.fixef_counts.n_levels_by_fe, has_intercept)
+                ),
+            )
         correction = small_sample_correction(
             spec=spec, counts=counts, ssc_options=ssc_options, cluster=cluster
         )
@@ -206,7 +257,9 @@ def compute_variance_covariance(
         ]
     else:
         n_periods: int | None = None
-        if spec.vcov_type == "iid":
+        if isinstance(inputs, QuantileVcovInputs):
+            term = quantile_term(inputs=inputs, vcov_type=spec.vcov_type)
+        elif spec.vcov_type == "iid":
             term = iid_term(inputs=inputs, N=counts.N)
         elif spec.vcov_type == "hetero":
             term = hetero_term(
@@ -329,14 +382,74 @@ def hac_term(
     return sandwich_term(inputs=inputs, meat=meat)
 
 
+def quantile_term(*, inputs: QuantileVcovInputs, vcov_type: str) -> VcovTerm:
+    "Compute the iid, heteroskedasticity-robust, or nid quantile term."
+    # imported here: the quantreg package imports the model classes, which
+    # import this module
+    from pyfixest.estimation.quantreg.vcov_ import (
+        vcov_hetero_qreg,
+        vcov_iid_qreg,
+        vcov_nid_qreg,
+    )
+
+    if vcov_type == "iid":
+        vcov = vcov_iid_qreg(
+            X=inputs.design,
+            Y=inputs.response,
+            u_hat=inputs.residuals,
+            q=inputs.quantile,
+            N=inputs.n_rows,
+        )
+    elif vcov_type == "hetero":
+        vcov = vcov_hetero_qreg(
+            X=inputs.design,
+            Y=inputs.response,
+            u_hat=inputs.residuals,
+            q=inputs.quantile,
+            N=inputs.n_rows,
+        )
+    elif vcov_type == "nid":
+        # nid is heteroskedasticity-robust despite its name ("non-iid"). It
+        # uses the Hall-Sheather bandwidth of Hendricks and Koenker (1991);
+        # see page 80 of Koenker, "Quantile Regression" (2005).
+        vcov = vcov_nid_qreg(
+            X=inputs.design,
+            Y=inputs.response,
+            beta_hat=inputs.coefficients,
+            q=inputs.quantile,
+            N=inputs.n_rows,
+            method=inputs.method,
+            fit=inputs.fit,
+        )
+    else:
+        raise ValueError(
+            f"The variance estimator family {vcov_type!r} has no quantile "
+            "estimator. Please report this pyfixest bug."
+        )
+    return VcovTerm(vcov=vcov, meat=None)
+
+
 def cluster_term(
     *,
-    inputs: SandwichVcovInputs,
+    inputs: VcovInputs,
     clustid: np.ndarray,
     cluster_col: np.ndarray,
     vcov_type_detail: str,
 ) -> VcovTerm:
     "Compute the CRV1 or CRV3 term of one cluster combination."
+    if isinstance(inputs, QuantileVcovInputs):
+        # Parente and Santos Silva (2016)
+        from pyfixest.estimation.quantreg.vcov_ import vcov_crv1_qreg
+
+        vcov = vcov_crv1_qreg(
+            X=inputs.design,
+            u_hat=inputs.residuals,
+            q=inputs.quantile,
+            clustid=clustid,
+            cluster_col=cluster_col,
+        )
+        return VcovTerm(vcov=vcov, meat=None)
+
     if vcov_type_detail == "CRV1":
         meat = meat_crv1(
             scores=inputs.sandwich.scores, clustid=clustid, cluster_col=cluster_col
@@ -364,6 +477,165 @@ def cluster_term(
         beta_jack[ixg, :] = inputs.leave_cluster_out(~np.equal(g, cluster_col))
     vcov = jackknife_vcov(beta_jack=beta_jack, beta_center=inputs.coefficients)
     return VcovTerm(vcov=vcov, meat=None)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class VcovTerm:
+    """One unadjusted variance-covariance contribution and, for sandwich estimators, its meat.
+
+    Attributes
+    ----------
+    vcov : np.ndarray
+        Unadjusted variance-covariance contribution, shape (k, k). Equals ``bread @ meat @ bread``
+        when ``meat`` is present.
+    meat : np.ndarray or None
+        Unadjusted meat, shape (k, k); ``None`` for estimators without a
+        sandwich form (iid, jackknife CRV3, quantile regression).
+    """
+
+    vcov: np.ndarray
+    meat: np.ndarray | None
+
+
+def combine_terms(terms: Sequence[VcovTerm], ssc: np.ndarray) -> VcovTerm:
+    """Sum the small-sample-adjusted terms, ``Σ ssc_x * term_x``.
+
+    The meat is combined the same way when every term carries one, so the
+    adjusted ``vcov`` stays ``bread @ meat @ bread``.
+    """
+    k = terms[0].vcov.shape[0]
+    vcov = np.zeros((k, k))
+    meat: np.ndarray | None = (
+        None if any(term.meat is None for term in terms) else np.zeros((k, k))
+    )
+    for factor, term in zip(ssc, terms, strict=True):
+        vcov += factor * term.vcov
+        if meat is not None and term.meat is not None:
+            meat += factor * term.meat
+    return VcovTerm(vcov=vcov, meat=meat)
+
+
+@dataclass
+class ClusterPrep:
+    "Precomputed cluster state shared across the CRV per-cluster loop."
+
+    cluster_df: pd.DataFrame
+    cluster_arr_int: np.ndarray
+    G: list[int]
+    vcov_signs: list[int]
+    k_fe_nested: int
+    n_fe_fully_nested: int
+
+    @property
+    def n_dimensions(self) -> int:
+        "Number of nonempty cluster combinations: 2**n_clusters - 1."
+        return self.cluster_df.shape[1]
+
+    def dimensions(self) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+        "Yield ``(clustid, cluster_col)`` for each cluster dimension."
+        for x in range(self.n_dimensions):
+            cluster_col = self.cluster_arr_int[:, x]
+            yield np.unique(cluster_col), cluster_col
+
+
+def prepare_cluster_state(
+    *,
+    cluster_df: pd.DataFrame,
+    ssc: Ssc,
+    fixef: tuple[str, ...],
+    fe: pd.DataFrame | np.ndarray | None,
+    n_levels_by_fe: tuple[int, ...],
+) -> ClusterPrep:
+    """Build the integer cluster codes, the cluster counts, and the nested fixed-effect counts.
+
+    `cluster_df` holds one column per cluster variable.
+    """
+    check_cluster_df(cluster_df=cluster_df)
+
+    cluster_df, vcov_signs = prepare_multiway_clustering(cluster_df=cluster_df)
+
+    G = count_clusters(cluster_df=cluster_df, G_df=ssc.G_df)
+
+    cluster_arr_int = np.column_stack(
+        [pd.factorize(cluster_df[col])[0] for col in cluster_df.columns]
+    )
+
+    k_fe_nested = 0
+    n_fe_fully_nested = 0
+    if fixef and ssc.k_fixef == "nonnested":
+        if fe is None:
+            raise ValueError(
+                "ssc(k_fixef='nonnested') needs the fixed-effect values for "
+                f"{list(fixef)!r} to find which fixed effects are nested in the "
+                "clusters, but this fit did not keep them. "
+                "Use ssc(k_fixef='full') or refit the model."
+            )
+        k_fe_nested_flag, n_fe_fully_nested = count_fixef_fully_nested_all(
+            all_fixef_array=np.array(fixef, dtype=str),
+            cluster_colnames=np.array(cluster_df.columns, dtype=str),
+            cluster_data=cluster_arr_int.astype(np.uintp),
+            fe_data=fe.to_numpy().astype(np.uintp)
+            if isinstance(fe, pd.DataFrame)
+            else fe.astype(np.uintp),
+        )
+        if n_fe_fully_nested > 0:
+            k_fe_nested = int(np.sum(np.asarray(n_levels_by_fe)[k_fe_nested_flag]))
+
+    return ClusterPrep(
+        cluster_df=cluster_df,
+        cluster_arr_int=cluster_arr_int,
+        G=G,
+        vcov_signs=vcov_signs,
+        k_fe_nested=k_fe_nested,
+        n_fe_fully_nested=n_fe_fully_nested,
+    )
+
+
+def check_cluster_df(cluster_df: pd.DataFrame):
+    "Raise when a cluster column has missing values."
+    missing = cluster_df.isna().sum()
+    missing = missing[missing > 0]
+    if not missing.empty:
+        columns = ", ".join(
+            f"{column!r} ({count})" for column, count in missing.items()
+        )
+        raise NanInClusterVarError(
+            f"Cluster-robust inference found missing values on the estimation sample "
+            f"in {columns}. Check the cluster identifiers and refit with valid values."
+        )
+
+
+def count_clusters(cluster_df: pd.DataFrame, G_df: str) -> list[int]:
+    "Count the clusters of each column; `G_df='min'` gives every column the smallest count."
+    G = []
+    for col in cluster_df.columns:
+        G.append(cluster_df[col].nunique())
+
+    if G_df == "min":
+        G = [min(G)] * len(G)
+
+    return G
+
+
+def prepare_multiway_clustering(
+    *, cluster_df: pd.DataFrame
+) -> tuple[pd.DataFrame, list[int]]:
+    """Build intersections for Cameron, Gelbach and Miller (2011).
+
+    https://doi.org/10.1198/jbes.2010.07136
+    Odd-sized subsets enter positively and even-sized subsets negatively.
+    Factorize tuples so labels containing separators cannot collide.
+    """
+    cluster_df = cluster_df.copy()
+    clustervar = list(cluster_df.columns)
+    vcov_signs = [1] * len(clustervar)
+    for size in range(2, len(clustervar) + 1):
+        for columns in combinations(clustervar, size):
+            cluster_df["+".join(columns)] = pd.factorize(
+                pd.MultiIndex.from_frame(cluster_df[list(columns)])
+            )[0]
+            vcov_signs.append((-1) ** (size + 1))
+    return cluster_df, vcov_signs
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
