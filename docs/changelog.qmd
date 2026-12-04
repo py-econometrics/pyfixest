@@ -16,7 +16,18 @@ fit2 = pf.feols("Y ~ X1 + X2", data = df)
 fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 ```
 
-## PyFixest 0.70.2
+## Unreleased
+
+### Breaking Changes
+
+- Removed the `use_compression`, `reps`, and `seed` arguments of `feols()`.
+  `use_compression=True` has raised a `NotImplementedError` since 0.60.0, and
+  `reps` and `seed` only configured the bootstrap of the removed compressed
+  regression, so they had no effect. Passing any of the three now raises a
+  `TypeError`: remove them from the call. For out-of-memory regression on large
+  datasets, use [`duckreg`](https://github.com/py-econometrics/duckreg).
+  `quantreg(seed=)` and the `reps` and `seed` arguments of post-estimation
+  methods such as `wildboottest()` and `ritest()` are unchanged.
 
 ### Bug Fixes
 
