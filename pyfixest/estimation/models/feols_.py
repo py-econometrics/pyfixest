@@ -1713,9 +1713,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             supported; a fit with multiway clustering raises ``ValueError`` unless
             a single cluster variable is passed here. Defaults to `None`.
         combine_covariates : Mapping[str, list[str] | re.Pattern[str]], optional
-            A mapping that maps group names to the regressors combined into
-            that group, given as a list of names or as a compiled regular
-            expression. See the examples. Defaults to `None`.
+            Maps group names to the regressors combined into that group,
+            given as a list of names or as a compiled regular expression. See
+            the examples. Defaults to `None`.
         reps : int, optional
             The number of bootstrap iterations to run. Defaults to 1000.
         seed : int, optional

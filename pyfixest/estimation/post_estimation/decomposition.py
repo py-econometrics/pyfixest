@@ -440,7 +440,7 @@ class GelbachDecomposition:
 
             if self.unique_clusters is not None and not self.only_coef:
                 for g in self.unique_clusters:
-                    cluster_idx = np.where(np.asarray(self.cluster_df == g))[0]
+                    cluster_idx = np.where(self.cluster_df == g)[0]
                     self.X_dict[g] = self.X[cluster_idx]
                     self.Y_dict[g] = self.Y[cluster_idx]
 
@@ -1065,9 +1065,9 @@ class GelbachDecomposition:
         )
 
         if output_type == "gt":
-            return cast("pd.DataFrame | str | None", table.make(type="gt"))
+            return table.make(type="gt")
         elif output_type == "tex":
-            return cast("pd.DataFrame | str | None", table.make(type="tex"))
+            return table.make(type="tex")
         elif output_type == "df":
             return table.df
         elif output_type == "md":
@@ -1075,9 +1075,9 @@ class GelbachDecomposition:
             print(result)
             return None
         elif output_type == "html":
-            return cast("pd.DataFrame | str | None", table.make(type="html"))
+            return table.make(type="html")
         else:
-            return cast("pd.DataFrame | str | None", table.make(type="gt"))
+            return table.make(type="gt")
 
     def coefplot(
         self,

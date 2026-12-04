@@ -29,6 +29,12 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   `quantreg(seed=)` and the `reps` and `seed` arguments of post-estimation
   methods such as `wildboottest()` and `ritest()` are unchanged.
 
+### Bug Fixes
+
+- `Feols.decompose()` no longer overwrites compiled regular expressions in the
+  caller's `combine_covariates` dictionary with the matched regressor names
+  ([#2232](https://github.com/py-econometrics/pyfixest/pull/2232)).
+
 ## PyFixest 0.70.1
 
 This release focuses on improving the documentation for both human and agentic
