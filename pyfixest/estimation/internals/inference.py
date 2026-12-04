@@ -1,4 +1,4 @@
-"""Compute a fitted model's inference from its variance estimator."""
+"""Compute the small-sample correction of a fitted model's variance estimator."""
 
 from __future__ import annotations
 

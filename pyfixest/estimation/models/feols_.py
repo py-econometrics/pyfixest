@@ -789,7 +789,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """Bundle the model counts that enter the small-sample correction.
 
         The cluster count and the nested fixed-effect counts depend on the
-        variance estimator; `small_sample_correction` sets them.
+        variance estimator, so `G` is a placeholder of 1 and the nested counts
+        are 0. Pass the result to `small_sample_correction`, which sets them,
+        not directly to `get_ssc`.
         """
         return DegreesOfFreedomCounts(
             N=self.sample_info.n_obs,
