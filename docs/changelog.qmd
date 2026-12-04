@@ -33,7 +33,8 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 - `fepois()` and `feglm()` fits whose separation check leaves a fixed effect
   with a single level now count that fixed effect in the small-sample
-  correction. Their standard errors were slightly too large before.
+  correction. Their standard errors were slightly too large before
+  ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
 
 ## PyFixest 0.70.1
 
