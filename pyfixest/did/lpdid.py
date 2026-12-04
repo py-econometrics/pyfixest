@@ -5,6 +5,7 @@ import pandas as pd
 
 from pyfixest.did.did import DID
 from pyfixest.estimation import feols
+from pyfixest.estimation.internals.families import InferenceDist
 from pyfixest.estimation.internals.literals import VcovTypeOptions
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.report.visualize import _HAS_LETS_PLOT, _coefplot
@@ -128,7 +129,7 @@ class LPDID(DID):
 
     def estimate(self):
         """Estimate the DID model."""
-        self._coeftable = _lpdid_estimate(
+        self._coeftable, self._inference = _lpdid_estimate(
             data=self._data,
             yname=self._yname,
             idname=self._idname,
@@ -160,8 +161,8 @@ class LPDID(DID):
         Parameters
         ----------
         alpha : float, optional
-            Must be `0.05` (the default); the plot reads the stored `2.5%` and
-            `97.5%` columns and other values raise `KeyError`.
+            Significance level of the confidence intervals; each local
+            projection uses its own critical value. Defaults to `0.05`.
         figsize : tuple[int, int], optional
             Figure `(width, height)` in pixels for `"lets_plot"` or inches for
             `"matplotlib"`. Defaults to `(500, 300)` for `"lets_plot"` and
@@ -193,7 +194,13 @@ class LPDID(DID):
         [LPDID](/reference/did.lpdid.LPDID.qmd) : Fitted coefficient table and example.
         [iplot()](/reference/report.iplot.qmd) : Plot `i()` terms from `Feols` fits.
         """
-        df = self._coeftable.copy().reset_index()
+        df = self._coeftable.copy()
+        crit = np.array([dist.crit_val(alpha, df_t) for dist, df_t in self._inference])
+        half_width = crit * df["Std. Error"].to_numpy(dtype=float)
+        lb, ub = (f"{round(x * 100, 1)}%" for x in [alpha / 2, 1 - alpha / 2])
+        df[lb] = df["Estimate"] - half_width
+        df[ub] = df["Estimate"] + half_width
+        df = df.reset_index()
         df["fml"] = "lpdid"
 
         return _coefplot(
@@ -253,7 +260,7 @@ def _lpdid_estimate(
     att: bool = True,
     vcov: VcovTypeOptions | dict[str, str] | None = None,
     xfml: str | None = None,
-) -> pd.DataFrame:
+) -> tuple[pd.DataFrame, list[tuple[InferenceDist, float]]]:
     """
     Estimate a difference-in-differences or event-study model via local projections.
 
@@ -287,11 +294,16 @@ def _lpdid_estimate(
     -------
     pandas.DataFrame
         A `DataFrame` with the estimated coefficients.
+    list[tuple[InferenceDist, float]]
+        The inference distribution and degrees of freedom of each local
+        projection, in the row order of the `DataFrame`. `LPDID.iplot()` uses
+        them to compute confidence intervals at other levels.
     """
     # the implementation here is highly influenced by Alex Cardazzi's R
     # code for the lpdid package: https://github.com/alexCardazzi/lpdid
 
     fit_all = []
+    inference_all: dict[int, tuple[InferenceDist, float]] = {}
     reweight = False  # noqa: F841
 
     if xfml is None:
@@ -310,6 +322,7 @@ def _lpdid_estimate(
         fit_tidy_post["N"] = int(fit_post.sample_info.n_obs)
 
         res = pd.DataFrame(fit_tidy_post).T
+        inference = [_inference_inputs(fit_post)]
 
     else:
         for h in range(post_window + 1):
@@ -325,6 +338,7 @@ def _lpdid_estimate(
             fit_tidy["N"] = int(fit.sample_info.n_obs)
             fit_tidy.name = h  # type: ignore[union-attr]
             fit_all.append(fit_tidy)
+            inference_all[h] = _inference_inputs(fit)
 
         for h in range(pre_window + 1):
             if h <= 1:
@@ -339,12 +353,18 @@ def _lpdid_estimate(
             fit_tidy["N"] = int(fit.sample_info.n_obs)
             fit_tidy.name = -h  # type: ignore[union-attr]
             fit_all.append(fit_tidy)
+            inference_all[-h] = _inference_inputs(fit)
 
         res = pd.DataFrame(fit_all).sort_index()
+        inference = [inference_all[h] for h in res.index]
         res.index.name = "Coefficient"
         res.index = res.index.map(lambda x: f"time_to_treatment::{x}")
 
-    return res
+    return res, inference
+
+
+def _inference_inputs(fit: Feols) -> tuple[InferenceDist, float]:
+    return fit.model.inference_dist, fit.variance_covariance.df_t
 
 
 def _pooled_adjustment(
