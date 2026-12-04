@@ -1,4 +1,10 @@
-"""`fit.vcov(V)` after fitting gives the inference of fitting with `vcov=V`."""
+"""`fit.vcov(V)` after fitting must match fitting with `vcov=V`.
+
+The update matrix is a fit-versus-update consistency check. Both paths compute
+the covariance with the same code, so it catches state that an update keeps
+from the earlier variance estimator or fails to refresh, not wrong numbers;
+the external comparison suites check those.
+"""
 
 from collections.abc import Callable
 from typing import Any
@@ -50,12 +56,9 @@ def _feglm(formula: str, family: str) -> Callable[..., Any]:
 
 
 def _quantreg(quantile: float | list[float]) -> Callable[..., Any]:
-    def fit(data: pd.DataFrame, vcov: Vcov, vcov_kwargs: VcovKwargs = None) -> Any:
-        # quantreg() takes no vcov_kwargs: it supports no HAC inference.
-        assert vcov_kwargs is None
-        return pf.quantreg("y ~ x1 + x2", data, quantile=quantile, vcov=vcov)
-
-    return fit
+    return lambda data, **kwargs: pf.quantreg(
+        "y ~ x1 + x2", data, quantile=quantile, **kwargs
+    )
 
 
 # estimator -> (fit function, variance estimators it rejects and why)
@@ -178,7 +181,9 @@ def test_vcov_update_matches_fitting_with_that_vcov(
     fit, _ = ESTIMATORS[estimator]
     vcov, vcov_kwargs = VCOVS[vcov_name]
     kwargs = {} if vcov_kwargs is None else {"vcov_kwargs": vcov_kwargs}
-    start: Vcov = {"CRV1": "group"} if vcov == "iid" else "iid"
+    # Every target differs from this clustering, so an update that reuses the
+    # starting cluster state gives different inference.
+    start: Vcov = {"CRV1": "period"}
 
     fitted = fit(panel, vcov=vcov, **kwargs)
     updated = fit(panel, vcov=start).vcov(vcov, vcov_kwargs=vcov_kwargs)

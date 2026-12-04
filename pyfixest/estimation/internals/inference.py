@@ -1,4 +1,4 @@
-"""Compute a fitted model's inference from its variance estimator."""
+"""Compute the small-sample correction of a fitted model's variance estimator."""
 
 from __future__ import annotations
 
@@ -105,9 +105,9 @@ class SandwichVcovInputs:
         The iid estimator: the bread times the residual variance, or the
         bread alone where the Hessian already carries the variance (GLMs).
     residuals : NDArray[np.float64]
-        Residuals, read by the residual-variance rule only. A Gaussian GLM
-        passes its working residuals, which the identity link makes equal to
-        the residuals.
+        Residuals, read by the residual-variance rule only; empty under the
+        bread rule. A Gaussian GLM passes its working residuals, which the
+        identity link makes equal to the residuals.
     observation_weights : NDArray[np.float64] or None
         The user's observation weights.
     frequency_weighted : bool
