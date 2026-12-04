@@ -5,7 +5,7 @@ from scipy.stats import t
 
 def _get_prediction_se(model, X: np.ndarray) -> np.ndarray:
     """
-    Compute prediction standard error for each row in X.
+    Compute the standard error of the fitted mean for each row in X.
 
     Parameters
     ----------
@@ -17,7 +17,7 @@ def _get_prediction_se(model, X: np.ndarray) -> np.ndarray:
     Returns
     -------
     se : np.ndarray
-        The prediction standard error for each observation.
+        Standard error of the fitted mean for each row.
     """
     return np.sqrt(np.einsum("ij,jk,ik->i", X, model.variance_covariance.vcov, X))
 
@@ -26,10 +26,10 @@ def _compute_prediction_error(
     model, nobs: int, yhat: np.ndarray, X: np.ndarray, alpha: float
 ) -> pd.DataFrame:
     """
-    Fill a DataFrame with predictions and confidence intervals.
+    Fill a DataFrame with predictions, fitted-mean standard errors, and prediction intervals.
 
     X must have shape (nobs, k). Rows containing NaN in X produce NaN se_fit and
-    confidence intervals via natural NaN propagation in the einsum.
+    prediction intervals via natural NaN propagation in the einsum.
 
     Parameters
     ----------
@@ -42,12 +42,12 @@ def _compute_prediction_error(
     X : np.ndarray
         The design matrix, shape (nobs, k).
     alpha : float
-        The confidence level.
+        Significance level for the prediction intervals.
 
     Returns
     -------
     prediction_df : pd.DataFrame
-        The DataFrame with predictions, prediction SEs and confidence intervals.
+        The DataFrame with predictions, fitted-mean standard errors, and prediction intervals.
     """
     columns = ["fit", "se_fit", "ci_low", "ci_high"]
 

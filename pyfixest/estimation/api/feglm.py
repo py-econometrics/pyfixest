@@ -99,9 +99,10 @@ def feglm(
         `None`), `"hetero"`, `"HC1"`, `"HC2"`, `"HC3"`, `"NW"` (Newey-West HAC),
         `"DK"` (Driscoll-Kraay HAC), or a dict for cluster-robust inference,
         e.g. `{"CRV1": "f1"}`. `"HC2"` and `"HC3"` require no fixed effects;
-        `"CRV3"` is available only for `family="poisson"`; `"NW"` and `"DK"`
-        reject `weights_type="fweights"` and require `vcov_kwargs`
-        (`"time_id"`, plus `"panel_id"` for panel HAC).
+        `"CRV3"` is available only for `family="poisson"`. `"NW"` and `"DK"`
+        reject `weights_type="fweights"` and require `"time_id"` in
+        `vcov_kwargs`. Supply `"panel_id"` for Driscoll-Kraay or panel
+        Newey-West and an explicit `"lag"` for time-series Newey-West.
 
     vcov_kwargs : dict[str, str | int] | None, optional
         Additional keyword arguments for HAC variance estimators (`"NW"` and
@@ -284,9 +285,9 @@ def feglm(
     - Bergé, L. (2018). Efficient estimation of maximum likelihood models with
       multiple fixed-effects: the R package FENmlm.
       [CREA Discussion Paper](https://ideas.repec.org/p/luc/wpaper/18-13.html).
-    - Correia, S., Guimaraes, P., & Zylkin, T. (2019). ppmlhdfe: Fast Poisson
-      Estimation with High-Dimensional Fixed Effects.
-      [The Stata Journal](https://journals.sagepub.com/doi/pdf/10.1177/1536867X20909691).
+    - Correia, S., Guimarães, P., & Zylkin, T. (2020). Fast Poisson estimation
+      with high-dimensional fixed effects.
+      [The Stata Journal, 20(1), 95-115](https://journals.sagepub.com/doi/pdf/10.1177/1536867X20909691).
     - Stammann, A. (2018). Fast and Feasible Estimation of Generalized Linear
       Models with High-Dimensional k-way Fixed Effects.
       [arXiv:1707.01815](https://arxiv.org/pdf/1707.01815).

@@ -143,7 +143,7 @@ def rename_categoricals(
 
     Examples
     --------
-    rename_categorical(["C(var)[T.1]", "C(var)[T.2]", "C(var2)[T.1]", "C(var2)[T.2]"])
+    rename_categoricals(["C(var)[T.1]", "C(var)[T.2]", "C(var2)[T.1]", "C(var2)[T.2]"])
     {'C(var)[T.1]': 'var::1', 'C(var)[T.2]': 'var::2', 'C(var2)[T.1]': 'var2::1', 'C(var2)[T.2]': 'var2::2'}
     """
     warnings.warn(
@@ -236,9 +236,8 @@ def _post_processing_input_checks(
 
     Returns
     -------
-        List[Union[Feols, Fepois]]
-            A list of checked and validated models. The returned list contains only
-            Feols and Fepois types.
+        list[Feols | Fepois | Feiv]
+            A list of checked and validated fitted models.
 
     Raises
     ------

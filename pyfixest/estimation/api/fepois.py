@@ -68,9 +68,10 @@ def fepois(
         `None`), `"hetero"`, `"HC1"`, `"HC2"`, `"HC3"`, `"NW"` (Newey-West HAC),
         `"DK"` (Driscoll-Kraay HAC), or a dict for cluster-robust inference,
         e.g. `{"CRV1": "f1"}` or `{"CRV3": "f1"}`. `"HC2"` and `"HC3"` require
-        no fixed effects; `"NW"` and `"DK"` reject `weights_type="fweights"`
-        and require `vcov_kwargs` (`"time_id"`, plus `"panel_id"` for panel
-        HAC).
+        no fixed effects. `"NW"` and `"DK"` reject `weights_type="fweights"`
+        and require `"time_id"` in `vcov_kwargs`. Supply `"panel_id"` for
+        Driscoll-Kraay or panel Newey-West and an explicit `"lag"` for
+        time-series Newey-West.
 
     vcov_kwargs : dict[str, str | int] | None, optional
         Additional keyword arguments for HAC variance estimators (`"NW"` and

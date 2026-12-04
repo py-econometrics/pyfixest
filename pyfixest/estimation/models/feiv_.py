@@ -586,7 +586,7 @@ def effective_f_statistic(
     instruments_within : NDArray[np.float64]
         Within-scale instruments, shape (n_rows, p_iv).
     instrument_vcov : NDArray[np.float64]
-        Heteroskedasticity-robust variance-covariance matrix of `pi_hat`, shape (p_iv, p_iv).
+        Robust variance-covariance matrix of `pi_hat`, shape (p_iv, p_iv).
     weights : NDArray[np.float64] or None
         Observation weights, or `None` for an unweighted fit.
 
