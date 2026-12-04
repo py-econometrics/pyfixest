@@ -281,7 +281,9 @@ class Feglm(Feols):
             coefficients=self._beta_hat,
             design=working_state.design_within,
             iid_rule=self._iid_rule,
-            residuals=working_state.working_residuals,
+            residuals=working_state.working_residuals
+            if self._iid_rule == "residual_variance"
+            else np.empty(0),
             observation_weights=self.observation_weights.values,
             frequency_weighted=self.options.weights_type == "fweights",
             normal_equation_weights=working_state.working_weights,
