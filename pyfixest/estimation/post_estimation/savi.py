@@ -30,6 +30,13 @@ from pyfixest.utils.dev_utils import _select_coefnames_and_indices
 if TYPE_CHECKING:
     from pyfixest.estimation.models.feols_ import Feols
 
+SAVI_REFERENCE = (
+    "Lindon, Michael; Ham, Dae Woong; Tingley, Martin; and Bojinov, Iavor "
+    '(2026). "Anytime-Valid Inference in Linear Models with Applications to '
+    'Regression-Adjusted Causal Inference." Journal of the American '
+    "Statistical Association. https://doi.org/10.1080/01621459.2026.2692052"
+)
+
 _SAVI_SUPPORTED_VCOV_TYPES = ("iid", "hetero")
 
 
