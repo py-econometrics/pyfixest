@@ -90,9 +90,9 @@ lists other estimator restrictions.
 
 ## Let slopes vary by fixed-effect level
 
-Use `f1[X2]` to let the slope on `X2` vary across levels of `f1`, or
-`f1[[X2]]` to include only the slopes without level intercepts. Separate
-several slopes with commas, as in `f1[X2, Z1]`:
+Use `f1[X2]` to add the `f1` fixed effect together with a slope on `X2` for
+each level of `f1`, or `f1[[X2]]` to include only the varying slope without the
+`f1` fixed effect. Separate several slopes with commas, as in `f1[X2, Z1]`:
 
 ```{python}
 fit_vs = pf.feols("Y ~ X1 | f1[X2] + f2", data=data)
@@ -102,9 +102,9 @@ pf.etable([fit_vs, fit_vs_only])
 
 Varying slopes require the default `within` demeaner backend. `predict()`,
 `fixef()`, `wildboottest()`, `ritest()`, `decompose()`, and `CRV3` or HAC
-inference are not yet supported for varying-slope fits. Slope-only effects such
-as `f1[[X2]]` do not absorb the intercept, so the model keeps and reports an
-`Intercept`; write `0 +` in the formula to drop it.
+inference are not yet supported for varying-slope fits. Varying slopes without
+a fixed effect, such as `f1[[X2]]`, do not absorb the intercept, so the model
+keeps and reports an `Intercept`; write `0 +` in the formula to drop it.
 
 ## Predict and recover fixed effects
 
@@ -132,7 +132,7 @@ fixed_effects.head()
 
 `fit.fixef()` also populates `fit.fixef_estimates`, whose `sumFE` array holds
 the fixed-effect contribution for each estimation-sample row. With two or more
-fixed effects, individual level intercepts depend on the normalization
+fixed effects, individual fixed-effect estimates depend on the normalization
 described in [`fit.fixef()`](/reference/estimation.models.feols_.Feols.fixef.qmd).
 
 ## Change inference after fitting

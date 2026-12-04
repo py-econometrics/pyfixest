@@ -504,15 +504,13 @@ class Formula:
 
     @property
     def absorbs_intercept(self) -> bool:
-        """Whether any fixed effect supplies group-specific intercepts.
+        """Whether the formula includes a fixed effect that absorbs the intercept.
 
-        Ordinary fixed effects such as `firm` absorb the model constant
-        through their group-specific intercepts. Effects with varying slopes
-        and intercepts, such as `firm[z]`, do so as well.
+        Fixed effects such as `firm` and `firm[z]` absorb the intercept.
 
-        Returns False when there are no fixed effects or all effects are
-        slope-only, such as `firm[[z]]`. This describes the declared fixed
-        effects independently of whether the structural formula requests an
+        Returns False when there are no fixed effects or only varying slopes
+        without fixed effects, such as `firm[[z]]`. This describes the declared
+        terms after `|` independently of whether the main equation requests an
         intercept; it does not inspect numerical values or matrix rank.
         """
         return any(

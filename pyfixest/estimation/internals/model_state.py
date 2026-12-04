@@ -491,8 +491,8 @@ class FixedEffectCounts:
         order of `ModelDescription.fixed_effects`. A fixed effect left with a
         single level, e.g. by the GLM separation check, still counts.
     has_intercept_by_fe : tuple[bool, ...]
-        Whether each fixed effect has level-specific intercepts. Slope-only
-        effects such as `f1[[z]]` have none.
+        Whether each entry includes a fixed effect (an intercept per level).
+        `False` for varying slopes without a fixed effect, such as `f1[[z]]`.
     n_slopes_by_fe : tuple[int, ...]
         Number of varying-slope variables of each fixed effect; `f1[z1, z2]`
         has two.
@@ -522,12 +522,12 @@ class FixedEffectCounts:
 
     @property
     def n_fixef(self) -> int:
-        """Number of fixed effects with intercepts; ``Y ~ X | f1 + f2[[z]]`` has one."""
+        """Number of fixed effects; ``Y ~ X | f1 + f2[[z]]`` has one."""
         return sum(self.has_intercept_by_fe)
 
     @property
     def n_levels(self) -> int:
-        """Levels summed over the fixed effects with intercepts."""
+        """Levels summed over the fixed effects (excluding slope-only terms)."""
         return sum(
             n_levels
             for n_levels, has_intercept in zip(
@@ -548,10 +548,10 @@ class FixedEffectCounts:
 
     @property
     def fixef_dof(self) -> int:
-        """Degrees of freedom consumed by the fixed effects.
+        """Degrees of freedom consumed by the fixed effects and varying slopes.
 
-        Intercepts consume ``sum(n_levels - 1) + 1`` over the effects with
-        intercepts; every varying-slope coefficient consumes one more.
+        Fixed effects consume ``sum(n_levels - 1) + 1`` degrees of freedom;
+        every varying-slope coefficient consumes one more.
         """
         intercept_dof = self.n_levels - self.n_fixef + 1 if self.n_fixef else 0
         return intercept_dof + self.n_slope_coefficients

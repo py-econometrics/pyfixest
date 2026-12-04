@@ -98,22 +98,28 @@ _Avoid_: covariate, independent variable, explanatory variable, control, X
 
 **Intercept**:
 The constant regressor a formula includes unless it writes `0` or `-1`, or a
-fixed effect with level intercepts absorbs it.
+fixed effect absorbs it. Varying slopes without a fixed effect, such as
+`f1[[x]]`, do not absorb it.
 _Avoid_: constant, structural intercept
 
 **Fixed effect**:
-A term after `|` in a formula whose levels are absorbed instead of being
-reported as coefficients. `C()` and `i()` terms are categorical regressors,
-not fixed effects, even when they estimate the same intercepts.
-_Avoid_: FE, fixef (in prose); fixed effect (for `C()` or `i()` terms)
+A categorical term after `|` in a formula that absorbs a separate intercept for
+each level instead of reporting them as coefficients, such as `f1` or the `f1`
+part of `f1[x]`. A varying slope written with double brackets, `f1[[x]]`,
+absorbs only the slopes without adding the `f1` fixed effect. `C()` and `i()`
+terms are categorical regressors, not fixed effects, even when they estimate
+the same intercepts.
+_Avoid_: FE, fixef (in prose); fixed effect (for `C()` or `i()` terms);
+level intercept
 
 **Level**:
 One category of a fixed effect or a categorical regressor.
 _Avoid_: group, cell
 
 **Varying slope**:
-A slope that differs by fixed-effect level, written `f1[x]`. A slope-only
-effect, `f1[[x]]`, has the slopes without the level intercepts.
+A slope that differs across the levels of a variable after `|`. `f1[x]` adds
+both the `f1` fixed effect and the varying slope on `x`; `f1[[x]]` adds only
+the varying slope, without the `f1` fixed effect.
 _Avoid_: random slope, interacted slope
 
 **Categorical regressor**:
@@ -194,14 +200,13 @@ their first-stage fitted values.
 ### Demeaning
 
 **Demeaning**:
-Projecting a variable on the fixed effects, including their varying slopes,
-and keeping the residual.
+Projecting a variable on the fixed effects and varying slopes and keeping the
+residual.
 _Avoid_: residualizing, partialling out, projecting out, within transformation
 
 **Absorb**:
-What a fixed effect does to its levels, and to the intercept when it has level
-intercepts: they are accounted for by demeaning and not reported as
-coefficients.
+Accounting for fixed effects, varying slopes, and (when the model has a fixed
+effect) the intercept by demeaning rather than reporting them as coefficients.
 
 **Demeaned data**:
 The dependent variable, the regressors, and in an IV model the instrument
@@ -238,8 +243,9 @@ value, a zero weight, a singleton, or separation.
 _Avoid_: NA row, removed observation
 
 **Singleton**:
-A level of a fixed effect with level intercepts that occurs in exactly one
-row. Its row is dropped by default.
+A level of a fixed effect that occurs in exactly one row. Its row is dropped
+by default; varying slopes without a fixed effect, such as `f1[[x]]`, do not
+produce singletons.
 _Avoid_: singleton observation, singleton group, singleton fixed effect (for
 the row)
 
@@ -418,7 +424,7 @@ log-likelihood.
 _Avoid_: fitstat (in prose), GOF, model stats
 
 **Fixed-effect estimates**:
-The estimated level intercepts and varying slopes of a model's fixed effects,
+The per-level estimates of a model's fixed effects and varying slopes,
 recovered after estimation.
 _Avoid_: fixed effects (for the estimates), alpha, fixef (in prose)
 

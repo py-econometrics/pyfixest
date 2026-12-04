@@ -797,8 +797,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         df_t: int | float
         correction: SmallSampleCorrection | ClusterSmallSampleCorrection
         if vcov_type == "CRV":
-            # Only level intercepts can be nested in clusters; every
-            # varying-slope coefficient counts.
+            # Only fixed effects (not varying slopes) can be nested in
+            # clusters; every varying-slope coefficient counts.
             has_intercept = self.fixef_counts.has_intercept_by_fe
             fixed_effects = self.model_matrix.fixed_effects
             prep = prepare_cluster_state(

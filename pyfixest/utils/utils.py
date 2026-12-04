@@ -248,8 +248,8 @@ def ssc(
     - `"none"`: no fixed-effect levels.
 
     Varying-slope coefficients, one per level and slope, count under all three
-    options. A fixed effect with slopes only, such as `f1[[X2]]`, adds no
-    levels to the sum.
+    options. A varying slope without a fixed effect, such as `f1[[X2]]`, adds
+    no fixed-effect levels to the sum.
 
     Under two-way clustering, the variance-covariance matrix combines the
     matrices clustered by the first variable, the second variable and their
