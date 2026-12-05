@@ -174,6 +174,9 @@ and warning messages clearer across the library and fixed several bugs from
   `demeaner="rust"`), instead of silently ignoring it or failing with
   `AttributeError`
   ([#2109](https://github.com/py-econometrics/pyfixest/issues/2109)).
+- Out-of-sample `predict()` now recomputes cached fixed effects when either
+  `atol` or `btol` is tighter than the cached tolerance. Looser requests
+  continue to use the cached estimates.
 
 ### Deprecations
 
