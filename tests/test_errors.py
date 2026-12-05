@@ -739,6 +739,24 @@ def test_rwolf_error():
         pf.rwolf(fit.to_list(), "X1", reps=9999, seed=123)
 
 
+@pytest.mark.parametrize("multcomp", [pf.rwolf, pf.wyoung])
+def test_multcomp_ri_does_not_enumerate(multcomp):
+    # Only the wild bootstrap switches to full enumeration when reps > 2**G;
+    # randomization inference still uses `reps` permutations.
+    data = get_data().dropna()
+    data["g"] = data["f1"] % 4
+    fit1 = feols("Y ~ X1", data=data, vcov={"CRV1": "g"})
+    fit2 = feols("Y ~ X1 + X2", data=data, vcov={"CRV1": "g"})
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*full_enumeration")
+        res = multcomp([fit1, fit2], "X1", reps=100, seed=1, sampling_method="ri")
+
+    pvals = res.iloc[-1].to_numpy(dtype=float)
+    assert pvals.shape == (2,)
+    assert np.all((pvals >= 0) & (pvals <= 1))
+
+
 def test_predict_fe_dtype_mismatch():
     """Prediction requires the fitted FE dtype; unseen labels still warn."""
     data = get_data()
