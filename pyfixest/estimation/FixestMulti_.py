@@ -5,6 +5,7 @@ from collections.abc import Mapping
 
 import pandas as pd
 
+from pyfixest.errors import PyfixestDeprecationWarning
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.models._result_accessor_mixin import TidyColumnAccessors
 from pyfixest.estimation.models.feiv_ import Feiv
@@ -13,15 +14,24 @@ from pyfixest.estimation.models.fepois_ import Fepois
 
 
 class FixestMulti(TidyColumnAccessors):
-    """
-    Results container holding every model fitted by one public-API call.
+    """Fitted-model container returned by a multiple-estimation call.
 
-    Returned instead of a single model when the formula uses multiple estimation
-    syntax: several dependent variables, the stepwise operators (`sw`, `sw0`,
-    `csw`, `csw0`, `mvsw`), stepwise fixed effects, or a `split` / `fsplit`
-    sample split. Reporting methods such as `etable()`, `summary()` and
-    `coefplot()` apply to all fitted models at once. `fetch_model()` returns an
-    individual model.
+    Returned by `pf.feols()`, `pf.fepois()`, `pf.feglm()`, or `pf.quantreg()`
+    whenever one call fits several models—through multiple dependent variables,
+    stepwise operators (`sw()`, `sw0()`, `csw()`, `csw0()`, `mvsw()`), sample
+    splits (`split`/`fsplit`), or multiple quantiles. Obtain it from an
+    estimation function rather than instantiating it directly.
+
+    Reporting methods such as `etable()`, `summary()`, and `coefplot()` act on
+    every fitted model in the container, while `fetch_model()` and `to_list()`
+    extract individual fits.
+
+    Attributes
+    ----------
+    all_fitted_models : dict[str, Feols]
+        Fitted models keyed by model formula (with the sample or quantile
+        appended for split fits and quantile processes). Values are `Feols`
+        instances or subclasses (`Feiv`, `Feglm`, `Fepois`, `Quantreg`).
 
     Examples
     --------
@@ -34,10 +44,10 @@ class FixestMulti(TidyColumnAccessors):
     pf.etable(fits)
     ```
 
-    Retrieve one of the fitted models to work with it on its own:
+    Retrieve one fitted model to work with it on its own:
 
     ```{python}
-    fit = fits.fetch_model(0)
+    fit = fits.fetch_model(0, print_fml=False)
     fit.tidy()
     ```
     """
@@ -45,7 +55,7 @@ class FixestMulti(TidyColumnAccessors):
     def __init__(
         self, *, formula_dict: Mapping[str | None, list[FixestFormula]]
     ) -> None:
-        """.
+        """Create an empty container; the estimation runner adds the fitted models.
 
         Parameters
         ----------
@@ -59,48 +69,128 @@ class FixestMulti(TidyColumnAccessors):
 
     @property
     def FixestFormulaDict(self) -> Mapping[str | None, list[FixestFormula]]:
-        """Parsed formula dict keyed by fixed-effects spec (deprecated)."""
+        """Return the deprecated mapping of parsed model formulas.
+
+        Use `fit.model.parsed_formula` on the fits from `models.to_list()`
+        instead. Reading this property emits `PyfixestDeprecationWarning`.
+
+        Returns
+        -------
+        Mapping[str | None, list[Formula]]
+            Parsed model formulas keyed by fixed-effect terms.
+        """
         warnings.warn(
             "`FixestFormulaDict` is deprecated and will be removed in a future "
-            "release. Use `fit.model.fixest_formula` on the models returned by "
+            "release. Use `fit.model.parsed_formula` on the models returned by "
             "`to_list()` instead.",
-            FutureWarning,
+            PyfixestDeprecationWarning,
             stacklevel=2,
         )
         return self._formula_dict
 
     def summary(self, **kwargs):
-        """Print a summary of all models. See [`pyfixest.summary`](report.summary.qmd) for the arguments."""
+        """Print a summary for all fitted models.
+
+        Parameters
+        ----------
+        **kwargs
+            Keyword arguments forwarded to `pf.summary()` with this container
+            as `models`.
+
+        Returns
+        -------
+        None
+            Prints the summary to standard output.
+
+        See Also
+        --------
+        [pf.summary()](/reference/report.summary.qmd).
+        """
         from pyfixest.report import summary
 
         return summary(models=self, **kwargs)
 
     def etable(self, **kwargs):
-        """Create a regression table of all models. See [`pyfixest.etable`](report.etable.qmd) for the arguments."""
+        """Create a regression table for all fitted models.
+
+        Parameters
+        ----------
+        **kwargs
+            Keyword arguments forwarded to `pf.etable()` with this container
+            as `models`.
+
+        Returns
+        -------
+        pandas.DataFrame, GT, Document, str, or None
+            Output selected by `type`: Great Tables object, `DataFrame`,
+            document, or text (Markdown prints and returns `None`). See
+            [pf.etable()](/reference/report.etable.qmd) for output formats and
+            options.
+
+        See Also
+        --------
+        [pf.etable()](/reference/report.etable.qmd).
+        """
         from pyfixest.report import etable
 
         return etable(models=self, **kwargs)
 
     def coefplot(self, **kwargs):
-        """Plot the coefficients of all models. See [`pyfixest.coefplot`](report.coefplot.qmd) for the arguments."""
+        """Plot coefficients across all fitted models.
+
+        Parameters
+        ----------
+        **kwargs
+            Keyword arguments forwarded to `pf.coefplot()` with this container
+            as `models`.
+
+        Returns
+        -------
+        matplotlib.figure.Figure or lets_plot.plot.core.PlotSpec
+            Plot object from the selected backend. See
+            [pf.coefplot()](/reference/report.coefplot.qmd) for options and
+            saving examples.
+
+        See Also
+        --------
+        [pf.coefplot()](/reference/report.coefplot.qmd).
+        """
         from pyfixest.report import coefplot
 
         return coefplot(models=self, **kwargs)
 
     def iplot(self, **kwargs):
-        """Plot the `i()` interaction coefficients of all models. See [`pyfixest.iplot`](report.iplot.qmd) for the arguments."""
+        """Plot coefficients generated by `i()` terms across all fitted models.
+
+        Parameters
+        ----------
+        **kwargs
+            Keyword arguments forwarded to `pf.iplot()` with this container
+            as `models`.
+
+        Returns
+        -------
+        matplotlib.figure.Figure or lets_plot.plot.core.PlotSpec
+            Plot object from the selected backend. See
+            [pf.iplot()](/reference/report.iplot.qmd) for options and saving
+            examples.
+
+        See Also
+        --------
+        [pf.iplot()](/reference/report.iplot.qmd).
+        """
         from pyfixest.report import iplot
 
         return iplot(models=self, **kwargs)
 
     def to_list(self) -> list[Feols | Fepois | Feiv]:
-        """
-        Return a list of all fitted models.
+        """Return a list of all fitted models.
 
         Returns
         -------
         list
-            A list of all fitted models of types Feols, Fepois, or Feiv.
+            Fitted models in `all_fitted_models` insertion order (`Feols` or a
+            subclass such as `Feiv`, `Feglm`, `Fepois`, or `Quantreg`).
         """
         return list(self.all_fitted_models.values())
 
@@ -109,50 +199,46 @@ class FixestMulti(TidyColumnAccessors):
         vcov: str | dict[str, str],
         vcov_kwargs: dict[str, str | int] | None = None,
     ):
-        """
-        Update regression inference "on the fly".
+        """Update the inference of all fitted models in place.
 
-        By calling vcov() on a "Fixest" object, all inference procedures applied
-        to the "Fixest" object are replaced with the variance-covariance matrix
-        specified via the method.
+        Calls `vcov()` on every fitted model in the container, replacing its
+        variance-covariance matrix. See
+        [Feols.vcov()](/reference/estimation.models.feols_.Feols.vcov.qmd) for
+        options and per-model restrictions.
 
         Parameters
         ----------
-        vcov : Union[str, dict[str, str]])
-            A string or dictionary specifying the type of variance-covariance
-            matrix to use for inference.
-            - If a string, can be one of "iid", "hetero", "HC1", "HC2", "HC3".
-            - If a dictionary, it should have the format {"CRV1": "clustervar"}
-            for CRV1 inference or {"CRV3": "clustervar"} for CRV3 inference.
-        vcov_kwargs : Optional[dict[str, any]]
-             Additional keyword arguments for the variance-covariance matrix.
+        vcov : str or dict[str, str]
+            Variance estimator: `"iid"`, `"hetero"`, `"HC1"`, `"HC2"`, `"HC3"`,
+            `"NW"`, `"DK"` (`"nid"` for quantile regression), or a dict such as
+            `{"CRV1": "clustervar"}` or `{"CRV3": "clustervar"}`.
+        vcov_kwargs : dict[str, str | int], optional
+            Additional arguments for HAC variance estimators: `"lag"`,
+            `"time_id"`, and `"panel_id"`.
 
         Returns
         -------
-            An instance of the "Fixest" class with updated inference.
+        FixestMulti
+            The same container, with updated inference on each fit.
+
+        Notes
+        -----
+        Updates each child fit in order. If a later fit rejects the requested
+        variance estimator, earlier fits may already have been updated.
         """
         for fxst in self.all_fitted_models.values():
             fxst.vcov(vcov=vcov, vcov_kwargs=vcov_kwargs)
         return self
 
     def tidy(self) -> pd.DataFrame:
-        """
-        Return the results of an estimation using `feols()` as a tidy Pandas DataFrame.
+        """Return the coefficient tables of all fitted models as one DataFrame.
 
         Returns
         -------
-        pandas.DataFrame or str
-                A tidy DataFrame with the following columns:
-                - fml: the formula used to generate the results
-                - Coefficient: the names of the coefficients
-                - Estimate: the estimated coefficients
-                - Std. Error: the standard errors of the estimated coefficients
-                - t value: the t-values of the estimated coefficients
-                - Pr(>|t|): the p-values of the estimated coefficients
-                - 2.5%: the lower bound of the 95% confidence interval
-                - 97.5%: the upper bound of the 95% confidence interval
-                If `type` is set to "markdown", the resulting DataFrame will be
-                returned as a markdown-formatted string with three decimal places.
+        pandas.DataFrame
+            A DataFrame indexed by `fml` (model formula) and `Coefficient`,
+            with columns `Estimate`, `Std. Error`, `t value`, `Pr(>|t|)`,
+            `2.5%`, and `97.5%`. Split fits add a `Sample` column.
         """
         res = []
         for x in list(self.all_fitted_models.keys()):
@@ -161,20 +247,20 @@ class FixestMulti(TidyColumnAccessors):
             df["fml"] = fxst.model.formula
             res.append(df)
 
-        res_df = pd.concat(res, axis=0)
-        res_df.set_index(["fml", "Coefficient"], inplace=True)
-
-        return res_df
+        return pd.concat(res, axis=0).set_index(["fml", "Coefficient"])
 
     def confint(self) -> pd.DataFrame:
-        """
-        Obtain confidence intervals for the fitted models.
+        """Return 95% confidence intervals for all fitted models.
+
+        Uses a fixed significance level of 0.05 (95% coverage). For another
+        significance level, call `confint(alpha=...)` on individual fits from
+        `to_list()`.
 
         Returns
         -------
-        pandas.Series
-            A pd.Series with coefficient names and confidence intervals.
-            The key indicates which models the estimated statistic derives from.
+        pandas.DataFrame
+            A DataFrame with columns `2.5%` and `97.5%`, indexed by `fml` and
+            `Coefficient`.
         """
         return self.tidy()[["2.5%", "97.5%"]]
 
@@ -190,43 +276,50 @@ class FixestMulti(TidyColumnAccessors):
         k_adj: bool = True,
         G_adj: bool = True,
     ) -> pd.DataFrame:
-        """
-        Run a wild cluster bootstrap for all regressions in the Fixest object.
+        """Run a wild bootstrap test across all fitted models.
+
+        See [Feols.wildboottest()](/reference/estimation.models.feols_.Feols.wildboottest.qmd)
+        for options and supported estimators. Currently raises `ValueError`
+        when combining per-model results; call `fit.wildboottest()` on
+        each fit from `to_list()` as a workaround.
 
         Parameters
         ----------
-        B : int
-            The number of bootstrap iterations to run.
-        param : Union[str, None], optional
-            A string of length one, containing the test parameter of interest.
-            Default is None.
-        cluster : Union[str, None], optional
-            The name of the cluster variable. Default is None. If None, uses
-            each model's cluster variables. If a model is not clustered, a
-            heteroskedasticity-robust wild bootstrap is run.
+        reps : int
+            Number of bootstrap replications.
+        cluster : str, optional
+            Name of the cluster variable. Defaults to `None` (uses each fit's
+            cluster variable, or runs a heteroskedastic wild bootstrap if
+            unclustered).
+        param : str
+            Name of the coefficient to test. Required; passing `None` raises
+            `ValueError`.
         weights_type : str, optional
-            The type of bootstrap weights. Either 'rademacher', 'mammen', 'webb',
-            or 'normal'. Default is 'rademacher'.
+            Bootstrap weights: `"rademacher"` (default), `"mammen"`, `"webb"`,
+            or `"norm"`. The heteroskedastic bootstrap supports only
+            `"rademacher"` and `"norm"`.
         impose_null : bool, optional
-            Should the null hypothesis be imposed on the bootstrap dgp, or not?
-            Default is True.
+            Whether to impose the null hypothesis on the bootstrap DGP.
+            Defaults to `True`.
         bootstrap_type : str, optional
-            A string of length one. Allows choosing the bootstrap type to be run.
-            Either '11', '31', '13', or '33'. Default is '11'.
-        seed : Union[str, None], optional
-            Option to provide a random seed. Default is None.
-        k_adj: bool, optional
-            Whether to adjust the original coefficients with the bootstrap distribution.
-            Default is True.
+            Bootstrap type: `"11"` (default) or `"31"`; the heteroskedastic
+            bootstrap also accepts `"21"`.
+        seed : int, optional
+            Random seed for reproducibility. Defaults to `None`.
+        k_adj : bool, optional
+            Whether to apply the small-sample correction for the number of
+            observations and regressors (cluster bootstrap only). Defaults to
+            `True`.
         G_adj : bool, optional
-            Whether to adjust standard errors for clustering in the bootstrap.
-            Default is True.
+            Whether to apply the small-sample correction for the number of
+            clusters (cluster bootstrap only). Defaults to `True`.
 
         Returns
         -------
         pandas.DataFrame
-            A pd.DataFrame with bootstrapped t-statistic and p-value.
-            The index indicates which model the estimated statistic derives from.
+            Intended to return a DataFrame of bootstrapped t-statistics and
+            p-values indexed by model formula (currently raises `ValueError`;
+            see above).
         """
         res_df = pd.DataFrame()
         for x in list(self.all_fitted_models.keys()):
@@ -263,26 +356,44 @@ class FixestMulti(TidyColumnAccessors):
     def fetch_model(
         self, i: int | str, print_fml: bool | None = True
     ) -> Feols | Fepois:
-        """
-        Fetch a model of class Feols from the Fixest class.
+        """Return one fitted model by position or key.
 
         Parameters
         ----------
         i : int or str
-            The index of the model to fetch.
+            Position of the model, or its key in `all_fitted_models`, e.g.
+            `"Y ~ X1 | f1"`. Any other string is parsed as an integer position,
+            so `"0"` returns the first model.
         print_fml : bool, optional
-            Whether to print the formula of the model. Default is True.
+            Whether to print the model formula (`Model: ...`). Defaults to
+            `True`.
 
         Returns
         -------
-            A Feols object.
+        Feols
+            The selected fitted model (`Feols` or a subclass).
         """
-        if isinstance(i, str):
-            i = int(i)
-
         keys = list(self.all_fitted_models.keys())
-        if i >= len(keys):
-            raise IndexError(f"Index {i} is larger than the number of fitted models.")
+        if isinstance(i, str):
+            if i in self.all_fitted_models:
+                i = keys.index(i)
+            else:
+                try:
+                    i = int(i)
+                except ValueError:
+                    raise KeyError(
+                        f"No fitted model with key {i!r}. Available keys: {keys}."
+                    ) from None
+
+        if not keys:
+            raise IndexError(
+                "fetch_model() cannot select a model because there are no fitted models."
+            )
+        if not -len(keys) <= i < len(keys):
+            raise IndexError(
+                f"fetch_model() index {i} is outside the bounds for {len(keys)} fitted "
+                f"models. Use an index from {-len(keys)} to {len(keys) - 1} or pass a model key."
+            )
         key = keys[i]
         if print_fml:
             print("Model: ", key)

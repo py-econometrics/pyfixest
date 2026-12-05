@@ -20,7 +20,7 @@ def panelview(
     sort_by_timing: bool | None = False,
     xlab: str | None = None,
     ylab: str | None = None,
-    figsize: tuple | None = (11, 3),  # Default plot size
+    figsize: tuple | None = (11, 3),
     noticks: bool | None = False,
     title: str | None = None,
     legend: bool | None = False,
@@ -28,92 +28,111 @@ def panelview(
     xlim: tuple | None = None,
     ylim: tuple | None = None,
 ) -> plt.Axes:
-    """
-    Generate a panel view of the treatment variable over time for each unit.
+    r"""
+    Plot panel treatment status or outcome histories across periods for each unit.
 
     Parameters
     ----------
     data : pandas.DataFrame
-        The input dataframe containing the data.
+        Panel `DataFrame` containing the variables to plot.
     unit : str
-        The column name representing the unit identifier.
+        Column name identifying panel units.
     time : str
-        The column name representing the time identifier.
+        Column name identifying calendar periods.
     treat : str
-        The column name representing the treatment variable.
+        Column holding binary treatment status (boolean or 0/1), with no
+        missing values.
     outcome : str, optional
-        The column name representing the outcome variable. If not None, an outcome plot is generated.
+        Column name of an outcome variable. When provided, plots outcome paths
+        instead of the treatment status matrix.
     collapse_to_cohort : bool, optional
-        Whether to collapse units into treatment cohorts.
+        If `True`, collapse units with identical treatment paths into cohorts.
+        Cannot be combined with `subsamp` or `units_to_plot` (raises
+        `ValueError`). Defaults to `False`.
     subsamp : int, optional
-        The number of samples to draw from data set for display (default is None).
-    sort_by_timing : bool, optional
-        Whether to sort the treatment cohorts by the number of treated periods.
-    xlab : str, optional
-        The label for the x-axis. Default is None, in which case default labels are used.
-    ylab : str, optional
-        The label for the y-axis. Default is None, in which case default labels are used.
-    figsize : tuple, optional
-        The figure size for the outcome plot. Default is (11, 3).
-    noticks : bool, optional
-        Whether to display ticks on the plot. Default is False.
-    title : str, optional
-        The title for the plot. Default is None, in which case no title is displayed.
-    legend : bool, optional
-        Whether to display a legend. Default is False (since binary treatments are
-        self-explanatory).
-    ax : matplotlib.pyplot.Axes, optional
-        The axes on which to draw the plot. Default is None, in which case a new figure
-        is created.
-    xlim : tuple, optional
-        The limits for the x-axis of the plot. Default is None.
-    ylim : tuple, optional
-        The limits for the y-axis of the plot. Default is None.
+        Number of units to sample randomly for display. Defaults to `None`
+        (plot all units). When combined with `units_to_plot` on an outcome
+        plot, sampling runs after filtering to `units_to_plot`.
     units_to_plot : list, optional
-        A list of unit to include in the plot. If None, all units in the dataset are plotted.
+        Unit identifiers to include in the outcome plot. Ignored on the
+        treatment plot unless combined with `collapse_to_cohort=True`, which
+        raises `ValueError`. Defaults to `None` (all units, subject to
+        `subsamp`).
+    sort_by_timing : bool, optional
+        If `True`, sort rows (units, or cohorts when `collapse_to_cohort=True`)
+        by first treated period, with never-treated rows last. Applies only to
+        the treatment plot; ignored when `outcome` is given. Defaults to
+        `False`.
+    xlab : str, optional
+        Label for the x-axis. When `None`, defaults to `time` on the outcome
+        plot and leaves the label blank on the treatment plot.
+    ylab : str, optional
+        Label for the y-axis. When `None`, defaults to `outcome` on the outcome
+        plot and leaves the label blank on the treatment plot.
+    figsize : tuple, optional
+        Figure `(width, height)` in inches when `ax` is `None`. Defaults to
+        `(11, 3)`.
+    noticks : bool, optional
+        If `True`, hide axis ticks on the treatment plot (ignored when
+        `outcome` is given). Defaults to `False`.
+    title : str, optional
+        Plot title. When `None`, displays
+        `"Outcome over Time with Treatment Effect"` on the outcome plot and no
+        title on the treatment plot.
+    legend : bool, optional
+        Whether to display a legend. Defaults to `False`.
+    ax : matplotlib.pyplot.Axes, optional
+        Existing Matplotlib axes to draw on. Defaults to `None` (creates a new
+        figure).
+    xlim : tuple, optional
+        Limits for the outcome plot x-axis; ignored on the treatment plot.
+    ylim : tuple, optional
+        Limits for the outcome plot y-axis; ignored on the treatment plot.
 
     Returns
     -------
-    ax : matplotlib.pyplot.Axes
+    matplotlib.pyplot.Axes
+        Axes containing the panel view plot.
 
     Examples
     --------
     ```{python}
-    import pandas as pd
-    import numpy as np
     import pyfixest as pf
 
-    url = "https://raw.githubusercontent.com/py-econometrics/pyfixest/master/pyfixest/did/data/df_het.csv"
-    df_het = pd.read_csv(url)
-
-    # Inspect treatment assignment
-    pf.panelview(
-        data = df_het,
-        unit = "unit",
-        time = "year",
-        treat = "treat",
-        subsamp = 50,
-        title = "Treatment Assignment"
+    data = pf.get_motherhood_event_study_data(n_per_country=8, seed=2026)
+    ax = pf.panelview(
+        data, unit="unit", time="year", treat="treat",
+        collapse_to_cohort=True, sort_by_timing=True, title="Treatment timing",
     )
+    ax
+    ```
 
-    # Outcome plot
+    To plot outcome histories for selected units:
+
+    ```{python}
     pf.panelview(
-        data = df_het,
-        unit = "unit",
-        time = "year",
-        outcome = "dep_var",
-        treat = "treat",
-        subsamp = 50,
-        title = "Outcome Plot"
+        data, unit="unit", time="year", treat="treat", outcome="log_earnings",
+        units_to_plot=[1, 2, 3], title="Outcome histories",
     )
     ```
+
+    See Also
+    --------
+    [event_study()](/reference/did.estimation.event_study.qmd) : Estimate static or cohort-specific treatment effects.
+    [Example data](/reference-guide/example-data.qmd) : Choose a panel dataset.
+    [Difference-in-differences tutorial](/tutorials/difference-in-differences.qmd) : Inspect timing before estimation.
     """
-    # check if unit, time, treat and outcome are in the data
-    for col in [unit, time, treat]:
+    for option, col in (("unit", unit), ("time", time), ("treat", treat)):
         if col not in data.columns:
-            raise ValueError(f"Column '{col}' not found in data.")
+            raise ValueError(
+                f"panelview() {option}={col!r} is absent from data. "
+                f"Pass an existing column name to {option}."
+            )
     if outcome and outcome not in data.columns:
-        raise ValueError(f"Outcome column '{outcome}' not found in data.")
+        raise ValueError(
+            f"panelview() outcome={outcome!r} is absent from data. "
+            "Pass an existing column name to outcome."
+        )
 
     if collapse_to_cohort and (subsamp or units_to_plot):
         raise ValueError(
@@ -267,7 +286,6 @@ def _plot_panelview_output_plot(
         else:
             treatment_times = data[(data[unit] == unit_id) & (data[treat])][time]
 
-        # If the unit never receives treatment, plot the line in grey
         if treatment_times.empty:
             ax.plot(
                 unit_data.index,
@@ -279,7 +297,6 @@ def _plot_panelview_output_plot(
         else:
             treatment_start = treatment_times.min()
 
-            # Plot the entire line with the initial color (orange), then change to red after treatment
             ax.plot(
                 unit_data.index,
                 unit_data.values,

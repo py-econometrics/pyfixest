@@ -1,18 +1,20 @@
 ---
 title: "Guides"
 subtitle: "Practical recipes and deeper dives for PyFixest practitioners."
+description: "Practical recipes and deeper dives for PyFixest practitioners."
 aliases:
   - /explanation/index.html
 listing:
   type: grid
   contents:
+    - estimation-examples.qmd
     - marginaleffects.qmd
     - anytime-valid-inference.qmd
     - regression_decomposition.qmd
     - demeaner-backends.qmd
-    - pyfixest_gpu.qmd
     - stata-2-pyfixest.qmd
     - panel_variance_reduction.qmd
+    - migrate-fit-attributes.qmd
     # - surrogate-indices-experimental-selection.qmd
   sort: false
   categories: true

@@ -5,6 +5,7 @@ from typing import Any, ClassVar, cast
 
 import numpy as np
 import pandas as pd
+from within import Effect
 
 from pyfixest.core.demean import Preconditioner
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
@@ -35,34 +36,61 @@ from pyfixest.utils.utils import DegreesOfFreedomCounts
 
 
 class Feglm(Feols):
-    """
-    Base class for the estimation of a fixed-effects GLM model.
+    """Fitted generalized linear model returned by `pf.feglm()`.
 
-    Returned by [feglm()](/reference/estimation.api.feglm.feglm.qmd). Fixed
-    effects are handled via iteratively reweighted least squares with demeaning,
-    following Stammann (2018),
-    [arXiv:1707.01815](https://arxiv.org/pdf/1707.01815). The family is set with
-    the `family` argument and implemented by a subclass. `poisson` dispatches to
-    [Fepois](/reference/estimation.models.fepois_.Fepois.qmd).
+    The `family` argument selects the subclass: `Felogit`, `Feprobit`,
+    `Fegaussian`, or `Fepois`.
+
+    Attributes
+    ----------
+    options : GlmEstimationOptions
+        Estimation options plus IWLS tolerance, iteration limit, separation
+        check, and acceleration.
+    working_state : GlmWorkingState
+        Final IWLS working dependent variable, design, working weights, and
+        working residuals. Removed by `lean=True`.
+    fitted_values : FittedValues
+        Linear predictor (`link`) and fitted mean (`response`), in
+        estimation-sample order. Removed by `lean=True`.
+    sandwich : SandwichComponents
+        Final scores, weighted Hessian, and its inverse. Removed by `lean=True`.
+    convergence : bool
+        Whether IWLS converged.
 
     Examples
     --------
     ```{python}
-    import numpy as np
     import pyfixest as pf
 
     data = pf.get_data()
-    data["Y_bin"] = np.where(data["Y"] > 0, 1, 0)
-
+    data["Y_bin"] = (data["Y"] > 0).astype(int)
     fit = pf.feglm("Y_bin ~ X1 + X2 | f1", data, family="logit")
     fit.tidy()
+    fit.predict(type="response")[:3]
     ```
+
+    Notes
+    -----
+    Supported operations differ by family; see
+    [model support](/reference-guide/model-support.qmd). Predictions and
+    fixed-effect estimates are on the link scale by default; pass
+    `type="response"` to `predict()` for predicted means or probabilities.
+
+    Fixed effects are absorbed within IWLS following Stammann (2018),
+    [arXiv:1707.01815](https://arxiv.org/abs/1707.01815).
+
+    See Also
+    --------
+    [pf.feglm()](/reference/estimation.api.feglm.feglm.qmd),
+    [Fepois](/reference/estimation.models.fepois_.Fepois.qmd).
     """
 
     options: GlmEstimationOptions
     _n_fe_after_separation: int | None = None
     # Iterative IRLS fit: no single least-squares solve to shortcut.
     _closed_form_ols = False
+    # Link, variance, deviance, and method name; each subclass declares one.
+    _family: ClassVar[GlmFamily]
 
     # No CRV3: the inherited slow jackknife refits with the linear/Poisson
     # APIs and cannot yet preserve a generic GLM family's estimation contract.
@@ -75,6 +103,7 @@ class Feglm(Feols):
         cluster_causal_variance=False,
         decomposition=False,
         prediction=True,
+        prediction_inference=False,
         fixed_effect_recovery=True,
         randomization_inference=False,
         sherman_morrison_update=False,
@@ -87,14 +116,10 @@ class Feglm(Feols):
         data: pd.DataFrame,
         *,
         options: GlmEstimationOptions,
-        family: GlmFamily,
         lookup_demeaned_data: dict[frozenset[int], DemeanedData],
         lookup_preconditioner: dict[frozenset[int], Preconditioner] | None = None,
         sample_split: SampleSplit | None = None,
     ) -> None:
-        # `_describe_model()`, called by the base constructor, names the
-        # family's inference distribution.
-        self._family = family
         super().__init__(
             FixestFormula=FixestFormula,
             data=data,
@@ -105,16 +130,15 @@ class Feglm(Feols):
         )
 
         _glm_input_checks(
-            drop_singletons=options.drop_singletons,
             tol=options.tol,
             maxiter=options.maxiter,
         )
 
     def _describe_model(self, **kwargs: Any) -> ModelDescription:
-        """Describe a GLM fit and the inference distribution of its family."""
+        """Describe a GLM fit by its family's method and inference distribution."""
         return replace(
             super()._describe_model(**kwargs),
-            method="feglm",
+            method=self._family.method,
             inference_dist=self._family.inference_dist,
         )
 
@@ -122,31 +146,42 @@ class Feglm(Feols):
         "Prepare model inputs for estimation."
         model_matrix = super().prepare_model_matrix()
 
-        # check for separation
         na_separation: list[int] = []
         if (
-            model_matrix.fixed_effects is not None
+            # Families without outcome bounds, such as Gaussian, cannot separate.
+            self._family.outcome_bounds
+            and model_matrix.fixed_effects is not None
             and self.options.separation_check is not None
-            and self.options.separation_check  # not an empty list
+            and self.options.separation_check
         ):
             na_separation = check_for_separation(
                 Y=model_matrix.dependent,
                 X=model_matrix.independent,
-                fe=model_matrix.fixed_effects,
-                fml=self.model.formula,
-                data=self._data,
+                fe=model_matrix.fixed_effects.loc[
+                    :,
+                    [
+                        spec.intercept
+                        for spec in model_matrix.fixed_effect_specifications
+                    ],
+                ],
+                effects=self._fixed_effects_for_demeaning(),
+                outcome_bounds=self._family.outcome_bounds,
                 demeaner=self.options.demeaner,
+                collin_tol=self.options.collin_tol,
                 methods=self.options.separation_check,
             )
 
         if na_separation:
-            self._data.drop(na_separation, axis=0, inplace=True)
+            self._data = self._data.drop(na_separation, axis=0)
             model_matrix = model_matrix.without_rows(na_separation, stage="separation")
             self._publish_model_matrix(model_matrix)
 
-            # possible to have dropped fixed effects level due to separation
-            self._n_fe_after_separation = int(
-                np.sum(np.asarray(self.fixef_counts.n_levels_by_fe) > 1)
+            counts = self.fixef_counts
+            self._n_fe_after_separation = sum(
+                n_levels > 1 and has_intercept
+                for n_levels, has_intercept in zip(
+                    counts.n_levels_by_fe, counts.has_intercept_by_fe, strict=True
+                )
             )
 
         return model_matrix
@@ -159,14 +194,14 @@ class Feglm(Feols):
         return replace(counts, n_fe=self._n_fe_after_separation)
 
     def get_fit(self) -> None:
-        "Fit the GLM via IRLS and write results onto self.* attributes."
+        "Fit the GLM via IWLS and write results onto `self.*` attributes."
         model_matrix = self.model_matrix
         response = model_matrix.dependent.to_numpy()
         design = model_matrix.independent.to_numpy()
         fixed_effect_frame = model_matrix.fixed_effects
         offset_frame = model_matrix.offset
         fixed_effects = (
-            None if fixed_effect_frame is None else fixed_effect_frame.to_numpy()
+            None if fixed_effect_frame is None else self._fixed_effects_for_demeaning()
         )
         offset = (
             None if offset_frame is None else offset_frame.to_numpy().reshape((-1, 1))
@@ -203,8 +238,6 @@ class Feglm(Feols):
         self._coefnames = list(fit.collinearity.coefnames)
         working_state = fit.working_state
         self.working_state = working_state
-        # The prediction view of the same arrays: eta is the linear predictor
-        # (fixed effects and offset included), mu its inverse-link mean.
         self.fitted_values = FittedValues(
             link=working_state.eta, response=working_state.mu
         )
@@ -217,7 +250,7 @@ class Feglm(Feols):
         self.convergence = fit.converged
 
     def _fit_statistics(self) -> FitStatistics:
-        """Compute the deviance of the final IRLS iteration.
+        """Compute the deviance of the final IWLS iteration.
 
         Families with further measures extend this in their subclass.
         """
@@ -229,7 +262,7 @@ class Feglm(Feols):
         return FitStatistics(deviance=deviance)
 
     def _prediction_design(self) -> np.ndarray:
-        """Supply the final IRLS design to the inherited predict() method.
+        """Supply the final IWLS design to the inherited predict() method.
 
         Unlike linear models, GLMs store this coefficient-ordered design in
         working_state. It is not multiplied by square-root working weights.
@@ -277,19 +310,33 @@ class Feglm(Feols):
         return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
 
     def resid(self, type: str = "response") -> np.ndarray:
-        """
-        Return residuals from a fitted GLM.
+        """Return residuals from a fitted GLM.
 
         Parameters
         ----------
         type : str, optional
-            The type of residuals to return. Either "response" (default) or
-            "working".
+            Residual type: `"response"` (default) or `"working"`.
 
         Returns
         -------
         np.ndarray
-            A flat array with the requested residuals.
+            A flat array of length `fit.sample_info.n_rows`, in estimation-sample
+            order. `type="response"` returns `Y - mu` (in the dependent
+            variable's units); `type="working"` returns working residuals from
+            the final IWLS iteration.
+
+        Notes
+        -----
+        Unavailable after `lean=True`.
+
+        Examples
+        --------
+        ```{python}
+        import pyfixest as pf
+
+        fit = pf.fepois("Y ~ X1", pf.get_data(model="Fepois"))
+        fit.resid(type="response")[:3]
+        ```
         """
         if type not in {"response", "working"}:
             raise ValueError("type must be one of 'response' or 'working'.")
@@ -302,11 +349,11 @@ class Feglm(Feols):
         self,
         v: np.ndarray,
         X: np.ndarray,
-        flist: np.ndarray | None,
+        flist: np.ndarray | list[Effect] | None,
         weights: np.ndarray,
         tol: float,
     ) -> tuple[np.ndarray, np.ndarray]:
-        "Residualize v and X by flist using weights."
+        """Demean v and X with current working weights and a reused preconditioner."""
         if flist is None:
             return v, X
 
@@ -330,66 +377,72 @@ class Feglm(Feols):
         interval: PredictionErrorOptions | None = None,
         alpha: float = 0.05,
     ) -> np.ndarray | pd.DataFrame:
-        """
-        Return predicted values from regression model.
+        """Return predicted values from a fitted GLM.
 
-        Return a flat np.array with predicted values of the regression model.
-        If new fixed effect levels are introduced in `newdata`, predicted values
-        for such observations
-        will be set to NaN.
+        Unseen fixed-effect or categorical levels in `newdata` produce `NaN`
+        predictions.
 
         Parameters
         ----------
-        newdata : Union[None, pd.DataFrame], optional
-            A pd.DataFrame with the new data, to be used for prediction.
-            If None (default), uses the data used for fitting the model.
-        atol : Float, default 1e-6
-            Stopping tolerance for scipy.sparse.linalg.lsqr().
-            See https://docs.scipy.org/doc/
-                scipy/reference/generated/scipy.sparse.linalg.lsqr.html
-        btol : Float, default 1e-6
-            Another stopping tolerance for scipy.sparse.linalg.lsqr().
-            See https://docs.scipy.org/doc/
-                scipy/reference/generated/scipy.sparse.linalg.lsqr.html
-            The fixed effects are cached after they are first computed. Passing an
-            `atol` or `btol` below the cached one recomputes them at the tighter
-            tolerance; a looser one reuses the cached values rather than degrading
-            them.
+        newdata : DataFrameType, optional
+            A Narwhals-compatible DataFrame for out-of-sample prediction. If
+            `None` (default), returns fitted values on the estimation sample.
+        atol : float, default 1e-6
+            Stopping tolerance for `scipy.sparse.linalg.lsqr()`.
+            See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
+        btol : float, default 1e-6
+            Second stopping tolerance for `scipy.sparse.linalg.lsqr()`.
+            See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
+            Fixed effects are cached. A tighter request for either tolerance
+            triggers recomputation using the smaller of the requested and
+            cached values for each tolerance.
         type : str, optional
-            The type of prediction to be computed.
-            Can be either "response" (default) or "link".
-            If type="response", the output is at the level of the response variable,
-            i.e., it is the expected predictor E(Y|X).
-            If "link", the output is at the level of the explanatory variables,
-            i.e., the linear predictor X @ beta.
-        atol : Float, default 1e-6
-            Stopping tolerance for scipy.sparse.linalg.lsqr().
-            See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
-        btol : Float, default 1e-6
-            Another stopping tolerance for scipy.sparse.linalg.lsqr().
-            See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
-        se_fit: Optional[bool], optional
-            If True, the standard error of the prediction is computed. Only feasible
-            for models without fixed effects. GLMs are not supported. Defaults to False.
-        interval: str, optional
-            The type of interval to compute. Can be either 'prediction' or None.
-        alpha: float, optional
-            The alpha level for the confidence interval. Defaults to 0.05. Only
-            used if interval = "prediction" is not None.
+            Prediction scale: `"link"` (default) or `"response"`. `"link"`
+            returns the linear predictor `X @ beta` (plus fixed effects and
+            offset); `"response"` applies the inverse link to return expected
+            values `E(Y | X)` such as counts or probabilities.
+        se_fit : bool, optional
+            Prediction standard errors are not supported for GLMs: `True`
+            raises `NotImplementedError`. Defaults to `False`.
+        interval : str, optional
+            Prediction intervals are not supported for GLMs: `"prediction"`
+            raises `NotImplementedError`. Defaults to `None`.
+        alpha : float, optional
+            Unused, because GLMs do not support prediction intervals.
 
         Returns
         -------
-        Union[np.ndarray, pd.DataFrame]
-            Returns a pd.Dataframe with columns "fit", "se_fit" and CIs if argument "interval=prediction".
-            Otherwise, returns a np.ndarray with the predicted values of the model or the prediction
-            standard errors if argument "se_fit=True".
-        """
-        if se_fit:
-            raise NotImplementedError(
-                "Prediction with standard errors is not implemented for GLMs."
-            )
+        np.ndarray
+            A flat array in estimation-sample order when `newdata` is `None`,
+            or one entry per row of `newdata`. Missing regressor or
+            fixed-effect values and unseen levels yield `NaN`; a missing
+            Poisson offset expression in `newdata` raises `ValueError`.
 
-        yhat = super().predict(newdata=newdata, type="link", atol=atol, btol=btol)
+        Examples
+        --------
+        ```{python}
+        import pyfixest as pf
+
+        data = pf.get_data()
+        data["Y_bin"] = (data["Y"] > 0).astype(int)
+        fit = pf.feglm("Y_bin ~ X1 + X2", data, family="logit")
+        fit.predict(type="response")[:3]
+        ```
+
+        Notes
+        -----
+        Retention options limit which predictions remain available; see
+        [data retention](/reference-guide/model-retention.qmd).
+        """
+        yhat = super().predict(
+            newdata=newdata,
+            type="link",
+            atol=atol,
+            btol=btol,
+            se_fit=se_fit,
+            interval=interval,
+            alpha=alpha,
+        )
         if type == "response":
             return self._family.inv_link(
                 yhat.to_numpy() if isinstance(yhat, pd.DataFrame) else yhat
@@ -399,20 +452,24 @@ class Feglm(Feols):
 
     def _validate_response(self) -> None:
         """Validate the prepared response against the family's constraints."""
-        self._family.check_y(self.model_matrix.dependent.to_numpy())
+        try:
+            self._family.check_y(self.model_matrix.dependent.to_numpy())
+        except ValueError as exc:
+            exc.add_note(f"Dependent variable {self.model.depvar!r}.")
+            raise
 
     def _finalize_fit(self) -> None:
         """Skip the OLS Wald test; GLMs run no Wald test at fit time."""
 
 
-def _glm_input_checks(drop_singletons: bool, tol: float, maxiter: int) -> None:
-    if not isinstance(drop_singletons, bool):
-        raise TypeError("drop_singletons must be logical.")
+def _glm_input_checks(tol: float, maxiter: int) -> None:
     if not isinstance(tol, (int, float)):
-        raise TypeError("tol must be numeric.")
-    if tol <= 0 or tol >= 1:
-        raise AssertionError("tol must be between 0 and 1.")
-    if not isinstance(maxiter, int):
-        raise TypeError("maxiter must be integer.")
+        raise TypeError(f"iwls_tol must be numeric; got {tol!r}.")
+    if not 0 < tol < 1:
+        raise ValueError(
+            f"iwls_tol must be greater than 0 and less than 1; got {tol!r}."
+        )
+    if isinstance(maxiter, bool) or not isinstance(maxiter, int):
+        raise TypeError(f"iwls_maxiter must be an integer; got {maxiter!r}.")
     if maxiter <= 0:
-        raise AssertionError("maxiter must be greater than 0.")
+        raise ValueError(f"iwls_maxiter must be greater than 0; got {maxiter!r}.")

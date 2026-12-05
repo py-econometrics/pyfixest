@@ -2,15 +2,13 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-import numpy as np
 import pandas as pd
 
-from pyfixest.did.did2s import DID2S, _did2s_estimate, _did2s_vcov
+from pyfixest.did.did2s import DID2S, _did2s_estimate
 from pyfixest.did.lpdid import LPDID
 from pyfixest.did.saturated_twfe import SaturatedEventStudy
 from pyfixest.did.twfe import TWFE
 from pyfixest.estimation.internals.literals import VcovTypeOptions
-from pyfixest.estimation.internals.model_state import VarianceCovariance, VcovSpec
 from pyfixest.estimation.models.feols_ import Feols
 
 
@@ -25,85 +23,89 @@ def event_study(
     estimator: str | None = "twfe",
     att: bool | None = True,
 ):
-    """
-    Estimate Event Study Model.
+    r"""
+    Estimate a difference-in-differences or event-study model.
 
-    This function allows for the estimation of treatment effects using different
-    estimators. It supports "twfe" for the two-way fixed effects estimator,
-    "did2s" for Gardner's two-step DID2S estimator, and "saturated" for a
-    saturated event-study specification with cohort-specific effects.
+    Supports three estimators: `"twfe"` for two-way fixed effects, `"did2s"`
+    for Gardner's (2022, [arXiv](https://arxiv.org/abs/2207.05943)) two-stage
+    estimator, and `"saturated"` for the cohort-interacted event study of Sun
+    and Abraham (2021,
+    [Journal of Econometrics](https://doi.org/10.1016/j.jeconom.2020.09.006)).
+
+    `"twfe"` and `"did2s"` fit a static model with a single `is_treated`
+    coefficient, whereas `"saturated"` fits one coefficient per cohort and
+    event time. For a dynamic DID2S event study, call
+    [pf.did2s()](/reference/did.estimation.did2s.qmd) directly.
 
     Parameters
     ----------
     data : DataFrame
-        The DataFrame containing all variables.
+        Panel `DataFrame` containing all variables.
     yname : str
-        The name of the dependent variable.
+        Name of the outcome variable.
     idname : str
-        The name of the id variable.
+        Name of the panel unit column.
     tname : str
-        Variable name for calendar period.
+        Name of the calendar period column.
     gname : str
-        Unit-specific time of initial treatment.
-    cluster: Optional[str]
-        The name of the cluster variable. If None, defaults to idname.
-        With ``estimator="did2s"``, inference is fixed at estimation time, and
-        post-estimation ``vcov()`` updates are rejected.
-    xfml : str
-        The formula for the covariates.
-    estimator : str
-        The estimator to use. Options are "did2s", "twfe", and "saturated".
+        Unit-specific first treated period on the same numeric scale as
+        `tname`, with `0` for never-treated units. Use consecutive integer
+        periods (such as calendar years) so that `tname - gname` equals event
+        time.
+    xfml : str, optional
+        Formula for additional regressors, e.g. `"X1 + X2"`. Defaults to
+        `None`. Used by every estimator.
+    cluster : str, optional
+        Name of the cluster variable. Defaults to `idname` when `None`. With
+        `estimator="did2s"`, inference is fixed at estimation time and
+        post-estimation `vcov()` updates are rejected.
+    estimator : str, optional
+        Estimator to use: `"twfe"` (default), `"did2s"`, or `"saturated"`.
     att : bool, optional
-        If True, estimates the average treatment effect on the treated (ATT).
-        If False, estimates the canonical event study design with all leads and
-        lags. Default is True.
+        Defaults to `True`. Currently has no effect: every estimator ignores
+        it, and `att=False` does not produce an event study with leads and
+        lags.
 
     Returns
     -------
-    object
-        A fitted model object of class [Feols](/reference/estimation.models.feols_.Feols.qmd).
-        With `estimator = "saturated"`, the fit additionally carries its
-        [EventStudyDesign](/reference/did.saturated_twfe.EventStudyDesign.qmd) as
-        `event_study_design` and provides the `aggregate()`, `iplot_aggregate()`,
-        `iplot()`, and `test_treatment_heterogeneity()` methods.
+    Feols
+        A fitted [Feols](/reference/estimation.models.feols_.Feols.qmd) model.
+        With `estimator="saturated"`, the fit also carries
+        [EventStudyDesign](/reference/did.saturated_twfe.EventStudyDesign.qmd)
+        as `fit.event_study_design` and exposes `aggregate()`,
+        `iplot_aggregate()`, `iplot()`, and `test_treatment_heterogeneity()`.
 
     Examples
     --------
     ```{python}
-    import pandas as pd
     import pyfixest as pf
 
-    url = "https://raw.githubusercontent.com/py-econometrics/pyfixest/master/pyfixest/did/data/df_het.csv"
-    df_het = pd.read_csv(url)
-
-    fit_twfe = pf.event_study(
-        df_het,
-        yname="dep_var",
-        idname="unit",
-        tname="year",
-        gname="g",
+    data = pf.get_motherhood_event_study_data(n_per_country=8, seed=2026)
+    fit = pf.event_study(
+        data, yname="log_earnings", idname="unit", tname="year", gname="g",
         estimator="twfe",
-        att=True,
     )
+    fit.tidy()
+    ```
 
-    fit_twfe.tidy()
+    For cohort-specific event-time curves, choose the saturated estimator:
 
-    # run saturated event study
-    fit_twfe_saturated = pf.event_study(
-        df_het,
-        yname="dep_var",
-        idname="unit",
-        tname="year",
-        gname="g",
+    ```{python}
+    fit_saturated = pf.event_study(
+        data, yname="log_earnings", idname="unit", tname="year", gname="g",
         estimator="saturated",
     )
-
-    fit_twfe_saturated.aggregate()
-    fit_twfe_saturated.iplot_aggregate()
+    fit_saturated.aggregate().head()
     ```
+
+    See Also
+    --------
+    [pf.did2s()](/reference/did.estimation.did2s.qmd) : Fit a dynamic or pooled two-stage DiD model directly.
+    [pf.panelview()](/reference/did.visualize.panelview.qmd) : Inspect treatment timing before fitting.
+    [Difference-in-differences tutorial](/tutorials/difference-in-differences.qmd) : Compare estimators and event-time plots.
     """
     if not isinstance(data, pd.DataFrame):
-        raise TypeError("data must be a pandas DataFrame.")
+        raise TypeError(f"data must be a pandas DataFrame; got {type(data).__name__}.")
     for name, value in (
         ("yname", yname),
         ("idname", idname),
@@ -111,17 +113,23 @@ def event_study(
         ("gname", gname),
     ):
         if not isinstance(value, str):
-            raise TypeError(f"{name} must be a string.")
+            raise TypeError(f"{name} must be a string; got {value!r}.")
     if not (isinstance(xfml, str) or xfml is None):
-        raise TypeError("xfml must be a string or None.")
+        raise TypeError(f"xfml must be a string or None; got {xfml!r}.")
     if not isinstance(estimator, str):
         raise TypeError(
-            "estimator must be a string: one of 'twfe', 'did2s', or 'saturated'."
+            "estimator must be a string, one of 'twfe', 'did2s', or 'saturated'; "
+            f"got {estimator!r}."
+        )
+    if estimator not in ("twfe", "did2s", "saturated"):
+        raise ValueError(
+            "estimator must be one of 'twfe', 'did2s', or 'saturated'; "
+            f"got {estimator!r}."
         )
     if not isinstance(att, bool):
-        raise TypeError("att must be a boolean.")
+        raise TypeError(f"att must be a boolean; got {att!r}.")
     if not (isinstance(cluster, str) or cluster is None):
-        raise TypeError("cluster must be a string or None.")
+        raise TypeError(f"cluster must be a string or None; got {cluster!r}.")
 
     cluster = idname if cluster is None else cluster
 
@@ -137,11 +145,7 @@ def event_study(
             cluster=cluster,
         )
 
-        fit, did2s._first_u, did2s._second_u = did2s.estimate()
-        vcov, _G = did2s.vcov()
-        fit.variance_covariance = _did2s_covariance(
-            fit=fit, vcov=vcov, G=_G, cluster=cluster
-        )
+        fit = did2s.estimate()
         _mark_as_did2s(fit)
 
     elif estimator == "twfe":
@@ -157,7 +161,7 @@ def event_study(
         )
         fit = twfe.estimate()
 
-        vcov = fit.vcov(vcov={"CRV1": cluster})
+        fit.vcov(vcov={"CRV1": cluster})
         fit.model = replace(fit.model, method="twfe")
         # ritest(), update(), and SAVI have not supported event-study fits.
         fit.capabilities = replace(
@@ -179,7 +183,7 @@ def event_study(
             cluster=cluster,
         )
         fit = saturated.estimate()
-        vcov = fit.vcov(vcov={"CRV1": cluster})
+        fit.vcov(vcov={"CRV1": cluster})
 
         fit.model = replace(fit.model, method="saturated")
         # ritest(), update(), and SAVI have not supported event-study fits.
@@ -197,10 +201,6 @@ def event_study(
         fit.aggregate = saturated.aggregate.__get__(fit, type(fit))  # type: ignore
         fit.iplot_aggregate = saturated.iplot_aggregate.__get__(fit, type(fit))  # type: ignore
 
-    else:
-        raise NotImplementedError("Estimator not supported")
-
-    # update inference with vcov matrix
     fit.get_inference()
 
     return fit
@@ -215,123 +215,85 @@ def did2s(
     cluster: str,
     weights: str | None = None,
 ):
-    """
-    Estimate a Difference-in-Differences model using Gardner's two-step DID2S estimator.
+    r"""
+    Estimate a difference-in-differences model with Gardner's two-stage DID2S estimator.
+
+    Implements Gardner (2022, [arXiv](https://arxiv.org/abs/2207.05943)): the
+    first stage estimates fixed effects (and any first-stage regressors) on
+    untreated observations, and the second stage regresses the outcome minus
+    those first-stage fitted values on the treatment terms.
 
     Parameters
     ----------
     data : pd.DataFrame
-        The DataFrame containing all variables.
+        Panel `DataFrame` containing all variables.
     yname : str
-        The name of the dependent variable.
+        Name of the outcome variable.
     first_stage : str
-        The formula for the first stage, starting with '~'.
+        First-stage formula starting with `~`, e.g. `"~ 0 | unit + year"`. Must
+        include fixed effects and must not include varying slopes such as
+        `unit[year]`.
     second_stage : str
-        The formula for the second stage, starting with '~'.
+        Second-stage formula starting with `~`. Must not contain fixed effects
+        and must not suppress the intercept (`0` or `-1`).
     treatment : str
-        The name of the treatment variable.
+        Name of the treatment column, coded as boolean or 0/1 numeric with
+        untreated observations `False` or `0`. The first stage is fitted on
+        untreated observations.
     cluster : str
-        The name of the cluster variable.
-        Inference is fixed at estimation time, and
-        post-estimation ``vcov()`` updates are rejected.
+        Name of the cluster variable. Inference is fixed at estimation time,
+        and post-estimation `vcov()` updates are rejected.
+    weights : str, optional
+        Name of the column in `data` holding analytic observation weights, used
+        in both stages. Defaults to `None` (equal weights).
 
     Returns
     -------
-    object
-        A fitted model object of class [Feols](/reference/estimation.models.feols_.Feols.qmd).
+    Feols
+        A fitted [Feols](/reference/estimation.models.feols_.Feols.qmd) model.
 
     Examples
     --------
     ```{python}
-    import pandas as pd
-    import numpy as np
     import pyfixest as pf
 
-    url = "https://raw.githubusercontent.com/py-econometrics/pyfixest/master/pyfixest/did/data/df_het.csv"
-    df_het = pd.read_csv(url)
-    df_het.head()
-    ```
-
-    In a first step, we estimate a classical event study model:
-
-    ```{python}
-    # estimate the model
+    data = pf.get_motherhood_event_study_data(n_per_country=8, seed=2026)
     fit = pf.did2s(
-        df_het,
-        yname="dep_var",
+        data, yname="log_earnings",
         first_stage="~ 0 | unit + year",
-        second_stage="~i(rel_year, ref=-1.0)",
-        treatment="treat",
-        cluster="state",
-    )
-
-    fit.tidy().head()
-    ```
-
-    We can also inspect the model visually:
-
-    ```{python}
-    fit.iplot(figsize= [1200, 400], coord_flip=False).show()
-    ```
-
-    To estimate a pooled effect, we need to slightly update the second stage formula:
-
-    ```{python}
-    fit = pf.did2s(
-        df_het,
-        yname="dep_var",
-        first_stage="~ 0 | unit + year",
-        second_stage="~i(treat)",
-        treatment="treat",
-        cluster="state"
+        second_stage="~ i(rel_year, ref=-1)",
+        treatment="treat", cluster="country",
     )
     fit.tidy().head()
     ```
+
+    Plot the dynamic effects, or replace the second stage for a pooled effect:
+
+    ```{python}
+    pf.iplot(fit, coord_flip=False, plot_backend="matplotlib")
+    pooled = pf.did2s(
+        data, yname="log_earnings", first_stage="~ 0 | unit + year",
+        second_stage="~ treat", treatment="treat", cluster="country",
+    )
+    pooled.tidy()
+    ```
+
+    See Also
+    --------
+    [pf.event_study()](/reference/did.estimation.event_study.qmd) : Fit a static or saturated event-study model.
+    [pf.panelview()](/reference/did.visualize.panelview.qmd) : Inspect treatment timing before fitting.
+    [Difference-in-differences tutorial](/tutorials/difference-in-differences.qmd) : Compare estimators and event-time plots.
     """
-    first_stage = first_stage.replace(" ", "")
-    second_stage = second_stage.replace(" ", "")
-    if not first_stage.startswith("~"):
-        raise ValueError(f"first_stage must start with '~', got '{first_stage}'.")
-    if not second_stage.startswith("~"):
-        raise ValueError(f"second_stage must start with '~', got '{second_stage}'.")
-
-    # assert that there is no 0, -1 or - 1 in the second stage formula
-    if "0" in second_stage.split("+") or "-1" in second_stage.split("+"):
-        raise ValueError(
-            """
-            The second stage formula should not contain '+0' or '-1'. Note that
-            the intercept is dropped automatically due to the presence of fixed
-            effects in the first stage.
-            """
-        )
-
-    data = data.copy()
-
-    fit, first_u, second_u = _did2s_estimate(
-        data=data,
+    fit = _did2s_estimate(
+        data=data.copy(),
         yname=yname,
         _first_stage=first_stage,
         _second_stage=second_stage,
         treatment=treatment,
-        weights=weights,
-    )
-
-    vcov, _G = _did2s_vcov(
-        data=data,
-        yname=yname,
-        first_stage=first_stage,
-        second_stage=second_stage,
-        treatment=treatment,
-        first_u=first_u,
-        second_u=second_u,
         cluster=cluster,
         weights=weights,
     )
-
-    fit.variance_covariance = _did2s_covariance(
-        fit=fit, vcov=vcov, G=_G, cluster=cluster
-    )
-    fit.get_inference()  # update inference with correct vcov matrix
+    fit.get_inference()
     _mark_as_did2s(fit)
 
     return fit
@@ -349,35 +311,12 @@ def _mark_as_did2s(fit: Feols) -> None:
         cluster_causal_variance=False,
         decomposition=False,
         prediction=False,
+        prediction_inference=False,
         fixed_effect_recovery=False,
         randomization_inference=False,
         sherman_morrison_update=False,
         crv3_inference=False,
         anytime_valid_inference=False,
-    )
-
-
-def _did2s_covariance(
-    *, fit: Feols, vcov: np.ndarray, G: int, cluster: str
-) -> VarianceCovariance:
-    """Wrap the GMM cluster covariance of did2s in the fitted-model contract.
-
-    The second-stage fit was estimated with ``vcov="iid"``; its degrees of
-    freedom and adjustment factor are kept. The spec records the cluster
-    variable, so `wald_test`, `wildboottest`, and `ccv` treat the fit as
-    clustered.
-    """
-    inner = fit.variance_covariance
-    return VarianceCovariance(
-        vcov=vcov,
-        meat=None,
-        ssc=np.ones(1),
-        df_k=inner.df_k,
-        df_t=inner.df_t,
-        spec=VcovSpec(
-            vcov_type="CRV", vcov_type_detail="CRV1 (GMM)", clustervar=(cluster,)
-        ),
-        G=(int(G),),
     )
 
 
@@ -394,87 +333,84 @@ def lpdid(
     att: bool = True,
     xfml=None,
 ) -> LPDID:
-    """
-    Local projections approach to estimation.
+    r"""
+    Estimate a difference-in-differences or event-study model via local projections.
 
-    Estimate a Difference-in-Differences / Event Study Model via the Local
-    Projections Approach.
+    Implements the local projections approach of Dube, Girardi, Jordà, and
+    Taylor (2023, [NBER Working Paper 31184](https://www.nber.org/papers/w31184)).
 
     Parameters
     ----------
     data : DataFrame
-        The DataFrame containing all variables.
+        Panel `DataFrame` containing all variables.
     yname : str
-        The name of the dependent variable.
+        Name of the outcome variable.
     idname : str
-        The name of the id variable.
+        Name of the panel unit column.
     tname : str
-        Variable name for calendar period.
+        Name of the calendar period column.
     gname : str
-        Unit-specific time of initial treatment.
+        Unit-specific first treated period.
     vcov : str, dict, optional
-        The type of inference to employ. Defaults to {"CRV1": idname}.
-        Options include "iid", "hetero", or a dictionary like {"CRV1": idname}.
+        Variance estimator to use. Defaults to `{"CRV1": idname}`. Options
+        include `"iid"`, `"hetero"`, or a cluster dict such as
+        `{"CRV1": idname}`.
     pre_window : int, optional
-        The number of periods before the treatment to include in the estimation.
-        Default is the minimum relative year in the data.
+        Earliest event time to estimate, as a negative integer (for example,
+        `pre_window=-20` estimates event times `-20` through `-2`, with `-1`
+        as the reference). Must match an observed event time. Defaults to the
+        minimum event time in the data. Unused when `att=True` (still validated
+        against observed event times).
     post_window : int, optional
-        The number of periods after the treatment to include in the estimation.
-        Default is the maximum relative year in the data.
+        Latest event time to estimate, as a non-negative integer (for example,
+        `post_window=20` estimates event times `0` through `20`, or the pooled
+        ATT over those horizons when `att=True`). Must match an observed event
+        time. Defaults to the maximum event time in the data.
     never_treated : int, optional
-        Value in gname indicating units never treated. Default is 0.
+        Value in `gname` marking never-treated units. Defaults to `0`.
     att : bool, optional
-        If True, estimates the pooled average treatment effect on the treated (ATT).
-        Default is True.
+        If `True` (default), estimate a single pooled ATT over event times `0`
+        through `post_window`. If `False`, estimate one coefficient per event
+        time from `pre_window` through `post_window`.
     xfml : str, optional
-        Formula for the covariates. Not yet supported.
+        Formula for additional regressors, e.g. `"X1 + X2"`, added to every
+        local projection model. Defaults to `None`.
 
     Returns
     -------
-    DataFrame
-        A DataFrame with the estimated coefficients.
+    LPDID
+        A fitted [LPDID](/reference/did.lpdid.LPDID.qmd) model. Call `tidy()`
+        for the coefficient table and `iplot()` to plot the estimates.
 
     Examples
     --------
     ```{python}
-    import pandas as pd
     import pyfixest as pf
 
-    url = "https://raw.githubusercontent.com/py-econometrics/pyfixest/master/pyfixest/did/data/df_het.csv"
-    df_het = pd.read_csv(url)
-
+    data = pf.get_motherhood_event_study_data(n_per_country=8, seed=2026)
     fit = pf.lpdid(
-        df_het,
-        yname="dep_var",
-        idname="unit",
-        tname="year",
-        gname="g",
-        vcov={"CRV1": "state"},
-        pre_window=-20,
-        post_window=20,
-        att=False
-    )
-
-    fit.tidy().head()
-    fit.iplot(figsize= [1200, 400], coord_flip=False).show()
-    ```
-
-    To get the ATT, set `att=True`:
-
-    ```{python}
-    fit = pf.lpdid(
-        df_het,
-        yname="dep_var",
-        idname="unit",
-        tname="year",
-        gname="g",
-        vcov={"CRV1": "state"},
-        pre_window=-20,
-        post_window=20,
-        att=True
+        data, yname="log_earnings", idname="unit", tname="year", gname="g",
+        vcov={"CRV1": "country"}, pre_window=-3, post_window=3, att=False,
     )
     fit.tidy()
+    fit.iplot(plot_backend="matplotlib", coord_flip=False)
     ```
+
+    For a pooled effect over event times 0 through 3:
+
+    ```{python}
+    pooled = pf.lpdid(
+        data, yname="log_earnings", idname="unit", tname="year", gname="g",
+        vcov={"CRV1": "country"}, post_window=3, att=True,
+    )
+    pooled.tidy()
+    ```
+
+    See Also
+    --------
+    [pf.event_study()](/reference/did.estimation.event_study.qmd) : Fit a static or saturated event-study model.
+    [pf.panelview()](/reference/did.visualize.panelview.qmd) : Inspect treatment timing before fitting.
+    [Difference-in-differences tutorial](/tutorials/difference-in-differences.qmd) : Compare estimators and event-time plots.
     """
     FIT = LPDID(
         data=data,
@@ -482,7 +418,7 @@ def lpdid(
         idname=idname,
         tname=tname,
         gname=gname,
-        cluster="",  # just something to pass DID input checks
+        cluster="",
         vcov=vcov,
         pre_window=pre_window,
         post_window=post_window,

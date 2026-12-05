@@ -64,7 +64,7 @@ def lifecycle_data() -> pd.DataFrame:
             "x2": second_covariate,
             "endog": endogenous,
             "z": instrument,
-            "fe": fixed_effect,
+            "fe": pd.Series(fixed_effect, dtype="string"),
             "weight": np.tile([1, 2, 4, 3, 1, 2], 4),
         }
     )
@@ -231,14 +231,12 @@ def test_glm_separation_replaces_formula_data_with_filtered_state() -> None:
     data = pd.DataFrame(
         {
             "y": [0, 0, 0, 1, 2, 3],
-            "fe": ["a", "a", "b", "b", "b", "c"],
+            "fe": pd.Series(["a", "a", "b", "b", "b", "c"], dtype="string"),
             "x": [-1.0, 0.5, 0.25, 1.0, -0.5, 1.5],
         }
     )
 
-    with pytest.warns(
-        UserWarning, match="2 observations removed because of separation"
-    ):
+    with pytest.warns(UserWarning, match="Dropped 2 rows because of separation"):
         fit = pf.fepois(
             "y ~ x | fe",
             data=data,
@@ -260,6 +258,31 @@ def test_glm_separation_replaces_formula_data_with_filtered_state() -> None:
     assert fit.sample_info.n_rows == model_matrix.n_rows
     assert fit.sample_info.dropped_row_index == model_matrix.dropped_row_index
     assert fit.sample_info.dropped_by_stage == model_matrix.dropped_by_stage
+
+
+def test_zero_weight_rows_are_dropped_and_counted() -> None:
+    """Zero-weight rows are dropped before singletons and counted separately."""
+    data = pf.get_data().dropna()
+    data.loc[data.index[:5], "weights"] = 0.0
+    data.loc[data.index[5], "Y"] = np.nan
+
+    with pytest.warns(UserWarning, match="Dropped 5 rows with zero weight"):
+        fit = pf.feols("Y ~ X1 | f1", data=data, weights="weights")
+    expected = pf.feols(
+        "Y ~ X1 | f1", data=data[data["weights"] != 0], weights="weights"
+    )
+
+    assert fit.sample_info.dropped_by_stage == DroppedRowCounts(
+        missing=1, zero_weight=5
+    )
+    assert fit.sample_info.dropped_row_index == frozenset(range(6))
+    assert fit.sample_info.n_rows == expected.sample_info.n_rows
+    pd.testing.assert_series_equal(fit.coef(), expected.coef())
+    pd.testing.assert_series_equal(fit.se(), expected.se())
+
+    data.loc[data.index[6], "weights"] = -1.0
+    with pytest.raises(ValueError, match="must have only non-negative values"):
+        pf.feols("Y ~ X1 | f1", data=data, weights="weights")
 
 
 @pytest.mark.parametrize("stage", ["missing", "separation"])
@@ -377,11 +400,13 @@ def test_gaussian_glm_performance_uses_explicit_response_domains(
     if observation_weights is None:
         ssu = np.sum(residuals**2)
         ssy = np.sum((response - np.mean(response)) ** 2)
+        sum_weights = fit.sample_info.n_obs
     else:
         ssu = np.sum(observation_weights * residuals**2)
         center = np.average(response, weights=observation_weights)
         ssy = np.sum(observation_weights * (response - center) ** 2)
-    np.testing.assert_allclose(fitstat.rmse, np.sqrt(ssu / fit.sample_info.n_obs))
+        sum_weights = np.sum(observation_weights)
+    np.testing.assert_allclose(fitstat.rmse, np.sqrt(ssu / sum_weights))
     np.testing.assert_allclose(fitstat.r2, 1 - ssu / ssy)
     if fit.model.has_fixef:
         assert observation_weights is not None
@@ -424,7 +449,6 @@ def test_undefined_fit_statistics_are_nan(
 ) -> None:
     fit = estimator(formula, lifecycle_data, **kwargs)
     assert all(np.isnan(value) for value in astuple(fit.fitstat))
-    assert not hasattr(fit, "get_performance")
 
 
 @pytest.mark.parametrize("copy_data", [False, True])
@@ -502,7 +526,8 @@ def test_published_components_preserve_inputs(
         "_w_final",
         "_y_final",
     )
-    assert not any(hasattr(fit, name) for name in removed)
+    # Compatibility accessors do not duplicate the retained instance state.
+    assert not set(removed) & set(vars(fit))
     if estimator is pf.quantreg:
         # Quantile inference follows R quantreg and never reads a sandwich.
         assert not hasattr(fit, "sandwich")
@@ -834,8 +859,48 @@ def test_get_inference_before_vcov_raises_empty_vcov(lifecycle_data):
     """A fixed-effects-only fit skips vcov() and carries no covariance."""
     fit = pf.feols("y ~ 1 | fe", lifecycle_data)
     assert not hasattr(fit, "variance_covariance")
-    with pytest.raises(EmptyVcovError):
+    with pytest.raises(EmptyVcovError, match="estimated no coefficients"):
         fit.get_inference()
+
+
+@pytest.mark.parametrize("estimator", [pf.feols, pf.fepois])
+@pytest.mark.parametrize("vcov", ["iid", "hetero", {"CRV1": "fe"}])
+def test_vcov_on_fixed_effects_only_fit_is_a_no_op(lifecycle_data, estimator, vcov):
+    """Post-estimation vcov() skips a fixed-effects-only fit, as estimation does."""
+    data = lifecycle_data.assign(y=lambda d: d["y"].abs())
+    fit = estimator("y ~ 1 | fe", data)
+
+    assert fit.vcov(vcov) is fit
+    assert not hasattr(fit, "variance_covariance")
+    # Multiple estimation updates its fixed-effects-only member without failing.
+    multi = estimator("y ~ csw0(x) | fe", data).vcov(vcov)
+    assert not hasattr(multi.fetch_model(0, print_fml=False), "variance_covariance")
+    assert hasattr(multi.fetch_model(1, print_fml=False), "variance_covariance")
+
+
+@pytest.mark.parametrize(
+    "vcov, vcov_kwargs",
+    [
+        ({"CRV1": "absent"}, None),
+        ("NW", {"time_id": "absent", "lag": 1}),
+    ],
+)
+def test_vcov_on_fixed_effects_only_fit_rejects_absent_columns(
+    lifecycle_data, vcov, vcov_kwargs
+):
+    """The no-op still rejects columns that estimation would reject."""
+    fit = pf.feols("y ~ 1 | fe", lifecycle_data)
+    with pytest.raises(
+        ValueError,
+        match=r"vcov\(\) columns \['absent'\] are absent from the model's estimation",
+    ):
+        fit.vcov(vcov, vcov_kwargs=vcov_kwargs)
+
+
+def test_vcov_on_lean_fixed_effects_only_fit_stays_a_no_op(lifecycle_data):
+    """Without a retained estimation sample there are no columns to check."""
+    fit = pf.feols("y ~ 1 | fe", lifecycle_data, lean=True)
+    assert fit.vcov({"CRV1": "fe"}) is fit
 
 
 def test_quantreg_rejects_multiway_clustering(lifecycle_data):

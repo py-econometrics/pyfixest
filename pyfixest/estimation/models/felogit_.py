@@ -1,45 +1,20 @@
 from __future__ import annotations
 
-from dataclasses import replace
-from typing import Any
+from typing import ClassVar
 
-import pandas as pd
-
-from pyfixest.core.demean import Preconditioner
-from pyfixest.estimation.formula.parse import Formula as FixestFormula
-from pyfixest.estimation.internals.demean_ import DemeanedData
-from pyfixest.estimation.internals.families import LOGIT
-from pyfixest.estimation.internals.model_state import (
-    GlmEstimationOptions,
-    ModelDescription,
-    SampleSplit,
-)
+from pyfixest.estimation.internals.families import LOGIT, GlmFamily
 from pyfixest.estimation.models.feglm_ import Feglm
 
 
 class Felogit(Feglm):
-    "Class for the estimation of a fixed-effects logit model."
+    """Fitted logit GLM returned by `pf.feglm(..., family="logit")`.
 
-    def __init__(
-        self,
-        FixestFormula: FixestFormula,
-        data: pd.DataFrame,
-        *,
-        options: GlmEstimationOptions,
-        lookup_demeaned_data: dict[frozenset[int], DemeanedData],
-        lookup_preconditioner: dict[frozenset[int], Preconditioner] | None = None,
-        sample_split: SampleSplit | None = None,
-    ):
-        super().__init__(
-            FixestFormula=FixestFormula,
-            data=data,
-            options=options,
-            lookup_demeaned_data=lookup_demeaned_data,
-            lookup_preconditioner=lookup_preconditioner,
-            sample_split=sample_split,
-            family=LOGIT,
-        )
+    Inherits its methods and attributes from `Feglm`.
 
-    def _describe_model(self, **kwargs: Any) -> ModelDescription:
-        """Name the logit estimation function."""
-        return replace(super()._describe_model(**kwargs), method="feglm-logit")
+    See Also
+    --------
+    [pf.feglm()](/reference/estimation.api.feglm.feglm.qmd),
+    [Feglm](/reference/estimation.models.feglm_.Feglm.qmd).
+    """
+
+    _family: ClassVar[GlmFamily] = LOGIT

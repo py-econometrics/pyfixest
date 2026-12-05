@@ -1,14 +1,17 @@
 ---
 title: "Tutorials"
-subtitle: "Guides on PyFixest - mostly using examples from economics and tech (as this is what we know well). Please suggest other interesting applications of fixed effects / PyFixest from other areas of applied statistics!"
+description: "Tutorials on PyFixest, mostly using examples from economics and tech."
+subtitle: "Tutorials on PyFixest - mostly using examples from economics and tech (as this is what we know well). Please suggest other interesting applications of fixed effects / PyFixest from other areas of applied statistics!"
 listing:
   type: grid
   contents:
     - ols-fixed-effects.qmd
     - formula-syntax.qmd
-    - standard-errors.qmd
+    # Excluded from the site in _quarto.yml until the draft is finished.
+    # - standard-errors.qmd
     - instrumental-variables.qmd
-    - poisson-glm.qmd
+    # Held back from the site in _quarto.yml for now.
+    # - poisson-glm.qmd
     - difference-in-differences.qmd
     - quantile-regression.qmd
     - regression-tables.qmd
@@ -25,5 +28,5 @@ All tutorials are self-contained. If you're new to `PyFixest` and fixed effects 
 
 ::: {.callout-tip}
 ## Suggested reading order
-OLS with Fixed Effects &rarr; Formula Syntax &rarr; Standard Errors &rarr; Instrumental Variables &rarr; Poisson & GLMs &rarr; Multiple Estimation &rarr; Regression Tables
+OLS with Fixed Effects &rarr; Formula Syntax &rarr; Instrumental Variables &rarr; Difference-in-Differences Estimation &rarr; Quantile Regression &rarr; Regression Tables
 :::

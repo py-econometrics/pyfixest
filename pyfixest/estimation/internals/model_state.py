@@ -1,3 +1,12 @@
+"""Typed state of a fitted model; see ADR 0001.
+
+Frozen dataclasses prevent field rebinding, not mutation of contained NumPy
+arrays. Mark shared arrays read-only where ownership requires it, and copy only
+at ownership boundaries. A published field keeps its type and domain for the
+fit's lifetime: solver scratch never replaces demeaned data, and observation
+weights stay unchanged after preparation, with working weights held separately.
+"""
+
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -27,18 +36,22 @@ if TYPE_CHECKING:
 _VCOV_STRINGS: tuple[str, ...] = get_args(VcovTypeOptions)
 _VCOV_CLUSTER_KEYS = ("CRV1", "CRV3")
 _VCOV_KWARGS_KEYS = ("lag", "time_id", "panel_id")
+_HAC_KWARGS_HINT = {
+    "NW": (
+        "Pass it as vcov_kwargs={'time_id': 'year', 'lag': 2}, adding "
+        "'panel_id' for panel data; 'lag' is required without 'panel_id'."
+    ),
+    "DK": "Pass vcov_kwargs={'time_id': 'year', 'panel_id': 'unit'}, optionally with 'lag'.",
+}
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class EstimationOptions:
     """Estimation options a fitted model was built with.
 
-    Every model class publishes one value in its constructor as
-    ``fit.options``, so the options a result was produced with can be read
-    back from the result itself. GLM and quantile fits publish the
-    estimator-specific extensions below. The value survives
-    ``store_data=False`` and ``lean=True``, which it describes through
-    `retention`.
+    Stored as `fit.options` on every fitted model (GLM and quantile fits use
+    the estimator-specific subclasses below). Survives `store_data=False` and
+    `lean=True`, which it records via `retention`.
 
     Parameters
     ----------
@@ -53,10 +66,13 @@ class EstimationOptions:
     weights : str or None
         Name of the observation-weight column, or ``None`` for an unweighted
         fit.
-    weights_type : {"aweights", "fweights"} or None
-        Interpretation of `weights`: analytic or frequency weights.
+    weights_type : str or None
+        Configured weight interpretation: ``"aweights"`` (analytic) or
+        ``"fweights"`` (frequency). An unweighted fit can still retain
+        ``"aweights"`` here; check ``weights`` or ``has_weights`` to determine
+        whether observation weights were supplied.
     offset : str or None
-        Name of the offset column of a GLM fit, or ``None``.
+        Offset column name or expression for a GLM fit, or ``None``.
     collin_tol : float
         Tolerance of the rank check that drops collinear columns.
     solver : str
@@ -66,13 +82,13 @@ class EstimationOptions:
     store_data : bool
         Whether the estimation data and formula state were retained.
     copy_data : bool
-        Whether the estimation data was copied before the fit, the documented
-        exception to never mutating user input.
+        Whether input data was copied before fitting. ``False`` allows
+        estimation to modify the caller's data.
     lean : bool
         Whether the large fit products were dropped after estimation.
     context : Mapping[str, Any]
-        Variables made available to formulaic when materializing the model
-        matrix, as captured by `capture_context`.
+        Variables available to Formulaic when materializing the model
+        matrix, resolved from the public ``context`` argument.
 
     Examples
     --------
@@ -105,7 +121,7 @@ class EstimationOptions:
 
     @property
     def fixef_tol(self) -> float:
-        """Stopping tolerance of the demeaning algorithm.
+        """Stopping tolerance of the demeaner.
 
         LSMR takes two tolerances; the backends that expose only one collapse
         them to their maximum, as `LsmrDemeaner` documents.
@@ -117,23 +133,24 @@ class EstimationOptions:
 
     @property
     def retention(self) -> RetentionPolicy:
-        """Storage policy the fitted model was cleaned up under."""
+        """Retention policy applied when cleaning up the fitted model."""
         return RetentionPolicy(store_data=self.store_data, lean=self.lean)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class GlmEstimationOptions(EstimationOptions):
-    """Estimation options of a GLM fit, including the IRLS options.
+    """Estimation options of a GLM fit, including IWLS controls.
 
-    Published as ``fit.options`` by `feglm()` and `fepois()` fits. The family
-    itself is not an option and is not carried here.
+    Stored as `fit.options` on `feglm()` and `fepois()` fits, inheriting all
+    fields from `EstimationOptions`. The GLM family itself is carried on the
+    model class rather than here.
 
     Parameters
     ----------
     maxiter : int
-        Maximum number of IRLS iterations.
+        Maximum number of IWLS iterations.
     tol : float
-        Convergence tolerance of the IRLS iteration.
+        Convergence tolerance of the IWLS iteration.
     separation_check : list[str] or None
         Separation-detection methods run before estimation, or ``None`` when
         the check was skipped.
@@ -148,6 +165,10 @@ class GlmEstimationOptions(EstimationOptions):
     fit = pf.fepois("Y ~ X1 | f1", pf.get_data(model="Fepois"))
     fit.options.maxiter, fit.options.tol
     ```
+
+    See Also
+    --------
+    [EstimationOptions](/reference/estimation.state.EstimationOptions.qmd).
     """
 
     maxiter: int
@@ -160,14 +181,15 @@ class GlmEstimationOptions(EstimationOptions):
 class QuantregEstimationOptions(EstimationOptions):
     """Estimation options of a quantile-regression fit.
 
-    Published as ``fit.options`` by `quantreg()` fits.
+    Stored as `fit.options` on `quantreg()` fits, inheriting all fields from
+    `EstimationOptions`.
 
     Parameters
     ----------
     quantile : float
         The quantile of the conditional distribution that was fitted.
-    method : {"fn", "pfn"}
-        Frisch-Newton interior point solver, with or without preprocessing.
+    method : str
+        ``"fn"`` for Frisch-Newton, or ``"pfn"`` for its preprocessed variant.
     quantile_tol : float
         Convergence tolerance of the interior point solver.
     quantile_maxiter : int or None
@@ -184,6 +206,10 @@ class QuantregEstimationOptions(EstimationOptions):
     fit = pf.quantreg("Y ~ X1", pf.get_data(), quantile=0.25)
     fit.options.quantile, fit.options.method
     ```
+
+    See Also
+    --------
+    [EstimationOptions](/reference/estimation.state.EstimationOptions.qmd).
     """
 
     quantile: float
@@ -196,6 +222,8 @@ class QuantregEstimationOptions(EstimationOptions):
 @dataclass(frozen=True)
 class SampleSplit:
     """The sample one model of a `split` or `fsplit` estimation is fitted on.
+
+    Access as ``fit.model.sample_split``. The value is ``None`` on an unsplit fit.
 
     Parameters
     ----------
@@ -216,18 +244,15 @@ class SampleSplit:
 class ModelDescription:
     """What a fitted model estimates: its formula, estimator, and design names.
 
-    Every fitted model publishes one value as ``fit.model``. The formula-time
-    fields are known when the model object is built. The matrix-time fields
-    (`depvar`, `fixed_effects`, `interacted_covariates`, and `model_spec`) are
-    only known once the model matrix exists, and are empty (``""``, ``()``,
-    and ``None``) until the description is republished with them. The value
-    survives ``store_data=False`` and ``lean=True``.
+    Stored as `fit.model` on every fitted model. The formula-time fields are
+    known when estimation starts; matrix-time fields (`depvar`,
+    `fixed_effects`, `interacted_covariates`, and `model_spec`) are populated
+    once the model matrix is built. Survives `store_data=False` and
+    `lean=True`.
 
     Parameters
     ----------
-    formula : str
-        The formula the model was fitted from.
-    fixest_formula : Formula
+    parsed_formula : Formula
         The parsed formula, with its stages, fixed effects, and instruments.
     method : str
         Name of the estimator: the estimation function that fitted the model
@@ -271,8 +296,7 @@ class ModelDescription:
     ```
     """
 
-    formula: str
-    fixest_formula: Formula
+    parsed_formula: Formula
     method: str
     is_iv: bool
     model_name: str
@@ -282,6 +306,11 @@ class ModelDescription:
     fixed_effects: tuple[str, ...] = ()
     interacted_covariates: tuple[str, ...] = ()
     model_spec: _ModelSpecMapping | None = field(default=None, repr=False)
+
+    @property
+    def formula(self) -> str:
+        """The expanded formula, preserving quoting, expressions, and intercepts."""
+        return self.parsed_formula.render()
 
     @property
     def has_fixef(self) -> bool:
@@ -301,6 +330,8 @@ class ModelDescription:
 class ObservationWeights:
     """Canonical observation weights retained by a fitted model.
 
+    Access as ``fit.observation_weights``.
+
     ``values`` are always user-scale weights; ``None`` means no weights.
     Observation counts, including the frequency-weight sum, live in
     ``EstimationSample``.
@@ -309,8 +340,9 @@ class ObservationWeights:
     ----------
     values : NDArray[np.float64] or None
         Flat, user-scale observation weights. ``None`` for an unweighted fit.
-    weights_type : {"aweights", "fweights"} or None
-        Weight type. ``None`` for an unweighted fit.
+    weights_type : str or None
+        ``"aweights"`` (analytic), ``"fweights"`` (frequency), or ``None``
+        for an unweighted fit.
 
     Examples
     --------
@@ -357,6 +389,8 @@ class ObservationWeights:
 class DroppedRowCounts:
     """Counts of rows removed at each sample-filtering stage.
 
+    Access as ``fit.sample_info.dropped_by_stage``.
+
     Counts are mutually exclusive and stages run in field order, matching
     ``DropStageOptions``. Sample splitting is not a filtering stage.
 
@@ -366,6 +400,8 @@ class DroppedRowCounts:
         Rows with a missing value in any formula variable.
     infinite : int
         Rows with an infinite value in a materialized column.
+    zero_weight : int
+        Rows with an observation weight of zero.
     singleton : int
         Rows removed as singleton fixed-effect levels (``fixef_rm="singleton"``).
     separation : int
@@ -383,18 +419,27 @@ class DroppedRowCounts:
 
     missing: int = 0
     infinite: int = 0
+    zero_weight: int = 0
     singleton: int = 0
     separation: int = 0
 
     @property
     def total(self) -> int:
         """Number of dropped rows over all stages."""
-        return self.missing + self.infinite + self.singleton + self.separation
+        return (
+            self.missing
+            + self.infinite
+            + self.zero_weight
+            + self.singleton
+            + self.separation
+        )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class EstimationSample:
     """Summary of the sample used to fit a model.
+
+    Access as ``fit.sample_info``.
 
     ``dropped_row_index`` holds zero-based row positions within the estimator
     input after sample splitting.
@@ -437,12 +482,20 @@ class EstimationSample:
 class FixedEffectCounts:
     """Level counts of the absorbed fixed effects in the estimation sample.
 
+    Access as ``fit.fixef_counts``.
+
     Parameters
     ----------
     n_levels_by_fe : tuple[int, ...]
         Number of levels of each fixed effect after sample filtering, in the
         order of `ModelDescription.fixed_effects`. A fixed effect left with a
         single level, e.g. by the GLM separation check, still counts.
+    has_intercept_by_fe : tuple[bool, ...]
+        Whether each fixed effect has level-specific intercepts. Slope-only
+        effects such as `f1[[z]]` have none.
+    n_slopes_by_fe : tuple[int, ...]
+        Number of varying-slope variables of each fixed effect; `f1[z1, z2]`
+        has two.
 
     Examples
     --------
@@ -456,26 +509,59 @@ class FixedEffectCounts:
     """
 
     n_levels_by_fe: tuple[int, ...] = ()
+    has_intercept_by_fe: tuple[bool, ...] = ()
+    n_slopes_by_fe: tuple[int, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not (
+            len(self.n_levels_by_fe)
+            == len(self.has_intercept_by_fe)
+            == len(self.n_slopes_by_fe)
+        ):
+            raise ValueError("Fixed-effect counts must describe every fixed effect.")
 
     @property
     def n_fixef(self) -> int:
-        """Number of fixed effects; ``Y ~ X | f1 + f2`` has two."""
-        return len(self.n_levels_by_fe)
+        """Number of fixed effects with intercepts; ``Y ~ X | f1 + f2[[z]]`` has one."""
+        return sum(self.has_intercept_by_fe)
 
     @property
     def n_levels(self) -> int:
-        """Levels summed over all fixed effects, ``sum(n_levels_by_fe)``."""
-        return sum(self.n_levels_by_fe)
+        """Levels summed over the fixed effects with intercepts."""
+        return sum(
+            n_levels
+            for n_levels, has_intercept in zip(
+                self.n_levels_by_fe, self.has_intercept_by_fe, strict=True
+            )
+            if has_intercept
+        )
+
+    @property
+    def n_slope_coefficients(self) -> int:
+        """Number of varying-slope coefficients, one per level and slope."""
+        return sum(
+            n_levels * n_slopes
+            for n_levels, n_slopes in zip(
+                self.n_levels_by_fe, self.n_slopes_by_fe, strict=True
+            )
+        )
 
     @property
     def fixef_dof(self) -> int:
-        """Degrees of freedom consumed by the fixed effects, ``sum(n_levels_by_fe - 1) + 1``."""
-        return self.n_levels - self.n_fixef + 1 if self.n_levels_by_fe else 0
+        """Degrees of freedom consumed by the fixed effects.
+
+        Intercepts consume ``sum(n_levels - 1) + 1`` over the effects with
+        intercepts; every varying-slope coefficient consumes one more.
+        """
+        intercept_dof = self.n_levels - self.n_fixef + 1 if self.n_fixef else 0
+        return intercept_dof + self.n_slope_coefficients
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CollinearityCheck:
-    """Outcome of one rank check that removes collinear design columns.
+    """Result of one rank check that removes collinear design columns.
+
+    Access as ``fit.collinearity``. IV fits also expose ``fit.collinearity_instruments``.
 
     Parameters
     ----------
@@ -521,19 +607,20 @@ class CollinearityCheck:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class WithinLinearData:
-    """Response and regressors after demeaning by the fixed effects.
+    """Dependent variable and regressors after demeaning by fixed effects.
 
-    Without fixed effects, the arrays retain their original values. When
-    observation weights are supplied, demeaning uses those weights.
-    These arrays have not been multiplied by square-root observation weights.
+    Stored as `fit.within_data` on OLS and quantile-regression fits (removed
+    by `lean=True`). Without fixed effects, the arrays keep their original
+    values. When observation weights are supplied, demeaning uses those
+    weights, but the stored arrays are not multiplied by square-root weights.
 
     Parameters
     ----------
     response : NDArray[np.float64]
-        Demeaned response, shape (n_rows, 1).
+        Demeaned dependent variable, shape `(n_rows, 1)`.
     design : NDArray[np.float64]
-        Demeaned regressors after removing collinear columns,
-        shape (n_rows, n_coefficients).
+        Demeaned regressors after removing collinear regressors,
+        shape `(n_rows, n_coefficients)`.
 
     Examples
     --------
@@ -551,27 +638,27 @@ class WithinLinearData:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class WithinIvData(WithinLinearData):
-    """Response, regressors, and instruments after demeaning by the fixed effects.
+    """Dependent variable, regressors, and instruments after demeaning.
 
-    ``design`` is the full structural regressor matrix, including the
-    endogenous regressors. ``instruments`` is the full instrument matrix,
-    including exogenous regressors that instrument themselves.
-    Every array is demeaned using the observation weights when supplied, but
-    is not multiplied by their square roots. Without fixed effects, the
-    arrays retain their original values.
+    Stored as `fit.within_data` on IV fits (removed by `lean=True`).
+    `design` is the design matrix including the endogenous regressors;
+    `instruments` is the instrument matrix including the exogenous regressors.
+    Every array is demeaned with observation weights when supplied, without
+    multiplying by square-root weights. Without fixed effects, the arrays keep
+    their original values.
 
     Parameters
     ----------
     response : NDArray[np.float64]
-        Demeaned response, shape (n_rows, 1).
+        Demeaned dependent variable, shape `(n_rows, 1)`.
     design : NDArray[np.float64]
         Demeaned regressors, including endogenous regressors, after removing
-        collinear columns, shape (n_rows, n_coefficients).
+        collinear regressors, shape `(n_rows, n_coefficients)`.
     instruments : NDArray[np.float64]
-        Demeaned instruments, including exogenous regressors, after removing
-        collinear columns, shape (n_rows, n_instruments).
+        Demeaned instrument matrix, including exogenous regressors, after
+        removing collinear columns, shape `(n_rows, n_instruments)`.
     endogenous : NDArray[np.float64]
-        Demeaned endogenous regressor, shape (n_rows, 1).
+        Demeaned endogenous regressor, shape `(n_rows, 1)`.
 
     Examples
     --------
@@ -589,33 +676,33 @@ class WithinIvData(WithinLinearData):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class GlmWorkingState:
-    """Final GLM IRLS state in within scale.
+    """Final demeaned IWLS state of a GLM fit.
 
-    ``working_weights`` are the IRLS weights of the last iteration,
-    ``W_i = w_i / (g'(mu_i)^2 V(mu_i))``, where ``w_i`` is the user-supplied
-    observation weight (one when unweighted). They therefore already contain
-    the observation weights, which live separately and unchanged in
-    ``ObservationWeights``; nothing downstream multiplies by ``w`` again. For
-    the Gaussian family ``W`` equals ``w``. Square-root weighted arrays are
-    solver-local temporaries and deliberately absent.
+    Stored as `fit.working_state` on GLM and Poisson fits (removed by
+    `lean=True`). `working_weights` are the IWLS weights of the final
+    iteration, `W_i = w_i / (g'(mu_i)^2 V(mu_i))`, where `w_i` is the
+    observation weight (1 when unweighted), so they already incorporate the
+    observation weights stored in `ObservationWeights`. For the Gaussian
+    family, `W` equals `w`.
 
     Parameters
     ----------
     working_response_within : NDArray[np.float64]
-        Final within-scale working response, shape (n_rows,).
+        Final demeaned working dependent variable, shape `(n_rows,)`.
     design_within : NDArray[np.float64]
-        Demeaned working regressors after removing collinear columns,
-        shape (n_rows, n_coefficients).
+        Demeaned working regressors after removing collinear regressors,
+        shape `(n_rows, n_coefficients)`.
     working_weights : NDArray[np.float64]
-        Final IRLS weights including observation weights, shape (n_rows,).
+        Final IWLS working weights including observation weights, shape `(n_rows,)`.
     eta : NDArray[np.float64]
-        Linear predictor including any offset, shape (n_rows,).
+        Linear predictor including any offset, shape `(n_rows,)`.
     mu : NDArray[np.float64]
-        Response mean, shape (n_rows,).
+        Fitted mean on the response scale, shape `(n_rows,)`.
     response_residuals : NDArray[np.float64]
-        Observed response minus its mean, shape (n_rows,).
+        Dependent variable minus the fitted mean, shape `(n_rows,)`.
     working_residuals : NDArray[np.float64]
-        Within working response minus design times coefficients, shape (n_rows,).
+        Demeaned working dependent variable minus design times coefficients,
+        shape `(n_rows,)`.
 
     Examples
     --------
@@ -638,16 +725,19 @@ class GlmWorkingState:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class FittedValues:
-    """In-sample predictions / fitted values on link and the response scale.
+    """In-sample fitted values on the link and response scales.
+
+    Access as ``fit.fitted_values``. Arrays follow the estimation-sample row order.
 
     Parameters
     ----------
     link : NDArray[np.float64]
         Prediction on the scale of the linear predictor, including the
-        fixed-effect contribution and any offset, shape (n_rows,).
+        fixed-effect contribution and any offset, shape `(n_rows,)`.
     response : NDArray[np.float64]
-        Prediction on the scale of the dependent variable, ``E(Y|X)``,
-        shape (n_rows,).
+        Prediction on the dependent-variable scale, shape `(n_rows,)`.
+        Represents a fitted conditional mean for linear/GLM estimators
+        and a conditional quantile for quantile regression.
 
     Examples
     --------
@@ -665,18 +755,20 @@ class FittedValues:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SandwichComponents:
-    """Scores, Hessian, and bread of a fitted model's sandwich covariance.
+    """Components used to compute a sandwich variance-covariance matrix.
 
+    Stored as `fit.sandwich`. Absent on quantile-regression and
+    fixed-effects-only OLS fits, and removed by `lean=True`.
 
     Parameters
     ----------
     scores : NDArray[np.float64]
-        Weighted scores ``W X * u``, shape (n_rows, n_coefficients).
+        Weighted scores ``W X * u``, shape `(n_rows, n_coefficients)`.
     hessian : NDArray[np.float64]
-        Weighted cross-product ``X' W X``, shape (n_coefficients,
-        n_coefficients).
+        Weighted cross-product ``X' W X``, shape `(n_coefficients,
+        n_coefficients)`.
     bread : NDArray[np.float64]
-        Inverse of ``hessian``, shape (n_coefficients, n_coefficients).
+        Inverse of ``hessian``, shape `(n_coefficients, n_coefficients)`.
 
     Examples
     --------
@@ -695,7 +787,9 @@ class SandwichComponents:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class VcovSpec:
-    """The requested covariance estimator, parsed from the ``vcov`` argument.
+    """The requested variance estimator, parsed from the ``vcov`` argument.
+
+    Access as ``fit.variance_covariance.spec``.
 
     Parameters
     ----------
@@ -771,9 +865,17 @@ class VcovSpec:
                     f"The cluster variable in a vcov dict must be a string such as 'f1' or 'f1+f2'; got {cluster_input!r}."
                 )
             clustervar = tuple(x.replace(" ", "") for x in cluster_input.split("+"))
-            if len(clustervar) > 2:
+            if "" in clustervar:
                 raise ValueError(
-                    f"At most two-way clustering is supported; got {len(clustervar)} cluster variables in {cluster_input!r}."
+                    f"vcov={vcov!r} contains an empty clustering term. "
+                    "Pass a column name, such as vcov={'CRV1': 'cluster'}, "
+                    "or join column names with '+'."
+                )
+            repeated = sorted({x for x in clustervar if clustervar.count(x) > 1})
+            if repeated:
+                raise ValueError(
+                    f"vcov={vcov!r} repeats the cluster variables {repeated!r}. "
+                    "Name each cluster variable once, as in vcov={'CRV1': 'f1+f2'}."
                 )
             if any("^" in x for x in clustervar):
                 raise ValueError(
@@ -787,13 +889,29 @@ class VcovSpec:
                 f"vcov must be a string or a dict such as {{'CRV1': 'f1'}}; got {type(vcov).__name__}."
             )
         if vcov not in _VCOV_STRINGS:
-            raise ValueError(f"vcov must be one of {_VCOV_STRINGS}; got {vcov!r}.")
+            robust_hint = (
+                " Heteroskedasticity-robust inference is vcov='hetero'."
+                if vcov == "robust"
+                else ""
+            )
+            raise ValueError(
+                f"vcov must be one of {_VCOV_STRINGS}; got {vcov!r}. "
+                "Cluster-robust inference is requested with a dict such as "
+                "vcov={'CRV1': 'cluster_var'}, or {'CRV1': 'a + b'} for multiway clustering."
+                + robust_hint
+            )
 
         if vcov in ("NW", "DK"):
             if time_id is None:
-                raise ValueError("Missing required 'time_id' for NW/DK vcov")
+                raise ValueError(
+                    f"Missing required 'time_id' for vcov={vcov!r}. "
+                    + _HAC_KWARGS_HINT[vcov]
+                )
             if vcov == "DK" and panel_id is None:
-                raise ValueError("Missing required 'panel_id' for DK vcov")
+                raise ValueError(
+                    "Missing required 'panel_id' for vcov='DK'. "
+                    + _HAC_KWARGS_HINT[vcov]
+                )
             return cls(
                 vcov_type="HAC",
                 vcov_type_detail=vcov,
@@ -845,20 +963,22 @@ def _parse_vcov_kwargs(
 class VarianceCovariance:
     """Variance-covariance estimate of the coefficients and its building blocks.
 
+    Access as ``fit.variance_covariance``. Published by estimation and ``vcov()``.
+
     Parameters
     ----------
     vcov : NDArray[np.float64]
-        Small-sample-adjusted covariance matrix, shape (n_coefficients,
-        n_coefficients).
+        Small-sample-adjusted variance-covariance matrix, shape `(n_coefficients,
+        n_coefficients)`.
     meat : NDArray[np.float64] or None
-        Adjusted meat of the sandwich, shape (n_coefficients,
-        n_coefficients), so that ``vcov == bread @ meat @ bread`` with the
+        Adjusted meat of the sandwich, shape `(n_coefficients,
+        n_coefficients)`, so that ``vcov == bread @ meat @ bread`` with the
         bread of ``fit.sandwich``. For multiway clustering the per-dimension
         meats enter with their signs and adjustment factors. ``None`` where
         no sandwich exists: ``"iid"``, ``"CRV3"``, and quantile regression.
     ssc : NDArray[np.float64]
-        Small-sample adjustment factors. Length one, or one entry per cluster
-        dimension for CRV inference: three for two-way clustering.
+        Adjustment factors. Length one, or one entry per cluster
+        combination for CRV inference: ``2**n_clusters - 1`` entries.
     df_k : int
         Number of parameters counted by the ``k_adj`` adjustment.
     df_t : int or float
@@ -900,29 +1020,36 @@ class VarianceCovariance:
 class FirstStageDiagnostics:
     """Instrument-strength diagnostics of a 2SLS first stage.
 
+    Access as ``fit.first_stage.diagnostics`` on IV fits.
+
     Parameters
     ----------
     f_stat : float
-        Wald F statistic of the joint null that every excluded instrument has
+        Wald F statistic of the joint null that every instrument has
         a zero first-stage coefficient. It inherits the first stage's
-        covariance estimator, so it is heteroskedasticity- or cluster-robust
+        variance estimator, so it is heteroskedasticity- or cluster-robust
         whenever the second stage is.
     p_value : float
         P-value of `f_stat`.
     eff_f : float or None
         Effective F statistic of
         [Olea and Pflueger (2013)](https://doi.org/10.1080/00401706.2013.806694),
-        computed against a heteroskedasticity-robust first stage. ``None``
-        until `IV_Diag()` or `eff_F()` computes it.
+        computed with a heteroskedasticity-robust variance-covariance matrix
+        for an `"iid"` fit and with the current first-stage variance-covariance
+        matrix otherwise. `None` until `IV_Diag()` or `eff_F()` computes it.
 
     Examples
     --------
     ```{python}
     import pyfixest as pf
 
-    fit = pf.feols("Y ~ X2 | f1 | X1 ~ Z1", pf.get_data())
+    fit = pf.feols("Y ~ X2 + [X1 ~ Z1] | f1", pf.get_data())
     fit.first_stage.diagnostics
     ```
+
+    See Also
+    --------
+    [IV_Diag()](/reference/estimation.models.feiv_.Feiv.IV_Diag.qmd).
     """
 
     f_stat: float
@@ -934,24 +1061,26 @@ class FirstStageDiagnostics:
 class FirstStage:
     """First-stage regression retained by a fitted 2SLS model.
 
+    Access as ``fit.first_stage`` on IV fits.
+
     The first stage regresses the endogenous regressor on the exogenous
-    regressors and the excluded instruments, on the second stage's retained
-    rows and with its fixed effects, weights, covariance estimator, and
+    regressors and the instruments, on the second stage's retained
+    rows and with its fixed effects, weights, variance estimator, and
     small-sample correction.
 
     Parameters
     ----------
     coefficients : NDArray[np.float64]
-        First-stage coefficients pi_hat, one per first-stage regressor.
+        First-stage coefficients `pi_hat`, one per first-stage regressor.
     fitted_values : NDArray[np.float64]
-        Within-scale fitted values ``design @ coefficients``, shape (n_rows,).
+        Demeaned fitted values `design @ coefficients`, shape `(n_rows,)`.
     residuals : NDArray[np.float64]
-        First-stage residuals v_hat, shape (n_rows,).
+        First-stage residuals `v_hat`, shape `(n_rows,)`.
     model : Feols
         The fitted first-stage model. It follows the second stage's
         `store_data` and `lean` policy, so it drops the same state.
     instruments : tuple[str, ...]
-        Names of the excluded instruments, in first-stage design order.
+        Names of the instruments, in first-stage design order.
     diagnostics : FirstStageDiagnostics
         Instrument-strength statistics of that first stage.
 
@@ -960,7 +1089,7 @@ class FirstStage:
     ```{python}
     import pyfixest as pf
 
-    fit = pf.feols("Y ~ X2 | f1 | X1 ~ Z1", pf.get_data())
+    fit = pf.feols("Y ~ X2 + [X1 ~ Z1] | f1", pf.get_data())
     fit.first_stage.instruments
     ```
 
@@ -979,11 +1108,13 @@ class FirstStage:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class WaldTest:
-    """Wald test of a linear hypothesis R @ beta = q.
+    """Wald test of a linear hypothesis `R @ beta = q`.
+
+    Access as ``fit.wald``. Created by ``wald_test()``; automatic only for non-IV OLS fits with coefficients.
 
     Mirrors the return value of R `fixest`'s `wald()`: `stat` is the statistic
     of the reference distribution actually used, `df1` and `df2` are its
-    degrees of freedom, and `vcov_type` names the covariance estimator the
+    degrees of freedom, and `vcov_type` names the variance estimator the
     quadratic form was built with.
 
     Parameters
@@ -999,15 +1130,15 @@ class WaldTest:
         Denominator degrees of freedom: the number of clusters minus one
         under clustered inference, otherwise the number of observations minus
         the number of estimated coefficients and fixed effects.
-    distribution : {"F", "chi2"}
-        Reference distribution. ``"F"`` is only used for the joint null that
+    distribution : str
+        Reference distribution: ``"F"`` or ``"chi2"``. ``"F"`` is only used for the joint null that
         every coefficient is zero; any other restriction falls back to
         ``"chi2"``.
     vcov_type : str
-        Covariance estimator the test was computed with, as
-        `VarianceCovariance.vcov_type_detail`.
+        Variance estimator the test was computed with, as
+        `VarianceCovariance.spec.vcov_type_detail`.
     wald_statistic : float
-        Wald quadratic form W = (R @ beta - q)' (R V R')^-1 (R @ beta - q).
+        Wald quadratic form `W = (R @ beta - q)' (R V R')^-1 (R @ beta - q)`.
     f_statistic : float
         F-scaled statistic W / `df1`, available under either distribution.
 
@@ -1020,14 +1151,18 @@ class WaldTest:
     fit.wald
     ```
 
-    `feols()` fits run the joint test on all coefficients automatically; other
-    estimators publish `fit.wald` once `wald_test()` is called.
+    Non-IV `feols()` fits with coefficients run the joint test automatically;
+    IV fits and other estimators publish `fit.wald` after `wald_test()`.
 
     ```{python}
     import numpy as np
 
     fit.wald_test(R=np.array([[1.0, -1.0]]), q=np.array([0.0]), distribution="chi2")
     ```
+
+    See Also
+    --------
+    [wald_test()](/reference/estimation.models.feols_.Feols.wald_test.qmd).
     """
 
     stat: float
@@ -1043,6 +1178,9 @@ class WaldTest:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Capabilities:
     """Inference and post-estimation features a fitted model supports.
+
+    Access as ``fit.capabilities``. See
+    [model support](/reference-guide/model-support.qmd).
 
     Each model class declares one value, so a method can reject an
     unsupported estimator before it reads any estimation state rather than
@@ -1071,6 +1209,10 @@ class Capabilities:
     prediction : bool
         Whether ``predict()`` is available. IV and ``did2s()`` fits do not
         support it.
+    prediction_inference : bool
+        Whether ``predict(se_fit=True)`` and ``predict(interval="prediction")``
+        are available. Only OLS fits support them, additionally requiring no
+        weights or fixed effects.
     fixed_effect_recovery : bool
         Whether the model class can recover fixed-effect estimates through
         ``fixef()``. IV, ``quantreg()``, and ``did2s()`` fits do not support
@@ -1080,17 +1222,16 @@ class Capabilities:
         ``feols()`` fits without instruments and ``fepois()`` fits support
         it; ``did2s()`` and ``event_study()`` fits do not.
     sherman_morrison_update : bool
-        Whether ``update()`` can append observations to the fit through a
-        Sherman-Morrison update of the OLS coefficients. Only ``feols()``
-        fits without instruments support it; ``did2s()`` and
-        ``event_study()`` fits do not.
+        Whether `update()` can compute Sherman-Morrison coefficient updates for
+        new observations. Only `feols()` fits without instruments support it;
+        `did2s()` and `event_study()` fits do not.
     anytime_valid_inference : bool
         Whether ``evalue()``, ``pvalue_savi()``, and
         ``confint(inference_type="savi")``, safe anytime-valid inference, are
         available. Only ``feols()`` fits without instruments support it;
         ``did2s()`` and ``event_study()`` fits do not. SAVI additionally
-        requires no weights, no fixed effects, and an iid or
-        heteroskedasticity-robust covariance.
+        requires unweighted estimation, a model without fixed effects, and an
+        iid or heteroskedasticity-robust variance estimator.
 
     Examples
     --------
@@ -1113,6 +1254,7 @@ class Capabilities:
     cluster_causal_variance: bool
     decomposition: bool
     prediction: bool
+    prediction_inference: bool
     fixed_effect_recovery: bool
     randomization_inference: bool
     sherman_morrison_update: bool
@@ -1121,31 +1263,37 @@ class Capabilities:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RitestStatistics:
-    """Randomization-inference draws, the sample statistic, and the p-value.
+    """Randomization-inference draws, sample statistic, and p-value.
 
-    ``ritest(store_ritest_statistics=True)`` publishes one value as
-    ``fit.ritest_statistics``.
+    Stored as `fit.ritest_statistics` when `ritest(..., store_ritest_statistics=True)`
+    is called, for inspection or plotting with `plot_ritest()`.
 
     Parameters
     ----------
     statistics : NDArray[np.float64]
-        Resampled test statistics, shape (reps + 1,). The first entry is the
-        observed statistic under the original assignment; the remaining
-        ``reps`` entries are the randomization draws.
+        Resampled test statistics across the `reps` randomization draws,
+        shape `(reps,)`.
     sample_stat : float
-        The observed statistic, centered at the null hypothesis value.
+        Observed statistic, centered at the null hypothesis value.
     pvalue : float
         Randomization-inference p-value of the test.
 
     Examples
     --------
     ```{python}
+    import numpy as np
     import pyfixest as pf
 
     fit = pf.feols("Y ~ X1 + X2", pf.get_data())
-    fit.ritest("X1", reps=100, store_ritest_statistics=True)
+    fit.ritest(
+        "X1", reps=100, rng=np.random.default_rng(1), store_ritest_statistics=True
+    )
     fit.ritest_statistics.pvalue
     ```
+
+    See Also
+    --------
+    [fit.ritest()](/reference/estimation.models.feols_.Feols.ritest.qmd).
     """
 
     statistics: NDArray[np.float64]
@@ -1157,24 +1305,23 @@ class RitestStatistics:
 class CoefficientTable:
     """Coefficient estimates with their standard errors, statistics, and bounds.
 
-    ``get_inference()`` publishes one value as ``fit.coeftable`` from the
-    current ``fit.variance_covariance``; it is the table that fixest's
-    ``coeftable()`` prints, plus the confidence bounds of ``confint()``.
+    Stored as `fit.coeftable` and updated during estimation, by `vcov()`, and
+    by `tidy()` from the current `fit.variance_covariance`.
 
     Parameters
     ----------
     estimate : NDArray[np.float64]
-        Coefficient estimates, shape (n_coefficients,).
+        Coefficient estimates, shape `(n_coefficients,)`.
     se : NDArray[np.float64]
-        Standard errors, the square root of the covariance diagonal.
+        Square roots of the diagonal entries in the variance-covariance matrix.
     tstat : NDArray[np.float64]
-        ``estimate / se``.
+        `estimate / se`.
     pvalue : NDArray[np.float64]
         Two-sided p-values from the model's reference distribution with
-        ``variance_covariance.df_t`` degrees of freedom.
+        `variance_covariance.df_t` degrees of freedom.
     conf_int : NDArray[np.float64]
-        Lower and upper confidence bounds, shape (2, n_coefficients), at
-        level ``1 - alpha``.
+        Lower and upper confidence bounds, shape `(2, n_coefficients)`, with
+        coverage `1 - alpha`.
     alpha : float
         Significance level of the bounds.
 
