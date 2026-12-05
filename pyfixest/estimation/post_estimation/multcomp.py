@@ -367,7 +367,12 @@ def _multcomp_resample(
                 "Choose a coefficient that appears in fit.coef().index for every fit."
             )
 
-        if model.variance_covariance.spec.is_clustered:
+        # Only the wild bootstrap enumerates sign vectors; randomization
+        # inference always returns `reps` draws.
+        if (
+            sampling_method == "wild-bootstrap"
+            and model.variance_covariance.spec.is_clustered
+        ):
             # covariance.G has one entry per cluster dimension
             G = min(model.variance_covariance.G)
             if reps > 2**G:
