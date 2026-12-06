@@ -52,9 +52,7 @@ pf.etable(
 
 Everything before `|` is the main regression equation (`log_wage ~ experience + tenure`), and everything after `|` is absorbed as fixed effects. Including `| worker_id` gives each worker their own intercept, controlling for unobserved, time-invariant worker traits. Adding `+ year` absorbs common year-specific shocks shared across all workers.
 
-Because `worker_id` absorbs all differences between workers, the slope estimates come purely from within-worker variation over time - how a worker's own wage changes as their experience and tenure grow. Any variable that does not vary within a worker (such as `female` in this dataset) has no within-worker variation left and is dropped automatically as collinear if you include it.
-
-Finally, compare columns (2) and (3). By default, `pf.feols()` reports `"iid"` standard errors. Passing `vcov={"CRV1": "worker_id"}` clusters standard errors at the worker level to account for serial correlation across years. Notice that the point estimates are identical in both columns - clustering only affects the standard errors and inference.
+Compare columns (2) and (3). By default, `pf.feols()` reports `"iid"` standard errors. Passing `vcov={"CRV1": "worker_id"}` clusters standard errors at the worker level to account for serial correlation across years. Notice that the point estimates are identical in both columns - clustering only affects the standard errors and inference.
 
 ## What Are Fixed Effects?
 
