@@ -159,7 +159,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
     _beta_hat: np.ndarray
     _u_hat: np.ndarray
     model_matrix: "ModelMatrix"
-    options: "EstimationOptions"
+    _options: "EstimationOptions"
     observation_weights: "ObservationWeights"
     sample_info: "EstimationSample"
     within_data: "WithinLinearData"
@@ -167,6 +167,11 @@ class ResultAccessorMixin(TidyColumnAccessors):
     _coefnames: list[str]
     model: "ModelDescription"
     _k: int
+
+    @property
+    def options(self) -> "EstimationOptions":
+        """Estimation options and retention policy of the fit (read-only)."""
+        return self._options
 
     def evalue(
         self: "Feols",
