@@ -1,5 +1,5 @@
 ---
-title: "A first Regression with PyFixest"
+title: "Getting Started: Fixed Effects Regression in Python"
 description: "Install PyFixest and fit your first fixed effects regression on a twin study of the returns to education."
 aliases:
   - /quickstart.html
