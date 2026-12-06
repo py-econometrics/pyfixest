@@ -302,6 +302,7 @@ Thanks goes to these wonderful people:
       <td align="center" valign="top" width="12.5%"><a href="http://johannes-schmieder.com"><img src="https://avatars.githubusercontent.com/u/47986688?v=4&size=40" width="40px" height="40px" alt="Johannes Schmieder"/><br /><sub><b>Johannes Schmieder</b></sub></a><br /><a href="https://github.com/py-econometrics/pyfixest/issues?q=author%3Ajohannes-schmieder" title="Bug reports">🐛</a></td>
       <td align="center" valign="top" width="12.5%"><a href="https://www.markstudios.com"><img src="https://avatars.githubusercontent.com/u/24554186?v=4&size=40" width="40px" height="40px" alt="Mark Santos"/><br /><sub><b>Mark Santos</b></sub></a><br /><a href="https://github.com/py-econometrics/pyfixest/commits?author=markksantos" title="Documentation">📖</a></td>
       <td align="center" valign="top" width="12.5%"><a href="https://github.com/mamoun123121314"><img src="https://avatars.githubusercontent.com/u/208660173?v=4&size=40" width="40px" height="40px" alt="Alima"/><br /><sub><b>Alima</b></sub></a><br /><a href="https://github.com/py-econometrics/pyfixest/commits?author=mamoun123121314" title="Documentation">📖</a></td>
+      <td align="center" valign="top" width="12.5%"><a href="https://github.com/openagents-bot"><img src="https://avatars.githubusercontent.com/u/362862393?v=4&size=40" width="40px" height="40px" alt="openagents-bot"/><br /><sub><b>openagents-bot</b></sub></a><br /><a href="https://github.com/py-econometrics/pyfixest/commits?author=openagents-bot" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>
