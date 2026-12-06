@@ -8,7 +8,6 @@ from pyfixest.estimation.api.utils import (
     _estimation_input_checks,
     _resolve_ssc,
     _resolve_vcov,
-    _warn_argument_without_effect,
 )
 from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
@@ -47,10 +46,7 @@ def feols(
     weights_type: WeightsTypeOptions = "aweights",
     solver: SolverOptions = "scipy.linalg.solve",
     demeaner: AnyDemeaner | None = None,
-    use_compression: bool = False,
-    reps: int = 100,
     context: int | Mapping[str, Any] | None = None,
-    seed: int | None = None,
     split: str | None = None,
     fsplit: str | None = None,
 ) -> Feols | FixestMulti:
@@ -154,16 +150,6 @@ def feols(
         See [choosing a demeaner backend](/how-to/demeaner-backends.qmd) for
         the optional Numba and PyTorch demeaner backends.
 
-    use_compression : bool, optional
-        Deprecated and no longer supported. Passing `use_compression=True`
-        raises a `NotImplementedError`. For out-of-memory regression on large
-        datasets, consider using the
-        [duckreg](https://github.com/py-econometrics/duckreg) package instead.
-
-    reps : int, optional
-        Deprecated; has no effect. Passing a value other than 100 emits a
-        `PyfixestDeprecationWarning`.
-
     context : int | Mapping[str, Any] | None, optional
         Additional context variables to be used by formulaic during the
         creation of the model matrix. This can include custom factorization
@@ -172,10 +158,6 @@ def feols(
         relative to the caller (`0` = the frame that calls `feols()`, so
         all names visible there are available); a mapping supplies the names
         directly.
-
-    seed : int | None, optional
-        Deprecated; has no effect. Passing a value other than `None` emits a
-        `PyfixestDeprecationWarning`.
 
     split : str | None, optional
         Column name for a sample split, e.g. `split="var"`: fits one model per
@@ -258,9 +240,6 @@ def feols(
     demeaner = _resolve_demeaner(demeaner)
     _warn_if_experimental_torch_demeaner(demeaner)
 
-    if not isinstance(use_compression, bool):
-        raise TypeError("The function argument `use_compression` must be of type bool.")
-
     _estimation_input_checks(
         fml=fml,
         data=data,
@@ -273,23 +252,9 @@ def feols(
         store_data=store_data,
         lean=lean,
         weights_type=weights_type,
-        reps=reps,
-        seed=seed,
         split=split,
         fsplit=fsplit,
     )
-
-    if use_compression:
-        raise NotImplementedError(
-            "The `use_compression` argument is deprecated and no longer supported. "
-            "The compressed regression and Mundlak implementation has been removed. "
-            "For out-of-memory regression on large datasets, consider using the "
-            "`duckreg` package (https://github.com/py-econometrics/duckreg) instead."
-        )
-    if reps != 100:
-        _warn_argument_without_effect(function="feols", argument="reps")
-    if seed is not None:
-        _warn_argument_without_effect(function="feols", argument="seed")
 
     options = EstimationOptions(
         ssc=ssc,
