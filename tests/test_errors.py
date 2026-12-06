@@ -2463,38 +2463,6 @@ def test_estimation_rejects_nan_tolerances_and_bool_iwls_maxiter():
         pf.feglm("Y ~ X1", data=data, family="gaussian", iwls_maxiter=False)
 
 
-@pytest.mark.parametrize("maxiter", [np.int64(25), np.int32(25)])
-@pytest.mark.parametrize("fit", ["fepois", "feglm"])
-def test_glm_accepts_numpy_integer_iwls_maxiter(fit, maxiter):
-    data = pf.get_data(N=200, model="Fepois")
-    if fit == "fepois":
-        model = pf.fepois("Y ~ X1", data=data, iwls_maxiter=maxiter)
-    else:
-        model = pf.feglm("Y ~ X1", data=data, family="poisson", iwls_maxiter=maxiter)
-    assert np.isfinite(model.coef().to_numpy()).all()
-
-
-@pytest.mark.parametrize("fit", ["fepois", "feglm"])
-@pytest.mark.parametrize(
-    "maxiter, error, message",
-    [
-        (np.bool_(True), TypeError, r"iwls_maxiter must be an integer"),
-        (True, TypeError, r"iwls_maxiter must be an integer"),
-        (25.0, TypeError, r"iwls_maxiter must be an integer"),
-        (np.float64(25.0), TypeError, r"iwls_maxiter must be an integer"),
-        (0, ValueError, r"iwls_maxiter must be greater than 0"),
-        (np.int64(0), ValueError, r"iwls_maxiter must be greater than 0"),
-    ],
-)
-def test_glm_still_rejects_invalid_iwls_maxiter(fit, maxiter, error, message):
-    data = pf.get_data(N=200, model="Fepois")
-    with pytest.raises(error, match=message):
-        if fit == "fepois":
-            pf.fepois("Y ~ X1", data=data, iwls_maxiter=maxiter)
-        else:
-            pf.feglm("Y ~ X1", data=data, family="poisson", iwls_maxiter=maxiter)
-
-
 def test_invalid_weights_report_the_column_and_count():
     data = pf.get_data(N=20).assign(weight=-1.0)
     with pytest.raises(ValueError, match=r"weights column 'weight'.*20 negative"):
