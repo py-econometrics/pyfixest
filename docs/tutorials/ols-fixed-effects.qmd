@@ -16,9 +16,9 @@ You should have read the [Getting Started](../getting-started.qmd) page and have
 
 ## Quick Example: One-Way and Two-Way Fixed Effects
 
-In `PyFixest`, you fit linear fixed effects regressions with `pf.feols()` by placing the absorbed fixed effects after a pipe (`|`) in the formula: `dependent ~ regressors | fe1 + fe2`.
+In `PyFixest`, we fit linear fixed effects regressions with `pf.feols()`. Fixed effects go after a `|` in the formula, separated by `+`: `y ~ x1 + x2 | fe1 + fe2`.
 
-The example below uses a small simulated worker-year panel from `pf.get_worker_panel()` (revisited at larger scale with firm fixed effects in Application 2) to compare one-way unit fixed effects, two-way unit and time fixed effects, and cluster-robust standard errors:
+To see this in action, let's load a small simulated worker-year panel via `pf.get_worker_panel()` (we'll come back to a larger version of this dataset in Application 2) and fit three models: one-way worker fixed effects, two-way worker and year fixed effects, and the same two-way model with standard errors clustered by worker.
 
 ```{python}
 import pyfixest as pf
@@ -50,12 +50,11 @@ pf.etable(
 )
 ```
 
-A few key details to notice in this example:
+Everything before `|` is the main regression equation (`log_wage ~ experience + tenure`), and everything after `|` is absorbed as fixed effects. Including `| worker_id` gives each worker their own intercept, controlling for unobserved, time-invariant worker traits. Adding `+ year` absorbs common year-specific shocks shared across all workers.
 
-- **Syntax after the pipe (`|`)**: Variables before `|` define the main equation (`log_wage ~ experience + tenure`), while variables after `|` name the fixed effects to absorb. Add multiple fixed effects with `+` (such as `| worker_id + year`).
-- **Unit and time fixed effects**: `| worker_id` absorbs a separate intercept for each worker, controlling for unobserved time-invariant worker characteristics. Adding `+ year` absorbs period-specific shocks or trends shared across all workers in the same year.
-- **Within-unit variation**: Once `worker_id` is absorbed, the slope coefficients are identified from within-unit variation over time—comparing each worker's log wage across years as their own experience and tenure change, rather than comparing different workers. Any regressor that does not vary within a unit (such as `female` in this panel) has no within-unit variation and is dropped as collinear if included.
-- **Clustering changes inference, not point estimates**: By default, `pf.feols()` computes `"iid"` standard errors. Passing `vcov={"CRV1": "worker_id"}` clusters standard errors by worker to allow for serial correlation in a worker's errors across years. Columns (2) and (3) report the same coefficients; only the standard errors, and with them the inference, differ.
+Because `worker_id` absorbs all differences between workers, the slope estimates come purely from within-worker variation over time - how a worker's own wage changes as their experience and tenure grow. Any variable that does not vary within a worker (such as `female` in this dataset) has no within-worker variation left and is dropped automatically as collinear if you include it.
+
+Finally, compare columns (2) and (3). By default, `pf.feols()` reports `"iid"` standard errors. Passing `vcov={"CRV1": "worker_id"}` clusters standard errors at the worker level to account for serial correlation across years. Notice that the point estimates are identical in both columns - clustering only affects the standard errors and inference.
 
 ## What Are Fixed Effects?
 
