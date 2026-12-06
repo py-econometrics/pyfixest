@@ -5,6 +5,7 @@ import warnings
 from dataclasses import replace
 from functools import partial
 from importlib import import_module
+from itertools import compress
 from typing import ClassVar, Literal, cast, overload
 
 import formulaic
@@ -44,6 +45,7 @@ from pyfixest.estimation.internals.fit_statistics import (
     linear_fit_statistics,
 )
 from pyfixest.estimation.internals.inference import (
+    NestableFixedEffects,
     SandwichVcovInputs,
     VcovInputs,
     compute_variance_covariance,
@@ -820,9 +822,23 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             leave_cluster_out=self._leave_cluster_out_coefficients
             if self.capabilities.crv3_inference
             else None,
-            fixef_names=tuple(self.model.fixed_effects),
-            fixef_codes=lambda: self.model_matrix.fixed_effects,
-            fixef_counts=self.fixef_counts,
+            nestable_fixef=self._nestable_fixef(),
+        )
+
+    def _nestable_fixef(self) -> NestableFixedEffects:
+        "Describe the fixed effects with level intercepts, which clusters can nest."
+        has_intercept = self.fixef_counts.has_intercept_by_fe
+
+        def codes() -> pd.DataFrame | None:
+            fixed_effects = self.model_matrix.fixed_effects
+            if fixed_effects is None:
+                return None
+            return fixed_effects.loc[:, list(has_intercept)]
+
+        return NestableFixedEffects(
+            names=tuple(compress(self.model.fixed_effects, has_intercept)),
+            n_levels=tuple(compress(self.fixef_counts.n_levels_by_fe, has_intercept)),
+            codes=codes,
         )
 
     def _leave_cluster_out_coefficients(

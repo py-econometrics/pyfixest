@@ -291,9 +291,7 @@ class Feglm(Feols):
             leave_cluster_out=self._leave_cluster_out_coefficients
             if self.capabilities.crv3_inference
             else None,
-            fixef_names=tuple(self.model.fixed_effects),
-            fixef_codes=lambda: self.model_matrix.fixed_effects,
-            fixef_counts=self.fixef_counts,
+            nestable_fixef=self._nestable_fixef(),
         )
 
     def resid(self, type: str = "response") -> np.ndarray:

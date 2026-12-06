@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
-from itertools import combinations, compress
+from itertools import combinations
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
@@ -20,7 +20,6 @@ from pyfixest.estimation.internals.literals import (
     QuantregMethodOptions,
 )
 from pyfixest.estimation.internals.model_state import (
-    FixedEffectCounts,
     SandwichComponents,
     VarianceCovariance,
     VcovSpec,
@@ -89,6 +88,30 @@ def vcov_columns(*, spec: VcovSpec, data: pd.DataFrame) -> VcovColumns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class NestableFixedEffects:
+    """The fixed effects that clusters can nest.
+
+    Only level intercepts can be nested in clusters; every varying-slope
+    coefficient counts, so fixed effects without intercepts are left out.
+
+    Attributes
+    ----------
+    names : tuple[str, ...]
+        Names of the fixed effects with level intercepts.
+    n_levels : tuple[int, ...]
+        Their level counts.
+    codes : Callable
+        Returns their integer codes, one column per fixed effect, or ``None``
+        where the fit has none. Called only under
+        ``ssc(k_fixef="nonnested")``: reading the codes copies them.
+    """
+
+    names: tuple[str, ...] = ()
+    n_levels: tuple[int, ...] = ()
+    codes: Callable[[], pd.DataFrame | None] = lambda: None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SandwichVcovInputs:
     """What the sandwich variance estimators read from an OLS, IV, or GLM fit.
 
@@ -122,14 +145,8 @@ class SandwichVcovInputs:
         Refits the model on the rows of a Boolean mask and returns its
         coefficients, for CRV3 without a closed form; ``None`` where the
         estimator supports no CRV3 inference.
-    fixef_names : tuple[str, ...]
-        Names of the model's fixed effects.
-    fixef_codes : Callable
-        Returns their integer codes, one column per fixed effect, or ``None``
-        without fixed effects. Only clustered inference calls it: reading the
-        codes copies them.
-    fixef_counts : FixedEffectCounts
-        Their level counts.
+    nestable_fixef : NestableFixedEffects
+        The fixed effects that clusters can nest.
     """
 
     sandwich: SandwichComponents
@@ -142,9 +159,7 @@ class SandwichVcovInputs:
     normal_equation_weights: NDArray[np.float64] | None
     response: NDArray[np.float64] | None
     leave_cluster_out: Callable[[NDArray[np.bool_]], NDArray[np.float64]] | None
-    fixef_names: tuple[str, ...]
-    fixef_codes: Callable[[], pd.DataFrame | None]
-    fixef_counts: FixedEffectCounts
+    nestable_fixef: NestableFixedEffects
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -170,6 +185,8 @@ class QuantileVcovInputs:
     fit : Callable
         Solves the quantile regression of `response` on `design` at another
         quantile, for nid inference.
+    nestable_fixef : NestableFixedEffects
+        Empty: quantile regression has no fixed effects.
     """
 
     design: NDArray[np.float64]
@@ -180,6 +197,7 @@ class QuantileVcovInputs:
     n_rows: int
     method: QuantregMethodOptions
     fit: Callable[..., QuantregSolution]
+    nestable_fixef: NestableFixedEffects = NestableFixedEffects()
 
 
 VcovInputs = SandwichVcovInputs | QuantileVcovInputs
@@ -218,31 +236,9 @@ def compute_variance_covariance(
                 "Clustered inference needs the cluster columns. "
                 "Please report this pyfixest bug."
             )
-        if isinstance(inputs, QuantileVcovInputs):
-            # quantile regression has no fixed effects
-            cluster = prepare_cluster_state(
-                cluster_df=columns.clusters,
-                ssc=ssc_options,
-                fixef=(),
-                fe=None,
-                n_levels_by_fe=(),
-            )
-        else:
-            # Only level intercepts can be nested in clusters; every
-            # varying-slope coefficient counts.
-            has_intercept = inputs.fixef_counts.has_intercept_by_fe
-            fixef_codes = inputs.fixef_codes()
-            cluster = prepare_cluster_state(
-                cluster_df=columns.clusters,
-                ssc=ssc_options,
-                fixef=tuple(compress(inputs.fixef_names, has_intercept)),
-                fe=None
-                if fixef_codes is None
-                else fixef_codes.loc[:, list(has_intercept)],
-                n_levels_by_fe=tuple(
-                    compress(inputs.fixef_counts.n_levels_by_fe, has_intercept)
-                ),
-            )
+        cluster = prepare_cluster_state(
+            cluster_df=columns.clusters, ssc=ssc_options, fixef=inputs.nestable_fixef
+        )
         correction = small_sample_correction(
             spec=spec, counts=counts, ssc_options=ssc_options, cluster=cluster
         )
@@ -542,9 +538,7 @@ def prepare_cluster_state(
     *,
     cluster_df: pd.DataFrame,
     ssc: Ssc,
-    fixef: tuple[str, ...],
-    fe: pd.DataFrame | np.ndarray | None,
-    n_levels_by_fe: tuple[int, ...],
+    fixef: NestableFixedEffects,
 ) -> ClusterPrep:
     """Build the integer cluster codes, the cluster counts, and the nested fixed-effect counts.
 
@@ -562,24 +556,23 @@ def prepare_cluster_state(
 
     k_fe_nested = 0
     n_fe_fully_nested = 0
-    if fixef and ssc.k_fixef == "nonnested":
-        if fe is None:
+    if fixef.names and ssc.k_fixef == "nonnested":
+        codes = fixef.codes()
+        if codes is None:
             raise ValueError(
                 "ssc(k_fixef='nonnested') needs the fixed-effect values for "
-                f"{list(fixef)!r} to find which fixed effects are nested in the "
+                f"{list(fixef.names)!r} to find which fixed effects are nested in the "
                 "clusters, but this fit did not keep them. "
                 "Use ssc(k_fixef='full') or refit the model."
             )
         k_fe_nested_flag, n_fe_fully_nested = count_fixef_fully_nested_all(
-            all_fixef_array=np.array(fixef, dtype=str),
+            all_fixef_array=np.array(fixef.names, dtype=str),
             cluster_colnames=np.array(cluster_df.columns, dtype=str),
             cluster_data=cluster_arr_int.astype(np.uintp),
-            fe_data=fe.to_numpy().astype(np.uintp)
-            if isinstance(fe, pd.DataFrame)
-            else fe.astype(np.uintp),
+            fe_data=codes.to_numpy().astype(np.uintp),
         )
         if n_fe_fully_nested > 0:
-            k_fe_nested = int(np.sum(np.asarray(n_levels_by_fe)[k_fe_nested_flag]))
+            k_fe_nested = int(np.sum(np.asarray(fixef.n_levels)[k_fe_nested_flag]))
 
     return ClusterPrep(
         cluster_df=cluster_df,
