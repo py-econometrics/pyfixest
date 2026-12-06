@@ -57,6 +57,11 @@ website:
   # Writes a .llms.md copy of each page; _llms_txt.py curates llms.txt.
   llms-txt: true
   favicon: "figures/pyfixest-logo.png"
+  # Leading slash resolves the default preview image against site-url on nested pages.
+  image: "/figures/pyfixest-logo.png"
+  image-alt: "PyFixest logo"
+  open-graph: true
+  twitter-card: true
   page-navigation: true
   bread-crumbs: true
   navbar:
