@@ -20,6 +20,7 @@ a class named exactly ``Renderer``.
 
 from __future__ import annotations
 
+import json
 import re
 
 from griffe import Docstring, DocstringSectionParameters, ParameterKind, Parameters
@@ -321,6 +322,43 @@ class Renderer(MdRenderer):
             return f"{name} (Feglm)"
         return name
 
+    def _page_title(self, el: layout.Page) -> str | None:
+        if el.summary:
+            return el.summary.name
+        for item in el.contents:
+            if isinstance(item, layout.Doc):
+                return self._display_name(item)
+            if isinstance(item, layout.Interlaced) and item.contents:
+                return self._display_name(item.contents[0])
+        return None
+
+    @dispatch
+    def render(self, el: layout.Page) -> str:  # noqa: F811
+        """Emit YAML frontmatter so Quarto uses the public call name in `<title>`."""
+        title = self._page_title(el)
+        if title is None:
+            return super().render(el)
+
+        frontmatter = f"---\ntitle: {json.dumps(title)}\n---"
+        if el.summary:
+            header = [el.summary.desc] if el.summary.desc else []
+            with self._increment_header():
+                result = list(map(self.render, el.contents))
+            return "\n\n".join([frontmatter, *header, *result])
+
+        if len(el.contents) == 1:
+            prev_omit = getattr(self, "_omit_h1", False)
+            self._omit_h1 = True
+            try:
+                result = list(map(self.render, el.contents))
+            finally:
+                self._omit_h1 = prev_omit
+            return "\n\n".join([frontmatter, *result])
+
+        with self._increment_header():
+            result = list(map(self.render, el.contents))
+        return "\n\n".join([frontmatter, *result])
+
     @dispatch
     def render_header(self, el: layout.Doc) -> str:
         """Render a page header using the short name, keeping the anchor."""
@@ -332,9 +370,14 @@ class Renderer(MdRenderer):
         )
         heading = f"{'#' * self.crnt_header_level} {title_name} {anchor}"
         if self.crnt_header_level == 1:
-            # Quarto promotes the first H1 into the title and drops its ID.
-            # A separate anchor survives, including on combined object pages.
-            heading = f'# {title_name}\n\n<span id="{el.obj.path}"></span>'
+            if getattr(self, "_omit_h1", False):
+                # YAML frontmatter provides the page H1 and HTML <title>; keep
+                # only the object anchor here to avoid a duplicate <h1>.
+                heading = f'<span id="{el.obj.path}"></span>'
+            else:
+                # Quarto promotes the first H1 into the title and drops its ID.
+                # A separate anchor survives, including on combined object pages.
+                heading = f'# {title_name}\n\n<span id="{el.obj.path}"></span>'
         obj = el.obj
         if obj.name == "factor_interaction":
             access = "Use `i(...)` inside a model formula."
