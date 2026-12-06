@@ -2,14 +2,185 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
+from itertools import combinations
 
 import numpy as np
+import pandas as pd
 from numpy.typing import NDArray
 
+from pyfixest.core.nested_fixed_effects import count_fixef_fully_nested_all
+from pyfixest.errors import NanInClusterVarError
 from pyfixest.estimation.internals.model_state import VcovSpec
-from pyfixest.estimation.internals.vcov_utils import ClusterPrep
+from pyfixest.utils.dev_utils import _narwhals_to_pandas
 from pyfixest.utils.utils import DegreesOfFreedomCounts, Ssc, get_ssc
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class VcovTerm:
+    """One unadjusted variance-covariance contribution and, for sandwich estimators, its meat.
+
+    Attributes
+    ----------
+    vcov : np.ndarray
+        Unadjusted variance-covariance contribution, shape (k, k). Equals ``bread @ meat @ bread``
+        when ``meat`` is present.
+    meat : np.ndarray or None
+        Unadjusted meat, shape (k, k); ``None`` for estimators without a
+        sandwich form (iid, jackknife CRV3, quantile regression).
+    """
+
+    vcov: np.ndarray
+    meat: np.ndarray | None
+
+
+def combine_terms(terms: Sequence[VcovTerm], ssc: np.ndarray) -> VcovTerm:
+    """Sum the small-sample-adjusted terms, ``Σ ssc_x * term_x``.
+
+    The meat is combined the same way when every term carries one, so the
+    adjusted ``vcov`` stays ``bread @ meat @ bread``.
+    """
+    k = terms[0].vcov.shape[0]
+    vcov = np.zeros((k, k))
+    meat: np.ndarray | None = (
+        None if any(term.meat is None for term in terms) else np.zeros((k, k))
+    )
+    for factor, term in zip(ssc, terms, strict=True):
+        vcov += factor * term.vcov
+        if meat is not None and term.meat is not None:
+            meat += factor * term.meat
+    return VcovTerm(vcov=vcov, meat=meat)
+
+
+@dataclass
+class ClusterPrep:
+    "Precomputed cluster state shared across the CRV per-cluster loop."
+
+    cluster_df: pd.DataFrame
+    cluster_arr_int: np.ndarray
+    G: list[int]
+    vcov_signs: list[int]
+    k_fe_nested: int
+    n_fe_fully_nested: int
+
+    @property
+    def n_dimensions(self) -> int:
+        "Number of nonempty cluster combinations: 2**n_clusters - 1."
+        return self.cluster_df.shape[1]
+
+    def dimensions(self) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+        "Yield ``(clustid, cluster_col)`` for each cluster dimension."
+        for x in range(self.n_dimensions):
+            cluster_col = self.cluster_arr_int[:, x]
+            yield np.unique(cluster_col), cluster_col
+
+
+def prepare_cluster_state(
+    *,
+    data: pd.DataFrame,
+    clustervar: list[str],
+    ssc: Ssc,
+    fixef: tuple[str, ...],
+    fe: pd.DataFrame | np.ndarray | None,
+    n_levels_by_fe: tuple[int, ...],
+) -> ClusterPrep:
+    """Build cluster_df, int-factorized cluster array, G, and nested-FE counts."""
+    cluster_df = _get_cluster_df(data=data, clustervar=clustervar)
+    _check_cluster_df(cluster_df=cluster_df)
+
+    cluster_df, vcov_signs = _prepare_multiway_clustering(cluster_df=cluster_df)
+
+    G = _count_G_for_ssc_correction(cluster_df=cluster_df, G_df=ssc.G_df)
+
+    cluster_arr_int = np.column_stack(
+        [pd.factorize(cluster_df[col])[0] for col in cluster_df.columns]
+    )
+
+    k_fe_nested = 0
+    n_fe_fully_nested = 0
+    if fixef and ssc.k_fixef == "nonnested":
+        if fe is None:
+            raise ValueError(
+                "ssc(k_fixef='nonnested') needs the fixed-effect values for "
+                f"{list(fixef)!r} to find which fixed effects are nested in the "
+                "clusters, but this fit did not keep them. "
+                "Use ssc(k_fixef='full') or refit the model."
+            )
+        k_fe_nested_flag, n_fe_fully_nested = count_fixef_fully_nested_all(
+            all_fixef_array=np.array(fixef, dtype=str),
+            cluster_colnames=np.array(cluster_df.columns, dtype=str),
+            cluster_data=cluster_arr_int.astype(np.uintp),
+            fe_data=fe.to_numpy().astype(np.uintp)
+            if isinstance(fe, pd.DataFrame)
+            else fe.astype(np.uintp),
+        )
+        if n_fe_fully_nested > 0:
+            k_fe_nested = int(np.sum(np.asarray(n_levels_by_fe)[k_fe_nested_flag]))
+
+    return ClusterPrep(
+        cluster_df=cluster_df,
+        cluster_arr_int=cluster_arr_int,
+        G=G,
+        vcov_signs=vcov_signs,
+        k_fe_nested=k_fe_nested,
+        n_fe_fully_nested=n_fe_fully_nested,
+    )
+
+
+def _get_cluster_df(data: pd.DataFrame, clustervar: list[str]):
+    data_pandas = _narwhals_to_pandas(data)
+    missing = [column for column in clustervar if column not in data_pandas.columns]
+    if missing:
+        raise ValueError(
+            f"Cluster variables {missing!r} are absent from the model's estimation sample. "
+            "Pass existing columns to vcov() or refit with those columns included."
+        )
+    return data_pandas[clustervar].copy()
+
+
+def _check_cluster_df(cluster_df: pd.DataFrame):
+    missing = cluster_df.isna().sum()
+    missing = missing[missing > 0]
+    if not missing.empty:
+        columns = ", ".join(
+            f"{column!r} ({count})" for column, count in missing.items()
+        )
+        raise NanInClusterVarError(
+            f"Cluster-robust inference found missing values on the estimation sample "
+            f"in {columns}. Check the cluster identifiers and refit with valid values."
+        )
+
+
+def _count_G_for_ssc_correction(cluster_df: pd.DataFrame, G_df: str) -> list[int]:
+    G = []
+    for col in cluster_df.columns:
+        G.append(cluster_df[col].nunique())
+
+    if G_df == "min":
+        G = [min(G)] * len(G)
+
+    return G
+
+
+def _prepare_multiway_clustering(
+    *, cluster_df: pd.DataFrame
+) -> tuple[pd.DataFrame, list[int]]:
+    """Build intersections for Cameron, Gelbach and Miller (2011).
+
+    https://doi.org/10.1198/jbes.2010.07136
+    Odd-sized subsets enter positively and even-sized subsets negatively.
+    Factorize tuples so labels containing separators cannot collide.
+    """
+    clustervar = list(cluster_df.columns)
+    vcov_signs = [1] * len(clustervar)
+    for size in range(2, len(clustervar) + 1):
+        for columns in combinations(clustervar, size):
+            cluster_df["+".join(columns)] = pd.factorize(
+                pd.MultiIndex.from_frame(cluster_df[list(columns)])
+            )[0]
+            vcov_signs.append((-1) ** (size + 1))
+    return cluster_df, vcov_signs
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

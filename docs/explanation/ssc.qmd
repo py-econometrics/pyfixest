@@ -141,7 +141,7 @@ For multi-way clustering:
 - **Two-way**: `df_t = min(G_1 - 1, G_2 - 1)`
 - **Three-way**: `df_t = min(G_1 - 1, G_2 - 1, G_3 - 1)` *(not currently supported)*
 
-See [this implementation](https://github.com/py-econometrics/pyfixest/blob/master/pyfixest/estimation/internals/vcov_utils.py) for details.
+See [this implementation](https://github.com/py-econometrics/pyfixest/blob/master/pyfixest/estimation/internals/inference.py) for details.
 
 # In Code
 

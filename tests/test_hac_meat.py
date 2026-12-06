@@ -1,12 +1,12 @@
 """Unit tests for the HAC meat matrix functions.
 
-Tests the Rust-backed implementations via their Python wrappers in vcov_utils.
+Tests the Rust-backed implementations via their Python wrappers in vcov_.
 """
 
 import numpy as np
 import pytest
 
-from pyfixest.estimation.internals.vcov_utils import (
+from pyfixest.estimation.internals.vcov_ import (
     _dk_meat_panel,
     _get_panel_idx,
     _nw_meat_panel,
