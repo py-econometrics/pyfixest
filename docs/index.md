@@ -1,5 +1,10 @@
 ---
-pagetitle: "PyFixest"
+pagetitle: "PyFixest: Fast Fixed Effects Regression in Python"
+title-prefix: ""
+description: "Fast high-dimensional fixed effects regression in Python (OLS, IV, Poisson, GLMs, DiD, and quantile regression), mirroring R's fixest syntax."
+aliases:
+  - /pyfixest.html
+canonical-url: "https://pyfixest.org/"
 body-classes: docs-home
 toc: false
 ---
@@ -20,7 +25,7 @@ toc: false
 [chat-badge]: https://img.shields.io/discord/1259933360726216754.svg?label=&logo=discord&logoColor=ffffff&color=7389D8&labelColor=6A7EC2&style=flat-square
 [chat-url]: https://discord.gg/gBAydeDMVK
 
-[Docs](https://pyfixest.org/pyfixest.html) · [Quickstart](https://pyfixest.org/getting-started.html) · [Function & API Reference](https://pyfixest.org/reference/) · [DeepWiki](https://deepwiki.com/py-econometrics/pyfixest) · [Benchmarks](https://github.com/py-econometrics/pyfixest/tree/master/benchmarks) · [Contributing](https://pyfixest.org/contributing.html) · [Changelog](https://pyfixest.org/changelog.html)
+[Docs](https://pyfixest.org/) · [Quickstart](https://pyfixest.org/getting-started.html) · [Function & API Reference](https://pyfixest.org/reference/) · [DeepWiki](https://deepwiki.com/py-econometrics/pyfixest) · [Benchmarks](https://github.com/py-econometrics/pyfixest/tree/master/benchmarks) · [Contributing](https://pyfixest.org/contributing.html) · [Changelog](https://pyfixest.org/changelog.html)
 
 `PyFixest` is a Python package for fast high-dimensional fixed effects regression.
 
@@ -139,7 +144,7 @@ fit = pf.feols("sw(Y, Y2) ~ X1 | csw0(f1, f2)", data=data, vcov={"CRV1": "group_
 fit.etable()
 ```
 
-For more examples, see the [quickstart](https://pyfixest.org/getting-started.html) and the [formula syntax tutorial](https://pyfixest.org/tutorials/formula-syntax.html).
+For more examples, see the [Getting Started quickstart](https://pyfixest.org/getting-started.html), the [fixed effects regression tutorial](https://pyfixest.org/tutorials/ols-fixed-effects.html), and the [formula syntax tutorial](https://pyfixest.org/tutorials/formula-syntax.html).
 
 ## Benchmarks
 
@@ -158,6 +163,8 @@ For the full benchmark suite, see the [`benchmarks/`](https://github.com/py-econ
 ## Learn More
 
 - [Quickstart](https://pyfixest.org/getting-started.html)
+- [Fixed Effects Regression Tutorial](https://pyfixest.org/tutorials/ols-fixed-effects.html)
+- [Formula Syntax Tutorial](https://pyfixest.org/tutorials/formula-syntax.html)
 - [Function & API Reference](https://pyfixest.org/reference/)
 - [Difference-in-Differences](https://pyfixest.org/tutorials/difference-in-differences.html)
 - [Quantile Regression](https://pyfixest.org/tutorials/quantile-regression.html)
