@@ -37,7 +37,7 @@ SLIPS_HEADING = "## Coming from R fixest, Stata or statsmodels"
 SECTIONS = {
     "Start here": [
         (
-            "pyfixest",
+            "index",
             "PyFixest overview",
             "Features, installation (CPU and GPU), a quickstart, benchmarks and citation.",
         ),
@@ -486,10 +486,9 @@ SECTIONS = {
     ],
 }
 
-# Rendered pages deliberately left out: the redirect at the site root and
-# section landing pages that only link to pages listed above.
+# Rendered pages deliberately left out: section landing pages that only link
+# to pages listed above.
 UNLISTED = {
-    "index",
     "tutorials/index",
     "how-to/index",
     "textbook-replications/index",
