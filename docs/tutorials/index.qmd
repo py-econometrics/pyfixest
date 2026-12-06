@@ -24,9 +24,9 @@ page-layout: full
 toc: false
 ---
 
-All tutorials are self-contained. If you're new to `PyFixest` and fixed effects regression in Python, we recommend starting with [OLS with Fixed Effects](ols-fixed-effects.qmd), or jumping straight to any topic below.
+All tutorials are self-contained. If you're new to `PyFixest` and fixed effects regression in Python, we recommend starting with [Fixed Effects Regression](ols-fixed-effects.qmd), or jumping straight to any topic below.
 
 ::: {.callout-tip}
 ## Suggested reading order
-[OLS with Fixed Effects](ols-fixed-effects.qmd) &rarr; [Formula Syntax](formula-syntax.qmd) &rarr; [Instrumental Variables](instrumental-variables.qmd) &rarr; [Difference-in-Differences Estimation](difference-in-differences.qmd) &rarr; [Quantile Regression](quantile-regression.qmd) &rarr; [Regression Tables](regression-tables.qmd)
+[Fixed Effects Regression](ols-fixed-effects.qmd) &rarr; [Formula Syntax](formula-syntax.qmd) &rarr; [Instrumental Variables](instrumental-variables.qmd) &rarr; [Difference-in-Differences Estimation](difference-in-differences.qmd) &rarr; [Quantile Regression](quantile-regression.qmd) &rarr; [Regression Tables](regression-tables.qmd)
 :::

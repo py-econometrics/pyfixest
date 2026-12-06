@@ -132,7 +132,7 @@ fit = pf.feols("sw(Y, Y2) ~ X1 | csw0(f1, f2)", data=data, vcov={"CRV1": "group_
 fit.etable()
 ```
 
-For more examples, see the [Getting Started quickstart](https://pyfixest.org/getting-started.html), the [OLS with fixed effects tutorial](https://pyfixest.org/tutorials/ols-fixed-effects.html) (panel fixed effects, twin studies, and AKM worker-firm regressions in Python), and the [formula syntax tutorial](https://pyfixest.org/tutorials/formula-syntax.html).
+For more examples, see the [Getting Started quickstart](https://pyfixest.org/getting-started.html), the [fixed effects regression tutorial](https://pyfixest.org/tutorials/ols-fixed-effects.html), and the [formula syntax tutorial](https://pyfixest.org/tutorials/formula-syntax.html).
 
 ## Benchmarks
 
@@ -145,7 +145,7 @@ Runtime comparisons are hardware-dependent, especially for GPU backends. For the
 ## Learn More
 
 - [Quickstart](https://pyfixest.org/getting-started.html)
-- [OLS with Fixed Effects Tutorial](https://pyfixest.org/tutorials/ols-fixed-effects.html)
+- [Fixed Effects Regression Tutorial](https://pyfixest.org/tutorials/ols-fixed-effects.html)
 - [Formula Syntax Tutorial](https://pyfixest.org/tutorials/formula-syntax.html)
 - [Function & API Reference](https://pyfixest.org/reference/)
 - [Difference-in-Differences](https://pyfixest.org/tutorials/difference-in-differences.html)
