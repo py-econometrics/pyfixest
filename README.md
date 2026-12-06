@@ -1,4 +1,4 @@
-![PyFixest logo](figures/pyfixest-logo.png)
+![PyFixest logo](https://raw.githubusercontent.com/py-econometrics/pyfixest/master/figures/pyfixest-logo.png)
 
 # PyFixest: Fast High-Dimensional Fixed Effects Regression in Python
 
@@ -138,7 +138,7 @@ For more examples, see the [quickstart](https://pyfixest.org/getting-started.htm
 
 The DGPs follow the "simple" and "difficult" designs from the [fixest benchmarks](https://github.com/kylebutts/fixest_benchmarks). The figure shows timings for regressions with `k=10` regressors and plots the median runtime across three runs for PyFixest MAP, PyFixest within, PyFixest torch on CUDA GPU, fixest, and FixedEffectModels.jl.
 
-<img src="docs/explanation/figures/base-benchmarks/bench_readme.png" width="100%" alt="Fixed-effects OLS benchmark for k=10 comparing PyFixest MAP, PyFixest within, PyFixest torch GPU, fixest, and FixedEffectModels.jl">
+<img src="https://raw.githubusercontent.com/py-econometrics/pyfixest/master/docs/explanation/figures/base-benchmarks/bench_readme.png" width="100%" alt="Fixed-effects OLS benchmark for k=10 comparing PyFixest MAP, PyFixest within, PyFixest torch GPU, fixest, and FixedEffectModels.jl">
 
 Runtime comparisons are hardware-dependent, especially for GPU backends. For the full benchmark suite, see the [`benchmarks/`](https://github.com/py-econometrics/pyfixest/tree/master/benchmarks) directory and the note on [difficult fixed effects problems](https://pyfixest.org/explanation/difficult-fixed-effects.html).
 
@@ -163,7 +163,7 @@ For a full list of software packages and papers that have influenced PyFixest, p
 
 We thank all institutions that have funded or supported work on PyFixest!
 
-<img src="figures/aai-institute-logo.svg" width="185" alt="AAI Institute logo">
+<img src="https://raw.githubusercontent.com/py-econometrics/pyfixest/master/figures/aai-institute-logo.svg" width="185" alt="AAI Institute logo">
 
 ## How to Cite
 

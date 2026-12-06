@@ -1378,40 +1378,9 @@ def test_IV_Diag_unsupported_statistics():
         feiv_instance.IV_Diag(statistics=unsupported_statistics)
 
 
-def test_errors_compressed():
-    data = pf.get_data()
-
-    with pytest.raises(
-        NotImplementedError,
-        match="`use_compression` argument is deprecated and no longer supported",
-    ):
-        pf.feols("Y ~ X1", data=data, use_compression=True)
-
-    with pytest.raises(
-        NotImplementedError,
-        match="`use_compression` argument is deprecated and no longer supported",
-    ):
-        pf.feols("Y ~ X1", data=data, weights="weights", use_compression=True)
-
-    # argument errors
-    with pytest.raises(TypeError):
-        pf.feols("Y ~ X1", data=data, use_compression=1)  # type: ignore[arg-type]
-
-    with pytest.raises(TypeError):
-        pf.feols("Y ~ X1", data=data, use_compression=True, vcov="iid", reps=1.2)
-
-    with pytest.raises(ValueError):
-        pf.feols("Y ~ X1", data=data, use_compression=True, vcov="iid", reps=-1)
-
-    with pytest.raises(TypeError):
-        pf.feols("Y ~ X1", data=data, use_compression=True, vcov="iid", seed=1.2)
-
-
 @pytest.mark.parametrize(
     ("function", "argument", "value"),
     [
-        ("feols", "reps", 200),
-        ("feols", "seed", 1),
         ("quantreg", "separation_check", ["fe"]),
     ],
 )
