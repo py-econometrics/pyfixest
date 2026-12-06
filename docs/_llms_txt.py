@@ -77,8 +77,8 @@ SECTIONS = {
     "Tutorials": [
         (
             "tutorials/ols-fixed-effects",
-            "OLS with fixed effects",
-            "What fixed effects absorb, with twin-study and worker-firm (AKM) applications.",
+            "Fixed effects regression",
+            "One-way and two-way fixed effects, clustered standard errors, and twin-study and worker-firm (AKM) applications.",
         ),
         (
             "tutorials/formula-syntax",
