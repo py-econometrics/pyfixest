@@ -249,13 +249,20 @@ def test_hac_is_invariant_to_row_order(
 
 @pytest.mark.hac
 def test_hac_without_lags_on_an_unbalanced_panel(panel: pd.DataFrame) -> None:
-    """Without lags, the HAC meats reduce to the uncorrelated ones.
+    """With `lag=0`, Newey-West and Driscoll-Kraay reduce to simpler meats.
 
-    Newey-West then sums each observation's score outer product, and
-    Driscoll-Kraay sums the outer products of the per-period score totals,
-    which is the meat of clustering on the period.
+    Without lags, no score is paired with a score from another period:
+
+    - Newey-West keeps each observation's own outer product, so its meat is
+      `scores.T @ scores`, the heteroskedasticity-robust meat.
+    - Driscoll-Kraay sums the scores within each period and keeps each period
+      total's own outer product, which is the meat of clustering on the period.
+
+    Both expected meats come from code outside the HAC path, so the test
+    checks how the HAC code groups observations by unit and by period. Units
+    of different lengths make a wrong grouping change the result.
     """
-    # units keep between 4 and 10 of their periods
+    # units keep their first 4 to 10 periods
     unbalanced = panel[panel["period"] < 4 + panel["unit"] % 7]
     kwargs: dict[str, str | int] = {"time_id": "period", "panel_id": "unit", "lag": 0}
 
