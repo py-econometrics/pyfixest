@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
@@ -12,9 +13,16 @@ from numpy.typing import NDArray
 
 from pyfixest.core.nested_fixed_effects import count_fixef_fully_nested_all
 from pyfixest.errors import NanInClusterVarError
-from pyfixest.estimation.internals.model_state import VcovSpec
+from pyfixest.estimation.internals.literals import QuantregMethodOptions
+from pyfixest.estimation.internals.model_state import (
+    VarianceCovariance,
+    VcovSpec,
+)
 from pyfixest.utils.dev_utils import _narwhals_to_pandas
 from pyfixest.utils.utils import DegreesOfFreedomCounts, Ssc, get_ssc
+
+if TYPE_CHECKING:
+    from pyfixest.estimation.quantreg.frisch_newton_ip import QuantregSolution
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -62,6 +70,171 @@ def vcov_columns(*, spec: VcovSpec, data: pd.DataFrame) -> VcovColumns:
             panel=None if spec.panel_id is None else data[spec.panel_id],
         )
     return VcovColumns()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class QuantileVcovInputs:
+    """What the quantile variance estimators read from a quantile regression fit.
+
+    Attributes
+    ----------
+    design : NDArray[np.float64]
+        Design matrix, shape (N, k).
+    response : NDArray[np.float64]
+        Dependent variable, shape (N,).
+    residuals : NDArray[np.float64]
+        Residuals at the fitted quantile.
+    coefficients : NDArray[np.float64]
+        Estimated coefficients, shape (k,).
+    quantile : float
+        The fitted quantile.
+    n_rows : int
+        Number of rows of the estimation sample.
+    method : QuantregMethodOptions
+        The solver, which decides how nid refits start.
+    fit : Callable
+        Solves the quantile regression of `response` on `design` at another
+        quantile, for nid inference.
+    """
+
+    design: NDArray[np.float64]
+    response: NDArray[np.float64]
+    residuals: NDArray[np.float64]
+    coefficients: NDArray[np.float64]
+    quantile: float
+    n_rows: int
+    method: QuantregMethodOptions
+    fit: Callable[..., QuantregSolution]
+
+
+def compute_variance_covariance(
+    *,
+    spec: VcovSpec,
+    inputs: QuantileVcovInputs,
+    counts: DegreesOfFreedomCounts,
+    columns: VcovColumns,
+    ssc_options: Ssc,
+) -> VarianceCovariance:
+    """Compute the variance-covariance matrix of the variance estimator `spec`.
+
+    Every estimator follows the same three steps: small-sample factors, one
+    unadjusted term per cluster combination, and their combination.
+
+    Parameters
+    ----------
+    spec : VcovSpec
+        The variance estimator.
+    inputs : QuantileVcovInputs
+        The fit's values the estimator reads.
+    counts : DegreesOfFreedomCounts
+        The model's observation, coefficient, and fixed-effect counts.
+    columns : VcovColumns
+        The estimation-sample columns `spec` names, from `vcov_columns`.
+    ssc_options : Ssc
+        The small-sample correction options.
+    """
+    if spec.vcov_type == "CRV":
+        if columns.clusters is None:
+            raise ValueError(
+                "Clustered inference needs the cluster columns. "
+                "Please report this pyfixest bug."
+            )
+        # quantile regression has no fixed effects
+        cluster = prepare_cluster_state(
+            cluster_df=columns.clusters,
+            ssc=ssc_options,
+            fixef=(),
+            fe=None,
+            n_levels_by_fe=(),
+        )
+        correction = small_sample_correction(
+            spec=spec, counts=counts, ssc_options=ssc_options, cluster=cluster
+        )
+        terms = [
+            cluster_term(inputs=inputs, clustid=clustid, cluster_col=cluster_col)
+            for clustid, cluster_col in cluster.dimensions()
+        ]
+    else:
+        term = quantile_term(inputs=inputs, vcov_type=spec.vcov_type)
+        correction = small_sample_correction(
+            spec=spec, counts=counts, ssc_options=ssc_options
+        )
+        terms = [term]
+    term = combine_terms(terms=terms, ssc=correction.adj)
+
+    return VarianceCovariance(
+        vcov=term.vcov,
+        meat=term.meat,
+        ssc=correction.adj,
+        df_k=correction.df_k,
+        df_t=correction.df_t,
+        spec=spec,
+        G=correction.G,
+    )
+
+
+def quantile_term(*, inputs: QuantileVcovInputs, vcov_type: str) -> VcovTerm:
+    "Compute the iid, heteroskedasticity-robust, or nid quantile term."
+    # imported here: the quantreg package imports the model classes, which
+    # import this module
+    from pyfixest.estimation.quantreg.vcov_ import (
+        vcov_hetero_qreg,
+        vcov_iid_qreg,
+        vcov_nid_qreg,
+    )
+
+    if vcov_type == "iid":
+        vcov = vcov_iid_qreg(
+            X=inputs.design,
+            Y=inputs.response,
+            u_hat=inputs.residuals,
+            q=inputs.quantile,
+            N=inputs.n_rows,
+        )
+    elif vcov_type == "hetero":
+        vcov = vcov_hetero_qreg(
+            X=inputs.design,
+            Y=inputs.response,
+            u_hat=inputs.residuals,
+            q=inputs.quantile,
+            N=inputs.n_rows,
+        )
+    elif vcov_type == "nid":
+        # nid is heteroskedasticity-robust despite its name ("non-iid"). It
+        # uses the Hall-Sheather bandwidth of Hendricks and Koenker (1991);
+        # see page 80 of Koenker, "Quantile Regression" (2005).
+        vcov = vcov_nid_qreg(
+            X=inputs.design,
+            Y=inputs.response,
+            beta_hat=inputs.coefficients,
+            q=inputs.quantile,
+            N=inputs.n_rows,
+            method=inputs.method,
+            fit=inputs.fit,
+        )
+    else:
+        raise ValueError(
+            f"The variance estimator family {vcov_type!r} has no quantile "
+            "estimator. Please report this pyfixest bug."
+        )
+    return VcovTerm(vcov=vcov, meat=None)
+
+
+def cluster_term(
+    *, inputs: QuantileVcovInputs, clustid: np.ndarray, cluster_col: np.ndarray
+) -> VcovTerm:
+    "Compute the CRV1 term of one cluster combination."
+    # Parente and Santos Silva (2016)
+    from pyfixest.estimation.quantreg.vcov_ import vcov_crv1_qreg
+
+    vcov = vcov_crv1_qreg(
+        X=inputs.design,
+        u_hat=inputs.residuals,
+        q=inputs.quantile,
+        clustid=clustid,
+        cluster_col=cluster_col,
+    )
+    return VcovTerm(vcov=vcov, meat=None)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
