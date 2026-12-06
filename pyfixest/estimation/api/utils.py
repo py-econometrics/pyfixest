@@ -76,8 +76,6 @@ def _estimation_input_checks(
     store_data: bool,
     lean: bool,
     weights_type: str,
-    reps: int | None,
-    seed: int | None,
     split: str | None,
     fsplit: str | None,
     separation_check: list[str] | None = None,
@@ -123,16 +121,6 @@ def _estimation_input_checks(
             "weights_type must be 'aweights' (analytic weights) or "
             f"'fweights' (frequency weights); got {weights_type!r}."
         )
-
-    if reps is not None:
-        if not isinstance(reps, int):
-            raise TypeError("The function argument `reps` must be of type int.")
-
-        if reps <= 0:
-            raise ValueError("The function argument `reps` must be strictly positive.")
-
-    if seed is not None and not isinstance(seed, int):
-        raise TypeError("The function argument `seed` must be of type int.")
 
     if split is not None and not isinstance(split, str):
         raise TypeError(f"split must be a string or None; got {split!r}.")
