@@ -11,7 +11,7 @@ from pyfixest.core.demean import (
     Preconditioner,
     within_preconditioner_name,
 )
-from pyfixest.demeaners import AnyDemeaner, LsmrDemeaner
+from pyfixest.demeaners import AnyDemeaner, LsmrDemeaner, MapDemeaner
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -49,7 +49,9 @@ class DemeanCache:
        data set / na index combination.
 
     The index for both caches is the frozen set of `na_index` - as all fits
-    operate on the same fixed effects / data structure.
+    operate on the same fixed effects / data structure. One cache serves the
+    models of one estimation call that share a sample split and fixed effects,
+    and so the same observation weights; never share it across those blocks.
 
     OLS/IV models call :meth:`demean_yx`. GLMs call :meth:`demean_array` to
     recompute each weighted projection while reusing the preconditioner.
@@ -134,8 +136,20 @@ class DemeanCache:
         )
         self.seed_preconditioner(na_index, used_preconditioner)
         if not success:
+            if isinstance(demeaner, MapDemeaner):
+                tolerances = f"fixef_tol={demeaner.fixef_tol:g}"
+            else:
+                tolerances = f"fixef_atol={demeaner.fixef_atol:g}, fixef_btol={demeaner.fixef_btol:g}"
             raise ValueError(
-                f"Demeaning failed after {demeaner.fixef_maxiter} iterations."
+                f"Demeaning with {type(demeaner).__name__}(backend={demeaner.backend!r}) "
+                f"failed to converge with {tolerances} and "
+                f"fixef_maxiter={demeaner.fixef_maxiter}. Check regressor scales and "
+                "fixed-effect structure, raise fixef_maxiter if the solver needs "
+                "more iterations, or select a different demeaner backend, for "
+                'example demeaner=LsmrDemeaner(backend="within") or '
+                'demeaner=MapDemeaner(backend="rust"). See '
+                "https://pyfixest.org/how-to/demeaner-backends.html for the "
+                "available backends."
             )
         return result, used_preconditioner
 
@@ -175,7 +189,7 @@ class DemeanCache:
             Encoded fixed-effect identifiers, complete effects, or ``None`` for
             no fixed effects. A cache block shares the same effect design.
         weights : NDArray[np.float64] or None
-            Observation weights passed to the within transformation.
+            Observation weights passed to the demeaning.
         na_index : frozenset[int]
             Row-removal identity used to share cached data between model fits.
         demeaner : AnyDemeaner
@@ -234,7 +248,6 @@ class DemeanCache:
                     column_keys=cached_keys + uncached_keys,
                 )
                 self.lookup_demeaned_data[na_index] = cached
-            # Every requested column is demeaned and cached at this point.
             YX_demeaned = self._select_columns(cached, yx_keys)
 
         # ``yx_keys`` lists the responses first, so they lead the columns.

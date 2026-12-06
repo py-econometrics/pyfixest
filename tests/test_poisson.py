@@ -75,7 +75,10 @@ def test_separation_ir_datasets(dataset_path):
     expected = set(data.index[data.separated == 1])
     if dataset_path.name == "15.csv":
         assert expected
-        with pytest.warns(RuntimeWarning, match="maximum number of iterations"):
+        with pytest.warns(
+            RuntimeWarning,
+            match=r"iteration limit \(1\) before convergence.*zeros in the dependent variable",
+        ):
             assert _check_for_separation_ir(**arguments, maxiter=1) == set()
     assert _check_for_separation_ir(**arguments) == expected
 
@@ -91,9 +94,7 @@ def test_separation_fe():
             "X": rng.normal(0, 1, 6),
         }
     )
-    with pytest.warns(
-        UserWarning, match="2 observations removed because of separation."
-    ):
+    with pytest.warns(UserWarning, match="Dropped 2 rows because of separation."):
         fepois("Y ~ X  | fe1", data=example1, vcov="hetero", separation_check=["fe"])
 
 

@@ -236,9 +236,7 @@ def test_glm_separation_replaces_formula_data_with_filtered_state() -> None:
         }
     )
 
-    with pytest.warns(
-        UserWarning, match="2 observations removed because of separation"
-    ):
+    with pytest.warns(UserWarning, match="Dropped 2 rows because of separation"):
         fit = pf.fepois(
             "y ~ x | fe",
             data=data,
@@ -268,7 +266,7 @@ def test_zero_weight_rows_are_dropped_and_counted() -> None:
     data.loc[data.index[:5], "weights"] = 0.0
     data.loc[data.index[5], "Y"] = np.nan
 
-    with pytest.warns(UserWarning, match="5 rows with zero weight dropped"):
+    with pytest.warns(UserWarning, match="Dropped 5 rows with zero weight"):
         fit = pf.feols("Y ~ X1 | f1", data=data, weights="weights")
     expected = pf.feols(
         "Y ~ X1 | f1", data=data[data["weights"] != 0], weights="weights"
@@ -878,6 +876,31 @@ def test_vcov_on_fixed_effects_only_fit_is_a_no_op(lifecycle_data, estimator, vc
     multi = estimator("y ~ csw0(x) | fe", data).vcov(vcov)
     assert not hasattr(multi.fetch_model(0, print_fml=False), "variance_covariance")
     assert hasattr(multi.fetch_model(1, print_fml=False), "variance_covariance")
+
+
+@pytest.mark.parametrize(
+    "vcov, vcov_kwargs",
+    [
+        ({"CRV1": "absent"}, None),
+        ("NW", {"time_id": "absent", "lag": 1}),
+    ],
+)
+def test_vcov_on_fixed_effects_only_fit_rejects_absent_columns(
+    lifecycle_data, vcov, vcov_kwargs
+):
+    """The no-op still rejects columns that estimation would reject."""
+    fit = pf.feols("y ~ 1 | fe", lifecycle_data)
+    with pytest.raises(
+        ValueError,
+        match=r"vcov\(\) columns \['absent'\] are absent from the model's estimation",
+    ):
+        fit.vcov(vcov, vcov_kwargs=vcov_kwargs)
+
+
+def test_vcov_on_lean_fixed_effects_only_fit_stays_a_no_op(lifecycle_data):
+    """Without a retained estimation sample there are no columns to check."""
+    fit = pf.feols("y ~ 1 | fe", lifecycle_data, lean=True)
+    assert fit.vcov({"CRV1": "fe"}) is fit
 
 
 def test_quantreg_rejects_multiway_clustering(lifecycle_data):

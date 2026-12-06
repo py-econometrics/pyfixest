@@ -66,7 +66,6 @@ def _render_factor(factor: Factor) -> str:
             and tokens[0].kind is Token.Kind.PYTHON
             and tokens[0].token == expression
         ):
-            # Calls and subscripts already identify a single Python factor.
             return expression
         return "{" + expression + "}"
 
@@ -122,9 +121,6 @@ class FixedEffectSpecification:
     @classmethod
     def from_term(cls, term: Term) -> FixedEffectSpecification:
         """Convert one Formulaic fixed-effect term to a symbolic effect spec."""
-        # A fixed-effect term can have multiple factors if it represents interactions
-        # For example f1:f2[z] has two factors: `(f1, f2[z])`
-
         varying_slope_expressions: list[tuple[ast.Subscript, int]] = []
         for position, factor in enumerate(term.factors):
             factor_expression = _factor_ast(factor)
@@ -153,11 +149,9 @@ class FixedEffectSpecification:
                 "supported on the final factor of a fixed-effect interaction, "
                 "for example `f1:f2[z]`."
             )
-        # Decompose expression f1[z] into its "value" (f1) and its "slice" (z)
-        # Note: we exploit that `f1[z]` is valid Python syntax to construct an AST
 
-        fixed_effect_level = expression.value  # `f2`
-        fixed_effect_slopes = expression.slice  # `z`
+        fixed_effect_level = expression.value
+        fixed_effect_slopes = expression.slice
         if isinstance(fixed_effect_level, ast.Subscript):
             raise FormulaSyntaxError(
                 f"Invalid fixed-effect term `{term}`: nested varying-slope "
@@ -176,20 +170,17 @@ class FixedEffectSpecification:
             )
 
         if isinstance(fixed_effect_slopes, ast.List):
-            # Varying slopes without fixed effect: f1[[z1, z2]]
             intercept = False
             slope_nodes = tuple(fixed_effect_slopes.elts)
         else:
-            # Varying slopes fixed effect: f1[z1] or f1[z1, z2]
             intercept = True
             slope_nodes = (
                 tuple(fixed_effect_slopes.elts)
-                if isinstance(fixed_effect_slopes, ast.Tuple)  # f1[z1, z2]
-                else (fixed_effect_slopes,)  # f1[z1]
+                if isinstance(fixed_effect_slopes, ast.Tuple)
+                else (fixed_effect_slopes,)
             )
 
         if not slope_nodes:
-            # Guard against empty slope lists such as `f1[[]]`.
             raise FormulaSyntaxError(
                 f"Invalid fixed-effect term `{term}`: a varying-slope term must "
                 "specify at least one slope, for example `f1[z]` or `f1[[z]]`. "
@@ -281,23 +272,23 @@ def _is_slope_expression(node: ast.AST) -> bool:
     examples include `0`, `"z"`, `z[0]`, `z > 0`, and `[x for x in z]`.
     """
     supported_nodes = (
-        ast.Name,  # z
-        ast.Attribute,  # np.log
-        ast.Call,  # np.log(z)
-        ast.BinOp,  # z + 1, z**2
-        ast.UnaryOp,  # -z, +z
-        ast.Constant,  # 2 in z / 2; True in center=True
-        ast.keyword,  # center=True
-        ast.Load,  # variable-read context added by the AST
-        ast.Add,  # +
-        ast.Sub,  # -
-        ast.Mult,  # *
-        ast.Div,  # /
-        ast.FloorDiv,  # //
-        ast.Mod,  # %
-        ast.Pow,  # **
-        ast.UAdd,  # unary +
-        ast.USub,  # unary -
+        ast.Name,
+        ast.Attribute,
+        ast.Call,
+        ast.BinOp,
+        ast.UnaryOp,
+        ast.Constant,
+        ast.keyword,
+        ast.Load,
+        ast.Add,
+        ast.Sub,
+        ast.Mult,
+        ast.Div,
+        ast.FloorDiv,
+        ast.Mod,
+        ast.Pow,
+        ast.UAdd,
+        ast.USub,
     )
     nodes = tuple(ast.walk(node))
     return (
@@ -333,9 +324,6 @@ def _term_from_ast(node: ast.expr, *, preserve_arithmetic: bool = False) -> Term
 
 def _factor_ast(factor: Factor) -> ast.expr | None:
     """Return the AST for a Python-evaluated Formulaic factor."""
-    # Factor must encoded as Python expression by formulaic
-    # (because `f1[z]` is Python syntax)
-
     if not is_python_expression(factor):
         return None
     try:
@@ -350,7 +338,7 @@ def _factor_ast(factor: Factor) -> ast.expr | None:
 
 @dataclass(kw_only=True, frozen=True, slots=True, repr=False)
 class Formula:
-    """
+    r"""
     A formulaic-compliant formula.
 
     Splits a fixest-style formula into second stage, fixed effects and, for IV
@@ -374,6 +362,11 @@ class Formula:
     ```{python}
     Formula.parse("Y ~ X1 + csw(X2, X3)")
     ```
+
+    See Also
+    --------
+    [create_model_matrix()](/reference/estimation.formula.model_matrix.create_model_matrix.qmd) : Materialize a parsed formula.
+    [Formula syntax](/tutorials/formula-syntax.qmd) : User-facing formulas, fixed effects, IV, and stepwise models.
     """
 
     _formula: formulaic.Formula
@@ -381,24 +374,26 @@ class Formula:
     def __post_init__(self) -> None:
         if not hasattr(self._formula, "lhs") or not hasattr(self._formula, "rhs"):
             raise FormulaSyntaxError(
-                f"Formula must specify a left-hand and right-hand side separated by '~':\n"
-                f"{self._formula}"
+                "Formula must have a dependent variable on the left of '~'. "
+                "Use a formula such as 'y ~ x | group'. "
+                "See https://pyfixest.org/tutorials/formula-syntax.html#basic-syntax"
             )
         if (
             isinstance(self._formula.rhs, tuple)
             and len(self._formula.rhs) > self._max_parts
         ):
             raise FormulaSyntaxError(
-                f"Formula can have at most {self._max_parts} parts separated by '|'. "
-                f"Received {len(self._formula.rhs)}:\n"
-                f"{self._formula}"
+                f"Formula can have at most {self._max_parts} parts separated by '|'; "
+                f"got {len(self._formula.rhs)}. Put all fixed effects in one part, "
+                "as in 'y ~ x | f1 + f2'."
             )
         # Count terms, not source variables: `I(Y + Y2)` is one dependent
         # expression evaluated from two columns.
         if len(self.dependent) > 1:
             raise FormulaSyntaxError(
                 f"Formula must have exactly one term on the left hand side. "
-                f"Received: {[str(term) for term in self.dependent]}"
+                f"Received {[str(term) for term in self.dependent]}. "
+                "Use one dependent expression or use sw(y1, y2) for separate models."
             )
         if self.is_instrumental_variable:
             self._validate_instrumental_variable_specification()
@@ -407,14 +402,16 @@ class Formula:
         n_multistage_blocks = count_multistage_blocks(self._right_hand_side)
         if n_multistage_blocks > 1:
             raise FormulaSyntaxError(
-                "Multiple instrumental variable specifications are not supported. "
+                "Multiple instrument blocks are not supported. "
                 "Use a single `[endogenous ~ instruments]` block. "
-                f"Received {n_multistage_blocks} multistage blocks:\n "
+                f"Received {n_multistage_blocks} instrument blocks:\n "
                 f"{self._formula}"
             )
         if len(self.endogenous) > 1:
             raise FormulaSyntaxError(
-                "Multiple endogenous variables are currently not supported. "
+                "Multiple endogenous regressors are currently not supported. "
+                f"The instrument block contains {[str(term) for term in self.endogenous]}. "
+                "Use a single endogenous regressor in [endogenous ~ instruments]. "
                 "See https://github.com/py-econometrics/pyfixest/issues/791"
             )
         missing_endogenous = [
@@ -423,13 +420,17 @@ class Formula:
         if missing_endogenous:
             raise FormulaSyntaxError(
                 "Formula operations removed or transformed the endogenous terms "
-                f"{missing_endogenous}, but their IV specification remains."
+                f"{missing_endogenous}, but their instrument block remains. "
+                "Put the intended endogenous term inside [endogenous ~ instruments] "
+                "and keep that term in the main equation."
             )
         underdetermined = len(self.endogenous) > len(self.instruments)
         if underdetermined:
             raise UnderDeterminedIVError(
                 "The IV system is underdetermined. "
-                "Please provide at least as many instruments as endogenous variables."
+                f"Found {len(self.endogenous)} endogenous regressors and "
+                f"{len(self.instruments)} instruments. Supply at least one "
+                "instrument per endogenous regressor."
             )
         # Redundant instruments are allowed if an excluded instrument remains.
         excluded_instruments = set(self.instruments).difference(
@@ -437,8 +438,10 @@ class Formula:
         )
         if not excluded_instruments:
             raise IVIdentificationError(
-                "The instruments add no explanatory power for the endogenous variable: "
-                "all instrument terms are also specified as covariates."
+                "The right-hand side of the instrument block contains only exogenous regressors "
+                f"{[str(term) for term in self.instruments]}. "
+                "Supply an instrument with independent first-stage variation. "
+                "See https://pyfixest.org/tutorials/instrumental-variables.html"
             )
 
     def __repr__(self) -> str:
@@ -495,7 +498,6 @@ class Formula:
     @property
     def is_fixed_effects(self) -> bool:
         """Boolean indicating whether the formula is a fixed effects specification."""
-        # A MULTIPART formula is a tuple of formulas on the right hand side
         return isinstance(self._formula.rhs, tuple) and any(
             terms_without_intercept(self._formula.rhs[-1])
         )
@@ -532,7 +534,7 @@ class Formula:
 
     @property
     def exogenous(self) -> formulaic.formula.SimpleFormula:
-        """Exogenous aka covariates aka independent variables."""
+        """Terms for the exogenous regressors."""
         exogenous = self._right_hand_side
         if self.is_instrumental_variable:
             # IV blocks add their endogenous terms to the root. Exclude those
@@ -554,23 +556,23 @@ class Formula:
 
     @property
     def endogenous(self) -> formulaic.formula.SimpleFormula:
-        """Endogenous variables of an instrumental variable specification."""
+        """Terms for the endogenous regressor in an IV formula."""
         if not self.is_instrumental_variable:
             raise AttributeError(
-                "Endogenous variables are available only in instrumental variables specifications."
+                "The formula has no instrument block, so it has no endogenous regressors."
             )
         return get_first_multistage_lhs(self._right_hand_side)
 
     @property
     def instruments(self) -> formulaic.formula.SimpleFormula:
-        """Instruments of an instrumental variable specification.
+        """Terms for the instruments in an IV formula.
 
         The main formula sets the intercept of both stages, so this excludes
-        the intercept Formulaic adds to every IV block.
+        the intercept Formulaic adds to every instrument block.
         """
         if not self.is_instrumental_variable:
             raise AttributeError(
-                "Instruments are available only in instrumental variables specifications."
+                "The formula has no instrument block, so it has no instruments."
             )
         instruments = get_first_multistage_rhs(self._right_hand_side)
         return formulaic.formula.SimpleFormula(
@@ -581,7 +583,7 @@ class Formula:
     def fixed_effects(self) -> formulaic.formula.SimpleFormula:
         """The fixed effects of a formula."""
         if not self.is_fixed_effects:
-            raise AttributeError("Not a fixed effects specification")
+            raise AttributeError("The formula has no fixed effects.")
         return formulaic.formula.SimpleFormula(
             terms_without_intercept(self._formula.rhs[1])
         )
@@ -644,7 +646,9 @@ class Formula:
     def as_first_stage(self) -> Formula:
         """Return the parsed OLS specification for an IV first stage."""
         if not self.is_instrumental_variable:
-            raise TypeError("Not an instrumental variable specification.")
+            raise TypeError(
+                "The formula has no instrument block, so it has no first stage."
+            )
         # Controls must survive collinearity selection before excluded instruments.
         # Preserve this order even when a control is an interaction and a
         # redundant instrument is a degree-one transform of that interaction.
@@ -661,9 +665,52 @@ class Formula:
 
     @classmethod
     def parse(cls, formula: str) -> list[Formula]:
-        """
-        Parse fixest-style formula. In case of multiple estimation syntax,
-        returns a list of multiple regression formulas.
+        r"""
+        Parse a formula into one `Formula` per expanded model.
+
+        Parameters
+        ----------
+        formula : str
+            Model formula with the dependent variable and regressors separated by
+            `~`, optional fixed effects after `|`, and an optional instrument
+            block `[endogenous ~ instruments]`. Stepwise operators `sw()`,
+            `sw0()`, `csw()`, `csw0()`, and `mvsw()` expand into several models.
+
+        Returns
+        -------
+        list[Formula]
+            One `Formula` per expanded model, in expansion order (a one-element
+            list when the formula has no stepwise operators). Parsing validates
+            formula structure only; data evaluation and rank checks happen
+            during model-matrix construction and estimation.
+
+        Raises
+        ------
+        FormulaSyntaxError
+            Unsupported formula structure, such as multiple instrument blocks or
+            more than one endogenous regressor. Malformed expressions may also
+            raise Formulaic parsing errors.
+        UnderDeterminedIVError
+            The instrument block has fewer terms on its right-hand side than
+            endogenous regressors (for example, `[X1 ~ 0]`).
+        IVIdentificationError
+            Every term on the right-hand side of the instrument block already
+            appears among the exogenous regressors, leaving no independent
+            instrument.
+
+        Examples
+        --------
+        ```{python}
+        from pyfixest.estimation.formula.parse import Formula
+
+        formulas = Formula.parse("Y ~ X1 + csw(X2, X3) | f1")
+        [formula.render() for formula in formulas]
+        ```
+
+        See Also
+        --------
+        [Formula](/reference/estimation.formula.parse.Formula.qmd) : Inspect formula stages and fixed-effect terms.
+        [Formula syntax](/tutorials/formula-syntax.qmd) : Write formulas for public estimation functions.
         """
         formula = _preprocess(formula)
         formulas = [
@@ -672,12 +719,11 @@ class Formula:
         ]
         is_iv = {f.is_instrumental_variable for f in formulas}
         if len(is_iv) > 1:
-            # All models of one call are fitted with the same estimator class.
             iv = [f.render() for f in formulas if f.is_instrumental_variable]
             non_iv = [f.render() for f in formulas if not f.is_instrumental_variable]
             raise FormulaSyntaxError(
                 "A multiple estimation call cannot mix IV and non-IV "
-                f"specifications. IV: {iv}; non-IV: {non_iv}. Fit the IV and "
+                f"models. IV: {iv}; non-IV: {non_iv}. Fit the IV and "
                 "non-IV models in separate calls."
             )
         return formulas
@@ -703,7 +749,6 @@ def _expand_first_multiple_estimation(formula: str) -> list[str] | None:
         separator=",",
     )
     if kind is _MultipleEstimationType.mvsw:
-        # Multiverse stepwise: all combinations of arguments
         arguments = [
             " + ".join(combination)
             for combination in itertools.chain.from_iterable(
@@ -712,14 +757,12 @@ def _expand_first_multiple_estimation(formula: str) -> list[str] | None:
             )
         ]
     elif kind is _MultipleEstimationType.csw or kind is _MultipleEstimationType.csw0:
-        # Cumulative stepwise
         arguments = [" + ".join(arguments[: i + 1]) for i, _ in enumerate(arguments)]
     if (
         kind is _MultipleEstimationType.sw0
         or kind is _MultipleEstimationType.csw0
-        or kind is _MultipleEstimationType.mvsw  # Following fixest there's no mvsw0
+        or kind is _MultipleEstimationType.mvsw
     ):
-        # Add zero step
         arguments = ["1", *arguments]
     multiple_estimation_call = formula[match.start() : parenthesis_closed + 1]
     return [
@@ -732,7 +775,6 @@ def _expand_all_multiple_estimation(formula: str) -> Iterator[str]:
     """Recursively expand all multiple estimation calls."""
     expansion = _expand_first_multiple_estimation(formula)
     if expansion is None:
-        # No multiple estimation syntax present
         yield formula
     else:
         for formula_expanded in expansion:

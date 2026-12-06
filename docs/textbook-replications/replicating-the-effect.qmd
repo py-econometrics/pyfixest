@@ -1,5 +1,6 @@
 ---
 title: Replicating Examples from "The Effect"
+description: "PyFixest versions of the regression, fixed effects, and difference-in-differences examples from Nick Huntington-Klein's The Effect."
 aliases:
   - /replicating-the-effect.html
 format:
@@ -17,9 +18,6 @@ This notebook replicates code examples from Nick Huntington-Klein's book on caus
 from causaldata import Mroz, gapminder, organ_donations, restaurant_inspections
 
 import pyfixest as pf
-
-%load_ext watermark
-%watermark --iversions
 ```
 
 
@@ -93,7 +91,7 @@ pf.feols(
 
 ```{python}
 fit = pf.feols(fml="inspection_score ~ Year + Weekend", data=df)
-fit.wildboottest(reps=999, param="Year")
+fit.wildboottest(reps=999, param="Year", seed=123)
 ```
 
 

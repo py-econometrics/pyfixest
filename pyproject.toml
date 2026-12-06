@@ -104,6 +104,8 @@ markers = [
 filterwarnings = [
     "ignore::FutureWarning:rpy2",
     "ignore::DeprecationWarning:rpy2",
+    # pandas 3.1 deprecates inplace= on most DataFrame methods (PDEP-8)
+    "error:The inplace keyword::pyfixest",
 ]
 
 [tool.ruff]
@@ -125,6 +127,7 @@ select = [
     "SIM", # flake8-simplify
     "RUF", # ruff,
     "TRY", # tryceratops
+    "NPY002", # legacy np.random functions; use np.random.default_rng
 ]
 
 ignore = [
@@ -149,7 +152,8 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**/*.py" = ["D100", "D101", "D102", "D103"]
+"tests/**/*.py" = ["D100", "D101", "D102", "D103", "NPY002"]
+"benchmarks/**" = ["NPY002"]
 "pyfixest/multcomp.py" = ["D103"]
 "pyfixest/summarize.py" = ["D103"]
 "pyfixest/visualize.py" = ["D103"]
@@ -315,11 +319,13 @@ lets-plot = ">=4.0.0"
 # docs-build: Generate API reference .qmd files from docstrings via quartodoc.
 #   Clears the generated reference pages first so entries removed from the
 #   quartodoc `contents` list do not linger as orphan pages (and in llms.txt).
-# docs-render: Build the full static site (runs docs-build first, then quarto render).
-# docs-preview: Start a local dev server with live reload (does NOT run docs-build first).
-docs-build = { cmd = "cd docs && rm -rf reference && quartodoc build --verbose --config _quarto.yml", depends-on = ["_setup"], description = "Build API docs with quartodoc" }
-docs-render = { cmd = "quarto render docs", depends-on = ["docs-build"], env = { PYTHONWARNINGS = "ignore", KMP_WARNINGS = "0" }, description = "Render docs with Quarto" }
-docs-preview = { cmd = "quarto preview docs", depends-on = ["docs-build"], env = { PYTHONWARNINGS = "ignore", KMP_WARNINGS = "0" }, description = "Preview docs locally" }
+# docs-render: Build the full static site (runs docs-build and docs-check first, then quarto render).
+# docs-preview: Start a local dev server with live reload (runs docs-build first, not docs-check).
+# docs-check: Check reference links, anchors, renderer maps, and documented parameters after docs-build.
+docs-build = { cmd = "cd docs && rm -rf reference && quartodoc build --verbose --config _quarto.yml", depends-on = ["_setup"], env = { PYTHONPATH = "$PIXI_PROJECT_ROOT" }, description = "Build API docs with quartodoc" }
+docs-check = { cmd = "python scripts/check_reference.py", depends-on = ["docs-build"], env = { PYTHONPATH = "$PIXI_PROJECT_ROOT" }, description = "Check API reference links and parameters" }
+docs-render = { cmd = "quarto render docs", depends-on = ["docs-check"], env = { PYTHONWARNINGS = "ignore", KMP_WARNINGS = "0", PYTHONPATH = "$PIXI_PROJECT_ROOT" }, description = "Render docs with Quarto" }
+docs-preview = { cmd = "quarto preview docs", depends-on = ["docs-build"], env = { PYTHONWARNINGS = "ignore", KMP_WARNINGS = "0", PYTHONPATH = "$PIXI_PROJECT_ROOT" }, description = "Preview docs locally" }
 
 # -- lint feature ----------------------------------------------------------------------
 
