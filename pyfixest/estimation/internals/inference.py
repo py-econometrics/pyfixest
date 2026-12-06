@@ -1,4 +1,4 @@
-"""Compute the small-sample correction of a fitted model's variance estimator."""
+"""Compute a fitted model's variance-covariance matrix and its small-sample correction."""
 
 from __future__ import annotations
 
