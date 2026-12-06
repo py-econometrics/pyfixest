@@ -129,7 +129,8 @@ class ModelMatrix:
     independent : pd.DataFrame
         The regressors of the main equation.
     fixed_effects : pd.DataFrame or None
-        Fixed-effect levels, encoded as integers.
+        Integer-encoded levels of each term after `|` (including varying slopes
+        without a fixed effect).
     effects : list[within.Effect] or None
         Complete fixed effects with level codes, intercept flags, and varying-slope
         variables, or None when no fixed effects are specified.
@@ -351,7 +352,7 @@ class ModelMatrix:
                 self._instruments_column_names = [
                     col for col in self._instruments_column_names if col != "Intercept"
                 ]
-        # Singleton detection only for fixed effects without slopes.
+        # Singleton detection only for fixed effects; `f1[[x]]` has none.
         intercept_columns = [
             column
             for column, specification in self._fixed_effect_specification_by_column.items()
@@ -431,21 +432,22 @@ class ModelMatrix:
         -------
         pd.DataFrame
             `DataFrame` containing the regressors of the main equation.
-            Intercept columns are excluded when a fixed effect has level
-            intercepts or `drop_intercept=True`.
+            Intercept columns are excluded when the formula includes a fixed
+            effect (not varying slopes alone) or `drop_intercept=True`.
         """
         return self._data.loc[:, self._independent_column_names or []]
 
     @property
     def fixed_effects(self) -> pd.DataFrame | None:
         """
-        Get the fixed-effect levels.
+        Get the integer-encoded levels of all terms after `|`.
 
         Returns
         -------
         pd.DataFrame or None
-            `DataFrame` containing the fixed-effect levels encoded as integers,
-            or `None` if no fixed effects are specified in the model.
+            `DataFrame` containing the integer-encoded levels for every term
+            after `|` (including varying slopes without a fixed effect), or
+            `None` if the formula has none.
         """
         if self._fixed_effects_column_names is None:
             return None
@@ -659,14 +661,15 @@ def create_model_matrix(
         Rows with missing offset values are dropped together with missing rows
         in the rest of the formula.
     drop_singletons : bool, default=False
-        If `True`, drop rows in singleton levels of any fixed effect with level
-        intercepts.
+        If `True`, drop rows in singleton levels of any fixed effect (varying
+        slopes without a fixed effect, such as `f1[[z]]`, do not produce
+        singletons).
     drop_intercept : bool, default=False
         If `True`, remove the intercept column from the design and instrument
         matrices after encoding, so categorical regressors still omit their
-        reference level. The intercept is always removed when a fixed effect
-        has level intercepts, regardless of this option; slope-only effects
-        such as `f1[[z]]` keep it.
+        reference level. The intercept is always removed when the formula
+        includes a fixed effect, regardless of this option; varying slopes
+        without a fixed effect, such as `f1[[z]]`, keep it.
     ensure_full_rank : bool, default=True
         If `True`, Formulaic selects contrast coding that avoids structural
         redundancy, such as a complete set of category indicators plus an
