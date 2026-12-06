@@ -87,11 +87,11 @@ def prepare_cluster_state(
 ) -> ClusterPrep:
     """Build cluster_df, int-factorized cluster array, G, and nested-FE counts."""
     cluster_df = _get_cluster_df(data=data, clustervar=clustervar)
-    _check_cluster_df(cluster_df=cluster_df)
+    check_cluster_df(cluster_df=cluster_df)
 
-    cluster_df, vcov_signs = _prepare_multiway_clustering(cluster_df=cluster_df)
+    cluster_df, vcov_signs = prepare_multiway_clustering(cluster_df=cluster_df)
 
-    G = _count_G_for_ssc_correction(cluster_df=cluster_df, G_df=ssc.G_df)
+    G = count_clusters(cluster_df=cluster_df, G_df=ssc.G_df)
 
     cluster_arr_int = np.column_stack(
         [pd.factorize(cluster_df[col])[0] for col in cluster_df.columns]
@@ -139,7 +139,8 @@ def _get_cluster_df(data: pd.DataFrame, clustervar: list[str]):
     return data_pandas[clustervar].copy()
 
 
-def _check_cluster_df(cluster_df: pd.DataFrame):
+def check_cluster_df(cluster_df: pd.DataFrame):
+    "Raise when a cluster column has missing values."
     missing = cluster_df.isna().sum()
     missing = missing[missing > 0]
     if not missing.empty:
@@ -152,7 +153,8 @@ def _check_cluster_df(cluster_df: pd.DataFrame):
         )
 
 
-def _count_G_for_ssc_correction(cluster_df: pd.DataFrame, G_df: str) -> list[int]:
+def count_clusters(cluster_df: pd.DataFrame, G_df: str) -> list[int]:
+    "Count the clusters of each column; `G_df='min'` gives every column the smallest count."
     G = []
     for col in cluster_df.columns:
         G.append(cluster_df[col].nunique())
@@ -163,7 +165,7 @@ def _count_G_for_ssc_correction(cluster_df: pd.DataFrame, G_df: str) -> list[int
     return G
 
 
-def _prepare_multiway_clustering(
+def prepare_multiway_clustering(
     *, cluster_df: pd.DataFrame
 ) -> tuple[pd.DataFrame, list[int]]:
     """Build intersections for Cameron, Gelbach and Miller (2011).
