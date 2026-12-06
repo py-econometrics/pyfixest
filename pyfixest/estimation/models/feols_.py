@@ -793,8 +793,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         The cluster count and the nested fixed-effect counts depend on the
         variance estimator, so `G` is a placeholder of 1 and the nested counts
-        are 0. Pass the result to `small_sample_correction`, which sets them,
-        not directly to `get_ssc`.
+        are 0. Pass the result to `small_sample_correction` or
+        `cluster_small_sample_correction`, which set them, not directly to
+        `get_ssc`.
         """
         return DegreesOfFreedomCounts(
             N=self.sample_info.n_obs,

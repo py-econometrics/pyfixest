@@ -26,7 +26,6 @@ from pyfixest.estimation.internals.model_state import (
     FittedValues,
     ModelDescription,
     SampleSplit,
-    VcovSpec,
     WithinIvData,
 )
 from pyfixest.estimation.internals.retention import require_retained
@@ -498,7 +497,7 @@ class Feiv(Feols):
             )
             bread = model.sandwich.bread
             correction = small_sample_correction(
-                spec=VcovSpec(vcov_type="hetero", vcov_type_detail="hetero"),
+                vcov_type="hetero",
                 counts=model._dof_counts(),
                 ssc_options=model.options.ssc,
             )
