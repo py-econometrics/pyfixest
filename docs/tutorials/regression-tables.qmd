@@ -1,5 +1,5 @@
 ---
-title: "Regression Tables"
+title: "Regression Tables in Python"
 aliases:
   - /table-layout.html
 description: "Publication-ready tables with Great Tables or LaTeX booktabs — customize labels, significance stars, and output formats."

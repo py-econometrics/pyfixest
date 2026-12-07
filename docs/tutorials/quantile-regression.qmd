@@ -1,5 +1,5 @@
 ---
-title: "Quantile Regression"
+title: "Quantile Regression in Python"
 aliases:
   - /quantile-regression.html
 description: "Quantile regression for modeling the full conditional distribution, not just the mean."
