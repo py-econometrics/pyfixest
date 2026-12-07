@@ -52,7 +52,7 @@ metadata-files:
 website:
   title: "PyFixest"
   description: "Fast high-dimensional fixed effects regression in Python, closely mirroring the syntax of the R package fixest."
-  # Enables Quarto's generated sitemap.xml and robots.txt.
+  # Enables Quarto's generated sitemap.xml, which robots.txt points to.
   site-url: "https://pyfixest.org"
   # Writes a .llms.md copy of each page; _llms_txt.py curates llms.txt.
   llms-txt: true
