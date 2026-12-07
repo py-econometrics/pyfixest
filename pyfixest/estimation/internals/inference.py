@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from itertools import combinations
 
 import numpy as np
@@ -12,9 +12,9 @@ from numpy.typing import NDArray
 
 from pyfixest.core.nested_fixed_effects import count_fixef_fully_nested_all
 from pyfixest.errors import NanInClusterVarError
-from pyfixest.estimation.internals.model_state import VcovSpec
+from pyfixest.estimation.internals.literals import VcovFamilyOptions
 from pyfixest.utils.dev_utils import _narwhals_to_pandas
-from pyfixest.utils.utils import DegreesOfFreedomCounts, Ssc, get_ssc
+from pyfixest.utils.utils import Ssc
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -224,110 +224,132 @@ def prepare_multiway_clustering(
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class VcovSmallSampleCorrection:
-    """Small-sample correction of one variance-covariance matrix.
+class DegreesOfFreedomCounts:
+    """Model counts that enter the small-sample correction.
+
+    Attributes
+    ----------
+    N : int or float
+        Number of observations (the frequency-weight sum under fweights).
+    k : int
+        Number of estimated coefficients, excluding fixed effects.
+    k_fe : int
+        Number of levels across the fixed effects with intercepts.
+    n_fe : int
+        Number of fixed effects with intercepts; ``Y ~ X | f1 + f2`` has two.
+    k_fe_nested : int
+        Fixed-effect levels nested within the cluster variables.
+    n_fe_fully_nested : int
+        Fixed effects fully nested within the cluster variables.
+    k_slopes : int
+        Number of varying-slope coefficients. They count under every
+        ``k_fixef`` option, including ``"none"``.
+    G : tuple[int, ...]
+        Number of clusters per cluster combination under clustering, and
+        ``(number of time periods,)`` for HAC. Empty for the other variance
+        estimators, which do not use it.
+    """
+
+    N: int | float
+    k: int
+    k_fe: int
+    n_fe: int
+    k_fe_nested: int = 0
+    n_fe_fully_nested: int = 0
+    k_slopes: int = 0
+    G: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SmallSampleCorrection:
+    """Result of `get_ssc()`.
 
     Attributes
     ----------
     adj : NDArray[np.float64]
-        Adjustment factor per variance-covariance term: one per cluster
-        combination under clustering, negative for even-sized combinations,
-        and a single factor otherwise.
+        Adjustment factors that multiply the variance-covariance matrix: one
+        per entry of the cluster counts `G` under clustering, and a single
+        factor otherwise.
     df_k : int
         Parameters counted by the ``k_adj`` adjustment.
     df_t : int or float
         Degrees of freedom of the t reference distribution.
-    G : tuple[int, ...]
-        Number of clusters per cluster combination; empty unless clustered.
     """
 
     adj: NDArray[np.float64]
     df_k: int
     df_t: int | float
-    G: tuple[int, ...]
 
 
-def small_sample_correction(
-    *,
-    spec: VcovSpec,
-    counts: DegreesOfFreedomCounts,
+def get_ssc(
     ssc_options: Ssc,
-    cluster: ClusterPrep | None = None,
-    n_periods: int | None = None,
-) -> VcovSmallSampleCorrection:
-    """Compute the small-sample correction of the variance estimator `spec`.
-
-    Heteroskedasticity-robust and nid inference count each observation as a
-    cluster, HAC inference each time period, and clustered inference corrects
-    each cluster combination with its own count.
+    counts: DegreesOfFreedomCounts,
+    *,
+    vcov_type: VcovFamilyOptions,
+) -> SmallSampleCorrection:
+    """Compute the adjustment factors and the degrees of freedom.
 
     Parameters
     ----------
-    spec : VcovSpec
-        The variance estimator.
-    counts : DegreesOfFreedomCounts
-        The model's observation, coefficient, and fixed-effect counts. Its
-        cluster count and nested fixed-effect counts are set here.
     ssc_options : Ssc
-        The small-sample correction options.
-    cluster : ClusterPrep, optional
-        The cluster state; required for clustered inference.
-    n_periods : int, optional
-        Number of time periods; required for HAC inference.
+        The options created via the `ssc()` function.
+    counts : DegreesOfFreedomCounts
+        Observation, coefficient, fixed-effect, and cluster counts.
+    vcov_type : VcovFamilyOptions
+        Variance estimator kind: `iid`, `hetero`, `nid`, `HAC`, or `CRV`.
+        `nid` is corrected like `hetero`. The t distribution uses
+        `df_t = N - df_k` for `iid`, `hetero`, and `nid`, and
+        `df_t = min(G) - 1` for `CRV` (G clusters) and `HAC` (G time periods).
+
+    Returns
+    -------
+    SmallSampleCorrection
+        Under multiway clustering the factors carry no sign: subtracting the
+        even-sized cluster combinations is left to the caller.
     """
-    if spec.vcov_type == "CRV":
-        if cluster is None:
-            raise ValueError(
-                "Clustered inference needs the cluster state to compute its "
-                "small-sample correction. Please report this pyfixest bug."
-            )
-        adj = np.zeros(cluster.n_dimensions)
-        df_t_by_dimension = np.zeros(cluster.n_dimensions)
-        df_k = 0
-        for x in range(cluster.n_dimensions):
-            correction = get_ssc(
-                ssc_options=ssc_options,
-                counts=replace(
-                    counts,
-                    G=cluster.G[x],
-                    k_fe_nested=cluster.k_fe_nested,
-                    n_fe_fully_nested=cluster.n_fe_fully_nested,
-                ),
-                vcov_type="CRV",
-            )
-            adj[x] = correction.adj * cluster.vcov_signs[x]
-            df_k = correction.df_k
-            df_t_by_dimension[x] = correction.df_t
-        return VcovSmallSampleCorrection(
-            adj=adj,
-            df_k=df_k,
-            df_t=int(np.min(df_t_by_dimension)),
-            G=tuple(int(g) for g in cluster.G),
+    N, k, k_fe, n_fe = counts.N, counts.k, counts.k_fe, counts.n_fe
+    k_fe_nested, n_fe_fully_nested = counts.k_fe_nested, counts.n_fe_fully_nested
+    G = np.asarray(counts.G)
+
+    G_adj_value = np.ones(max(G.size, 1))
+    adj_value = 1.0
+
+    # see here for why:
+    # https://github.com/lrberge/fixest/issues/554
+
+    # subtract one for each fixed effect, except for the first
+    k_fe_adj = k_fe - (n_fe - 1) if n_fe > 1 else k_fe
+
+    if ssc_options.k_fixef == "none":
+        df_k = k
+    elif ssc_options.k_fixef == "nonnested":
+        if n_fe == 0:
+            df_k = k
+        elif k_fe_nested == 0:
+            df_k = k + k_fe_adj
+        else:
+            df_k = k + k_fe_adj - k_fe_nested + n_fe_fully_nested
+    else:
+        df_k = k + k_fe_adj if n_fe > 0 else k
+    df_k += counts.k_slopes
+
+    # hetero and nid count each observation as its own cluster, so G = N and
+    # (N - 1) / (N - df_k) * N / (N - 1) = N / (N - df_k). Only k_adj turns this
+    # factor off; G_adj has no effect on it.
+    if ssc_options.k_adj:
+        adj_value = (
+            N / (N - df_k) if vcov_type in ["hetero", "nid"] else (N - 1) / (N - df_k)
         )
 
-    G: int | float
-    if spec.vcov_type == "iid":
-        vcov_type, G = "iid", 1
-    elif spec.vcov_type in ("hetero", "nid"):
-        vcov_type, G = "hetero", counts.N
-    elif spec.vcov_type == "HAC":
-        if n_periods is None:
+    if vcov_type in ["CRV", "HAC"] and ssc_options.G_adj:
+        if np.any(G < 2):
+            unit = "clusters" if vcov_type == "CRV" else "time periods"
             raise ValueError(
-                "HAC inference needs the number of time periods to compute its "
-                "small-sample correction. Please report this pyfixest bug."
+                f"The {vcov_type} small-sample correction requires at least two "
+                f"{unit}; got {G[G < 2][0]}. Check the identifiers on the "
+                "estimation sample."
             )
-        vcov_type, G = "HAC", n_periods
-    else:
-        raise ValueError(
-            f"The variance estimator family {spec.vcov_type!r} has no small-sample "
-            "correction. Please report this pyfixest bug."
-        )
-    correction = get_ssc(
-        ssc_options=ssc_options, counts=replace(counts, G=G), vcov_type=vcov_type
-    )
-    return VcovSmallSampleCorrection(
-        adj=np.array([correction.adj]),
-        df_k=correction.df_k,
-        df_t=correction.df_t,
-        G=(),
-    )
+        G_adj_value = G / (G - 1)
+
+    df_t = N - df_k if vcov_type in ["iid", "hetero", "nid"] else int(G.min()) - 1
+    return SmallSampleCorrection(adj=adj_value * G_adj_value, df_k=df_k, df_t=df_t)

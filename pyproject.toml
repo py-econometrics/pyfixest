@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "pyfixest"
 dynamic = ["version"]
-description = "Fast high dimensional fixed effect estimation following syntax of the fixest R package."
+description = "Fast fixed effects regression in Python (OLS, IV, Poisson, DiD), mirroring R's fixest"
 authors = [
     { name = "Alexander Fischer", email = "alexander-fischer1801@t-online.de" },
     { name = "Styfen Schär" },
@@ -13,6 +13,15 @@ authors = [
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
+keywords = [
+    "fixed effects",
+    "econometrics",
+    "panel data",
+    "regression",
+    "difference-in-differences",
+    "fixest",
+    "reghdfe",
+]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
