@@ -43,6 +43,7 @@ from pyfixest.estimation.internals.fit_statistics import (
     FitStatistics,
     linear_fit_statistics,
 )
+from pyfixest.estimation.internals.inference import DegreesOfFreedomCounts, get_ssc
 from pyfixest.estimation.internals.literals import (
     HacVcovTypeOptions,
     HeteroVcovTypeOptions,
@@ -83,10 +84,8 @@ from pyfixest.estimation.internals.vcov_ import (
     vcov_iid_ols,
 )
 from pyfixest.estimation.internals.vcov_utils import (
-    ClusterSmallSampleCorrection,
     VcovTerm,
     combine_terms,
-    get_ssc_cluster,
     prepare_cluster_state,
 )
 from pyfixest.estimation.models._deprecated_attributes import DeprecatedAttributes
@@ -109,11 +108,6 @@ from pyfixest.utils.dev_utils import (
     DataFrameType,
     _find_stack_level,
     _narwhals_to_pandas,
-)
-from pyfixest.utils.utils import (
-    DegreesOfFreedomCounts,
-    SmallSampleCorrection,
-    get_ssc,
 )
 
 decomposition_type = Literal["gelbach"]
@@ -794,8 +788,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         # Every estimator follows the same three steps: small-sample factors,
         # one unadjusted term per cluster dimension, and their combination.
         G: tuple[int, ...] = ()
-        df_t: int | float
-        correction: SmallSampleCorrection | ClusterSmallSampleCorrection
         if vcov_type == "CRV":
             # Only level intercepts can be nested in clusters; every
             # varying-slope coefficient counts.
@@ -814,10 +806,16 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 ),
             )
             G = tuple(int(g) for g in prep.G)
-            correction = get_ssc_cluster(
-                prep=prep, ssc_options=self.options.ssc, dof_counts=self._dof_counts
+            correction = get_ssc(
+                ssc_options=self.options.ssc,
+                counts=self._dof_counts(
+                    G=G,
+                    k_fe_nested=prep.k_fe_nested,
+                    n_fe_fully_nested=prep.n_fe_fully_nested,
+                ),
+                vcov_type=vcov_type,
             )
-            ssc, df_k, df_t = correction.adj, correction.df_k, correction.df_t
+            adj_factors = correction.adj * np.array(prep.vcov_signs)
             terms = [
                 self._vcov_crv_cluster(
                     clustid=clustid,
@@ -827,37 +825,33 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 for clustid, cluster_col in prep.dimensions()
             ]
         else:
-            ssc_G: int | float
+            time_periods: tuple[int, ...] = ()
             if vcov_type == "iid":
-                ssc_vcov_type, ssc_G = "iid", 1
                 term = self._vcov_iid()
             elif vcov_type == "hetero":
-                ssc_vcov_type, ssc_G = "hetero", self.sample_info.n_obs
                 term = self._vcov_hetero(vcov_type_detail=spec.vcov_type_detail)
             elif vcov_type == "HAC":
-                # G is the number of unique time periods T used
-                ssc_vcov_type = "HAC"
                 term = self._vcov_hac(spec)
-                ssc_G = np.unique(self._data[spec.time_id]).shape[0]
+                time_periods = (np.unique(self._data[spec.time_id]).shape[0],)
             elif vcov_type == "nid":
-                ssc_vcov_type, ssc_G = "hetero", self.sample_info.n_obs
                 term = self._vcov_nid()
             else:
                 raise ValueError(f"Unknown vcov type {vcov_type!r}.")
             correction = get_ssc(
-                self.options.ssc, self._dof_counts(G=ssc_G), vcov_type=ssc_vcov_type
+                ssc_options=self.options.ssc,
+                counts=self._dof_counts(G=time_periods),
+                vcov_type=vcov_type,
             )
-            ssc = np.array([correction.adj])
-            df_k, df_t = correction.df_k, correction.df_t
+            adj_factors = correction.adj
             terms = [term]
-        term = combine_terms(terms, ssc)
+        term = combine_terms(terms, adj_factors)
 
         self.variance_covariance = VarianceCovariance(
             vcov=term.vcov,
             meat=term.meat,
-            ssc=ssc,
-            df_k=df_k,
-            df_t=df_t,
+            ssc=adj_factors,
+            df_k=correction.df_k,
+            df_t=correction.df_t,
             spec=spec,
             G=G,
         )
@@ -868,7 +862,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def _dof_counts(
         self,
         *,
-        G: int | float,
+        G: tuple[int, ...] = (),
         k_fe_nested: int = 0,
         n_fe_fully_nested: int = 0,
     ) -> DegreesOfFreedomCounts:
