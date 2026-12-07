@@ -13,6 +13,7 @@ from numpy.typing import NDArray
 from pyfixest.core.nested_fixed_effects import count_fixef_fully_nested_all
 from pyfixest.errors import NanInClusterVarError
 from pyfixest.estimation.internals.literals import VcovFamilyOptions
+from pyfixest.estimation.internals.model_state import VcovSpec
 from pyfixest.utils.dev_utils import _narwhals_to_pandas
 from pyfixest.utils.utils import Ssc
 
