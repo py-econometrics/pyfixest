@@ -95,6 +95,8 @@ pagetitle: "Function and API Reference"
 description-meta: "{_INDEX_DESCRIPTION}"
 open-graph:
   description: "{_INDEX_DESCRIPTION}"
+twitter-card:
+  description: "{_INDEX_DESCRIPTION}"
 ---"""
 
 
@@ -345,15 +347,8 @@ class Renderer(MdRenderer):
 
     def _page_description(self, el: layout.Page) -> str:
         """Return the page's one-line summary as plain text for HTML metadata."""
-        if el.summary:
-            summary = el.summary.desc or ""
-        else:
-            item = el.contents[0]
-            if isinstance(item, layout.Interlaced):
-                item = item.contents[0]
-            summary = self.summarize(item.obj)
-        summary = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", summary)
-        return " ".join(summary.replace("`", "").split())
+        doc = el.summary.desc if el.summary else self.summarize(el.contents[0].obj)
+        return doc.replace("`", "")
 
     @dispatch
     def render(self, el: layout.Page) -> str:  # noqa: F811
@@ -370,6 +365,7 @@ class Renderer(MdRenderer):
             metadata += [
                 f"description-meta: {quoted}",
                 f"open-graph:\n  description: {quoted}",
+                f"twitter-card:\n  description: {quoted}",
             ]
         frontmatter = "\n".join(["---", *metadata, "---"])
         if el.summary:
@@ -493,8 +489,8 @@ class Renderer(MdRenderer):
             )
         )
         return (
-            # quartodoc writes the index heading itself, and Quarto does not
-            # promote a heading with classes to the page title.
+            # quartodoc writes the index heading before this content, so the
+            # metadata block cannot open the file and follows the heading.
             f"{_INDEX_METADATA}\n\n"
             "{{< include /reference-guide/_tasks.qmd >}}\n\n"
             + sections
