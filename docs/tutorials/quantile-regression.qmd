@@ -150,7 +150,7 @@ the for-loop strategy for large problems. Note that the plot is in log-scale!
 
 ![Quantile-process runtime benchmark comparing the CMF algorithms with a Statsmodels loop as sample size and covariate count increase.](../figures/quantreg_benchmarks.png)
 
-# Literature
+## Literature
 
 - Victor Chernozhukov, Iván Fernández-Val, Blaise Melly (2019): Fast Algorithms for the Quantile Regression Process - [link](https://arxiv.org/abs/1909.05782)
 - Hendricks & Koenker (1991): Hierarchical spline models for conditional quantiles and the demand for electricity - [link](https://www.tandfonline.com/doi/abs/10.1080/01621459.1992.10475175)
