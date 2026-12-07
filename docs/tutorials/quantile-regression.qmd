@@ -36,6 +36,7 @@ fits = pf.quantreg(
 We can inspect the quantile regression results using the dedicated `qplot()` function.
 
 ```{python}
+#| fig-alt: "Three panels plot the intercept and the coefficients on X1 and X2 across quantiles, each with a 95% confidence band."
 pf.qplot(fits, nrow = 2)
 ```
 
