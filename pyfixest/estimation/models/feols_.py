@@ -815,7 +815,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 ),
                 vcov_type=vcov_type,
             )
-            ssc = correction.adj * np.array(prep.vcov_signs)
+            adj_factors = correction.adj * np.array(prep.vcov_signs)
             terms = [
                 self._vcov_crv_cluster(
                     clustid=clustid,
@@ -842,14 +842,14 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 self._dof_counts(G=time_periods),
                 vcov_type=vcov_type,
             )
-            ssc = correction.adj
+            adj_factors = correction.adj
             terms = [term]
-        term = combine_terms(terms, ssc)
+        term = combine_terms(terms, adj_factors)
 
         self.variance_covariance = VarianceCovariance(
             vcov=term.vcov,
             meat=term.meat,
-            ssc=ssc,
+            ssc=adj_factors,
             df_k=correction.df_k,
             df_t=correction.df_t,
             spec=spec,
