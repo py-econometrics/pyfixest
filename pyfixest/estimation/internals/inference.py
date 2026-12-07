@@ -83,10 +83,9 @@ def get_ssc(
     counts : DegreesOfFreedomCounts
         Observation, coefficient, fixed-effect, and cluster counts.
     vcov_type : str
-        Variance estimator kind: `iid`, `hetero`, `nid`, `HAC`, "HAC-TS", or
-        `CRV`. `nid` is corrected like `hetero`. "HAC-TS" uses
-        `df_t = N - df_k` without a cluster adjustment. The t distribution
-        uses `df_t = N - df_k` for `iid`, `hetero`, and `nid`, and
+        Variance estimator kind: `iid`, `hetero`, `nid`, `HAC`, or `CRV`.
+        `nid` is corrected like `hetero`. The t distribution uses
+        `df_t = N - df_k` for `iid`, `hetero`, and `nid`, and
         `df_t = min(G) - 1` for `CRV` (G clusters) and `HAC` (G time periods).
 
     Returns
@@ -136,9 +135,5 @@ def get_ssc(
             )
         G_adj_value = G / (G - 1)
 
-    df_t = (
-        N - df_k
-        if vcov_type in ["iid", "hetero", "nid", "HAC-TS"]
-        else int(G.min()) - 1
-    )
+    df_t = N - df_k if vcov_type in ["iid", "hetero", "nid"] else int(G.min()) - 1
     return SmallSampleCorrection(adj=adj_value * G_adj_value, df_k=df_k, df_t=df_t)
