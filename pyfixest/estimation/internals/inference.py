@@ -120,6 +120,9 @@ def get_ssc(
         df_k = k + k_fe_adj if n_fe > 0 else k
     df_k += counts.k_slopes
 
+    # hetero and nid count each observation as its own cluster, so G = N and
+    # (N - 1) / (N - df_k) * N / (N - 1) = N / (N - df_k). Only k_adj turns this
+    # factor off; G_adj has no effect on it.
     if ssc_options.k_adj:
         adj_value = (
             N / (N - df_k) if vcov_type in ["hetero", "nid"] else (N - 1) / (N - df_k)
