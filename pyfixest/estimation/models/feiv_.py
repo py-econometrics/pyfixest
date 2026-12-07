@@ -497,7 +497,9 @@ class Feiv(Feols):
             )
             bread = model.sandwich.bread
             correction = get_ssc(
-                model.options.ssc, model._dof_counts(), vcov_type="hetero"
+                ssc_options=model.options.ssc,
+                counts=model._dof_counts(),
+                vcov_type="hetero",
             )
             vcv = bread @ (hetero_meat * correction.adj[0]) @ bread
         else:

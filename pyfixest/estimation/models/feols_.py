@@ -807,8 +807,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             )
             G = tuple(int(g) for g in prep.G)
             correction = get_ssc(
-                self.options.ssc,
-                self._dof_counts(
+                ssc_options=self.options.ssc,
+                counts=self._dof_counts(
                     G=G,
                     k_fe_nested=prep.k_fe_nested,
                     n_fe_fully_nested=prep.n_fe_fully_nested,
@@ -838,8 +838,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             else:
                 raise ValueError(f"Unknown vcov type {vcov_type!r}.")
             correction = get_ssc(
-                self.options.ssc,
-                self._dof_counts(G=time_periods),
+                ssc_options=self.options.ssc,
+                counts=self._dof_counts(G=time_periods),
                 vcov_type=vcov_type,
             )
             adj_factors = correction.adj

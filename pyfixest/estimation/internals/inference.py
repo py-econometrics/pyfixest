@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from pyfixest.estimation.internals.literals import VcovFamilyOptions
 from pyfixest.utils.utils import Ssc
 
 
@@ -72,7 +73,7 @@ def get_ssc(
     ssc_options: Ssc,
     counts: DegreesOfFreedomCounts,
     *,
-    vcov_type: str,
+    vcov_type: VcovFamilyOptions,
 ) -> SmallSampleCorrection:
     """Compute the adjustment factors and the degrees of freedom.
 
@@ -82,7 +83,7 @@ def get_ssc(
         The options created via the `ssc()` function.
     counts : DegreesOfFreedomCounts
         Observation, coefficient, fixed-effect, and cluster counts.
-    vcov_type : str
+    vcov_type : VcovFamilyOptions
         Variance estimator kind: `iid`, `hetero`, `nid`, `HAC`, or `CRV`.
         `nid` is corrected like `hetero`. The t distribution uses
         `df_t = N - df_k` for `iid`, `hetero`, and `nid`, and
