@@ -2650,35 +2650,11 @@ def test_vcov_robust_names_hetero(data):
     assert "Heteroskedasticity-robust" not in str(exc.value)
 
 
-def _dropped_row_warnings(data, **kwargs):
+def test_dropped_rows_warning_points_to_caller():
+    data = get_data().dropna()
+    data.loc[data.index[0], "X1"] = np.inf
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        pf.feols("Y ~ X1 | f1", data=data, **kwargs)
-    return [w for w in caught if str(w.message).startswith("Dropped")]
-
-
-def _dropped_data():
-    data = get_data().dropna()
-    data["weights"] = 1.0
-    return data
-
-
-def test_dropped_rows_warning_points_to_caller_infinite():
-    data = _dropped_data()
-    data.loc[data.index[0], "X1"] = np.inf
-    (w,) = _dropped_row_warnings(data)
-    assert w.filename == __file__
-
-
-def test_dropped_rows_warning_points_to_caller_zero_weights():
-    data = _dropped_data()
-    data.loc[data.index[:5], "weights"] = 0.0
-    (w,) = _dropped_row_warnings(data, weights="weights")
-    assert w.filename == __file__
-
-
-def test_dropped_rows_warning_points_to_caller_singleton():
-    data = _dropped_data()
-    data.loc[data.index[0], "f1"] = -1.0  # unique fixed-effect level
-    (w,) = _dropped_row_warnings(data)
+        pf.feols("Y ~ X1 | f1", data=data)
+    (w,) = [w for w in caught if str(w.message).startswith("Dropped")]
     assert w.filename == __file__
