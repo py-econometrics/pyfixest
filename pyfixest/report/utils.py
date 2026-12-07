@@ -55,7 +55,9 @@ def _relabel_expvar(
         stacklevel=2,
     )
 
-    if not labels and cat_template != "" and ("C(" in varname or "[" in varname):
+    if not labels and cat_template != "" and (
+        "C(" in varname or "[" in varname or "::" in varname
+    ):
         v = _rename_categorical(varname, template=cat_template, labels=labels)
     else:
         v = labels.get(varname, varname)
@@ -94,9 +96,10 @@ def _rename_categorical(
     # Note the second pattern matches the notation when the variable is categorical at the outset
     if col_name.startswith("C("):
         pattern = r"C\(([^,]+)(?:,[^]]+)?\)\[(?:T\.)?([^]]+)\]"
+    elif "::" in col_name:
+        pattern = r"(.+?)::(.+)"
     else:
         pattern = r"([^[]+)\[(?:T\.)?([^]]+)\]"
-
     if labels is None:
         labels = {}
     match = re.search(pattern, col_name)
