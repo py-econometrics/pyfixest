@@ -32,7 +32,6 @@ website:
       - reference/estimation.models.feols_.Feols.plot_ritest.qmd
       - reference/estimation.models.feols_.Feols.ccv.qmd
       - reference/utils.utils.ssc.qmd
-      - reference/utils.utils.get_ssc.qmd
       - reference/estimation.models.feiv_.Feiv.IV_Diag.qmd
       - reference/estimation.post_estimation.multcomp.bonferroni.qmd
       - reference/estimation.post_estimation.multcomp.rwolf.qmd
@@ -118,8 +117,6 @@ website:
       - reference/estimation.state.CoefficientTable.qmd
       - reference/estimation.state.Capabilities.qmd
       - reference/did.saturated_twfe.EventStudyDesign.qmd
-      - reference/utils.utils.DegreesOfFreedomCounts.qmd
-      - reference/utils.utils.SmallSampleCorrection.qmd
       section: Fitted state
     - contents:
       - reference/estimation.formula.parse.Formula.qmd

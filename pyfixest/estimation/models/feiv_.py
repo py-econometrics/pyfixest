@@ -16,7 +16,7 @@ from pyfixest.estimation.internals.collinearity import drop_multicollinear_varia
 from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.fit_ import fit_iv, project_onto_design
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
-from pyfixest.estimation.internals.inference import small_sample_correction
+from pyfixest.estimation.internals.inference import get_ssc
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
     CollinearityCheck,
@@ -26,7 +26,6 @@ from pyfixest.estimation.internals.model_state import (
     FittedValues,
     ModelDescription,
     SampleSplit,
-    VcovSpec,
     WithinIvData,
 )
 from pyfixest.estimation.internals.retention import require_retained
@@ -497,10 +496,10 @@ class Feiv(Feols):
                 vcov_type_detail="hetero",
             )
             bread = model.sandwich.bread
-            correction = small_sample_correction(
-                spec=VcovSpec(vcov_type="hetero", vcov_type_detail="hetero"),
-                counts=model._dof_counts(),
+            correction = get_ssc(
                 ssc_options=model.options.ssc,
+                counts=model._dof_counts(),
+                vcov_type="hetero",
             )
             vcv = bread @ (hetero_meat * correction.adj[0]) @ bread
         else:

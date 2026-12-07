@@ -635,6 +635,15 @@
       "contributions": [
         "doc"
       ]
+    },
+    {
+      "login": "openagents-bot",
+      "name": "openagents-bot",
+      "avatar_url": "https://avatars.githubusercontent.com/u/362862393?v=4",
+      "profile": "https://github.com/openagents-bot",
+      "contributions": [
+        "code"
+      ]
     }
   ],
   "contributorsPerLine": 8,
