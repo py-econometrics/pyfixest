@@ -28,6 +28,17 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   datasets, use [`duckreg`](https://github.com/py-econometrics/duckreg).
   `quantreg(seed=)` and the `reps` and `seed` arguments of post-estimation
   methods such as `wildboottest()` and `ritest()` are unchanged.
+- `pf.get_ssc()`, `DegreesOfFreedomCounts`, and `SmallSampleCorrection` are no
+  longer public. They are internal to the estimators: choose the correction with
+  `pf.ssc()`. Standard errors are unchanged
+  ([#2248](https://github.com/py-econometrics/pyfixest/pull/2248)).
+
+### Bug Fixes
+
+- `fepois()` and `feglm()` fits whose separation check leaves a fixed effect
+  with a single level now count that fixed effect in the small-sample
+  correction. Their standard errors were slightly too large before
+  ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
 
 ## PyFixest 0.70.1
 

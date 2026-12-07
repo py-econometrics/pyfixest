@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from numbers import Integral
 from typing import Any, ClassVar, cast
 
 import numpy as np
@@ -32,7 +33,6 @@ from pyfixest.estimation.models.feols_ import (
     PredictionType,
 )
 from pyfixest.utils.dev_utils import DataFrameType
-from pyfixest.utils.utils import DegreesOfFreedomCounts
 
 
 class Feglm(Feols):
@@ -86,7 +86,6 @@ class Feglm(Feols):
     """
 
     options: GlmEstimationOptions
-    _n_fe_after_separation: int | None = None
     # Iterative IRLS fit: no single least-squares solve to shortcut.
     _closed_form_ols = False
     # Link, variance, deviance, and method name; each subclass declares one.
@@ -176,22 +175,7 @@ class Feglm(Feols):
             model_matrix = model_matrix.without_rows(na_separation, stage="separation")
             self._publish_model_matrix(model_matrix)
 
-            counts = self.fixef_counts
-            self._n_fe_after_separation = sum(
-                n_levels > 1 and has_intercept
-                for n_levels, has_intercept in zip(
-                    counts.n_levels_by_fe, counts.has_intercept_by_fe, strict=True
-                )
-            )
-
         return model_matrix
-
-    def _dof_counts(self, **kwargs: Any) -> DegreesOfFreedomCounts:
-        "Count only fixed effects with several levels once separation dropped rows."
-        counts = super()._dof_counts(**kwargs)
-        if self._n_fe_after_separation is None:
-            return counts
-        return replace(counts, n_fe=self._n_fe_after_separation)
 
     def get_fit(self) -> None:
         "Fit the GLM via IWLS and write results onto `self.*` attributes."
@@ -466,7 +450,7 @@ def _glm_input_checks(tol: float, maxiter: int) -> None:
         raise ValueError(
             f"iwls_tol must be greater than 0 and less than 1; got {tol!r}."
         )
-    if isinstance(maxiter, bool) or not isinstance(maxiter, int):
+    if isinstance(maxiter, bool) or not isinstance(maxiter, Integral):
         raise TypeError(f"iwls_maxiter must be an integer; got {maxiter!r}.")
     if maxiter <= 0:
         raise ValueError(f"iwls_maxiter must be greater than 0; got {maxiter!r}.")

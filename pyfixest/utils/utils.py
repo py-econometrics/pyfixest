@@ -54,7 +54,6 @@ class Ssc:
     See Also
     --------
     [ssc()](/reference/utils.utils.ssc.qmd) : Configure estimator small-sample corrections.
-    [get_ssc()](/reference/utils.utils.get_ssc.qmd) : Compute a correction from model counts.
     [Small-sample corrections](/explanation/ssc.qmd) : Formulas and defaults.
     """
 
@@ -88,102 +87,6 @@ class Ssc:
                 f"ssc accepts the keys k_adj, k_fixef, G_adj, and G_df; got {sorted(unknown)}."
             )
         return cls(**mapping)
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class DegreesOfFreedomCounts:
-    r"""
-    Model counts that enter the small-sample correction.
-
-    Counts passed to `get_ssc()`, usually computed by the estimator.
-    For direct calculations, import this class from `pyfixest.utils`.
-
-    Parameters
-    ----------
-    N : int or float
-        Number of observations (the frequency-weight sum under fweights).
-    k : int
-        Number of estimated coefficients, excluding fixed effects.
-    k_fe : int
-        Number of levels across the fixed effects with intercepts.
-    n_fe : int
-        Number of fixed effects with intercepts; ``Y ~ X | f1 + f2`` has two.
-    k_fe_nested : int
-        Fixed-effect levels nested within the cluster variables.
-    n_fe_fully_nested : int
-        Fixed effects fully nested within the cluster variables.
-    k_slopes : int
-        Number of varying-slope coefficients. As in fixest, they count under
-        every ``k_fixef`` option, including ``"none"``.
-    G : int or float
-        Number of clusters; the number of time periods for HAC and ``N``
-        for heteroskedasticity-robust inference.
-
-    Examples
-    --------
-    ```{python}
-    from pyfixest.utils import DegreesOfFreedomCounts, get_ssc, ssc
-
-    counts = DegreesOfFreedomCounts(N=1000, k=3, k_fe=0, n_fe=0, G=20)
-    correction = get_ssc(ssc(), counts, vcov_type="CRV")
-    correction.adj, correction.df_t
-    ```
-
-    See Also
-    --------
-    [ssc()](/reference/utils.utils.ssc.qmd) : Configure estimator small-sample corrections.
-    [get_ssc()](/reference/utils.utils.get_ssc.qmd) : Compute a correction from model counts.
-    [Small-sample corrections](/explanation/ssc.qmd) : Formulas and defaults.
-    """
-
-    N: int | float
-    k: int
-    k_fe: int
-    n_fe: int
-    k_fe_nested: int = 0
-    n_fe_fully_nested: int = 0
-    k_slopes: int = 0
-    G: int | float
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class SmallSampleCorrection:
-    r"""
-    Result returned by `pf.get_ssc()`.
-
-    Exposes `.adj`, `.df_k`, and `.df_t`; you do not need to instantiate this
-    class directly.
-
-    Parameters
-    ----------
-    adj : float
-        Adjustment factor that multiplies the variance-covariance matrix.
-    df_k : int
-        Parameters counted by the ``k_adj`` adjustment.
-    df_t : int or float
-        Degrees of freedom of the t reference distribution.
-
-    Examples
-    --------
-    ```{python}
-    import pyfixest as pf
-    from pyfixest.utils import DegreesOfFreedomCounts
-
-    counts = DegreesOfFreedomCounts(N=100, k=2, k_fe=0, n_fe=0, G=10)
-    correction = pf.get_ssc(pf.ssc(), counts, vcov_type="CRV")
-    correction.adj, correction.df_k, correction.df_t
-    ```
-
-    See Also
-    --------
-    [ssc()](/reference/utils.utils.ssc.qmd) : Configure estimator small-sample corrections.
-    [get_ssc()](/reference/utils.utils.get_ssc.qmd) : Compute a correction from model counts.
-    [Small-sample corrections](/explanation/ssc.qmd) : Formulas and defaults.
-    """
-
-    adj: float
-    df_k: int
-    df_t: int | float
 
 
 def ssc(
@@ -288,7 +191,6 @@ def ssc(
 
     See Also
     --------
-    [get_ssc()](/reference/utils.utils.get_ssc.qmd) : Compute a correction from model counts.
     [Small-sample corrections](/explanation/ssc.qmd) : Formulas and defaults.
     """
     deprecated_mapping = {
@@ -321,99 +223,6 @@ def ssc(
                 G_adj = kwargs[old_name]
 
     return Ssc(k_adj=k_adj, k_fixef=k_fixef, G_adj=G_adj, G_df=G_df)
-
-
-def get_ssc(
-    ssc_options: Ssc,
-    counts: DegreesOfFreedomCounts,
-    *,
-    vcov_type: str,
-) -> SmallSampleCorrection:
-    r"""
-    Compute the adjustment factor and the degrees of freedom.
-
-    Parameters
-    ----------
-    ssc_options : Ssc
-        The options created via the `ssc()` function.
-    counts : DegreesOfFreedomCounts
-        Observation, coefficient, fixed-effect, and cluster counts.
-    vcov_type : str
-        Variance estimator kind: `iid`, `hetero`, `HAC`, "HAC-TS", or `CRV`.
-        "HAC-TS" uses `df_t = N - df_k` without a cluster adjustment. The
-        t distribution uses `df_t = N - df_k` for `iid` and `hetero`, and
-        `df_t = G - 1` for `CRV` (G clusters) and `HAC` (G time periods).
-
-    Returns
-    -------
-    SmallSampleCorrection
-        The factor `adj` that multiplies the variance-covariance matrix, the parameter
-        count `df_k` it used, and the degrees of freedom `df_t` of the t
-        distribution.
-
-    Examples
-    --------
-    Called internally by the estimation functions. Use it directly to reproduce
-    an adjustment factor by hand.
-
-    ```{python}
-    import pyfixest as pf
-    from pyfixest.utils.utils import DegreesOfFreedomCounts, get_ssc
-
-    # cluster-robust adjustment: 1000 observations, 3 coefficients, 20 clusters
-    counts = DegreesOfFreedomCounts(N=1000, k=3, k_fe=0, n_fe=0, G=20)
-    get_ssc(pf.ssc(), counts, vcov_type="CRV")
-    ```
-
-    Configure the behaviour with [ssc()](/reference/utils.utils.ssc.qmd). See
-    [Small-sample corrections](/explanation/ssc.qmd) for the formulas.
-
-    See Also
-    --------
-    [ssc()](/reference/utils.utils.ssc.qmd) : Configure estimator small-sample corrections.
-    [Small-sample corrections](/explanation/ssc.qmd) : Formulas and defaults.
-    """
-    N, k, k_fe, n_fe = counts.N, counts.k, counts.k_fe, counts.n_fe
-    k_fe_nested, n_fe_fully_nested = counts.k_fe_nested, counts.n_fe_fully_nested
-    G: int | float = counts.G
-
-    G_adj_value = 1.0
-    adj_value = 1.0
-
-    # see here for why:
-    # https://github.com/lrberge/fixest/issues/554
-
-    # subtract one for each fixed effect, except for the first
-    k_fe_adj = k_fe - (n_fe - 1) if n_fe > 1 else k_fe
-
-    if ssc_options.k_fixef == "none":
-        df_k = k
-    elif ssc_options.k_fixef == "nonnested":
-        if n_fe == 0:
-            df_k = k
-        elif k_fe_nested == 0:
-            df_k = k + k_fe_adj
-        else:
-            df_k = k + k_fe_adj - k_fe_nested + n_fe_fully_nested
-    else:
-        df_k = k + k_fe_adj if n_fe > 0 else k
-    df_k += counts.k_slopes
-
-    if ssc_options.k_adj:
-        adj_value = (N - 1) / (N - df_k) if vcov_type != "hetero" else N / (N - df_k)
-
-    # G_adj applied with G = N for hetero but not for iid
-    if vcov_type in ["CRV", "HAC"] and ssc_options.G_adj:
-        if G < 2:
-            unit = "clusters" if vcov_type == "CRV" else "time periods"
-            raise ValueError(
-                f"The {vcov_type} small-sample correction requires at least two "
-                f"{unit}; got {G}. Check the identifiers on the estimation sample."
-            )
-        G_adj_value = G / (G - 1)
-
-    df_t = N - df_k if vcov_type in ["iid", "hetero", "HAC-TS"] else G - 1
-    return SmallSampleCorrection(adj=adj_value * G_adj_value, df_k=df_k, df_t=df_t)
 
 
 def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):

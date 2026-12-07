@@ -44,6 +44,9 @@ format:
       margin-width: 220px
     include-in-header:
       - analytics.html
+    # Each page names its site-url address as canonical, so copies served from
+    # other hosts are not indexed as separate pages.
+    canonical-url: true
 
 metadata-files:
   - _sidebar.yml
@@ -52,9 +55,16 @@ metadata-files:
 website:
   title: "PyFixest"
   description: "Fast high-dimensional fixed effects regression in Python, closely mirroring the syntax of the R package fixest."
+  # Enables Quarto's generated sitemap.xml, which robots.txt points to.
+  site-url: "https://pyfixest.org"
   # Writes a .llms.md copy of each page; _llms_txt.py curates llms.txt.
   llms-txt: true
   favicon: "figures/pyfixest-logo.png"
+  # Leading slash resolves the default preview image against site-url on nested pages.
+  image: "/figures/pyfixest-logo.png"
+  image-alt: "PyFixest logo"
+  open-graph: true
+  twitter-card: true
   page-navigation: true
   bread-crumbs: true
   navbar:
@@ -176,7 +186,6 @@ quartodoc:
       contents:
       - utils.utils.ssc
       - utils.utils.Ssc
-    - utils.utils.get_ssc
     - estimation.models.feiv_.Feiv.IV_Diag
     - estimation.post_estimation.multcomp.bonferroni
     - estimation.post_estimation.multcomp.rwolf
@@ -400,8 +409,6 @@ quartodoc:
     - estimation.state.CoefficientTable
     - estimation.state.Capabilities
     - did.saturated_twfe.EventStudyDesign
-    - utils.utils.DegreesOfFreedomCounts
-    - utils.utils.SmallSampleCorrection
   - title: Advanced formula and numerical APIs
     desc: Lower-level building blocks for custom workflows. For standard formulas, see the
       [formula tutorial](/tutorials/formula-syntax.qmd); to configure demeaning, pass
