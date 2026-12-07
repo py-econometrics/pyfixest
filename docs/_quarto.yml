@@ -52,9 +52,16 @@ metadata-files:
 website:
   title: "PyFixest"
   description: "Fast high-dimensional fixed effects regression in Python, closely mirroring the syntax of the R package fixest."
+  # Enables Quarto's generated sitemap.xml, which robots.txt points to.
+  site-url: "https://pyfixest.org"
   # Writes a .llms.md copy of each page; _llms_txt.py curates llms.txt.
   llms-txt: true
   favicon: "figures/pyfixest-logo.png"
+  # Leading slash resolves the default preview image against site-url on nested pages.
+  image: "/figures/pyfixest-logo.png"
+  image-alt: "PyFixest logo"
+  open-graph: true
+  twitter-card: true
   page-navigation: true
   bread-crumbs: true
   navbar:
