@@ -44,10 +44,11 @@ from pyfixest.estimation.internals.fit_statistics import (
     linear_fit_statistics,
 )
 from pyfixest.estimation.internals.inference import (
+    DegreesOfFreedomCounts,
     VcovTerm,
     combine_terms,
+    get_ssc,
     prepare_cluster_state,
-    small_sample_correction,
     vcov_columns,
 )
 from pyfixest.estimation.internals.literals import (
@@ -110,7 +111,6 @@ from pyfixest.utils.dev_utils import (
     _find_stack_level,
     _narwhals_to_pandas,
 )
-from pyfixest.utils.utils import DegreesOfFreedomCounts
 
 decomposition_type = Literal["gelbach"]
 prediction_type = Literal["response", "link"]
@@ -789,7 +789,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         # Every estimator follows the same three steps: small-sample factors,
         # one unadjusted term per cluster dimension, and their combination.
-        counts, ssc_options = self._dof_counts(), self.options.ssc
+        G: tuple[int, ...] = ()
         columns = vcov_columns(spec=spec, data=self._data)
         if vcov_type == "CRV":
             if columns.clusters is None:
@@ -812,9 +812,17 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                     compress(self.fixef_counts.n_levels_by_fe, has_intercept)
                 ),
             )
-            correction = small_sample_correction(
-                spec=spec, counts=counts, ssc_options=ssc_options, cluster=prep
+            G = tuple(int(g) for g in prep.G)
+            correction = get_ssc(
+                ssc_options=self.options.ssc,
+                counts=self._dof_counts(
+                    G=G,
+                    k_fe_nested=prep.k_fe_nested,
+                    n_fe_fully_nested=prep.n_fe_fully_nested,
+                ),
+                vcov_type=vcov_type,
             )
+            adj_factors = correction.adj * np.array(prep.vcov_signs)
             terms = [
                 self._vcov_crv_cluster(
                     clustid=clustid,
@@ -824,7 +832,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 for clustid, cluster_col in prep.dimensions()
             ]
         else:
-            n_periods: int | None = None
+            time_periods: tuple[int, ...] = ()
             if vcov_type == "iid":
                 term = self._vcov_iid()
             elif vcov_type == "hetero":
@@ -836,45 +844,50 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                         "Please report this pyfixest bug."
                     )
                 term = self._vcov_hac(spec, time=columns.time, panel=columns.panel)
-                n_periods = np.unique(np.asarray(columns.time)).shape[0]
+                time_periods = (np.unique(np.asarray(columns.time)).shape[0],)
             elif vcov_type == "nid":
                 term = self._vcov_nid()
             else:
                 raise ValueError(f"Unknown vcov type {vcov_type!r}.")
-            correction = small_sample_correction(
-                spec=spec, counts=counts, ssc_options=ssc_options, n_periods=n_periods
+            correction = get_ssc(
+                ssc_options=self.options.ssc,
+                counts=self._dof_counts(G=time_periods),
+                vcov_type=vcov_type,
             )
+            adj_factors = correction.adj
             terms = [term]
-        term = combine_terms(terms, correction.adj)
+        term = combine_terms(terms, adj_factors)
 
         self.variance_covariance = VarianceCovariance(
             vcov=term.vcov,
             meat=term.meat,
-            ssc=correction.adj,
+            ssc=adj_factors,
             df_k=correction.df_k,
             df_t=correction.df_t,
             spec=spec,
-            G=correction.G,
+            G=G,
         )
         self.get_inference()
 
         return self
 
-    def _dof_counts(self) -> DegreesOfFreedomCounts:
-        """Bundle the model counts that enter the small-sample correction.
-
-        The cluster count and the nested fixed-effect counts depend on the
-        variance estimator, so `G` is a placeholder of 1 and the nested counts
-        are 0. Pass the result to `small_sample_correction`, which sets them,
-        not directly to `get_ssc`.
-        """
+    def _dof_counts(
+        self,
+        *,
+        G: tuple[int, ...] = (),
+        k_fe_nested: int = 0,
+        n_fe_fully_nested: int = 0,
+    ) -> DegreesOfFreedomCounts:
+        "Bundle the model counts that enter get_ssc()."
         return DegreesOfFreedomCounts(
             N=self.sample_info.n_obs,
             k=self._k,
             k_fe=self.fixef_counts.n_levels,
             n_fe=self.fixef_counts.n_fixef,
+            k_fe_nested=k_fe_nested,
+            n_fe_fully_nested=n_fe_fully_nested,
             k_slopes=self.fixef_counts.n_slope_coefficients,
-            G=1,
+            G=G,
         )
 
     def _vcov_crv_cluster(
