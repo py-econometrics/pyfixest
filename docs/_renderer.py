@@ -86,6 +86,19 @@ _PARAMETER_GROUPS = {
     "Data and retention": {"copy_data", "store_data", "lean"},
 }
 
+_INDEX_DESCRIPTION = (
+    "PyFixest estimation functions, fitted-model methods, inference, tables, "
+    "and plots, grouped by task."
+)
+_INDEX_METADATA = f"""---
+pagetitle: "Function and API Reference"
+description-meta: "{_INDEX_DESCRIPTION}"
+open-graph:
+  description: "{_INDEX_DESCRIPTION}"
+twitter-card:
+  description: "{_INDEX_DESCRIPTION}"
+---"""
+
 
 def _has_attr_section(obj) -> bool:
     return bool(
@@ -332,14 +345,29 @@ class Renderer(MdRenderer):
                 return self._display_name(item.contents[0])
         return None
 
+    def _page_description(self, el: layout.Page) -> str:
+        """Return the page's one-line summary as plain text for HTML metadata."""
+        doc = el.summary.desc if el.summary else self.summarize(el.contents[0].obj)
+        return doc.replace("`", "")
+
     @dispatch
     def render(self, el: layout.Page) -> str:  # noqa: F811
-        """Emit YAML frontmatter so Quarto uses the public call name in `<title>`."""
+        """Emit YAML frontmatter with the public call name and its summary."""
         title = self._page_title(el)
         if title is None:
             return super().render(el)
 
-        frontmatter = f"---\ntitle: {json.dumps(title)}\n---"
+        metadata = [f"title: {json.dumps(title)}"]
+        if description := self._page_description(el):
+            # `description-meta` fills the search snippet without repeating the
+            # summary in the title block, as `description` would.
+            quoted = json.dumps(description)
+            metadata += [
+                f"description-meta: {quoted}",
+                f"open-graph:\n  description: {quoted}",
+                f"twitter-card:\n  description: {quoted}",
+            ]
+        frontmatter = "\n".join(["---", *metadata, "---"])
         if el.summary:
             header = [el.summary.desc] if el.summary.desc else []
             with self._increment_header():
@@ -461,6 +489,9 @@ class Renderer(MdRenderer):
             )
         )
         return (
+            # quartodoc writes the index heading before this content, so the
+            # metadata block cannot open the file and follows the heading.
+            f"{_INDEX_METADATA}\n\n"
             "{{< include /reference-guide/_tasks.qmd >}}\n\n"
             + sections
             + "\n\n## All functions and methods {#all-functions-and-methods}\n\n"
