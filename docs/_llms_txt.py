@@ -108,6 +108,11 @@ SECTIONS = {
     ],
     "How-to guides": [
         (
+            "how-to/estimation-examples",
+            "Estimation and post-estimation examples",
+            "Short recipes for comparing models, custom transforms, predictions and updating inference.",
+        ),
+        (
             "how-to/demeaner-backends",
             "Choose a demeaner backend",
             "Pick and configure the fixed-effects demeaning algorithm (MAP or LSMR, CPU or GPU).",
