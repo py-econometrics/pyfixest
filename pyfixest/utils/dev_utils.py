@@ -58,6 +58,18 @@ def _narwhals_to_pandas(data: IntoDataFrame, *, argument: str = "data") -> pd.Da
     return frame.to_pandas()
 
 
+def _with_default_index(data: pd.DataFrame) -> pd.DataFrame:
+    """Return a new frame over the columns of `data`, indexed 0 to n - 1.
+
+    Unlike `reset_index(drop=True)`, this does not copy the column data on
+    pandas 2, which has no copy-on-write. Assigning a column of the result
+    still leaves `data` untouched.
+    """
+    data = data.copy(deep=False)
+    data.index = pd.RangeIndex(len(data))
+    return data
+
+
 def _create_rng(seed: int | None = None) -> np.random.Generator:
     """
     Create a random number generator.

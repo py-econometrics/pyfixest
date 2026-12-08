@@ -39,6 +39,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   with a single level now count that fixed effect in the small-sample
   correction. Their standard errors were slightly too large before
   ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
+- On pandas 2, estimation no longer copies the data each time it resets the
+  row index: once per call and twice per model. A fit on a 168 MiB frame
+  peaks at 504 instead of 671 MiB, or at 168 MiB with `copy_data=False`
+  ([#2216](https://github.com/py-econometrics/pyfixest/issues/2216)).
 
 ## PyFixest 0.70.1
 

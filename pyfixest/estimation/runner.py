@@ -18,7 +18,11 @@ from pyfixest.estimation.plan_ import (
     expand_specs,
     fit_one,
 )
-from pyfixest.utils.dev_utils import _find_stack_level, _narwhals_to_pandas
+from pyfixest.utils.dev_utils import (
+    _find_stack_level,
+    _narwhals_to_pandas,
+    _with_default_index,
+)
 
 
 def _prepare_data(config: EstimationConfig) -> pd.DataFrame:
@@ -30,7 +34,7 @@ def _prepare_data(config: EstimationConfig) -> pd.DataFrame:
     data = _narwhals_to_pandas(config.data)
     if config.options.copy_data:
         data = data.copy()
-    data = data.reset_index(drop=True)
+    data = _with_default_index(data)
     return data
 
 
