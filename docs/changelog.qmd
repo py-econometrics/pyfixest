@@ -39,6 +39,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   with a single level now count that fixed effect in the small-sample
   correction. Their standard errors were slightly too large before
   ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
+- `quantreg(method="pfn", vcov="nid")` now starts the refits at the quantile
+  plus and minus its bandwidth from the fitted coefficients, as intended. The
+  solver check compared `"pfn"` with the model's `"quantreg_pfn"` label, so
+  the refits always started cold. Estimates and standard errors are unchanged
+  ([#2070](https://github.com/py-econometrics/pyfixest/issues/2070)).
 
 ## PyFixest 0.70.1
 
