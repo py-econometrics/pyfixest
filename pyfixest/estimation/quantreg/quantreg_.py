@@ -11,7 +11,6 @@ from scipy.linalg import cho_factor, solve_triangular
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
-from pyfixest.estimation.internals.literals import QuantregMethodOptions
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
     FittedValues,
@@ -426,7 +425,7 @@ class Quantreg(Feols):
             beta_hat=self._beta_hat,
             q=self.options.quantile,
             N=self.sample_info.n_rows,
-            method=cast(QuantregMethodOptions, self.model.method),
+            method=self.options.method,
             fit=self._fit,
         )
         return VcovTerm(vcov=vcov, meat=None)
