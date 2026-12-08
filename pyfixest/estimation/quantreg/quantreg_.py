@@ -26,6 +26,7 @@ from pyfixest.estimation.internals.vcov_utils import VcovTerm
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.quantreg.frisch_newton_ip import (
     QuantregSolution,
+    crossover_to_vertex,
     frisch_newton_solver,
 )
 from pyfixest.estimation.quantreg.vcov_ import (
@@ -255,6 +256,7 @@ class Quantreg(Feols):
             chol=cast(np.ndarray, _chol),
             P=cast(np.ndarray, _P),
         )
+        solution = crossover_to_vertex(X=X, Y=Y, q=q, solution=solution)
 
         if not solution.has_converged:
             warnings.warn(

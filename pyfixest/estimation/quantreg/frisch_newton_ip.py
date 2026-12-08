@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from numpy.typing import NDArray
@@ -59,6 +59,38 @@ class QuantregSolution:
     z: NDArray[np.float64]
     w: NDArray[np.float64]
     y: NDArray[np.float64]
+
+
+def crossover_to_vertex(
+    X: np.ndarray, Y: np.ndarray, q: float, solution: QuantregSolution
+) -> QuantregSolution:
+    """Move a converged interior point solution to the vertex it approaches.
+
+    The interior point iterates stop within ``tol`` of the duality gap, so the
+    residuals of the observations a vertex interpolates are small but nonzero
+    and their signs depend on the solver path. Solving for the vertex spanned by
+    the ``k`` smallest absolute residuals makes them exactly zero. The vertex is
+    accepted only if its check loss is no larger than that of the interior point
+    solution, which is kept when those observations do not span an optimal
+    vertex or their design is singular.
+    """
+    y = Y.ravel()
+    k = X.shape[1]
+    if k == 0 or k > y.shape[0]:
+        return solution
+    basis = np.argpartition(np.abs(y - X @ solution.beta), k - 1)[:k]
+    try:
+        beta = np.linalg.solve(X[basis], y[basis])
+    except np.linalg.LinAlgError:
+        return solution
+
+    def check_loss(b: np.ndarray) -> float:
+        r = y - X @ b
+        return float(np.sum(r * (q - (r < 0))))
+
+    if not check_loss(beta) <= check_loss(solution.beta):
+        return solution
+    return replace(solution, beta=beta, y=-beta)
 
 
 def _duality_gap(x, z, s, w):
@@ -164,23 +196,11 @@ def frisch_newton_solver(
     dw_aff = np.empty_like(w)
     dy_aff = np.empty_like(b)
 
-    x_pred = np.empty_like(x)
-    s_pred = np.empty_like(s)
-    z_pred = np.empty_like(z)
-    w_pred = np.empty_like(w)
-    y_pred = np.empty_like(b)
-
     dx_cor = np.empty_like(x)
     ds_cor = np.empty_like(s)
     dz_cor = np.empty_like(z)
     dw_cor = np.empty_like(w)
     dy_cor = np.empty_like(b)
-
-    x_pred = np.empty_like(x)
-    s_pred = np.empty_like(s)
-    z_pred = np.empty_like(z)
-    w_pred = np.empty_like(w)
-    y_pred = np.empty_like(y)
 
     for name, initial in (("x", x), ("z", z), ("s", s), ("w", w)):
         if np.any(initial < 0):
@@ -218,43 +238,47 @@ def frisch_newton_solver(
         alpha_p_aff = _step_length(a=(x, dx_aff), b=(s, ds_aff), backoff=backoff)
         alpha_d_aff = _step_length(a=(z, dz_aff), b=(w, dw_aff), backoff=backoff)
 
-        # 6) Compute mu_new  and centering sigma  (eq (10))
-        x_pred[:] = x + alpha_p_aff * dx_aff
-        s_pred[:] = s + alpha_p_aff * ds_aff
-        y_pred[:] = y + alpha_d_aff * dy_aff
-        z_pred[:] = z + alpha_d_aff * dz_aff
-        w_pred[:] = w + alpha_d_aff * dw_aff
+        # Mehrotra corrector (eqs. (10)-(12)), as in Koenker and Ng's rqfnb:
+        # skipped when the affine step is already a full step, otherwise added
+        # to the affine direction and taken from the current point with fresh
+        # step lengths. The centering target divides by 2n, the number of
+        # complementarity pairs (x z and s w).
+        alpha_p, alpha_d = alpha_p_aff, alpha_d_aff
+        dx, ds, dy, dz, dw = dx_aff, ds_aff, dy_aff, dz_aff, dw_aff
+        if min(alpha_p_aff, alpha_d_aff) < 1.0:
+            mu_aff = _duality_gap(
+                x=x + alpha_p_aff * dx_aff,
+                z=z + alpha_d_aff * dz_aff,
+                s=s + alpha_p_aff * ds_aff,
+                w=w + alpha_d_aff * dw_aff,
+            )
+            mu_targ = mu_curr * (mu_aff / mu_curr) ** 3 / (2 * n)
 
-        mu_aff = _duality_gap(x=x_pred, z=z_pred, s=s_pred, w=w_pred)
+            r1_hat = (
+                mu_targ * (1 / s - 1 / x)
+                + (dx_aff * dz_aff) / x
+                - (ds_aff * dw_aff) / s
+            )
+            work_m[:] = A @ (Qinv * r1_hat)
+            dy_cor[:] = np.linalg.solve(M, work_m)
+            dx_cor[:] = Qinv * (A.T @ dy_cor - r1_hat)
+            ds_cor[:] = -dx_cor
+            dz_cor[:] = -(z / x) * dx_cor + (mu_targ - dx_aff * dz_aff) / x
+            dw_cor[:] = -(w / s) * ds_cor + (mu_targ - ds_aff * dw_aff) / s
 
-        ratio = mu_aff / mu_curr
-        sigma = ratio**2
-        mu_targ = sigma * mu_curr / n
+            dx = dx_aff + dx_cor
+            ds = ds_aff + ds_cor
+            dy = dy_aff + dy_cor
+            dz = dz_aff + dz_cor
+            dw = dw_aff + dw_cor
+            alpha_p = _step_length(a=(x, dx), b=(s, ds), backoff=backoff)
+            alpha_d = _step_length(a=(z, dz), b=(w, dw), backoff=backoff)
 
-        r1_hat = (
-            mu_targ * (1 / s - 1 / x) + (dx_aff * dz_aff) / x - (ds_aff * dw_aff) / s
-        )
-
-        work_m[:] = A @ (Qinv * r1_hat)
-        dy_cor[:] = np.linalg.solve(M, work_m)
-        dx_cor[:] = Qinv * (A.T @ dy_cor - r1_hat)
-        ds_cor[:] = -dx_cor
-        dz_cor[:] = -(z / x) * dx_cor + (mu_targ - dx_aff * dz_aff) / x
-        dw_cor[:] = -(w / s) * ds_cor + (mu_targ - ds_aff * dw_aff) / s
-
-        # Final step lengths (corrector) — eq (12)
-        alpha_p_cor = _step_length(
-            a=(x_pred, dx_cor), b=(s_pred, ds_cor), backoff=backoff
-        )
-        alpha_d_cor = _step_length(
-            a=(z_pred, dz_cor), b=(w_pred, dw_cor), backoff=backoff
-        )
-
-        x[:] = x_pred + alpha_p_cor * dx_cor
-        s[:] = s_pred + alpha_p_cor * ds_cor
-        y[:] = y_pred + alpha_d_cor * dy_cor
-        z[:] = z_pred + alpha_d_cor * dz_cor
-        w[:] = w_pred + alpha_d_cor * dw_cor
+        x += alpha_p * dx
+        s += alpha_p * ds
+        y += alpha_d * dy
+        z += alpha_d * dz
+        w += alpha_d * dw
 
         mu_curr = _duality_gap(x=x, z=z, s=s, w=w)
 

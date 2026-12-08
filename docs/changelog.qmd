@@ -39,6 +39,15 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   with a single level now count that fixed effect in the small-sample
   correction. Their standard errors were slightly too large before
   ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
+- `quantreg()` with `method="fn"` or `"pfn"` no longer stalls near the edges of
+  the quantile range. The Frisch-Newton solver took its predictor and corrector
+  steps one after the other instead of as one Mehrotra step, as R's `quantreg`
+  does, and could run out of iterations at a non-optimal fit. With
+  `vcov="nid"`, whose lower fit sits at the quantile minus a bandwidth, the
+  standard errors at `quantile=0.02` could be five times those of R. The
+  solver now converges in tens of iterations and returns the exact vertex of
+  the linear program, so the residuals of the interpolated observations are
+  zero and clustered standard errors no longer depend on the solver path.
 
 ## PyFixest 0.70.1
 
