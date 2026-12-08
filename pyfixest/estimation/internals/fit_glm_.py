@@ -297,12 +297,13 @@ def fit_glm_irls(
         if not converged:
             _raise_non_convergence(maxiter=maxiter, tol=tol)
 
-    if family.name != "gaussian":
+    if family.name == "poisson":
         # The last pass of the loop solved the WLS problem at the weights of the
         # previous iterate and then moved eta and mu. Evaluate the working
         # weights, response and design at the reported mu, so that the sandwich
-        # and the working residuals belong to the reported fit. The Gaussian
-        # weights do not depend on mu, so its working state is already final.
+        # and the working residuals belong to the reported fit, as fixest's
+        # fepois does. Other families keep the weights of the last iteration,
+        # the convention of R's glm.fit that fixest's feglm follows.
         gprime = family.gprime(mu)
         working_weights_final = observation_weights_flat / (
             gprime**2 * family.variance(mu)
