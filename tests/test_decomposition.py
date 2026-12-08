@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 import pyfixest as pf
+from pyfixest.errors import PyfixestDeprecationWarning
 from pyfixest.utils.dgps import gelbach_data
 
 # Set matplotlib backend for headless testing
@@ -286,14 +287,11 @@ def test_cluster():
     fit2 = pf.feols("y ~ x1 + x21 + x22 + x23", data=df)
 
     # cluster set in feols call
-    fit1.decompose(
-        param="x1", combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]}, digits=6
-    )
+    fit1.decompose(param="x1", combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]})
     # cluster set in decompose
     fit2.decompose(
         param="x1",
         combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]},
-        digits=6,
         cluster="cluster",
     )
 
@@ -369,12 +367,8 @@ def test_fixef():
     )
     fit2 = pf.feols("y ~ x1 + x21 + x22 + x23 + C(cluster)", data=df)
 
-    fit1.decompose(
-        param="x1", combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]}, digits=6
-    )
-    fit2.decompose(
-        param="x1", combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]}, digits=6
-    )
+    fit1.decompose(param="x1", combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]})
+    fit2.decompose(param="x1", combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]})
 
     for key, value in fit1.GelbachDecompositionResults.results.absolute.items():
         np.testing.assert_allclose(
@@ -687,3 +681,13 @@ def test_weights(fml):
             tidy_orig.select_dtypes(include=[np.number]),
             tidy_agg.select_dtypes(include=[np.number]),
         )
+
+
+def test_decompose_digits_is_deprecated_and_leaves_results_unrounded():
+    fit = pf.feols("y ~ x1 + x21 + x22 + x23", data=gelbach_data(nobs=200))
+    expected = fit.decompose(decomp_var="x1", only_coef=True).tidy()
+
+    with pytest.warns(PyfixestDeprecationWarning, match="'digits'.*no effect"):
+        gb = fit.decompose(decomp_var="x1", only_coef=True, digits=1)
+
+    pd.testing.assert_frame_equal(gb.tidy(), expected)
