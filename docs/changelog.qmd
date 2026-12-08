@@ -39,6 +39,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   with a single level now count that fixed effect in the small-sample
   correction. Their standard errors were slightly too large before
   ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
+- IV models without regressors, an intercept, or fixed effects compare the first
+  stage with the endogenous regressor's (weighted) mean, as `fixest` does, so
+  `Y ~ 0 + [D ~ Zc]` with a constant `Zc` raises `IVIdentificationError`
+  instead of fitting
+  ([#1941](https://github.com/py-econometrics/pyfixest/issues/1941)).
 
 ## PyFixest 0.70.1
 
