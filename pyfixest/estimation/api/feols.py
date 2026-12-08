@@ -81,10 +81,11 @@ def feols(
         e.g. `{"CRV1": "f1"}` or `{"CRV3": "f1"}`. For multiway clustering,
         join cluster variables with `+`, e.g. `{"CRV1": "f1 + f2"}`.
         `"HC2"` and `"HC3"` require no fixed effects and no instruments;
-        `"CRV3"` is unavailable for IV fits and varying slopes; `"NW"` and
-        `"DK"` reject `weights_type="fweights"` and require `vcov_kwargs`
-        (`"time_id"`, plus `"panel_id"` for panel HAC). `"nid"` is supported
-        only by `quantreg()`.
+        `"CRV3"` is unavailable for IV fits and varying slopes. `"NW"` and
+        `"DK"` reject `weights_type="fweights"` and require `"time_id"` in
+        `vcov_kwargs`. Supply `"panel_id"` for Driscoll-Kraay or panel
+        Newey-West and an explicit `"lag"` for time-series Newey-West. `"nid"`
+        is supported only by `quantreg()`.
 
     vcov_kwargs : dict[str, str | int] | None, optional
         Additional keyword arguments for HAC variance estimators (`"NW"` and

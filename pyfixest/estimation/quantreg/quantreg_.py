@@ -414,10 +414,10 @@ class Quantreg(Feols):
 
     def _vcov_nid(self) -> VcovTerm:
         """
-        Compute nonparametric IID (NID) vcov matrix using the Hall-Sheather bandwidth
-        as developed in Hendricks and Koenker (1991).
-        Note: the estimator is actually heteroskedasticity robust, despite its name.
-        'nid' stands for 'non-iid'.
+        Compute the non-IID (NID) sandwich covariance with local sparsity
+        estimated from fits at quantiles one Hall-Sheather bandwidth above and
+        below the target quantile, as developed in Hendricks and Koenker (1992).
+
         For details, see page 80 in Koenker's "Quantile Regression" (2005) book.
         """
         vcov = vcov_nid_qreg(

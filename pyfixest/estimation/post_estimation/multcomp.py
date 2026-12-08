@@ -300,15 +300,14 @@ def wyoung(
 
 def _get_wyoung_pval(p_vals, boot_p_vals):
     """
-    Compute Westfall-Young adjusted p-values based on bootstrapped t-statistics.
+    Compute Westfall-Young free step-down adjusted p-values.
 
     Parameters
     ----------
-    t_stats (np.ndarray): A vector of length S - where S is the number of
-                        tested hypotheses - containing the original,
-                        non-bootstrappe t-statisics.
-    boot_t_stats (np.ndarray): A (B x S) matrix containing the
-                            bootstrapped(or "ri") t-statistics.
+    p_vals : np.ndarray
+        Original p-values, one per hypothesis, shape (S,).
+    boot_p_vals : np.ndarray
+        Resampled p-values, with one column per hypothesis, shape (B, S).
 
     Returns
     -------

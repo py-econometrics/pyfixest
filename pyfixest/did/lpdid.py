@@ -160,8 +160,8 @@ class LPDID(DID):
         Parameters
         ----------
         alpha : float, optional
-            Must be `0.05` (the default); the plot reads the stored `2.5%` and
-            `97.5%` columns and other values raise `KeyError`.
+            Only `0.05` is supported. The plot uses the stored `2.5%` and
+            `97.5%` interval bounds.
         figsize : tuple[int, int], optional
             Figure `(width, height)` in pixels for `"lets_plot"` or inches for
             `"matplotlib"`. Defaults to `(500, 300)` for `"lets_plot"` and
