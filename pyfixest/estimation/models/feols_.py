@@ -2573,7 +2573,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         ri_pvalue, se_pvalue, ci_pvalue = _get_ritest_pvalue(
             sample_stat=sample_stat,
-            ri_stats=ri_stats[1:],
+            ri_stats=ri_stats,
             method=test_type,
             level=level,
         )
