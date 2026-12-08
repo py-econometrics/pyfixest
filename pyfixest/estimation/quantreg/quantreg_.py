@@ -11,7 +11,11 @@ from scipy.linalg import cho_factor, solve_triangular
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
-from pyfixest.estimation.internals.inference import VcovTerm
+from pyfixest.estimation.internals.inference import (
+    QuantileVcovInputs,
+    compute_variance_covariance,
+    vcov_columns,
+)
 from pyfixest.estimation.internals.literals import QuantregMethodOptions
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
@@ -27,12 +31,6 @@ from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.quantreg.frisch_newton_ip import (
     QuantregSolution,
     frisch_newton_solver,
-)
-from pyfixest.estimation.quantreg.vcov_ import (
-    vcov_crv1_qreg,
-    vcov_hetero_qreg,
-    vcov_iid_qreg,
-    vcov_nid_qreg,
 )
 from pyfixest.utils.dev_utils import _find_stack_level
 
@@ -387,64 +385,38 @@ class Quantreg(Feols):
 
         return solution
 
-    def _vcov_iid(self) -> VcovTerm:
-        vcov = vcov_iid_qreg(
-            X=self.within_data.design,
-            Y=self.within_data.response,
-            u_hat=self._u_hat,
-            q=self.options.quantile,
-            N=self.sample_info.n_rows,
-        )
-        return VcovTerm(vcov=vcov, meat=None)
+    def _vcov_from_spec(self, spec: VcovSpec) -> "Quantreg":
+        "Compute and publish the variance-covariance matrix for `spec`."
+        require_retained(self, "vcov", "_data")
 
-    def _vcov_hetero(self, *, vcov_type_detail: str) -> VcovTerm:
-        vcov = vcov_hetero_qreg(
-            X=self.within_data.design,
-            Y=self.within_data.response,
-            u_hat=self._u_hat,
-            q=self.options.quantile,
-            N=self.sample_info.n_rows,
+        self.variance_covariance = compute_variance_covariance(
+            spec=spec,
+            inputs=self._vcov_inputs(),
+            counts=self._dof_counts(),
+            columns=vcov_columns(spec=spec, data=self._data),
+            ssc_options=self.options.ssc,
         )
-        return VcovTerm(vcov=vcov, meat=None)
+        self.get_inference()
+
+        return self
+
+    def _vcov_inputs(self) -> QuantileVcovInputs:
+        "Pass the fit's stored values to the quantile variance estimators."
+        return QuantileVcovInputs(
+            design=self.within_data.design,
+            response=self.within_data.response,
+            residuals=self._u_hat,
+            coefficients=self._beta_hat,
+            quantile=self.options.quantile,
+            n_rows=self.sample_info.n_rows,
+            method=cast(QuantregMethodOptions, self.model.method),
+            fit=self._fit,
+        )
 
     def _check_vcov_support(self, spec: VcovSpec) -> None:
         """Accept ``"nid"``, which only quantile regression supports."""
         if spec.vcov_type != "nid":
             super()._check_vcov_support(spec)
-
-    def _vcov_nid(self) -> VcovTerm:
-        """
-        Compute nonparametric IID (NID) vcov matrix using the Hall-Sheather bandwidth
-        as developed in Hendricks and Koenker (1991).
-        Note: the estimator is actually heteroskedasticity robust, despite its name.
-        'nid' stands for 'non-iid'.
-        For details, see page 80 in Koenker's "Quantile Regression" (2005) book.
-        """
-        vcov = vcov_nid_qreg(
-            X=self.within_data.design,
-            Y=self.within_data.response,
-            beta_hat=self._beta_hat,
-            q=self.options.quantile,
-            N=self.sample_info.n_rows,
-            method=cast(QuantregMethodOptions, self.model.method),
-            fit=self._fit,
-        )
-        return VcovTerm(vcov=vcov, meat=None)
-
-    def _vcov_crv1(self, clustid: np.ndarray, cluster_col: np.ndarray) -> VcovTerm:
-        """
-        Implement cluster robust variance estimator for quantile regression following
-        Parente and Santos Silva, 2016. Multiway clustering is rejected by
-        ``vcov()`` through ``capabilities.multiway_clustering``.
-        """
-        vcov = vcov_crv1_qreg(
-            X=self.within_data.design,
-            u_hat=self._u_hat,
-            q=self.options.quantile,
-            clustid=clustid,
-            cluster_col=cluster_col,
-        )
-        return VcovTerm(vcov=vcov, meat=None)
 
     def _finalize_fit(self) -> None:
         """Skip the OLS Wald test; quantile regression runs none at fit time."""
