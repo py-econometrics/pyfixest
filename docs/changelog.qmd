@@ -39,6 +39,12 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   with a single level now count that fixed effect in the small-sample
   correction. Their standard errors were slightly too large before
   ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
+- Panel Newey-West and Driscoll-Kraay inference raise a `ValueError` that names
+  the column and the number of rows when `time_id` has missing or infinite
+  values or `panel_id` has missing values on the estimation sample, and
+  time-series Newey-West does so for infinite times as well as missing ones.
+  They returned standard errors before
+  ([#2100](https://github.com/py-econometrics/pyfixest/issues/2100)).
 
 ## PyFixest 0.70.1
 
