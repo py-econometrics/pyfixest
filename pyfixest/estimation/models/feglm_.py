@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import warnings
 from dataclasses import replace
 from numbers import Integral
 from typing import Any, ClassVar, cast
@@ -9,13 +10,17 @@ import pandas as pd
 from within import Effect
 
 from pyfixest.core.demean import Preconditioner
+from pyfixest.core.detect_singletons import detect_singletons
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.families import GlmFamily
 from pyfixest.estimation.internals.fit_glm_ import fit_glm_irls
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
-from pyfixest.estimation.internals.literals import HeteroVcovTypeOptions
+from pyfixest.estimation.internals.literals import (
+    DropStageOptions,
+    HeteroVcovTypeOptions,
+)
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
     FittedValues,
@@ -32,7 +37,24 @@ from pyfixest.estimation.models.feols_ import (
     PredictionErrorOptions,
     PredictionType,
 )
-from pyfixest.utils.dev_utils import DataFrameType
+from pyfixest.utils.dev_utils import DataFrameType, _find_stack_level
+
+
+def _intercept_fixed_effects(model_matrix: ModelMatrix) -> pd.DataFrame:
+    """Return the codes of the fixed effects that have level intercepts."""
+    assert model_matrix.fixed_effects is not None
+    return model_matrix.fixed_effects.loc[
+        :, [spec.intercept for spec in model_matrix.fixed_effect_specifications]
+    ]
+
+
+def _singleton_rows(model_matrix: ModelMatrix) -> list[int]:
+    """Return the labels of the rows alone in a level of an intercept effect."""
+    fe = _intercept_fixed_effects(model_matrix)
+    if fe.shape[1] == 0:
+        return []
+    is_singleton = detect_singletons(fe.to_numpy())
+    return fe.index[is_singleton].tolist()
 
 
 class Feglm(Feols):
@@ -145,36 +167,59 @@ class Feglm(Feols):
         "Prepare model inputs for estimation."
         model_matrix = super().prepare_model_matrix()
 
-        na_separation: list[int] = []
-        if (
+        if not (
             # Families without outcome bounds, such as Gaussian, cannot separate.
             self._family.outcome_bounds
             and model_matrix.fixed_effects is not None
-            and self.options.separation_check is not None
             and self.options.separation_check
         ):
+            return model_matrix
+
+        # Dropping separated rows can leave singletons, and dropping those can
+        # separate other rows, so both filters repeat until neither drops a row,
+        # as in fixest.
+        while True:
             na_separation = check_for_separation(
                 Y=model_matrix.dependent,
                 X=model_matrix.independent,
-                fe=model_matrix.fixed_effects.loc[
-                    :,
-                    [
-                        spec.intercept
-                        for spec in model_matrix.fixed_effect_specifications
-                    ],
-                ],
+                fe=_intercept_fixed_effects(model_matrix),
                 effects=self._fixed_effects_for_demeaning(),
                 outcome_bounds=self._family.outcome_bounds,
                 demeaner=self.options.demeaner,
                 collin_tol=self.options.collin_tol,
                 methods=self.options.separation_check,
             )
+            if not na_separation:
+                break
+            model_matrix = self._drop_rows(
+                model_matrix, na_separation, stage="separation"
+            )
+            if not self.options.drop_singletons:
+                break
+            na_singleton = _singleton_rows(model_matrix)
+            if not na_singleton:
+                break
+            n_singletons = len(na_singleton)
+            rows, them = ("row", "it") if n_singletons == 1 else ("rows", "them")
+            warnings.warn(
+                f"Dropped {n_singletons} {rows} in singleton fixed-effect levels "
+                f'left by dropping separated rows. Set fixef_rm="none" to keep {them}.',
+                UserWarning,
+                stacklevel=_find_stack_level(),
+            )
+            model_matrix = self._drop_rows(
+                model_matrix, na_singleton, stage="singleton"
+            )
 
-        if na_separation:
-            self._data = self._data.drop(na_separation, axis=0)
-            model_matrix = model_matrix.without_rows(na_separation, stage="separation")
-            self._publish_model_matrix(model_matrix)
+        return model_matrix
 
+    def _drop_rows(
+        self, model_matrix: ModelMatrix, rows: list[int], *, stage: DropStageOptions
+    ) -> ModelMatrix:
+        """Drop ``rows`` from the data and the model matrix, counted under ``stage``."""
+        self._data = self._data.drop(rows, axis=0)
+        model_matrix = model_matrix.without_rows(rows, stage=stage)
+        self._publish_model_matrix(model_matrix)
         return model_matrix
 
     def get_fit(self) -> None:
