@@ -279,9 +279,7 @@ class FixestMulti(TidyColumnAccessors):
         """Run a wild bootstrap test across all fitted models.
 
         See [Feols.wildboottest()](/reference/estimation.models.feols_.Feols.wildboottest.qmd)
-        for options and supported estimators. Currently raises `ValueError`
-        when combining per-model results; call `fit.wildboottest()` on
-        each fit from `to_list()` as a workaround.
+        for options and supported estimators.
 
         Parameters
         ----------
@@ -317,41 +315,30 @@ class FixestMulti(TidyColumnAccessors):
         Returns
         -------
         pandas.DataFrame
-            Intended to return a DataFrame of bootstrapped t-statistics and
-            p-values indexed by model formula (currently raises `ValueError`;
-            see above).
+            One row per model, indexed by model formula (`fml`), with the
+            entries of each model's `wildboottest()` result as columns:
+            `param`, `t value`, `Pr(>|t|)` (bootstrapped p-value),
+            `bootstrap_type`, `inference`, `impose_null`, and `ssc`.
         """
-        res_df = pd.DataFrame()
-        for x in list(self.all_fitted_models.keys()):
-            fxst = self.all_fitted_models[x]
-
-            boot_res = fxst.wildboottest(
-                reps,
-                cluster,
-                param,
-                weights_type,
-                impose_null,
-                bootstrap_type,
-                seed,
-                k_adj,
-                G_adj,
-            )
-
-            pvalue = boot_res["Pr(>|t|)"]
-            tstat = boot_res["t value"]
-
-            result_dict = {
-                "fml": x,
-                "param": param,
-                "t value": tstat,
-                "Pr(>|t|)": pvalue,
-            }
-
-            res_df = pd.concat([res_df, pd.DataFrame(result_dict)], axis=1)
-
-        res_df = res_df.T.set_index("fml")
-
-        return res_df
+        res_df = pd.DataFrame(
+            [
+                fxst.wildboottest(
+                    reps=reps,
+                    cluster=cluster,
+                    param=param,
+                    weights_type=weights_type,
+                    impose_null=impose_null,
+                    bootstrap_type=bootstrap_type,
+                    seed=seed,
+                    k_adj=k_adj,
+                    G_adj=G_adj,
+                )
+                for fxst in self.all_fitted_models.values()
+            ],
+            index=pd.Index(list(self.all_fitted_models), name="fml"),
+        )
+        # Feols.wildboottest() returns its statistics as 0-d arrays.
+        return res_df.infer_objects().astype({"t value": float, "Pr(>|t|)": float})
 
     def fetch_model(
         self, i: int | str, print_fml: bool | None = True

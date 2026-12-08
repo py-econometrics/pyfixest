@@ -39,6 +39,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   with a single level now count that fixed effect in the small-sample
   correction. Their standard errors were slightly too large before
   ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
+- `wildboottest()` on a multiple-estimation result returns one row per model,
+  indexed by `fml`, with the same values as each model's own
+  `wildboottest()`. It raised `ValueError` for every multiple-estimation
+  result before
+  ([#2196](https://github.com/py-econometrics/pyfixest/issues/2196)).
 
 ## PyFixest 0.70.1
 
