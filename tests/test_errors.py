@@ -2039,6 +2039,42 @@ def test_time_series_nw_rejects_missing_time():
         )
 
 
+@pytest.mark.parametrize(
+    ("vcov", "panel_id", "column", "value", "message"),
+    [
+        ("NW", None, "year", np.inf, "Time-series Newey-West.*1 infinite values"),
+        ("NW", "unit", "year", np.nan, "Panel Newey-West.*1 missing values"),
+        ("NW", "unit", "year", -np.inf, "Panel Newey-West.*1 infinite values"),
+        ("NW", "unit", "unit", np.nan, "Panel Newey-West.*1 missing values"),
+        ("DK", "unit", "year", np.nan, "Driscoll-Kraay.*1 missing values"),
+        ("DK", "unit", "year", np.inf, "Driscoll-Kraay.*1 infinite values"),
+        ("DK", "unit", "unit", np.nan, "Driscoll-Kraay.*1 missing values"),
+    ],
+)
+def test_hac_rejects_missing_or_infinite_identifiers(
+    vcov, panel_id, column, value, message
+):
+    rng = np.random.default_rng(5)
+    data = pd.DataFrame(
+        {
+            "unit": np.repeat(np.arange(4.0), 6),
+            "year": np.tile(np.arange(6.0), 4),
+            "x": rng.normal(size=24),
+        }
+    )
+    data["y"] = data["x"] + rng.normal(size=24)
+    data.loc[7, column] = value
+    option = "time_id" if column == "year" else "panel_id"
+    vcov_kwargs = {"time_id": "year", "lag": 1}
+    if panel_id is not None:
+        vcov_kwargs["panel_id"] = panel_id
+
+    with pytest.raises(
+        ValueError, match=rf"{message} in {option} column '{column}' on the"
+    ):
+        pf.feols("y ~ x", data=data, vcov=vcov, vcov_kwargs=vcov_kwargs)
+
+
 def test_hac_names_missing_post_estimation_column():
     fit = pf.feols("Y ~ X1", data=pf.get_data())
     with pytest.raises(
