@@ -43,7 +43,13 @@ from pyfixest.estimation.internals.fit_statistics import (
     FitStatistics,
     linear_fit_statistics,
 )
-from pyfixest.estimation.internals.inference import DegreesOfFreedomCounts, get_ssc
+from pyfixest.estimation.internals.inference import (
+    DegreesOfFreedomCounts,
+    VcovTerm,
+    combine_terms,
+    get_ssc,
+    prepare_cluster_state,
+)
 from pyfixest.estimation.internals.literals import (
     HacVcovTypeOptions,
     HeteroVcovTypeOptions,
@@ -82,11 +88,6 @@ from pyfixest.estimation.internals.vcov_ import (
     meat_hetero,
     vcov_crv3_fast,
     vcov_iid_ols,
-)
-from pyfixest.estimation.internals.vcov_utils import (
-    VcovTerm,
-    combine_terms,
-    prepare_cluster_state,
 )
 from pyfixest.estimation.models._deprecated_attributes import DeprecatedAttributes
 from pyfixest.estimation.models._result_accessor_mixin import ResultAccessorMixin

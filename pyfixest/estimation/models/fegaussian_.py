@@ -7,8 +7,8 @@ from pyfixest.estimation.internals.fit_statistics import (
     FitStatistics,
     linear_fit_statistics,
 )
+from pyfixest.estimation.internals.inference import VcovTerm
 from pyfixest.estimation.internals.vcov_ import vcov_iid_ols
-from pyfixest.estimation.internals.vcov_utils import VcovTerm
 from pyfixest.estimation.models.feglm_ import Feglm
 
 

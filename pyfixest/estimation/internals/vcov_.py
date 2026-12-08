@@ -3,17 +3,20 @@ from __future__ import annotations
 import numpy as np
 
 from pyfixest.core.crv1 import crv1_meat_loop
+from pyfixest.core.nw import (
+    dk_meat_panel as _dk_meat_panel_rs,
+)
+from pyfixest.core.nw import (
+    nw_meat_panel as _nw_meat_panel_rs,
+)
+from pyfixest.core.nw import (
+    nw_meat_time as _nw_meat_time_rs,
+)
 from pyfixest.estimation.internals.literals import (
     HacVcovTypeOptions,
     HeteroVcovTypeOptions,
 )
 from pyfixest.estimation.internals.model_state import SandwichComponents
-from pyfixest.estimation.internals.vcov_utils import (
-    _dk_meat_panel,
-    _get_panel_idx,
-    _nw_meat_panel,
-    _nw_meat_time,
-)
 
 
 def vcov_iid_ols(
@@ -155,6 +158,98 @@ def meat_hac(
         raise ValueError("vcov_type_detail must be one of 'NW' or 'DK'.")
 
     return hac_meat
+
+
+def _nw_meat_time(scores: np.ndarray, time_arr: np.ndarray, lag: int):
+    """Compute time-series Newey-West HAC meat matrix (Rust backend)."""
+    return np.asarray(
+        _nw_meat_time_rs(
+            np.ascontiguousarray(scores, dtype=np.float64),
+            np.ascontiguousarray(time_arr, dtype=np.float64),
+            lag,
+        )
+    )
+
+
+def _get_panel_idx(
+    panel_arr: np.ndarray,
+    time_arr: np.ndarray,
+    *,
+    identifier_columns: tuple[str | None, str | None] = (None, None),
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """
+    Get indices for each unit. I.e. the first value ("starts") and how many
+    observations ("counts") each unit has.
+
+    Parameters
+    ----------
+    panel_arr : ndarray, shape (N*T,)
+        Panel ID variable.
+    time_arr : ndarray, shape (N*T,)
+        Time ID variable.
+
+    Returns
+    -------
+      order  : indices that sort by (panel, time)
+      units  : unique panel ids in sorted order
+      starts : start index of each unit slice in the sorted arrays
+      counts : length of each unit slice
+      panel_arr_sorted : panel variable in sorted order
+      time_arr_sorted : time variable in sorted order
+    """
+    order = np.lexsort((time_arr, panel_arr))
+    p_sorted = panel_arr[order]
+    units, starts, counts = np.unique(p_sorted, return_index=True, return_counts=True)
+    panel_arr_sorted = panel_arr[order]
+    time_arr_sorted = time_arr[order]
+    duplicate_mask = (np.diff(panel_arr_sorted) == 0) & (np.diff(time_arr_sorted) == 0)
+    if np.any(duplicate_mask):
+        panel_id, time_id = identifier_columns
+        raise ValueError(
+            "Panel HAC inference requires one row per panel and time pair. "
+            f"Found duplicate pairs for panel_id={panel_id!r} and time_id={time_id!r} "
+            "on the estimation sample. Check for duplicate rows or verify the identifiers."
+        )
+    return order, units, starts, counts, panel_arr_sorted, time_arr_sorted
+
+
+def _nw_meat_panel(
+    scores: np.ndarray,
+    time_arr: np.ndarray,
+    panel_arr: np.ndarray,
+    starts: np.ndarray,
+    counts: np.ndarray,
+    lag: int | None = None,
+):
+    """Compute the panel Newey-West (HAC) meat matrix (Rust backend)."""
+    if lag is None:
+        lag = int(np.floor(len(np.unique(time_arr)) ** 0.25))
+    return np.asarray(
+        _nw_meat_panel_rs(
+            np.ascontiguousarray(scores, dtype=np.float64),
+            np.ascontiguousarray(starts, dtype=np.uint64),
+            np.ascontiguousarray(counts, dtype=np.uint64),
+            lag,
+        )
+    )
+
+
+def _dk_meat_panel(
+    scores: np.ndarray,
+    time_arr: np.ndarray,
+    idx: np.ndarray,
+    lag: int | None = None,
+):
+    """Compute Driscoll-Kraay HAC meat matrix (Rust backend)."""
+    if lag is None:
+        lag = int(np.floor(np.unique(time_arr).shape[0] ** 0.25))
+    return np.asarray(
+        _dk_meat_panel_rs(
+            np.ascontiguousarray(scores, dtype=np.float64),
+            np.ascontiguousarray(idx, dtype=np.uint64),
+            lag,
+        )
+    )
 
 
 def meat_crv1(
