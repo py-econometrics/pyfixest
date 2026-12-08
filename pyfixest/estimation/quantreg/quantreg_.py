@@ -292,8 +292,6 @@ class Quantreg(Feols):
             maxiter = N
         if rng is None:
             rng = np.random.default_rng()
-        if beta_init is None:
-            beta_init = np.zeros(k)
         if m is None:
             m = 0.8
         if eta is None:
@@ -303,13 +301,24 @@ class Quantreg(Feols):
         n_bad_fixups = 0
 
         has_converged = False
+        # Without a warm start, the band is centred on a fit to a random
+        # subsample, as in Portnoy and Koenker (1997) and R's rq.fit.pfn.
         compute_beta_init = beta_init is None
 
-        m = 0.8
         n_init = int(np.ceil((k * N) ** (eta)))
-        M = int(np.maximum(N, np.ceil(m * n_init)))
+        # A retry draws a fresh subsample at least as large as a cold start's,
+        # since a warm start (eta < 2/3) is what may have failed.
+        n_cold = int(np.ceil((k * N) ** (2 / 3)))
+        if n_init >= N:
+            return self.fit_qreg_fn(X=X, Y=Y, q=q, tol=tol, maxiter=maxiter)
+        # The band keeps about M observations around the quantile.
+        M = int(np.ceil(m * n_init))
+        chol, _ = cho_factor(X.T @ X, lower=True, check_finite=False)
+        leverage_scale = np.linalg.norm(
+            solve_triangular(chol, X.T, lower=True, check_finite=False), axis=0
+        )
 
-        while not has_converged:
+        while not has_converged and n_bad_fixups < max_bad_fixups:
             if compute_beta_init:
                 idx_init = rng.choice(N, size=n_init, replace=False)
                 beta_hat_init = self.fit_qreg_fn(
@@ -320,9 +329,10 @@ class Quantreg(Feols):
                 beta_hat_init = beta_init
 
             r_init = Y.flatten() - X @ beta_hat_init
-            # conservative estimate of sigma^2
-            z = np.sqrt(np.dot(r_init, r_init) / (N - k))
-            rz = r_init / z
+            # Scale each residual by the standard deviation of its fitted value,
+            # up to a constant, as rq.fit.pfn does, so that the band is wider
+            # where the initial fit is less certain.
+            rz = r_init / np.maximum(leverage_scale, np.finfo(float).eps)
 
             ql = max(0, q - M / (2 * N))
             qu = min(1, q + M / (2 * N))
@@ -359,14 +369,17 @@ class Quantreg(Feols):
                     has_converged = True
                     break
                 elif n_bad > 0.1 * M:
-                    warnings.warn(
-                        f"Quantile {self.options.quantile:g} preprocessing "
-                        f"misclassified {n_bad} observations. "
-                        "Retrying with a larger initialization sample.",
-                        RuntimeWarning,
-                        stacklevel=_find_stack_level(),
-                    )
-                    n_init = min(N, 2 * n_init)
+                    # A warm start from a neighbouring quantile is expected to
+                    # miss sometimes; only a failed subsample fit is reported.
+                    if compute_beta_init:
+                        warnings.warn(
+                            f"Quantile {self.options.quantile:g} preprocessing "
+                            f"misclassified {n_bad} observations. "
+                            "Retrying with a larger initialization sample.",
+                            RuntimeWarning,
+                            stacklevel=_find_stack_level(),
+                        )
+                    n_init = min(N, max(2 * n_init, n_cold))
                     M = int(np.ceil(m * n_init))
                     n_bad_fixups += 1
                     compute_beta_init = True
@@ -379,13 +392,13 @@ class Quantreg(Feols):
         if not has_converged:
             warnings.warn(
                 f"Quantile {self.options.quantile:g} preprocessing failed after "
-                f"{n_bad_fixups} retries. "
-                "The returned coefficients did not pass the preprocessing checks. "
-                "Check regressor scales or use method='fn' to fit without preprocessing. "
+                f"{n_bad_fixups} retries; fitting all observations without "
+                "preprocessing instead. Check regressor scales, or use method='fn'. "
                 "See https://pyfixest.org/tutorials/quantile-regression.html#solvers",
                 RuntimeWarning,
                 stacklevel=_find_stack_level(),
             )
+            solution = self.fit_qreg_fn(X=X, Y=Y, q=q, tol=tol, maxiter=maxiter)
 
         return solution
 
