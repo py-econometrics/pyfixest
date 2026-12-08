@@ -39,6 +39,12 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   with a single level now count that fixed effect in the small-sample
   correction. Their standard errors were slightly too large before
   ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
+- `fepois()` and `feglm()` evaluate the covariance, the working weights and
+  the working residuals at the reported fitted mean. They were taken from the
+  IWLS iterate before the last update, so the standard errors trailed the
+  reported fit by one step, a relative error of about the IWLS tolerance
+  (around `1e-5` at the default `iwls_tol`). Coefficients and fitted values are
+  unchanged ([#2006](https://github.com/py-econometrics/pyfixest/issues/2006)).
 
 ## PyFixest 0.70.1
 

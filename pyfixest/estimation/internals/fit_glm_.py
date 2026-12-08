@@ -297,6 +297,23 @@ def fit_glm_irls(
         if not converged:
             _raise_non_convergence(maxiter=maxiter, tol=tol)
 
+    if family.name != "gaussian":
+        # The last pass of the loop solved the WLS problem at the weights of the
+        # previous iterate and then moved eta and mu. Evaluate the working
+        # weights, response and design at the reported mu, so that the sandwich
+        # and the working residuals belong to the reported fit. The Gaussian
+        # weights do not depend on mu, so its working state is already final.
+        gprime = family.gprime(mu)
+        working_weights_final = observation_weights_flat / (
+            gprime**2 * family.variance(mu)
+        )
+        z_tilde_final, X_tilde_final = demean(
+            (eta - offset_flat) + (Y_flat - mu) * gprime,
+            X_eff,
+            working_weights_final.flatten(),
+            inner_tol,
+        )
+
     working_residuals = (z_tilde_final - X_tilde_final @ beta_final).flatten()
     working_weights = working_weights_final.flatten()
     working_state = GlmWorkingState(
