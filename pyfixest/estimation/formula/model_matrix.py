@@ -73,7 +73,7 @@ _ROLE_PATHS: Final[Mapping[_ModelMatrixRole, tuple[str, ...]]] = MappingProxyTyp
 
 
 class ModelMatrix:
-    """
+    r"""
     Filter and organize the model matrix produced by Formulaic by input role.
 
     The model matrix contains the dependent variable, regressors, fixed-effect
@@ -86,9 +86,10 @@ class ModelMatrix:
     solver transforms produce separate arrays, and prediction and refits reuse
     the fitted encoding when they need the original design.
 
-    Obtain this component from ``fit.model_matrix``. Its properties expose
-    each role as a pandas DataFrame for inspection and internal
-    calculations. See the
+    Available as `fit.model_matrix` when retained by the fitted model (see
+    [data retention](/reference-guide/model-retention.qmd)); for direct use,
+    import it from `pyfixest.estimation.formula.model_matrix`. Its properties
+    expose each role as a pandas DataFrame. See the
     [formula syntax tutorial](/tutorials/formula-syntax.qmd).
 
     Parameters
@@ -101,7 +102,8 @@ class ModelMatrix:
     drop_singletons : bool, default True
         Whether to drop rows in singleton levels.
     drop_intercept : bool, default False
-        Whether to remove the intercept.
+        Whether to remove the intercept column after encoding, so categorical
+        regressors still omit their reference level.
     fixed_effect_specifications : tuple[FixedEffectSpecification, ...], default ()
         Parsed fixed effects, which say whether each effect has an intercept
         and which varying slopes it has.
@@ -111,7 +113,7 @@ class ModelMatrix:
     ```{python}
     import pyfixest as pf
 
-    fit = pf.feols("Y ~ X1 | f1", pf.get_data())
+    fit = pf.feols("Y ~ X1 | f1", pf.get_data(seed=1234))
     fit.model_matrix.dependent.head()
     ```
 
@@ -136,7 +138,9 @@ class ModelMatrix:
     instruments : pd.DataFrame or None
         Instruments for the IV model.
     weights : pd.DataFrame or None
-        Observation weights for weighted estimation.
+        Numeric observation weights for weighted estimation.
+    offset : pd.DataFrame or None
+        The evaluated numeric offset column, or `None` without an offset.
     model_spec : Mapping[str, formulaic.ModelSpec]
         The underlying formulaic model specifications keyed by role.
     n_rows : int
@@ -145,6 +149,12 @@ class ModelMatrix:
         Positions of the dropped rows in the frame the matrix was built from.
     dropped_by_stage : DroppedRowCounts
         Dropped rows counted by the filtering stage that removed them.
+
+    See Also
+    --------
+    [create_model_matrix()](/reference/estimation.formula.model_matrix.create_model_matrix.qmd) : Construct tables from a parsed formula.
+    [Working with fitted models](/reference-guide/fitted-models.qmd) : Inspect common fitted state.
+    [Data retention](/reference-guide/model-retention.qmd) : Understand which state is retained.
     """
 
     _data: pd.DataFrame
@@ -296,7 +306,7 @@ class ModelMatrix:
         )
         self._drop(
             ~is_finite_row,
-            "rows with infinite values",
+            "with an infinite value.",
             stage="infinite",
         )
         if self._weights_column_names is not None:
@@ -306,7 +316,7 @@ class ModelMatrix:
             ).any(axis=1)
             self._drop(
                 is_zero_weight,
-                "rows with zero weight",
+                "with zero weight.",
                 stage="zero_weight",
             )
         if self._fixed_effects_column_names is not None:
@@ -349,18 +359,21 @@ class ModelMatrix:
         ]
         if drop_singletons and intercept_columns:
             fixed_effects = self._data.loc[:, intercept_columns]
-            self._drop(
-                detect_singletons(fixed_effects.to_numpy()),
-                "singleton fixed effect(s)",
-                stage="singleton",
+            is_singleton = detect_singletons(fixed_effects.to_numpy())
+            n_singletons = int(is_singleton.sum())
+            reason = (
+                'in a singleton fixed-effect level. Set fixef_rm="none" to keep it.'
+                if n_singletons == 1
+                else 'in singleton fixed-effect levels. Set fixef_rm="none" to keep them.'
             )
+            self._drop(is_singleton, reason, stage="singleton")
 
     def _drop(
         self, is_dropped: NDArray[np.bool_], reason: str, *, stage: DropStageOptions
     ) -> None:
         """Drop the masked rows from `self._data` and count them under `stage`.
 
-        `reason` completes the warning "{n} {reason} dropped from the model."
+        `reason` completes the warning "Dropped {n} row(s) {reason}"
         """
         n_dropped = int(is_dropped.sum())
         if not n_dropped:
@@ -373,7 +386,8 @@ class ModelMatrix:
             counts, **{stage: getattr(counts, stage) + n_dropped}
         )
         self._data = self._data.loc[~is_dropped]
-        warnings.warn(f"{n_dropped} {reason} dropped from the model.")
+        rows = "row" if n_dropped == 1 else "rows"
+        warnings.warn(f"Dropped {n_dropped} {rows} {reason}")
 
     def without_rows(self, rows: list[int], *, stage: DropStageOptions) -> ModelMatrix:
         """Return a shallow copy without ``rows``, counted under ``stage``.
@@ -403,7 +417,7 @@ class ModelMatrix:
         Returns
         -------
         pd.DataFrame
-            DataFrame containing the dependent variable (left-hand side
+            `DataFrame` containing the dependent variable (left-hand side
             of the main equation).
         """
         return self._data.loc[:, self._dependent_column_names or []]
@@ -416,7 +430,7 @@ class ModelMatrix:
         Returns
         -------
         pd.DataFrame
-            DataFrame containing the regressors of the main equation.
+            `DataFrame` containing the regressors of the main equation.
             Intercept columns are excluded when a fixed effect has level
             intercepts or `drop_intercept=True`.
         """
@@ -430,8 +444,8 @@ class ModelMatrix:
         Returns
         -------
         pd.DataFrame or None
-            DataFrame containing the fixed-effect levels encoded as integers,
-            or None if no fixed effects are specified in the model.
+            `DataFrame` containing the fixed-effect levels encoded as integers,
+            or `None` if no fixed effects are specified in the model.
         """
         if self._fixed_effects_column_names is None:
             return None
@@ -500,7 +514,7 @@ class ModelMatrix:
         Returns
         -------
         pd.DataFrame or None
-            The endogenous regressor in an IV model, or None for other models.
+            The endogenous regressor in an IV model, or `None` for other models.
         """
         if self._endogenous_column_names is None:
             return None
@@ -514,8 +528,8 @@ class ModelMatrix:
         Returns
         -------
         pd.DataFrame or None
-            DataFrame containing the instrumental variable(s) (right-hand side
-            of the first-stage equation in IV estimation), or None if not
+            `DataFrame` containing the instrumental variable(s) (right-hand side
+            of the first-stage equation in IV estimation), or `None` if not
             using instrumental variables. Intercept columns are excluded when
             fixed effects are present.
         """
@@ -555,8 +569,8 @@ class ModelMatrix:
         Returns
         -------
         pd.DataFrame or None
-            DataFrame containing the observation weights (must be non-negative
-            numeric values), or None if no weights are specified.
+            `DataFrame` containing the observation weights (must be non-negative
+            numeric values), or `None` if no weights are specified.
         """
         if self._weights_column_names is None:
             return None
@@ -570,9 +584,9 @@ class ModelMatrix:
         Returns
         -------
         pd.DataFrame or None
-            DataFrame containing the evaluated offset expression, which is
+            `DataFrame` containing the evaluated offset expression, which is
             added to the linear predictor with a fixed coefficient of 1, or
-            None if no offset is specified.
+            `None` if no offset is specified.
         """
         if self._offset_column_names is None:
             return None
@@ -620,8 +634,8 @@ def create_model_matrix(
     ensure_full_rank: bool = True,
     context: int | Mapping[str, Any] = 0,
 ) -> ModelMatrix:
-    """
-    Create a ModelMatrix from a formula and data.
+    r"""
+    Create a `ModelMatrix` from a formula and data.
 
     This function constructs model matrices for econometric estimation by parsing
     the formula and extracting the dependent variable, regressors, fixed effects,
@@ -634,25 +648,31 @@ def create_model_matrix(
         fixed effects, and any instruments.
     data : pd.DataFrame
         The input data containing all variables referenced in the formula.
-        The index will be reset during processing.
+        It is not modified.
     weights : str or None, default=None
-        Column name in data to use as observation weights. Weights must be
-        non-negative numeric values. If None, no weighting is applied.
+        Column name for observation weights, converted with `pandas.to_numeric`.
+        Values must be nonnegative. Missing and zero-weight rows are removed;
+        negative or nonnumeric weights raise ValueError. `None` omits weights.
     offset : str or None, default=None
         Formulaic expression that evaluates to one numeric offset column. The
         offset is added to the linear predictor with a fixed coefficient of 1.
         Rows with missing offset values are dropped together with missing rows
         in the rest of the formula.
     drop_singletons : bool, default=False
-        If True, drop rows in singleton levels of any fixed effect.
+        If `True`, drop rows in singleton levels of any fixed effect with level
+        intercepts.
     drop_intercept : bool, default=False
-        If True, remove the intercept column from the design and instrument
-        matrices. The intercept is always removed when a fixed effect has
-        level intercepts, regardless of this option;
-        slope-only effects such as `f1[[z]]` keep it.
+        If `True`, remove the intercept column from the design and instrument
+        matrices after encoding, so categorical regressors still omit their
+        reference level. The intercept is always removed when a fixed effect
+        has level intercepts, regardless of this option; slope-only effects
+        such as `f1[[z]]` keep it.
     ensure_full_rank : bool, default=True
-        If True, formulaic will ensure the design matrix is full rank by
-        dropping collinear columns.
+        If `True`, Formulaic selects contrast coding that avoids structural
+        redundancy, such as a complete set of category indicators plus an
+        intercept. It does not check empirical numerical rank: duplicate numeric
+        regressors or regressors absorbed by fixed effects can remain collinear.
+        Estimators perform their own numerical collinearity checks later.
     context : int or Mapping[str, Any], default=0
         Additional context variables for formulaic during model matrix creation.
         Can be an integer (stack frame depth) or a dictionary of variables to
@@ -661,9 +681,11 @@ def create_model_matrix(
     Returns
     -------
     ModelMatrix
-        A ModelMatrix object containing the processed dependent and independent
-        variables, fixed effects, instruments, weights, and metadata about
-        dropped observations.
+        Aligned tables for the dependent variable, regressors, fixed effects,
+        instruments, observation weights, and offset, along with dropped-row
+        metadata. Row indices are zero-based positions in the supplied data.
+        Rows with missing or infinite values are dropped; singleton removal is
+        optional.
 
     Examples
     --------
@@ -672,10 +694,17 @@ def create_model_matrix(
     from pyfixest.estimation.formula.model_matrix import create_model_matrix
     from pyfixest.estimation.formula.parse import Formula
 
-    data = pf.get_data()
+    data = pf.get_data(seed=1234)
     formula = Formula.parse("Y ~ X1 + f1 + f2")[0]
     model_matrix = create_model_matrix(formula=formula, data=data)
+    model_matrix.independent.head(), model_matrix.dropped_by_stage
     ```
+
+    See Also
+    --------
+    [Formula](/reference/estimation.formula.parse.Formula.qmd) : Parse a formula before constructing matrices.
+    [ModelMatrix](/reference/estimation.state.ModelMatrix.qmd) : Inspect frames, offsets, and dropped rows.
+    [Formula syntax](/tutorials/formula-syntax.qmd) : Public formula interface.
     """
     data = data.reset_index(drop=True)
     n_observations: Final[int] = data.shape[0]

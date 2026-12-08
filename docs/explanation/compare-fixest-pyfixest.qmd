@@ -1,12 +1,13 @@
 ---
 title: Does `PyFixest` match `fixest`?
+description: "Comparing OLS and Poisson estimates from R's fixest and PyFixest, plus intentional formula differences."
 aliases:
   - /compare-fixest-pyfixest.html
 toc: true
 toc-title: "On this page"
 ---
 
-This vignette compares estimation results from `fixest` with `pyfixest` via the `rpy2` package.
+This guide compares estimation results from `fixest` with `pyfixest` via the `rpy2` package.
 
 ## Intentional formula differences
 
@@ -77,10 +78,6 @@ _converter_ctx = (
     ro.default_converter + numpy2ri.converter + pandas2ri.converter + _list_guard
 ).context()
 _converter_ctx.__enter__()
-
-# IPython magic commands for autoreloading
-%load_ext autoreload
-%autoreload 2
 
 # Get data using pyfixest
 data = pf.get_data(model="Feols", N=10_000, seed=99292)

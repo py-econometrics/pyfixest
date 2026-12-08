@@ -8,7 +8,7 @@ import pandas as pd
 from formulaic.parser.algos import tokenize
 from formulaic.parser.types import Token
 
-from pyfixest.errors import FormulaSyntaxError
+from pyfixest.errors import FormulaSyntaxError, PyfixestDeprecationWarning
 from pyfixest.utils.dev_utils import _find_stack_level
 
 
@@ -119,7 +119,7 @@ def _preprocess_fixed_effect_interactions(formula: str) -> str:
         "The `^` operator for fixed-effect interactions is deprecated and will "
         "throw an error in a future version. "
         f"Instead of `{formula_old}` use `{formula}`",
-        DeprecationWarning,
+        PyfixestDeprecationWarning,
         stacklevel=_find_stack_level(),
     )
     return formula
@@ -171,7 +171,7 @@ def _preprocess_fixest_instrumental_variable(formula: str) -> str:
     elif iv_lacks_two_top_level_sides:
         reason = (
             "The legacy IV separator `~` must be outside brackets. "
-            "Bracketed IV syntax belongs before `|`, alongside the covariates."
+            "Bracketed IV syntax belongs before `|`, alongside the regressors."
         )
     elif iv_has_empty_side:
         reason = "Specify endogenous regressors before `~` and instruments after it."
@@ -189,7 +189,7 @@ def _preprocess_fixest_instrumental_variable(formula: str) -> str:
     warnings.warn(
         "The fixest-style syntax for instrumental variable regressions is deprecated and will throw an error in a future version. "
         f"Instead of `{formula_old}` use `{formula}`",
-        DeprecationWarning,
+        PyfixestDeprecationWarning,
         stacklevel=_find_stack_level(),
     )
     return formula
@@ -212,9 +212,9 @@ def _preprocess_fixest_multiple_dependents(formula: str) -> str:
         formula_old = formula
         formula = f"{_MultipleEstimationType.sw.name}({', '.join(dependents)}) ~ {rest}"
         warnings.warn(
-            "Specifiying multiple dependent variables with `+` is deprecated and will throw an error in a future version. "
+            "Specifying multiple dependent variables with `+` is deprecated and will throw an error in a future version. "
             f"Instead of `{formula_old}` use `{formula}`",
-            DeprecationWarning,
+            PyfixestDeprecationWarning,
             stacklevel=_find_stack_level(),
         )
     return formula

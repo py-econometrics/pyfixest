@@ -3,6 +3,7 @@ import warnings
 from collections import Counter
 from collections.abc import ValuesView
 
+from pyfixest.errors import PyfixestDeprecationWarning
 from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.models.feols_ import Feols
@@ -16,7 +17,7 @@ def _check_label_keys_in_covars(label_keys: list[str], covariate_names: list[str
     for label_key in label_keys:
         if label_key not in covariate_names:
             warnings.warn(
-                f"The label key '{label_key}' is not in the covariate names.",
+                f"The `labels` key '{label_key}' is not the name of a plotted coefficient.",
                 UserWarning,
                 stacklevel=_find_stack_level(),
             )
@@ -148,7 +149,7 @@ def rename_categoricals(
     warnings.warn(
         "The function `_relabel_expvar` is deprecated as we have adjusted the naming of variables interacted via the i() operator with pyfixest 0.50. "
         "For regression tables, please rely on the `labels` and `cat_template` arguments of `pf.etable()` instead. ",
-        DeprecationWarning,
+        PyfixestDeprecationWarning,
         stacklevel=2,
     )
 
@@ -205,7 +206,7 @@ def rename_event_study_coefs(coef_names_list: list):
     warnings.warn(
         "The function `_relabel_expvar` is deprecated as we have adjusted the naming of variables interacted via the i() operator with pyfixest 0.50. "
         "For regression tables, please rely on the `labels` and `cat_template` arguments of `pf.etable()` instead. ",
-        DeprecationWarning,
+        PyfixestDeprecationWarning,
         stacklevel=2,
     )
 
@@ -242,6 +243,7 @@ def _post_processing_input_checks(
     Raises
     ------
         TypeError: If the models argument is not of the expected type.
+        ValueError: If the models argument contains no models.
 
     """
     models_list: list[Feols | Fepois | Feiv] = []
@@ -261,6 +263,12 @@ def _post_processing_input_checks(
         raise TypeError(
             f"models must be a fitted model, a FixestMulti, or a list of fitted models; "
             f"got {type(models).__name__}. Pass the result of a call such as feols()."
+        )
+
+    if not models_list:
+        raise ValueError(
+            "models must contain at least one fitted model; got none. "
+            "Pass the result of a call such as feols()."
         )
 
     if check_duplicate_model_names or rename_models is not None:

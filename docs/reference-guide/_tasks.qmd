@@ -1,0 +1,19 @@
+Find an operation by task below, browse the grouped sections, or jump to
+[all functions and methods](/reference/index.qmd#all-functions-and-methods) if you
+already know the name. Examples use `import pyfixest as pf`, `fit` for a single
+fitted model, and `models` for a `FixestMulti` container.
+
+| I want to | Start here |
+| --- | --- |
+| Fit OLS, IV, Poisson, a GLM, or quantile regression | [Choose an estimator](/reference-guide/fitted-models.qmd#choose-an-estimator); [Fixed effects regression](/tutorials/ols-fixed-effects.qmd) |
+| Write fixed effects, instruments, interactions, or stepwise formulas | [Formula syntax](/tutorials/formula-syntax.qmd); [`i()`](/reference/estimation.formula.transforms.factor_interaction.factor_interaction.qmd) |
+| Inspect coefficients, sample details, or fit statistics | [Working with fitted models](/reference-guide/fitted-models.qmd) |
+| Cluster standard errors or configure small-sample corrections | [`fit.vcov()`](/reference/estimation.models.feols_.Feols.vcov.qmd); [`pf.ssc()`](/reference/utils.utils.ssc.qmd) |
+| Check which models support an operation | [Model support](/reference-guide/model-support.qmd) |
+| Compute predictions or recover fixed-effect estimates | [`fit.predict()`](/reference/estimation.models.feols_.Feols.predict.qmd); [`fit.fixef()`](/reference/estimation.models.feols_.Feols.fixef.qmd) |
+| Compare models in a table or save a plot | [Tables and plots](/reference-guide/fitted-models.qmd#tables-and-plots) |
+| Estimate or plot a difference-in-differences design | [DiD tutorial](/tutorials/difference-in-differences.qmd); [`pf.panelview()`](/reference/did.visualize.panelview.qmd) |
+| Decompose a coefficient difference | [Decomposition guide](/how-to/regression_decomposition.qmd); [`fit.decompose()`](/reference/estimation.models.feols_.Feols.decompose.qmd) |
+| Monitor evidence sequentially | [Anytime-valid inference](/how-to/anytime-valid-inference.qmd) |
+| Choose a demeaner backend or retain less model data | [Demeaner backends](/how-to/demeaner-backends.qmd); [data retention](/reference-guide/model-retention.qmd) |
+| Find example data or troubleshoot an error | [Dataset chooser](/reference-guide/example-data.qmd); [errors and remedies](/reference-guide/errors.qmd) |

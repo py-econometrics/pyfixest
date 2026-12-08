@@ -9,6 +9,7 @@ from pyfixest.estimation.api.utils import (
     _estimation_input_checks,
     _resolve_ssc,
     _resolve_vcov,
+    _warn_argument_without_effect,
 )
 from pyfixest.estimation.config import EstimationConfig, QuantileProcess
 from pyfixest.estimation.formula.parse import Formula
@@ -53,7 +54,7 @@ def _quantreg_input_checks(
         raise ValueError(f"tol must be greater than 0 and less than 1; got {tol!r}.")
 
     if maxiter is not None:
-        if not isinstance(maxiter, Integral):
+        if isinstance(maxiter, bool) or not isinstance(maxiter, Integral):
             raise TypeError(
                 f"maxiter must be a positive integer or None; got {maxiter!r}."
             )
@@ -83,153 +84,158 @@ def quantreg(
     seed: int | None = None,
 ):
     """
-    Fit a quantile regression model using the interior point algorithm from Portnoy and Koenker (1997).
-    Note that the interior point algorithm assumes independent observations.
+    Estimate conditional quantiles via the Portnoy and Koenker (1997) interior-point solver.
+
+    Defaults to the conditional median (`quantile=0.5`).
 
     Parameters
     ----------
     fml : str
-        A two-sided formula using fixest formula syntax.
-        In contrast to `feols()` and `feglm()`, no fixed effects formula syntax is supported.
+        A two-sided formula. Fixed-effect syntax (`|`) is not supported.
 
     data : DataFrameType
-        A pandas or polars dataframe containing the variables in the formula.
+        A pandas or polars DataFrame containing the variables in the formula.
 
-    quantile : float or list[float]
-        The quantile to estimate, or a list of quantiles fitted jointly as a
-        quantile regression process. Each must be between 0 and 1.
+    vcov : VcovTypeOptions | dict[str, str] | None, optional
+        Variance estimator for inference; defaults to `"nid"`. Supported
+        options are `"iid"`, `"hetero"` (`"HC1"`, `"HC2"`, and `"HC3"` alias to
+        `"hetero"`), `"nid"`, and one-way cluster-robust inference via a dict
+        such as `{"CRV1": "cluster_var"}`. `"iid"`, `"hetero"`, and `"CRV1"`
+        use a kernel-based variance estimator (Powell 1991; Parente and Santos
+        Silva 2016), while `"nid"` uses the robust sandwich estimator of
+        Hendricks and Koenker (1992). `"CRV3"`, multiway clustering, and HAC
+        (`"NW"`, `"DK"`) are unsupported. Passing `None` uses `"iid"`.
+
+    quantile : float | list[float], optional
+        Quantile in `(0, 1)` to estimate, or a list of quantiles fitted jointly
+        as a quantile regression process. Defaults to `0.5`.
 
     method : QuantregMethodOptions, optional
-        The method to use for the quantile regression. Currently, only "fn" is supported.
-        In the future, will be either "fn" or "pfn".
-        "fn" implements the Frisch-Newton interior point algorithm
-        described in Portnoy and Koenker (1997).
-        The "pfn" method implements a variant of the
-        algorithm proposed by Portnoy and Koenker (1997) including preprocessing steps, which
-        a) can speed up the algorithm if N is very large but b) assumes independent observations.
-        For details, you can either take a look at the Portnoy and Koenker paper, or "Fast Algorithms for the Quantile Regression Process"
-        by Chernozhukov, Fernández-Val, and Melly (2019).
+        Interior-point solver variant: `"fn"` (default) implements the
+        Frisch-Newton solver of Portnoy and Koenker (1997); `"pfn"` adds
+        preprocessing that speeds up large samples under independent
+        observations (Chernozhukov, Fernández-Val, and Melly 2019).
 
-    multi_method: QuantregMultiMethodOpitons, optional
-        Controls the algorithm for running the quantile regression process.
-        Only relevant if more than one quantile regression is fit in one `quantreg` call.
-        Options are 'cmf1', which is the default and implements algorithm 2 from Chernozhukov et al,
-        'cmf2', which implements their algorithm 3, and 'none', which just loops over separate model
-        calls.
+    multi_method : QuantregMultiOptions, optional
+        Solver for fitting multiple quantiles in one call: `"cfm1"` (default,
+        Algorithm 2 of Chernozhukov, Fernández-Val, and Melly 2019) or `"cfm2"`
+        (Algorithm 3).
 
     tol : float, optional
-        The tolerance for the algorithm. Defaults to 1e-06. As in R's quantreg package, the
-        algorithm stops when the relative change in the duality gap is less than tol.
+        Convergence tolerance on the duality gap. Defaults to `1e-06`.
 
-    maxiter : int, optional
-        The maximum number of iterations. If None, maxiter = the number of observations in the model
-        (as in R's quantreg package via nit(3) = n).
+    maxiter : int | None, optional
+        Maximum number of solver iterations. If `None` (default), set to the
+        number of observations.
 
-    vcov : Union[VcovTypeOptions, dict[str, str]]
-        Variance estimator. Currently supported are
-        "iid", "nid", and cluster robust errors, "iid" by default.
-        All of "iid", "hetero"and "cluster" robust error are based on a kernel-based estimator as in Powell (1991).
-        The "nid" method implements the robust sandwich estimator proposed in Hendricks and Koenker (1993).
-        Any of "HC1 / HC2 / HC3 also works and is equivalent to "hetero".
-        Cluster robust inference
-        following Parente and Santos Silva (2016) can be specified via a dictionary with the keys "type" and "cluster".
-        Only one-way clustering is supported.
-
-    ssc : dict[str, Union[str, bool]], optional
-        A dictionary specifying the small-sample correction for inference.
-        If None, uses default settings from `pf.ssc()`. Note that by default, R's quantreg and Stata's qreg2 do not use
-        small-sample corrections. To match their behavior, set
-        `ssc = pf.ssc(k_adj=False, G_adj=False)`.
+    ssc : Ssc | Mapping[str, Any] | None, optional
+        Small-sample correction for inference, created with
+        [pf.ssc()](/reference/utils.utils.ssc.qmd). If `None`, uses the
+        defaults of `pf.ssc()`.
 
     collin_tol : float, optional
-        Tolerance for collinearity check, by default 1e-10.
+        Tolerance for collinearity check, by default `1e-09`.
 
-    separation_check : list[str], optional
-        Methods to identify and drop separated observations. Not used in quantile regression.
+    separation_check : list[str] | None, optional
+        Deprecated; has no effect. Passing a value other than `None` emits a
+        `PyfixestDeprecationWarning`.
 
     drop_intercept : bool, optional
-        Whether to drop the intercept from the model, by default False.
+        Whether to drop the intercept column after the model matrix is built, by
+        default `False`. Categorical regressors such as `C(f)` still omit their
+        reference level. To fit a model without an intercept, write `0 +` or
+        `- 1` in the formula. This option is mainly used by `did2s()`.
 
     copy_data : bool, optional
-        Whether to copy the data before estimation, by default True.
-        If set to False, the data is not copied, which can save memory but
-        may lead to unintended changes in the input data outside of `quantreg`.
+        Whether to copy the data before estimation, by default `True`. If `False`,
+        the data is not copied, which can save memory but may lead to unintended
+        changes in the input data.
 
     store_data : bool, optional
-        Whether the fitted model retains the data, by default True. Set to
-        False to save memory. Accessing `fit.data` or calling a post-estimation
-        operation that needs the data, such as `predict()` or `vcov()`, then
-        raises `MissingModelDataError`.
+        Keep the estimation sample and model matrix on the fitted model
+        (default `True`). When `False`, operations that need them raise
+        `MissingModelDataError`, though point predictions on `newdata` still
+        work. See [data retention](/reference-guide/model-retention.qmd).
 
-    lean: bool, optional
-        False by default. If True, then all large objects are removed from the
-        returned result: this will save memory but will block the possibility
-        to use many methods, which raise `MissingModelDataError` when required
-        attributes were removed. It is recommended to use the argument vcov
-        to obtain the appropriate standard-errors at estimation time,
-        since obtaining different SEs won't be possible afterwards.
+    lean : bool, optional
+        Drop the estimation sample, large arrays, residuals, fitted values,
+        and solver state after fitting (default `False`). Coefficients and
+        inference remain available; operations that need dropped state raise
+        `MissingModelDataError`. See
+        [data retention](/reference-guide/model-retention.qmd).
 
-    context : int or Mapping[str, Any], optional
-        A dictionary containing additional context variables to be used by
-        formulaic during the creation of the model matrix. This can include
-        custom factorization functions, transformations, or any other
-        variables that need to be available in the formula environment.
+    context : int | Mapping[str, Any] | None, optional
+        Additional context variables to be used by formulaic during the
+        creation of the model matrix. This can include custom factorization
+        functions, transformations, or any other variables that need to be
+        available in the formula environment. An int is a frame offset
+        relative to the caller (`0` = the frame that calls `quantreg()`); a
+        mapping supplies the names directly.
 
-    split : str, optional
-        A character string, i.e. 'split = var'. If provided, the sample is split according to the
-        variable and one estimation is performed for each value of that variable. If you also want
-        to include the estimation for the full sample, use the argument fsplit instead.
+    split : str | None, optional
+        Column name for a sample split, e.g. `split="var"`: fits one model per
+        distinct value of that column. Use `fsplit` to include the full sample
+        as well.
 
-    fsplit : str, optional
-        This argument is the same as split but also includes the full sample as the first estimation.
+    fsplit : str | None, optional
+        Like `split`, but also includes the full sample as the first model.
 
-    seed: int, optional
-        A random seed for reproducibility. If None, no seed is set.
-        Only relevant for the "pfn" method.
-        The "fn" method is deterministic and does not require a seed.
+    seed : int | None, optional
+        Random seed used by the `"pfn"` solver (default `None`). Ignored by
+        `"fn"`, which is deterministic.
 
     Returns
     -------
-    object
-        An instance of the [Quantreg](/reference/estimation.quantreg.quantreg_.Quantreg.qmd) class or [FixestMulti](/reference/estimation.FixestMulti_.FixestMulti.qmd) class for multiple models specified via `fml`.
+    `Quantreg` | `FixestMulti`
+        A [Quantreg](/reference/estimation.quantreg.quantreg_.Quantreg.qmd)
+        fitted model for a single model and quantile (including a one-element
+        quantile list). Multiple quantiles, multiple models, or sample splits
+        (`split`/`fsplit`) return a
+        [FixestMulti](/reference/estimation.FixestMulti_.FixestMulti.qmd)
+        container; use `fits.to_list()` to extract individual fits.
 
     Notes
     -----
-    `Quantreg` inherits from
-    [Feols](/reference/estimation.models.feols_.Feols.qmd). A quantile
-    regression fit therefore supports the same post-estimation methods as an OLS
-    fit, among them `vcov()`, `tidy()`, `coef()`, `confint()` and `predict()`.
-    See the Post-Estimation Methods section of the function reference for the
-    full list.
+    Because `quantreg()` models conditional quantiles, `predict()` returns
+    fitted conditional quantiles rather than conditional means.
 
-    Fixed effects are not yet supported. Multiway clustering is not supported
-    for the cluster-robust variance estimator.
+    For post-estimation operations, estimator capabilities, and
+    `store_data`/`lean` trade-offs, see
+    [working with fitted models](/reference-guide/fitted-models.qmd),
+    [model support](/reference-guide/model-support.qmd), and
+    [data retention](/reference-guide/model-retention.qmd).
+
+    R's `quantreg` and Stata's `qreg2` do not apply small-sample corrections by
+    default. To match their behavior, pass
+    `ssc=pf.ssc(k_adj=False, G_adj=False)`.
 
     Examples
     --------
-    The following example regresses `Y` on `X1` and `X2` at the median (0.5 quantile):
+    Fit a conditional median with the default `"nid"` variance estimator:
 
     ```{python}
     import pyfixest as pf
 
     data = pf.get_data()
-
-    fit = pf.quantreg("Y ~ X1 + X2", data, quantile=0.5)
-    fit.summary()
+    fit = pf.quantreg("Y ~ X1 + X2", data=data, quantile=0.5)
+    fit.tidy()
     ```
 
-    To fit multiple quantiles in one call:
+    Fit several quantiles and plot their coefficients:
 
     ```{python}
-    fits = pf.quantreg("Y ~ X1 + X2", data, quantile=[0.1, 0.5, 0.9])
-    pf.qplot(fits)
+    fits = pf.quantreg(
+        "Y ~ X1 + X2", data=data, quantile=[0.1, 0.5, 0.9]
+    )
+    figure, axes = pf.qplot(fits)
     ```
 
-    Arguments such as `split`, `fsplit`, `context`, `lean`, and `copy_data`
-    behave as in `feols()`, but quantile regression does not support fixed-effects
-    formula syntax. For details around inference, fast fitting, and visualization
-    of the full quantile regression process, see the
-    [quantile regression tutorial](/tutorials/quantile-regression.html).
+    See Also
+    --------
+    [pf.qplot()](/reference/report.qplot.qmd) plots quantile regression paths;
+    [pf.feols()](/reference/estimation.api.feols.feols.qmd) fits conditional means.
+    See the [quantile regression tutorial](/tutorials/quantile-regression.qmd)
+    for fast fitting, inference, and visualization.
     """
     weights = None
     weights_type: WeightsTypeOptions = "aweights"
@@ -259,12 +265,12 @@ def quantreg(
         store_data=store_data,
         lean=lean,
         weights_type=weights_type,
-        reps=None,
-        seed=None,
         split=split,
         fsplit=fsplit,
         separation_check=separation_check,
     )
+    if separation_check is not None:
+        _warn_argument_without_effect(function="quantreg", argument="separation_check")
 
     options = QuantregEstimationOptions(
         ssc=ssc,

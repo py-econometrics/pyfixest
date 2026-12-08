@@ -1,12 +1,18 @@
 from __future__ import annotations
 
+import warnings
 from collections.abc import Mapping
 from typing import Any
 
 import pandas as pd
 
+from pyfixest.errors import PyfixestDeprecationWarning
 from pyfixest.estimation.internals.model_state import VcovSpec
-from pyfixest.utils.dev_utils import DataFrameType, _narwhals_to_pandas
+from pyfixest.utils.dev_utils import (
+    DataFrameType,
+    _find_stack_level,
+    _narwhals_to_pandas,
+)
 from pyfixest.utils.utils import Ssc
 
 
@@ -41,6 +47,16 @@ def _resolve_vcov(
     )
 
 
+def _warn_argument_without_effect(*, function: str, argument: str) -> None:
+    """Warn that a deprecated argument of an estimation function is ignored."""
+    warnings.warn(
+        f"The `{argument}` argument of `{function}()` is deprecated, has no "
+        "effect, and will be removed in a future release. Remove it from the call.",
+        PyfixestDeprecationWarning,
+        stacklevel=_find_stack_level(),
+    )
+
+
 def _bare_column_hint(name: str) -> str:
     """Return a hint when a column name carries a formula tilde, such as ``'~f1'``."""
     if name.startswith("~"):
@@ -60,8 +76,6 @@ def _estimation_input_checks(
     store_data: bool,
     lean: bool,
     weights_type: str,
-    reps: int | None,
-    seed: int | None,
     split: str | None,
     fsplit: str | None,
     separation_check: list[str] | None = None,
@@ -73,21 +87,21 @@ def _estimation_input_checks(
     if not isinstance(data, pd.DataFrame):
         data = _narwhals_to_pandas(data)
     if not isinstance(fixef_rm, str):
-        raise TypeError("fixef_rm must be a string")
+        raise TypeError(f"fixef_rm must be a string; got {fixef_rm!r}.")
     if not isinstance(collin_tol, float):
-        raise TypeError("collin_tol must be a float")
+        raise TypeError(f"collin_tol must be a float; got {collin_tol!r}.")
 
     if fixef_rm not in ["none", "singleton"]:
-        raise ValueError("fixef_rm must be either 'none' or 'singleton'.")
-    if collin_tol <= 0 or collin_tol >= 1:
+        raise ValueError(
+            f"fixef_rm must be either 'none' or 'singleton'; got {fixef_rm!r}."
+        )
+    if not 0 < collin_tol < 1:
         raise ValueError(
             f"collin_tol must be greater than 0 and less than 1; got {collin_tol!r}."
         )
 
     if not (isinstance(weights, str) or weights is None):
-        raise ValueError(
-            f"weights must be a string or None but you provided weights = {weights}."
-        )
+        raise ValueError(f"weights must be a string or None; got weights={weights!r}.")
     if weights is not None and weights not in data.columns:
         raise ValueError(
             f"weights must be a column in data; got weights={weights!r}."
@@ -104,28 +118,15 @@ def _estimation_input_checks(
 
     if weights_type not in ["aweights", "fweights"]:
         raise ValueError(
-            f"""
-            The `weights_type` argument must be of type `aweights`
-            (for analytical / precision weights) or `fweights`
-            (for frequency weights) but it is {weights_type}.
-            """
+            "weights_type must be 'aweights' (analytic weights) or "
+            f"'fweights' (frequency weights); got {weights_type!r}."
         )
 
-    if reps is not None:
-        if not isinstance(reps, int):
-            raise TypeError("The function argument `reps` must be of type int.")
-
-        if reps <= 0:
-            raise ValueError("The function argument `reps` must be strictly positive.")
-
-    if seed is not None and not isinstance(seed, int):
-        raise TypeError("The function argument `seed` must be of type int.")
-
     if split is not None and not isinstance(split, str):
-        raise TypeError("The function argument split needs to be of type str.")
+        raise TypeError(f"split must be a string or None; got {split!r}.")
 
     if fsplit is not None and not isinstance(fsplit, str):
-        raise TypeError("The function argument fsplit needs to be of type str.")
+        raise TypeError(f"fsplit must be a string or None; got {fsplit!r}.")
 
     if split is not None and fsplit is not None and split != fsplit:
         raise ValueError(
@@ -149,19 +150,20 @@ def _estimation_input_checks(
     if separation_check is not None:
         if not isinstance(separation_check, list):
             raise TypeError(
-                "The function argument `separation_check` must be of type list."
+                f"separation_check must be a list; got {separation_check!r}."
             )
 
         if not all(x in ["fe", "ir"] for x in separation_check):
             raise ValueError(
-                "The function argument `separation_check` must be a list of strings containing 'fe' and/or 'ir'."
+                "separation_check must be a list of strings containing 'fe' "
+                f"and/or 'ir'; got {separation_check!r}."
             )
 
     for column in vcov.clustervar:
         if column not in data.columns:
             raise ValueError(
                 f"The variable {column!r} is not in the data. "
-                "Pass an existing clustering column, for example "
+                "Pass an existing cluster variable, for example "
                 f"vcov={{{vcov.vcov_type_detail!r}: '<column>'}}."
                 + _bare_column_hint(column)
             )

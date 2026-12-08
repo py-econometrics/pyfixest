@@ -7,13 +7,22 @@ from pyfixest.estimation.internals.fit_statistics import (
     FitStatistics,
     linear_fit_statistics,
 )
+from pyfixest.estimation.internals.inference import VcovTerm
 from pyfixest.estimation.internals.vcov_ import vcov_iid_ols
-from pyfixest.estimation.internals.vcov_utils import VcovTerm
 from pyfixest.estimation.models.feglm_ import Feglm
 
 
 class Fegaussian(Feglm):
-    "Class for the estimation of a fixed-effects GLM with normal errors."
+    """Fitted Gaussian GLM returned by `pf.feglm(..., family="gaussian")`.
+
+    Inherits its methods and attributes from `Feglm`, and also populates
+    linear fit statistics (`r2`, `adj_r2`, `rmse`) on `fit.fitstat`.
+
+    See Also
+    --------
+    [pf.feglm()](/reference/estimation.api.feglm.feglm.qmd),
+    [Feglm](/reference/estimation.models.feglm_.Feglm.qmd).
+    """
 
     _family: ClassVar[GlmFamily] = GAUSSIAN
 

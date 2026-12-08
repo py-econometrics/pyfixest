@@ -338,7 +338,7 @@ def _factor_ast(factor: Factor) -> ast.expr | None:
 
 @dataclass(kw_only=True, frozen=True, slots=True, repr=False)
 class Formula:
-    """
+    r"""
     A formulaic-compliant formula.
 
     Splits a fixest-style formula into second stage, fixed effects and, for IV
@@ -362,6 +362,11 @@ class Formula:
     ```{python}
     Formula.parse("Y ~ X1 + csw(X2, X3)")
     ```
+
+    See Also
+    --------
+    [create_model_matrix()](/reference/estimation.formula.model_matrix.create_model_matrix.qmd) : Materialize a parsed formula.
+    [Formula syntax](/tutorials/formula-syntax.qmd) : User-facing formulas, fixed effects, IV, and stepwise models.
     """
 
     _formula: formulaic.Formula
@@ -397,9 +402,9 @@ class Formula:
         n_multistage_blocks = count_multistage_blocks(self._right_hand_side)
         if n_multistage_blocks > 1:
             raise FormulaSyntaxError(
-                "Multiple instrumental variable specifications are not supported. "
+                "Multiple instrument blocks are not supported. "
                 "Use a single `[endogenous ~ instruments]` block. "
-                f"Received {n_multistage_blocks} multistage blocks:\n "
+                f"Received {n_multistage_blocks} instrument blocks:\n "
                 f"{self._formula}"
             )
         if len(self.endogenous) > 1:
@@ -554,7 +559,7 @@ class Formula:
         """Terms for the endogenous regressor in an IV formula."""
         if not self.is_instrumental_variable:
             raise AttributeError(
-                "Endogenous variables are available only in instrumental variables specifications."
+                "The formula has no instrument block, so it has no endogenous regressors."
             )
         return get_first_multistage_lhs(self._right_hand_side)
 
@@ -567,7 +572,7 @@ class Formula:
         """
         if not self.is_instrumental_variable:
             raise AttributeError(
-                "Instruments are available only in instrumental variables specifications."
+                "The formula has no instrument block, so it has no instruments."
             )
         instruments = get_first_multistage_rhs(self._right_hand_side)
         return formulaic.formula.SimpleFormula(
@@ -578,7 +583,7 @@ class Formula:
     def fixed_effects(self) -> formulaic.formula.SimpleFormula:
         """The fixed effects of a formula."""
         if not self.is_fixed_effects:
-            raise AttributeError("Not a fixed effects specification")
+            raise AttributeError("The formula has no fixed effects.")
         return formulaic.formula.SimpleFormula(
             terms_without_intercept(self._formula.rhs[1])
         )
@@ -641,7 +646,9 @@ class Formula:
     def as_first_stage(self) -> Formula:
         """Return the parsed OLS specification for an IV first stage."""
         if not self.is_instrumental_variable:
-            raise TypeError("Not an instrumental variable specification.")
+            raise TypeError(
+                "The formula has no instrument block, so it has no first stage."
+            )
         # Controls must survive collinearity selection before excluded instruments.
         # Preserve this order even when a control is an interaction and a
         # redundant instrument is a degree-one transform of that interaction.
@@ -658,9 +665,52 @@ class Formula:
 
     @classmethod
     def parse(cls, formula: str) -> list[Formula]:
-        """
-        Parse fixest-style formula. In case of multiple estimation syntax,
-        returns a list of multiple regression formulas.
+        r"""
+        Parse a formula into one `Formula` per expanded model.
+
+        Parameters
+        ----------
+        formula : str
+            Model formula with the dependent variable and regressors separated by
+            `~`, optional fixed effects after `|`, and an optional instrument
+            block `[endogenous ~ instruments]`. Stepwise operators `sw()`,
+            `sw0()`, `csw()`, `csw0()`, and `mvsw()` expand into several models.
+
+        Returns
+        -------
+        list[Formula]
+            One `Formula` per expanded model, in expansion order (a one-element
+            list when the formula has no stepwise operators). Parsing validates
+            formula structure only; data evaluation and rank checks happen
+            during model-matrix construction and estimation.
+
+        Raises
+        ------
+        FormulaSyntaxError
+            Unsupported formula structure, such as multiple instrument blocks or
+            more than one endogenous regressor. Malformed expressions may also
+            raise Formulaic parsing errors.
+        UnderDeterminedIVError
+            The instrument block has fewer terms on its right-hand side than
+            endogenous regressors (for example, `[X1 ~ 0]`).
+        IVIdentificationError
+            Every term on the right-hand side of the instrument block already
+            appears among the exogenous regressors, leaving no independent
+            instrument.
+
+        Examples
+        --------
+        ```{python}
+        from pyfixest.estimation.formula.parse import Formula
+
+        formulas = Formula.parse("Y ~ X1 + csw(X2, X3) | f1")
+        [formula.render() for formula in formulas]
+        ```
+
+        See Also
+        --------
+        [Formula](/reference/estimation.formula.parse.Formula.qmd) : Inspect formula stages and fixed-effect terms.
+        [Formula syntax](/tutorials/formula-syntax.qmd) : Write formulas for public estimation functions.
         """
         formula = _preprocess(formula)
         formulas = [
@@ -673,7 +723,7 @@ class Formula:
             non_iv = [f.render() for f in formulas if not f.is_instrumental_variable]
             raise FormulaSyntaxError(
                 "A multiple estimation call cannot mix IV and non-IV "
-                f"specifications. IV: {iv}; non-IV: {non_iv}. Fit the IV and "
+                f"models. IV: {iv}; non-IV: {non_iv}. Fit the IV and "
                 "non-IV models in separate calls."
             )
         return formulas

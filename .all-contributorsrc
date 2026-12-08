@@ -1,7 +1,7 @@
 {
   "files": [
     "README.md",
-    "docs/pyfixest.md"
+    "docs/index.md"
   ],
   "imageSize": 40,
   "commit": false,
@@ -625,6 +625,24 @@
       "profile": "https://www.markstudios.com",
       "contributions": [
         "doc"
+      ]
+    },
+    {
+      "login": "mamoun123121314",
+      "name": "Alima",
+      "avatar_url": "https://avatars.githubusercontent.com/u/208660173?v=4",
+      "profile": "https://github.com/mamoun123121314",
+      "contributions": [
+        "doc"
+      ]
+    },
+    {
+      "login": "openagents-bot",
+      "name": "openagents-bot",
+      "avatar_url": "https://avatars.githubusercontent.com/u/362862393?v=4",
+      "profile": "https://github.com/openagents-bot",
+      "contributions": [
+        "code"
       ]
     }
   ],

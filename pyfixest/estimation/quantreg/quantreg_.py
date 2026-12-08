@@ -11,6 +11,11 @@ from scipy.linalg import cho_factor, solve_triangular
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
+from pyfixest.estimation.internals.inference import (
+    QuantileVcovInputs,
+    compute_variance_covariance,
+    vcov_columns,
+)
 from pyfixest.estimation.internals.literals import QuantregMethodOptions
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
@@ -22,62 +27,61 @@ from pyfixest.estimation.internals.model_state import (
     WithinLinearData,
 )
 from pyfixest.estimation.internals.retention import require_retained
-from pyfixest.estimation.internals.vcov_utils import VcovTerm
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.quantreg.frisch_newton_ip import (
     QuantregSolution,
     frisch_newton_solver,
 )
-from pyfixest.estimation.quantreg.vcov_ import (
-    vcov_crv1_qreg,
-    vcov_hetero_qreg,
-    vcov_iid_qreg,
-    vcov_nid_qreg,
-)
 from pyfixest.utils.dev_utils import _find_stack_level
 
 
 class Quantreg(Feols):
-    """
-    Quantile regression model.
+    """Fitted quantile regression model returned by `pf.quantreg()`.
 
-    Returned by
-    [quantreg()](/reference/estimation.api.quantreg.quantreg.qmd). Fits the
-    conditional quantile of the dependent variable instead of its conditional
-    mean. The coefficient of a regressor can differ across quantiles.
-    Estimated via the interior point algorithm of Portnoy and Koenker (1997),
-    [Statistical Science](https://doi.org/10.1214/ss/1030037960).
+    Passing multiple quantiles returns a `FixestMulti` container instead.
+
+    Attributes
+    ----------
+    options : QuantregEstimationOptions
+        Fitted quantile, solver variant, tolerance, iteration limit, seed, and
+        shared estimation options.
+    solution : QuantregSolution
+        Solver coefficients, convergence flag, iteration index, and primal/dual
+        iterates. With `multi_method="cfm2"`, only the central quantile retains
+        a solver solution. Removed by `lean=True`.
+    fitted_values : FittedValues
+        Fitted conditional quantiles in estimation-sample order (`link` and
+        `response` are identical). Removed by `lean=True`.
 
     Examples
     --------
     ```{python}
     import pyfixest as pf
 
-    data = pf.get_data()
-
-    fit = pf.quantreg("Y ~ X1 + X2", data, quantile=0.5)
+    fit = pf.quantreg("Y ~ X1 + X2", pf.get_data(), quantile=0.5)
     fit.tidy()
     ```
 
-    Several quantiles can be estimated in one call.
-    [qplot()](/reference/report.qplot.qmd) plots the resulting coefficients.
-
     ```{python}
-    fits = pf.quantreg("Y ~ X1 + X2", data, quantile=[0.25, 0.5, 0.75])
+    fits = pf.quantreg("Y ~ X1 + X2", pf.get_data(), quantile=[0.25, 0.5, 0.75])
     pf.etable(fits)
     ```
 
-    See the [quantile regression tutorial](/tutorials/quantile-regression.qmd)
-    for details.
+    Notes
+    -----
+    Fixed effects and observation weights are unsupported. Supported variance
+    estimators are `"nid"`, `"iid"`, `"hetero"` (and its HC aliases), and
+    one-way `"CRV1"`. See [model support](/reference-guide/model-support.qmd)
+    for other operations.
 
-    Attributes
-    ----------
-    solution : QuantregSolution
-        Output of the interior point solver: coefficients, convergence flag,
-        number of iterations, and final primal and dual iterates. With
-        `multi_method="cfm2"`, the solver runs only for the central quantile;
-        the other quantiles get a single Newton step and have no solution.
-        Dropped by `lean=True`.
+    The interior-point solver follows Portnoy and Koenker (1997),
+    [Statistical Science](https://doi.org/10.1214/ss/1030037960).
+
+    See Also
+    --------
+    [pf.quantreg()](/reference/estimation.api.quantreg.quantreg.qmd),
+    [pf.qplot()](/reference/report.qplot.qmd),
+    [quantile regression tutorial](/tutorials/quantile-regression.qmd).
     """
 
     options: QuantregEstimationOptions
@@ -175,7 +179,7 @@ class Quantreg(Feols):
     def drop_multicol_vars(self):
         """Remove collinear regressors using the same rank check as OLS.
 
-        Quantile models do not support fixed effects, so within_data holds
+        Quantile models do not support fixed effects, so `within_data` holds
         the original response and regressor arrays without demeaning.
         """
         self._set_within_data(self._drop_multicollinear_within_data(self.within_data))
@@ -381,70 +385,50 @@ class Quantreg(Feols):
 
         return solution
 
-    def _vcov_iid(self) -> VcovTerm:
-        vcov = vcov_iid_qreg(
-            X=self.within_data.design,
-            Y=self.within_data.response,
-            u_hat=self._u_hat,
-            q=self.options.quantile,
-            N=self.sample_info.n_rows,
-        )
-        return VcovTerm(vcov=vcov, meat=None)
+    def _vcov_from_spec(self, spec: VcovSpec) -> "Quantreg":
+        "Compute and publish the variance-covariance matrix for `spec`."
+        require_retained(self, "vcov", "_data")
 
-    def _vcov_hetero(self, *, vcov_type_detail: str) -> VcovTerm:
-        vcov = vcov_hetero_qreg(
-            X=self.within_data.design,
-            Y=self.within_data.response,
-            u_hat=self._u_hat,
-            q=self.options.quantile,
-            N=self.sample_info.n_rows,
+        self.variance_covariance = compute_variance_covariance(
+            spec=spec,
+            inputs=self._vcov_inputs(),
+            counts=self._dof_counts(),
+            columns=vcov_columns(spec=spec, data=self._data),
+            ssc_options=self.options.ssc,
         )
-        return VcovTerm(vcov=vcov, meat=None)
+        self.get_inference()
+
+        return self
+
+    def _vcov_inputs(self) -> QuantileVcovInputs:
+        "Pass the fit's stored values to the quantile variance estimators."
+        return QuantileVcovInputs(
+            design=self.within_data.design,
+            response=self.within_data.response,
+            residuals=self._u_hat,
+            coefficients=self._beta_hat,
+            quantile=self.options.quantile,
+            n_rows=self.sample_info.n_rows,
+            method=cast(QuantregMethodOptions, self.model.method),
+            fit=self._fit,
+        )
 
     def _check_vcov_support(self, spec: VcovSpec) -> None:
         """Accept ``"nid"``, which only quantile regression supports."""
         if spec.vcov_type != "nid":
             super()._check_vcov_support(spec)
 
-    def _vcov_nid(self) -> VcovTerm:
-        """
-        Compute nonparametric IID (NID) vcov matrix using the Hall-Sheather bandwidth
-        as developed in Hendricks and Koenker (1991).
-        Note: the estimator is actually heteroskedasticity robust, despite its name.
-        'nid' stands for 'non-iid'.
-        For details, see page 80 in Koenker's "Quantile Regression" (2005) book.
-        """
-        vcov = vcov_nid_qreg(
-            X=self.within_data.design,
-            Y=self.within_data.response,
-            beta_hat=self._beta_hat,
-            q=self.options.quantile,
-            N=self.sample_info.n_rows,
-            method=cast(QuantregMethodOptions, self.model.method),
-            fit=self._fit,
-        )
-        return VcovTerm(vcov=vcov, meat=None)
-
-    def _vcov_crv1(self, clustid: np.ndarray, cluster_col: np.ndarray) -> VcovTerm:
-        """
-        Implement cluster robust variance estimator for quantile regression following
-        Parente and Santos Silva, 2016. Multiway clustering is rejected by
-        ``vcov()`` through ``capabilities.multiway_clustering``.
-        """
-        vcov = vcov_crv1_qreg(
-            X=self.within_data.design,
-            u_hat=self._u_hat,
-            q=self.options.quantile,
-            clustid=clustid,
-            cluster_col=cluster_col,
-        )
-        return VcovTerm(vcov=vcov, meat=None)
-
     def _finalize_fit(self) -> None:
         """Skip the OLS Wald test; quantile regression runs none at fit time."""
 
     @property
     def objective_value(self):
-        "Compute the total loss of the quantile regression model."
+        """Return the current objective value of the quantile regression model.
+
+        Currently evaluates `sum(|u| * (tau - I(u < 0)))` rather than the
+        standard quantile check loss `sum(u * (tau - I(u < 0)))`, so negative
+        residuals subtract from the total and the value can be negative.
+        Unavailable after `lean=True`.
+        """
         require_retained(self, "objective_value", "_u_hat")
         return np.sum(np.abs(self._u_hat) * (self.options.quantile - (self._u_hat < 0)))

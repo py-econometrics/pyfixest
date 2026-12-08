@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "pyfixest"
 dynamic = ["version"]
-description = "Fast high dimensional fixed effect estimation following syntax of the fixest R package."
+description = "Fast fixed effects regression in Python (OLS, IV, Poisson, DiD), mirroring R's fixest"
 authors = [
     { name = "Alexander Fischer", email = "alexander-fischer1801@t-online.de" },
     { name = "Styfen Schär" },
@@ -13,6 +13,15 @@ authors = [
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
+keywords = [
+    "fixed effects",
+    "econometrics",
+    "panel data",
+    "regression",
+    "difference-in-differences",
+    "fixest",
+    "reghdfe",
+]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
@@ -319,11 +328,13 @@ lets-plot = ">=4.0.0"
 # docs-build: Generate API reference .qmd files from docstrings via quartodoc.
 #   Clears the generated reference pages first so entries removed from the
 #   quartodoc `contents` list do not linger as orphan pages (and in llms.txt).
-# docs-render: Build the full static site (runs docs-build first, then quarto render).
-# docs-preview: Start a local dev server with live reload (does NOT run docs-build first).
-docs-build = { cmd = "cd docs && rm -rf reference && quartodoc build --verbose --config _quarto.yml", depends-on = ["_setup"], description = "Build API docs with quartodoc" }
-docs-render = { cmd = "quarto render docs", depends-on = ["docs-build"], env = { PYTHONWARNINGS = "ignore", KMP_WARNINGS = "0" }, description = "Render docs with Quarto" }
-docs-preview = { cmd = "quarto preview docs", depends-on = ["docs-build"], env = { PYTHONWARNINGS = "ignore", KMP_WARNINGS = "0" }, description = "Preview docs locally" }
+# docs-render: Build the full static site (runs docs-build and docs-check first, then quarto render).
+# docs-preview: Start a local dev server with live reload (runs docs-build first, not docs-check).
+# docs-check: Check reference links, anchors, renderer maps, and documented parameters after docs-build.
+docs-build = { cmd = "cd docs && rm -rf reference && quartodoc build --verbose --config _quarto.yml", depends-on = ["_setup"], env = { PYTHONPATH = "$PIXI_PROJECT_ROOT" }, description = "Build API docs with quartodoc" }
+docs-check = { cmd = "python scripts/check_reference.py", depends-on = ["docs-build"], env = { PYTHONPATH = "$PIXI_PROJECT_ROOT" }, description = "Check API reference links and parameters" }
+docs-render = { cmd = "quarto render docs", depends-on = ["docs-check"], env = { PYTHONWARNINGS = "ignore", KMP_WARNINGS = "0", PYTHONPATH = "$PIXI_PROJECT_ROOT" }, description = "Render docs with Quarto" }
+docs-preview = { cmd = "quarto preview docs", depends-on = ["docs-build"], env = { PYTHONWARNINGS = "ignore", KMP_WARNINGS = "0", PYTHONPATH = "$PIXI_PROJECT_ROOT" }, description = "Preview docs locally" }
 
 # -- lint feature ----------------------------------------------------------------------
 

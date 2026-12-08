@@ -1,6 +1,7 @@
 ---
 title: "Tutorials"
-subtitle: "Guides on PyFixest - mostly using examples from economics and tech (as this is what we know well). Please suggest other interesting applications of fixed effects / PyFixest from other areas of applied statistics!"
+description: "Tutorials on PyFixest, mostly using examples from economics and tech."
+subtitle: "Tutorials on PyFixest - mostly using examples from economics and tech (as this is what we know well). Please suggest other interesting applications of fixed effects / PyFixest from other areas of applied statistics!"
 listing:
   type: grid
   contents:
@@ -23,9 +24,9 @@ page-layout: full
 toc: false
 ---
 
-All tutorials are self-contained. If you're new to `PyFixest` and fixed effects estimation, we recommend that you start with **OLS with Fixed Effects**, else just jump to any topic that fits your problem.
+All tutorials are self-contained. If you're new to `PyFixest` and fixed effects regression in Python, we recommend starting with [Fixed Effects Regression](ols-fixed-effects.qmd), or jumping straight to any topic below.
 
 ::: {.callout-tip}
 ## Suggested reading order
-OLS with Fixed Effects &rarr; Formula Syntax &rarr; Standard Errors &rarr; Instrumental Variables &rarr; Poisson & GLMs &rarr; Multiple Estimation &rarr; Regression Tables
+[Fixed Effects Regression](ols-fixed-effects.qmd) &rarr; [Formula Syntax](formula-syntax.qmd) &rarr; [Instrumental Variables](instrumental-variables.qmd) &rarr; [Difference-in-Differences Estimation](difference-in-differences.qmd) &rarr; [Quantile Regression](quantile-regression.qmd) &rarr; [Regression Tables](regression-tables.qmd)
 :::
