@@ -244,6 +244,31 @@ rewrote `^` to `_` and then failed on the missing column.
 
 **Status:** Unsupported; documented for 0.70.0
 
+### Degrees of freedom of the joint Wald test under clustering
+
+**pyfixest:** With clustered inference, `fit.wald` and `wald_test()` take the
+p-value from an F distribution with `df2 = G - 1`, where G is the number of
+clusters, or the smallest number of clusters under multiway clustering. This
+equals `fixest::wald()`.
+
+**`fixest`:** `fitstat(fit, ~wald)` reports the same statistic with
+`df2 = N - k`. For `Y ~ X1` on 500 observations in 20 clusters, the statistic
+is 3.881 everywhere; pyfixest and `fixest::wald()` report `df2 = 19` and a
+p-value of 0.0636, `fitstat(~wald)` reports `df2 = 498` and 0.0494.
+
+**Rationale:** A clustered variance-covariance matrix is estimated from G
+cluster sums, so `G - 1` is the cautious reference with few clusters, and the
+coefficient t-tests under clustering already use it. `WaldTest` follows
+`fixest::wald()`; pyfixest has no separate counterpart to `fitstat(~wald)`.
+
+**Tests:**
+`tests/test_wald_test.py::test_default_wald_test_excludes_intercept_like_fixest`
+compares `df2` and the p-value with `fixest::wald()`; the `fitstat(~wald)`
+values are from R 4.5.3 and `fixest` 0.14.0 on 2026-12-08, for the case in
+[#2096](https://github.com/py-econometrics/pyfixest/issues/2096)
+
+**Status:** Intentional; documented for 0.80.0
+
 ### Empty first interaction cell
 
 **pyfixest:** With an intercept or fixed effects, `i(a, b)` without explicit
