@@ -49,6 +49,7 @@ from pyfixest.estimation.internals.inference import (
     combine_terms,
     get_ssc,
     prepare_cluster_state,
+    vcov_columns,
 )
 from pyfixest.estimation.internals.literals import (
     HacVcovTypeOptions,
@@ -789,14 +790,19 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         # Every estimator follows the same three steps: small-sample factors,
         # one unadjusted term per cluster dimension, and their combination.
         G: tuple[int, ...] = ()
+        columns = vcov_columns(spec=spec, data=self._data)
         if vcov_type == "CRV":
+            if columns.clusters is None:
+                raise ValueError(
+                    "Clustered inference needs the cluster columns. "
+                    "Please report this pyfixest bug."
+                )
             # Only level intercepts can be nested in clusters; every
             # varying-slope coefficient counts.
             has_intercept = self.fixef_counts.has_intercept_by_fe
             fixed_effects = self.model_matrix.fixed_effects
             prep = prepare_cluster_state(
-                data=self._data,
-                clustervar=list(spec.clustervar),
+                cluster_df=columns.clusters,
                 ssc=self.options.ssc,
                 fixef=tuple(compress(self.model.fixed_effects, has_intercept)),
                 fe=None
@@ -832,8 +838,13 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             elif vcov_type == "hetero":
                 term = self._vcov_hetero(vcov_type_detail=spec.vcov_type_detail)
             elif vcov_type == "HAC":
-                term = self._vcov_hac(spec)
-                time_periods = (np.unique(self._data[spec.time_id]).shape[0],)
+                if columns.time is None:
+                    raise ValueError(
+                        "HAC inference needs the time column. "
+                        "Please report this pyfixest bug."
+                    )
+                term = self._vcov_hac(spec, time=columns.time, panel=columns.panel)
+                time_periods = (np.unique(np.asarray(columns.time)).shape[0],)
             elif vcov_type == "nid":
                 term = self._vcov_nid()
             else:
@@ -920,17 +931,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         bread = self.sandwich.bread
         return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
 
-    def _vcov_hac(self, spec: VcovSpec) -> VcovTerm:
-        data = self._data
+    def _vcov_hac(
+        self, spec: VcovSpec, *, time: pd.Series, panel: pd.Series | None
+    ) -> VcovTerm:
         time_id, panel_id = spec.time_id, spec.panel_id
         detail = cast(HacVcovTypeOptions, spec.vcov_type_detail)
-        for option, column in (("time_id", time_id), ("panel_id", panel_id)):
-            if column is not None and column not in data.columns:
-                raise ValueError(
-                    f"vcov={detail!r} uses {option}={column!r}, which is absent from "
-                    "the model's estimation sample. Pass an existing column or refit with it included."
-                )
-        time = data[time_id]
         try:
             sortable = np.issubdtype(time, np.number) or np.issubdtype(
                 time, np.datetime64
@@ -945,7 +950,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             )
 
         time_arr = time.to_numpy()
-        panel_arr = data[panel_id].to_numpy() if panel_id is not None else None
+        panel_arr = panel.to_numpy() if panel is not None else None
         if panel_arr is None and detail == "NW":
             missing_time = int(pd.isna(time_arr).sum())
             if missing_time:

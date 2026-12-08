@@ -13,8 +13,56 @@ from numpy.typing import NDArray
 from pyfixest.core.nested_fixed_effects import count_fixef_fully_nested_all
 from pyfixest.errors import NanInClusterVarError
 from pyfixest.estimation.internals.literals import VcovFamilyOptions
+from pyfixest.estimation.internals.model_state import VcovSpec
 from pyfixest.utils.dev_utils import _narwhals_to_pandas
 from pyfixest.utils.utils import Ssc
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class VcovColumns:
+    """The estimation-sample columns a variance estimator names.
+
+    Attributes
+    ----------
+    clusters : pd.DataFrame or None
+        One column per cluster variable; ``None`` unless clustered.
+    time : pd.Series or None
+        The time variable of HAC inference.
+    panel : pd.Series or None
+        The panel variable of HAC inference; ``None`` for a single time
+        series.
+    """
+
+    clusters: pd.DataFrame | None = None
+    time: pd.Series | None = None
+    panel: pd.Series | None = None
+
+
+def vcov_columns(*, spec: VcovSpec, data: pd.DataFrame) -> VcovColumns:
+    """Read the columns `spec` names from the estimation sample `data`."""
+    if spec.vcov_type == "CRV":
+        data_pandas = _narwhals_to_pandas(data)
+        missing = [
+            column for column in spec.clustervar if column not in data_pandas.columns
+        ]
+        if missing:
+            raise ValueError(
+                f"Cluster variables {missing!r} are absent from the model's estimation sample. "
+                "Pass existing columns to vcov() or refit with those columns included."
+            )
+        return VcovColumns(clusters=data_pandas[list(spec.clustervar)])
+    if spec.vcov_type == "HAC":
+        for option, column in (("time_id", spec.time_id), ("panel_id", spec.panel_id)):
+            if column is not None and column not in data.columns:
+                raise ValueError(
+                    f"vcov={spec.vcov_type_detail!r} uses {option}={column!r}, which is absent from "
+                    "the model's estimation sample. Pass an existing column or refit with it included."
+                )
+        return VcovColumns(
+            time=data[spec.time_id],
+            panel=None if spec.panel_id is None else data[spec.panel_id],
+        )
+    return VcovColumns()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -78,15 +126,16 @@ class ClusterPrep:
 
 def prepare_cluster_state(
     *,
-    data: pd.DataFrame,
-    clustervar: list[str],
+    cluster_df: pd.DataFrame,
     ssc: Ssc,
     fixef: tuple[str, ...],
     fe: pd.DataFrame | np.ndarray | None,
     n_levels_by_fe: tuple[int, ...],
 ) -> ClusterPrep:
-    """Build cluster_df, int-factorized cluster array, G, and nested-FE counts."""
-    cluster_df = _get_cluster_df(data=data, clustervar=clustervar)
+    """Build the integer cluster codes, the cluster counts, and the nested fixed-effect counts.
+
+    `cluster_df` holds one column per cluster variable.
+    """
     check_cluster_df(cluster_df=cluster_df)
 
     cluster_df, vcov_signs = prepare_multiway_clustering(cluster_df=cluster_df)
@@ -128,17 +177,6 @@ def prepare_cluster_state(
     )
 
 
-def _get_cluster_df(data: pd.DataFrame, clustervar: list[str]):
-    data_pandas = _narwhals_to_pandas(data)
-    missing = [column for column in clustervar if column not in data_pandas.columns]
-    if missing:
-        raise ValueError(
-            f"Cluster variables {missing!r} are absent from the model's estimation sample. "
-            "Pass existing columns to vcov() or refit with those columns included."
-        )
-    return data_pandas[clustervar].copy()
-
-
 def check_cluster_df(cluster_df: pd.DataFrame):
     "Raise when a cluster column has missing values."
     missing = cluster_df.isna().sum()
@@ -174,6 +212,7 @@ def prepare_multiway_clustering(
     Odd-sized subsets enter positively and even-sized subsets negatively.
     Factorize tuples so labels containing separators cannot collide.
     """
+    cluster_df = cluster_df.copy()
     clustervar = list(cluster_df.columns)
     vcov_signs = [1] * len(clustervar)
     for size in range(2, len(clustervar) + 1):
