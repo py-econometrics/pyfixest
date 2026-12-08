@@ -39,6 +39,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   with a single level now count that fixed effect in the small-sample
   correction. Their standard errors were slightly too large before
   ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
+- The table note of the Gelbach decomposition's "Share of Explained Effect"
+  panel names its denominator, the explained difference (the short-minus-long
+  change in the coefficient). It said the long regression's coefficient
+  ([#2199](https://github.com/py-econometrics/pyfixest/issues/2199)).
 
 ## PyFixest 0.70.1
 
