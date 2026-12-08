@@ -69,10 +69,12 @@ def vcov_nid_qreg(
     fit: Callable[..., QuantregSolution],
 ) -> np.ndarray:
     """
-    Compute nonparametric IID (NID) vcov matrix using the Hall-Sheather bandwidth.
+    Compute nonparametric IID (NID) vcov matrix using the Hall-Sheather bandwidth
+    as developed in Hendricks and Koenker (1991).
 
     Note: the estimator is actually heteroskedasticity robust, despite its name.
     'nid' stands for 'non-iid'.
+    For details, see page 80 in Koenker's "Quantile Regression" (2005) book.
     """
     h = get_hall_sheather_bandwidth(q=q, N=N)
     if q - h < 0 or q + h > 1:
