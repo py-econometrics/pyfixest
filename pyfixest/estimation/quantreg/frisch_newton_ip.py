@@ -78,7 +78,8 @@ def crossover_to_vertex(
     k = X.shape[1]
     if k == 0 or k > y.shape[0]:
         return solution
-    basis = np.argpartition(np.abs(y - X @ solution.beta), k - 1)[:k]
+    # Sorted, so that the same vertex gives the same bits whichever path found it.
+    basis = np.sort(np.argpartition(np.abs(y - X @ solution.beta), k - 1)[:k])
     try:
         beta = np.linalg.solve(X[basis], y[basis])
     except np.linalg.LinAlgError:
