@@ -930,15 +930,19 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                     "the model's estimation sample. Pass an existing column or refit with it included."
                 )
         time = data[time_id]
+        if isinstance(time.dtype, pd.DatetimeTZDtype):
+            # Order timezone-aware times by the instant they denote.
+            time = time.dt.tz_convert("UTC").dt.tz_localize(None)
         try:
-            sortable = np.issubdtype(time, np.number) or np.issubdtype(
-                time, np.datetime64
+            sortable = any(
+                np.issubdtype(time.dtype, kind)
+                for kind in (np.integer, np.floating, np.datetime64)
             )
         except (TypeError, ValueError):
             sortable = False
         if not sortable:
             raise ValueError(
-                f"vcov={detail!r} needs a numeric or datetime time_id column. "
+                f"vcov={detail!r} needs a real numeric or datetime time_id column. "
                 f"Column {time_id!r} has dtype {time.dtype}. Convert it to a "
                 "chronologically ordered numeric or datetime column."
             )

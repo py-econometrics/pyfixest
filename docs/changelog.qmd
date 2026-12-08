@@ -45,6 +45,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   time-series Newey-West does so for infinite times as well as missing ones.
   They returned standard errors before
   ([#2100](https://github.com/py-econometrics/pyfixest/issues/2100)).
+- HAC inference accepts a timezone-aware `time_id` and orders it by the instant
+  each time denotes, and rejects a complex `time_id` with a `ValueError` that
+  names the column. It rejected the former and sorted the latter before
+  ([#2099](https://github.com/py-econometrics/pyfixest/issues/2099)).
 
 ## PyFixest 0.70.1
 

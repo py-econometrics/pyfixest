@@ -2075,6 +2075,53 @@ def test_hac_rejects_missing_or_infinite_identifiers(
         pf.feols("y ~ x", data=data, vcov=vcov, vcov_kwargs=vcov_kwargs)
 
 
+@pytest.fixture
+def hac_panel():
+    rng = np.random.default_rng(1)
+    data = pd.DataFrame(
+        {
+            "unit": np.repeat(np.arange(5), 8),
+            "t": np.tile(np.arange(8), 5),
+            "x": rng.normal(size=40),
+        }
+    )
+    data["y"] = data["x"] + rng.normal(size=40)
+    # Hourly times that cross the end of daylight saving time in London.
+    data["utc"] = pd.Timestamp("2026-10-25 00:00") + pd.to_timedelta(data.t, "h")
+    data["london"] = data["utc"].dt.tz_localize("UTC").dt.tz_convert("Europe/London")
+    return data
+
+
+@pytest.mark.parametrize(
+    ("vcov", "panel_id"), [("NW", None), ("NW", "unit"), ("DK", "unit")]
+)
+def test_hac_orders_timezone_aware_times_by_instant(hac_panel, vcov, panel_id):
+    data = hac_panel if panel_id else hac_panel.loc[hac_panel.unit == 0]
+    se = {}
+    for time_id in ["utc", "london"]:
+        vcov_kwargs = {"time_id": time_id, "lag": 2}
+        if panel_id is not None:
+            vcov_kwargs["panel_id"] = panel_id
+        fit = pf.feols("y ~ x", data=data, vcov=vcov, vcov_kwargs=vcov_kwargs)
+        se[time_id] = fit.se()
+
+    pd.testing.assert_series_equal(se["london"], se["utc"])
+
+
+@pytest.mark.parametrize("dtype", [complex, bool])
+def test_hac_rejects_complex_and_boolean_times(hac_panel, dtype):
+    hac_panel["bad"] = hac_panel["t"].astype(dtype)
+    with pytest.raises(
+        ValueError, match=r"needs a real numeric or datetime time_id.*'bad'"
+    ):
+        pf.feols(
+            "y ~ x",
+            data=hac_panel,
+            vcov="NW",
+            vcov_kwargs={"time_id": "bad", "panel_id": "unit", "lag": 2},
+        )
+
+
 def test_hac_names_missing_post_estimation_column():
     fit = pf.feols("Y ~ X1", data=pf.get_data())
     with pytest.raises(
