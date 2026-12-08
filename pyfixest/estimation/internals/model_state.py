@@ -1132,8 +1132,8 @@ class WaldTest:
         the number of estimated coefficients and fixed effects.
     distribution : str
         Reference distribution: ``"F"`` or ``"chi2"``. ``"F"`` is only used for
-        the joint null that every coefficient, or every coefficient except the
-        intercept, is zero; any other restriction falls back to ``"chi2"``.
+        the default joint null and for the joint null that every coefficient is
+        zero; any other restriction falls back to ``"chi2"``.
     vcov_type : str
         Variance estimator the test was computed with, as
         `VarianceCovariance.spec.vcov_type_detail`.
@@ -1151,10 +1151,11 @@ class WaldTest:
     fit.wald
     ```
 
-    Non-IV `feols()` fits with a coefficient besides the intercept run the
-    joint test on every coefficient except the intercept automatically, as
-    `fixest::wald()` does; IV fits and other estimators publish `fit.wald`
-    after `wald_test()`.
+    Non-IV `feols()` fits with coefficients run the joint test on every
+    coefficient except the intercept automatically; IV fits and other
+    estimators publish `fit.wald` after `wald_test()`. When the intercept is
+    the only coefficient, the statistics and the p-value are `nan` and `df1`
+    is 0.
 
     ```{python}
     import numpy as np

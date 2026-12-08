@@ -22,8 +22,8 @@ car = importr("car")
 
 
 @pytest.mark.against_r_core
-def test_F_test_single_equation_no_clustering_with_auto_computed_wald_test():
-    # Test Identity_2 * \beta = 0 with single equation.
+def test_F_test_single_equation_no_clustering_with_identity_R():
+    # Test Identity_3 * \beta = 0 with single equation.
     # Generate correlated data for dep_var and treat
     np.random.seed(50)
     n = 3000
@@ -341,14 +341,30 @@ def test_default_wald_test_excludes_intercept_like_fixest(fml, vcov):
 
     assert fit.wald.df1 == wald_r.rx2("df1")[0]
     assert fit.wald.df2 == wald_r.rx2("df2")[0]
-    np.testing.assert_allclose(fit.wald.stat, wald_r.rx2("stat")[0], rtol=1e-6)
-    np.testing.assert_allclose(fit.wald.pvalue, wald_r.rx2("p")[0], rtol=1e-6)
+    np.testing.assert_allclose(
+        fit.wald.stat, wald_r.rx2("stat")[0], rtol=1e-6, err_msg="Wald statistic"
+    )
+    np.testing.assert_allclose(
+        fit.wald.pvalue, wald_r.rx2("p")[0], rtol=1e-6, err_msg="Wald p-value"
+    )
 
 
-def test_intercept_only_model_has_no_default_wald_test():
+def test_intercept_only_model_has_nan_default_wald_test():
+    # fixest::wald() returns NA for an intercept-only model.
     fit = pf.feols("Y ~ 1", pf.get_data())
 
-    assert not hasattr(fit, "wald")
-    with pytest.raises(ValueError, match="no coefficients besides the intercept"):
-        fit.wald_test()
+    for wald in (fit.wald, fit.wald_test()):
+        assert np.isnan(wald.stat)
+        assert np.isnan(wald.pvalue)
+        assert wald.df1 == 0
     assert fit.wald_test(R=np.eye(1)).df1 == 1
+
+
+def test_explicit_R_equal_to_the_default_falls_back_to_chi2():
+    fit = pf.feols("Y ~ X1", pf.get_data())
+
+    with pytest.warns(UserWarning, match="R is not an identity matrix"):
+        wald = fit.wald_test(R=np.array([[0.0, 1.0]]))
+
+    assert wald.distribution == "chi2"
+    assert fit.wald_test().distribution == "F"

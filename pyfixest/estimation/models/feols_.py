@@ -613,13 +613,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         )
 
     def _finalize_fit(self) -> None:
-        """Run the OLS Wald test that all slope coefficients are zero."""
-        # As in fixest, an intercept-only model has no joint test.
-        if self._default_wald_restrictions().shape[0] > 0:
-            self.wald_test()
+        """Run the Wald test that every coefficient except the intercept is zero."""
+        self.wald_test()
 
     def _default_wald_restrictions(self) -> np.ndarray:
-        """Select every coefficient except the intercept, as fixest's wald()."""
+        """Select every coefficient except the intercept."""
         return np.eye(self._k)[[name != "Intercept" for name in self._coefnames]]
 
     def _iter_fitted_models(self) -> tuple[Feols, ...]:
@@ -1049,7 +1047,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         where R is m x k matrix, beta is a k x 1 vector of coefficients,
         and q is m x 1 vector.
         By default, tests the joint null hypothesis that all coefficients except
-        the intercept are zero, as `fixest::wald()` does.
+        the intercept are zero.
 
         Parameters
         ----------
@@ -1061,9 +1059,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             If `None`, defaults to a vector of zeros.
         distribution : str, optional
             The distribution to use for the p-value. Can be either `F` or `chi2`.
-            Defaults to `F`. The F distribution is only used for the joint null
-            that all coefficients, or all coefficients except the intercept, are
-            zero; any other restriction falls back to `chi2` with a warning.
+            Defaults to `F`. The F distribution is only used for the default
+            joint null and for an identity `R` with zero `q`; any other
+            restriction falls back to `chi2` with a warning.
 
         Returns
         -------
@@ -1095,22 +1093,20 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         -----
         Stores the result on `fit.wald`. Columns of `R` must follow
         `fit.coef().index` order, and the test uses the model's current
-        variance-covariance matrix.
+        variance-covariance matrix. Without `R`, a fit whose only coefficient
+        is the intercept has nothing to test: the statistics and the p-value
+        are `nan` and `df1` is 0.
         """
         _validate_literal_argument(
             distribution, WaldDistributionOptions, name="distribution"
         )
 
-        default_R = self._default_wald_restrictions()
-        if R is None:
-            if default_R.shape[0] == 0:
-                raise ValueError(
-                    "The model has no coefficients besides the intercept to test "
-                    "jointly. Pass R to test the intercept."
-                )
-            R = default_R
-        else:
-            R = np.atleast_2d(np.asarray(R, dtype=float))
+        uses_default_R = R is None
+        R = (
+            self._default_wald_restrictions()
+            if R is None
+            else np.atleast_2d(np.asarray(R, dtype=float))
+        )
         q = _normalize_q(q=q, n_restrictions=R.shape[0])
 
         covariance = self.variance_covariance
@@ -1124,15 +1120,26 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 - self.fixef_counts.n_slope_coefficients
             )
 
-        # The F distribution is only used for the joint test that all
-        # coefficients, or all but the intercept, are zero (q zero).
-        R_is_identity = np.array_equal(R, np.eye(self._k)) or np.array_equal(
-            R, default_R
-        )
+        if uses_default_R and R.shape[0] == 0:
+            self.wald = WaldTest(
+                stat=np.nan,
+                pvalue=np.nan,
+                df1=0,
+                df2=df2,
+                distribution=distribution,
+                vcov_type=covariance.spec.vcov_type_detail,
+                wald_statistic=np.nan,
+                f_statistic=np.nan,
+            )
+            return self.wald
+
+        # The F distribution is only used for the default joint test and for
+        # the joint test that all coefficients are zero (R identity), q zero.
+        R_is_joint_null = uses_default_R or np.array_equal(R, np.eye(self._k))
         q_is_zero = not np.any(q)
-        if distribution == "F" and not (R_is_identity and q_is_zero):
+        if distribution == "F" and not (R_is_joint_null and q_is_zero):
             reasons = []
-            if not R_is_identity:
+            if not R_is_joint_null:
                 reasons.append("R is not an identity matrix")
             if not q_is_zero:
                 reasons.append("q is not a zero vector")

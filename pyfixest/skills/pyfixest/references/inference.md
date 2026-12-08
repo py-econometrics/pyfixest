@@ -130,9 +130,9 @@ fit.wald_test(R=np.array([[1.0, -1.0]]), q=np.array([0.0]), distribution="chi2")
 ```
 
 `wald_test()` returns a `WaldTest` (`stat`, `pvalue`, `df1`, `df2`,
-`distribution`). Without `R` it leaves out the intercept, as `fixest::wald()`
-does; an intercept-only fit has no default test, so pass `R`. For any `R`
-other than that default or the identity, or a nonzero `q`, pass
+`distribution`). Without `R` it leaves out the intercept; on an intercept-only
+fit the statistic and p-value are `nan`, so pass `R` to test the intercept.
+For any `R` other than the identity, or a nonzero `q`, pass
 `distribution="chi2"`; with the default `"F"` pyfixest switches to chi2 and
 warns. `confint(joint=True)` is deprecated; use `inference_type="simult"`.
 
