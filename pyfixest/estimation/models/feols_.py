@@ -2108,6 +2108,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             ),
             alpha=alpha,
             sumFE=D.dot(alpha),
+            lsqr_tol=(atol, btol),
         )
 
         return fixed_effects_to_frame(self.fixef_estimates.fixed_effects)
@@ -2141,6 +2142,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         btol : float, default 1e-6
             Second stopping tolerance for `scipy.sparse.linalg.lsqr()`.
             See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
+            Fixed effects are cached. A tighter request for either tolerance
+            triggers recomputation using the smaller of the requested and
+            cached values for each tolerance.
         type : str, optional
             Prediction scale: `"link"` (default) or `"response"`. Both are
             identical for linear and quantile models; for GLMs, see
@@ -2266,6 +2270,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 if not hasattr(self, "fixef_estimates"):
                     require_retained(self, "predict", "_data")
                     self.fixef(atol, btol)
+                else:
+                    cached_atol, cached_btol = self.fixef_estimates.lsqr_tol
+                    if atol < cached_atol or btol < cached_btol:
+                        require_retained(self, "predict", "_data")
+                        self.fixef(min(atol, cached_atol), min(btol, cached_btol))
                 fe_hat = sum_fixed_effects(
                     codes=fe_mm.loc[valid_idx],
                     fixed_effects=self.fixef_estimates.fixed_effects,
