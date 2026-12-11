@@ -149,7 +149,8 @@ class SandwichVcovInputs:
         Estimated coefficients, shape (k,).
     design : NDArray[np.float64]
         Demeaned design, shape (n_rows, k), not multiplied by any weights. HC2 and
-        HC3 take their leverage from it.
+        HC3 take their leverage from it, and closed-form CRV3 its
+        leave-one-cluster-out estimates.
     iid : BreadOnly or ResidualVariance
         OLS, IV and Gaussian GLMs estimate a residual variance. Other
         GLMs use the bread directly.
