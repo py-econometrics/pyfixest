@@ -45,13 +45,14 @@ from pyfixest.estimation.internals.fit_statistics import (
     linear_fit_statistics,
 )
 from pyfixest.estimation.internals.inference import (
+    ClosedFormCRV3,
     DegreesOfFreedomCounts,
+    RefitCRV3,
     ResidualVariance,
     SandwichVcovInputs,
     VcovTerm,
+    cluster_term,
     combine_terms,
-    crv1_term,
-    crv3_fast_vcov,
     get_ssc,
     hac_term,
     hetero_term,
@@ -90,7 +91,6 @@ from pyfixest.estimation.internals.retention import (
     require_retained,
 )
 from pyfixest.estimation.internals.solvers import solve_lsqr
-from pyfixest.estimation.internals.vcov_ import jackknife_vcov
 from pyfixest.estimation.models._deprecated_attributes import DeprecatedAttributes
 from pyfixest.estimation.models._result_accessor_mixin import ResultAccessorMixin
 from pyfixest.estimation.post_estimation.decomposition import (
@@ -893,12 +893,19 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
     def _sandwich_vcov_inputs(self) -> SandwichVcovInputs:
         "Pass the fit's stored values to the variance estimators."
+        crv3: ClosedFormCRV3 | RefitCRV3 | None = None
+        if self._closed_form_ols and not self.model.has_fixef:
+            crv3 = ClosedFormCRV3(response=self.within_data.response)
+        elif self.capabilities.crv3_inference:
+            crv3 = RefitCRV3(leave_cluster_out=self._leave_cluster_out_coefficients)
         return SandwichVcovInputs(
             sandwich=self.sandwich,
+            coefficients=self._beta_hat,
             design=self.within_data.design,
             iid=ResidualVariance(residuals=self._u_hat),
             observation_weights=self.observation_weights,
             normal_equation_weights=self.observation_weights.values,
+            crv3=crv3,
         )
 
     def _vcov_crv_cluster(
@@ -908,13 +915,12 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         cluster_col: np.ndarray,
         vcov_type_detail: str,
     ) -> VcovTerm:
-        "Pick CRV1 / CRV3-fast / CRV3-slow for one cluster column."
-        if vcov_type_detail == "CRV1":
-            return self._vcov_crv1(clustid=clustid, cluster_col=cluster_col)
-
-        use_fast = self._closed_form_ols and not self.model.has_fixef
-        crv3 = self._vcov_crv3_fast if use_fast else self._vcov_crv3_slow
-        return VcovTerm(vcov=crv3(clustid=clustid, cluster_col=cluster_col), meat=None)
+        return cluster_term(
+            inputs=self._sandwich_vcov_inputs(),
+            clustid=clustid,
+            cluster_col=cluster_col,
+            vcov_type_detail=vcov_type_detail,
+        )
 
     def _vcov_iid(self) -> VcovTerm:
         return iid_term(inputs=self._sandwich_vcov_inputs(), N=self.sample_info.n_obs)
@@ -938,20 +944,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             "Choose a covariance type supported by the fitted estimator. "
             "See https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.html"
         )
-
-    def _vcov_crv1(self, clustid: np.ndarray, cluster_col: np.ndarray) -> VcovTerm:
-        return crv1_term(self, clustid, cluster_col)
-
-    def _vcov_crv3_fast(self, clustid, cluster_col) -> np.ndarray:
-        return crv3_fast_vcov(self, clustid, cluster_col)
-
-    def _vcov_crv3_slow(self, clustid, cluster_col) -> np.ndarray:
-        beta_jack = np.zeros((len(clustid), self._k))
-        for ixg, g in enumerate(clustid):
-            beta_jack[ixg, :] = self._leave_cluster_out_coefficients(
-                ~np.equal(g, cluster_col)
-            )
-        return jackknife_vcov(beta_jack=beta_jack, beta_center=self._beta_hat)
 
     def _leave_cluster_out_coefficients(
         self, keep: NDArray[np.bool_]

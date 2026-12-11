@@ -26,6 +26,7 @@ from pyfixest.estimation.internals.model_state import (
     VcovSpec,
 )
 from pyfixest.estimation.internals.vcov_ import (
+    jackknife_vcov,
     meat_crv1,
     meat_hac,
     meat_hetero,
@@ -36,7 +37,6 @@ from pyfixest.utils.dev_utils import _narwhals_to_pandas
 from pyfixest.utils.utils import Ssc
 
 if TYPE_CHECKING:
-    from pyfixest.estimation.models.feols_ import Feols
     from pyfixest.estimation.quantreg.frisch_newton_ip import QuantregSolution
 
 
@@ -100,6 +100,20 @@ class ResidualVariance:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class ClosedFormCRV3:
+    """Compute leave-one-cluster-out estimates from the OLS response and design."""
+
+    response: NDArray[np.float64]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RefitCRV3:
+    """Refit on the rows selected by a Boolean mask and return the coefficients."""
+
+    leave_cluster_out: Callable[[NDArray[np.bool_]], NDArray[np.float64]]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SandwichVcovInputs:
     """What the sandwich variance estimators read from an OLS, IV, or GLM fit.
 
@@ -107,6 +121,8 @@ class SandwichVcovInputs:
     ----------
     sandwich : SandwichComponents
         Scores, Hessian, and bread of the fit.
+    coefficients : NDArray[np.float64]
+        Estimated coefficients, shape (k,).
     design : NDArray[np.float64]
         Demeaned design, shape (n_rows, k), not multiplied by any weights. HC2 and
         HC3 take their leverage from it.
@@ -118,13 +134,17 @@ class SandwichVcovInputs:
     normal_equation_weights : NDArray[np.float64] or None
         Row weights of the normal equations solved with `design`: the
         observation weights for OLS, the final IWLS weights for GLMs.
+    crv3 : ClosedFormCRV3 or RefitCRV3 or None
+        Leave-one-cluster-out method, or ``None`` for unsupported fits.
     """
 
     sandwich: SandwichComponents
+    coefficients: NDArray[np.float64]
     design: NDArray[np.float64]
     iid: BreadOnly | ResidualVariance
     observation_weights: ObservationWeights
     normal_equation_weights: NDArray[np.float64] | None
+    crv3: ClosedFormCRV3 | RefitCRV3 | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -160,6 +180,9 @@ class QuantileVcovInputs:
     n_rows: int
     method: QuantregMethodOptions
     fit: Callable[..., QuantregSolution]
+
+
+VcovInputs = SandwichVcovInputs | QuantileVcovInputs
 
 
 def compute_variance_covariance(
@@ -330,29 +353,6 @@ def hac_term(
     return sandwich_term(inputs=inputs, meat=meat)
 
 
-def crv1_term(self: Feols, clustid: np.ndarray, cluster_col: np.ndarray) -> VcovTerm:
-    "Compute the CRV1 term of one cluster combination."
-    meat = meat_crv1(
-        scores=self.sandwich.scores,
-        clustid=clustid,
-        cluster_col=cluster_col,
-    )
-    bread = self.sandwich.bread
-    return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
-
-
-def crv3_fast_vcov(self: Feols, clustid, cluster_col) -> np.ndarray:
-    "Compute the closed-form CRV3 matrix of one cluster combination."
-    return vcov_crv3_fast(
-        X=self.within_data.design,
-        Y=self.within_data.response,
-        weights=self.observation_weights.values,
-        beta_hat=self._beta_hat,
-        clustid=clustid,
-        cluster_col=cluster_col,
-    )
-
-
 def quantile_term(
     *, inputs: QuantileVcovInputs, vcov_type: VcovFamilyOptions
 ) -> VcovTerm:
@@ -401,26 +401,55 @@ def quantile_term(
 
 def cluster_term(
     *,
-    inputs: QuantileVcovInputs,
+    inputs: VcovInputs,
     clustid: np.ndarray,
     cluster_col: np.ndarray,
     vcov_type_detail: str,
 ) -> VcovTerm:
-    "Compute the CRV1 term of one cluster combination."
-    from pyfixest.estimation.quantreg.vcov_ import vcov_crv1_qreg
+    "Compute the CRV1 or CRV3 term of one cluster combination."
+    if isinstance(inputs, QuantileVcovInputs):
+        from pyfixest.estimation.quantreg.vcov_ import vcov_crv1_qreg
 
-    if vcov_type_detail != "CRV1":
-        raise ValueError(
-            f"The variance estimator {vcov_type_detail!r} has no quantile "
-            "estimator. Please report this pyfixest bug."
+        if vcov_type_detail != "CRV1":
+            raise ValueError(
+                f"The variance estimator {vcov_type_detail!r} has no quantile "
+                "estimator. Please report this pyfixest bug."
+            )
+        vcov = vcov_crv1_qreg(
+            X=inputs.design,
+            u_hat=inputs.residuals,
+            q=inputs.quantile,
+            clustid=clustid,
+            cluster_col=cluster_col,
         )
-    vcov = vcov_crv1_qreg(
-        X=inputs.design,
-        u_hat=inputs.residuals,
-        q=inputs.quantile,
-        clustid=clustid,
-        cluster_col=cluster_col,
-    )
+        return VcovTerm(vcov=vcov, meat=None)
+
+    if vcov_type_detail == "CRV1":
+        meat = meat_crv1(
+            scores=inputs.sandwich.scores, clustid=clustid, cluster_col=cluster_col
+        )
+        return sandwich_term(inputs=inputs, meat=meat)
+
+    if isinstance(inputs.crv3, ClosedFormCRV3):
+        vcov = vcov_crv3_fast(
+            X=inputs.design,
+            Y=inputs.crv3.response,
+            weights=inputs.observation_weights.values,
+            beta_hat=inputs.coefficients,
+            clustid=clustid,
+            cluster_col=cluster_col,
+        )
+        return VcovTerm(vcov=vcov, meat=None)
+
+    if inputs.crv3 is None:
+        raise ValueError(
+            "CRV3 inference needs a leave-one-cluster-out method. "
+            "Please report this pyfixest bug."
+        )
+    beta_jack = np.zeros((len(clustid), inputs.coefficients.shape[0]))
+    for ixg, g in enumerate(clustid):
+        beta_jack[ixg, :] = inputs.crv3.leave_cluster_out(cluster_col != g)
+    vcov = jackknife_vcov(beta_jack=beta_jack, beta_center=inputs.coefficients)
     return VcovTerm(vcov=vcov, meat=None)
 
 
