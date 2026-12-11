@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import pandas as pd
@@ -14,6 +14,8 @@ from numpy.typing import NDArray
 from pyfixest.core.nested_fixed_effects import count_fixef_fully_nested_all
 from pyfixest.errors import NanInClusterVarError
 from pyfixest.estimation.internals.literals import (
+    HacVcovTypeOptions,
+    HeteroVcovTypeOptions,
     QuantregMethodOptions,
     VcovFamilyOptions,
 )
@@ -21,10 +23,21 @@ from pyfixest.estimation.internals.model_state import (
     VarianceCovariance,
     VcovSpec,
 )
+from pyfixest.estimation.internals.vcov_ import (
+    meat_crv1,
+    meat_hac,
+    meat_hetero,
+    vcov_crv3_fast,
+    vcov_iid_glm,
+    vcov_iid_ols,
+)
 from pyfixest.utils.dev_utils import _narwhals_to_pandas
 from pyfixest.utils.utils import Ssc
 
 if TYPE_CHECKING:
+    from pyfixest.estimation.models.fegaussian_ import Fegaussian
+    from pyfixest.estimation.models.feglm_ import Feglm
+    from pyfixest.estimation.models.feols_ import Feols
     from pyfixest.estimation.quantreg.frisch_newton_ip import QuantregSolution
 
 
@@ -190,6 +203,139 @@ def compute_variance_covariance(
         df_t=correction.df_t,
         spec=spec,
         G=G,
+    )
+
+
+def iid_term(self: Feols) -> VcovTerm:
+    "Compute the iid term from the residual variance."
+    vcov = vcov_iid_ols(
+        residuals=self._u_hat,
+        bread=self.sandwich.bread,
+        N=self.sample_info.n_obs,
+        weights=self.observation_weights.values,
+    )
+    return VcovTerm(vcov=vcov, meat=None)
+
+
+def glm_iid_term(self: Feglm) -> VcovTerm:
+    "Compute the iid term of a GLM: the bread alone."
+    return VcovTerm(vcov=vcov_iid_glm(bread=self.sandwich.bread), meat=None)
+
+
+def gaussian_iid_term(self: Fegaussian) -> VcovTerm:
+    "Compute the iid term of a Gaussian GLM from its working residuals."
+    # we set gaussian glms to match pf.feols exactly
+    vcov = vcov_iid_ols(
+        residuals=self.working_state.working_residuals,
+        bread=self.sandwich.bread,
+        N=self.sample_info.n_obs,
+        weights=self.observation_weights.values,
+    )
+    return VcovTerm(vcov=vcov, meat=None)
+
+
+def hetero_term(self: Feols, *, vcov_type_detail: str) -> VcovTerm:
+    "Compute the HC1, HC2, or HC3 term."
+    observation_weights = self.observation_weights.values
+    meat = meat_hetero(
+        sandwich=self.sandwich,
+        X=self.within_data.design,
+        frequency_weights=(
+            observation_weights.reshape((-1, 1))
+            if observation_weights is not None
+            and self.options.weights_type == "fweights"
+            else None
+        ),
+        normal_equation_weights=observation_weights,
+        vcov_type_detail=cast(HeteroVcovTypeOptions, vcov_type_detail),
+    )
+    bread = self.sandwich.bread
+    return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
+
+
+def glm_hetero_term(self: Feglm, *, vcov_type_detail: str) -> VcovTerm:
+    "Compute the HC1, HC2, or HC3 term of a GLM from its final IWLS iteration."
+    # The IRLS design is unpremultiplied, so the HC2/HC3 leverage takes the
+    # final IRLS weights, which already contain the observation weights.
+    observation_weights = self.observation_weights.values
+    meat = meat_hetero(
+        sandwich=self.sandwich,
+        X=self.working_state.design_within,
+        frequency_weights=(
+            observation_weights.reshape((-1, 1))
+            if observation_weights is not None
+            and self.options.weights_type == "fweights"
+            else None
+        ),
+        normal_equation_weights=self.working_state.working_weights,
+        vcov_type_detail=cast(HeteroVcovTypeOptions, vcov_type_detail),
+    )
+    bread = self.sandwich.bread
+    return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
+
+
+def hac_term(
+    self: Feols, spec: VcovSpec, *, time: pd.Series, panel: pd.Series | None
+) -> VcovTerm:
+    "Compute the Newey-West or Driscoll-Kraay term after checking the time column."
+    time_id, panel_id = spec.time_id, spec.panel_id
+    detail = cast(HacVcovTypeOptions, spec.vcov_type_detail)
+    try:
+        sortable = np.issubdtype(time, np.number) or np.issubdtype(time, np.datetime64)
+    except (TypeError, ValueError):
+        sortable = False
+    if not sortable:
+        raise ValueError(
+            f"vcov={detail!r} needs a numeric or datetime time_id column. "
+            f"Column {time_id!r} has dtype {time.dtype}. Convert it to a "
+            "chronologically ordered numeric or datetime column."
+        )
+
+    time_arr = time.to_numpy()
+    panel_arr = panel.to_numpy() if panel is not None else None
+    if panel_arr is None and detail == "NW":
+        missing_time = int(pd.isna(time_arr).sum())
+        if missing_time:
+            raise ValueError(
+                f"Time-series Newey-West inference found {missing_time} missing "
+                f"values in time_id column {time_id!r} on the estimation sample. "
+                "Supply a time value for every observation before refitting. "
+                "See https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.html"
+            )
+
+    meat = meat_hac(
+        scores=self.sandwich.scores,
+        time_arr=time_arr,
+        panel_arr=panel_arr,
+        lag=spec.lag,
+        vcov_type_detail=detail,
+        time_id=time_id,
+        panel_id=panel_id,
+    )
+    bread = self.sandwich.bread
+    return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
+
+
+def crv1_term(self: Feols, clustid: np.ndarray, cluster_col: np.ndarray) -> VcovTerm:
+    "Compute the CRV1 term of one cluster combination."
+    meat = meat_crv1(
+        scores=self.sandwich.scores,
+        clustid=clustid,
+        cluster_col=cluster_col,
+    )
+    bread = self.sandwich.bread
+    return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
+
+
+def crv3_fast_vcov(self: Feols, clustid, cluster_col) -> np.ndarray:
+    "Compute the closed-form CRV3 matrix of one cluster combination."
+    return vcov_crv3_fast(
+        X=self.within_data.design,
+        Y=self.within_data.response,
+        weights=self.observation_weights.values,
+        beta_hat=self._beta_hat,
+        clustid=clustid,
+        cluster_col=cluster_col,
     )
 
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from numbers import Integral
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 import numpy as np
 import pandas as pd
@@ -15,8 +15,11 @@ from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.families import GlmFamily
 from pyfixest.estimation.internals.fit_glm_ import fit_glm_irls
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
-from pyfixest.estimation.internals.inference import VcovTerm
-from pyfixest.estimation.internals.literals import HeteroVcovTypeOptions
+from pyfixest.estimation.internals.inference import (
+    VcovTerm,
+    glm_hetero_term,
+    glm_iid_term,
+)
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
     FittedValues,
@@ -26,7 +29,6 @@ from pyfixest.estimation.internals.model_state import (
 )
 from pyfixest.estimation.internals.retention import require_retained
 from pyfixest.estimation.internals.separation import check_for_separation
-from pyfixest.estimation.internals.vcov_ import meat_hetero, vcov_iid_glm
 from pyfixest.estimation.models.feols_ import (
     Feols,
     PredictionErrorOptions,
@@ -272,26 +274,10 @@ class Feglm(Feols):
         return eta
 
     def _vcov_iid(self) -> VcovTerm:
-        return VcovTerm(vcov=vcov_iid_glm(bread=self.sandwich.bread), meat=None)
+        return glm_iid_term(self)
 
     def _vcov_hetero(self, *, vcov_type_detail: str) -> VcovTerm:
-        # The IRLS design is unpremultiplied, so the HC2/HC3 leverage takes the
-        # final IRLS weights, which already contain the observation weights.
-        observation_weights = self.observation_weights.values
-        meat = meat_hetero(
-            sandwich=self.sandwich,
-            X=self.working_state.design_within,
-            frequency_weights=(
-                observation_weights.reshape((-1, 1))
-                if observation_weights is not None
-                and self.options.weights_type == "fweights"
-                else None
-            ),
-            normal_equation_weights=self.working_state.working_weights,
-            vcov_type_detail=cast(HeteroVcovTypeOptions, vcov_type_detail),
-        )
-        bread = self.sandwich.bread
-        return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
+        return glm_hetero_term(self, vcov_type_detail=vcov_type_detail)
 
     def resid(self, type: str = "response") -> np.ndarray:
         """Return residuals from a fitted GLM.

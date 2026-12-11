@@ -47,13 +47,16 @@ from pyfixest.estimation.internals.inference import (
     DegreesOfFreedomCounts,
     VcovTerm,
     combine_terms,
+    crv1_term,
+    crv3_fast_vcov,
     get_ssc,
+    hac_term,
+    hetero_term,
+    iid_term,
     prepare_cluster_state,
     vcov_columns,
 )
 from pyfixest.estimation.internals.literals import (
-    HacVcovTypeOptions,
-    HeteroVcovTypeOptions,
     PredictionErrorOptions,
     PredictionType,
     WaldDistributionOptions,
@@ -83,13 +86,6 @@ from pyfixest.estimation.internals.retention import (
     require_retained,
 )
 from pyfixest.estimation.internals.solvers import solve_lsqr
-from pyfixest.estimation.internals.vcov_ import (
-    meat_crv1,
-    meat_hac,
-    meat_hetero,
-    vcov_crv3_fast,
-    vcov_iid_ols,
-)
 from pyfixest.estimation.models._deprecated_attributes import DeprecatedAttributes
 from pyfixest.estimation.models._result_accessor_mixin import ResultAccessorMixin
 from pyfixest.estimation.post_estimation.decomposition import (
@@ -906,72 +902,15 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         return VcovTerm(vcov=crv3(clustid=clustid, cluster_col=cluster_col), meat=None)
 
     def _vcov_iid(self) -> VcovTerm:
-        vcov = vcov_iid_ols(
-            residuals=self._u_hat,
-            bread=self.sandwich.bread,
-            N=self.sample_info.n_obs,
-            weights=self.observation_weights.values,
-        )
-        return VcovTerm(vcov=vcov, meat=None)
+        return iid_term(self)
 
     def _vcov_hetero(self, *, vcov_type_detail: str) -> VcovTerm:
-        observation_weights = self.observation_weights.values
-        meat = meat_hetero(
-            sandwich=self.sandwich,
-            X=self.within_data.design,
-            frequency_weights=(
-                observation_weights.reshape((-1, 1))
-                if observation_weights is not None
-                and self.options.weights_type == "fweights"
-                else None
-            ),
-            normal_equation_weights=observation_weights,
-            vcov_type_detail=cast(HeteroVcovTypeOptions, vcov_type_detail),
-        )
-        bread = self.sandwich.bread
-        return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
+        return hetero_term(self, vcov_type_detail=vcov_type_detail)
 
     def _vcov_hac(
         self, spec: VcovSpec, *, time: pd.Series, panel: pd.Series | None
     ) -> VcovTerm:
-        time_id, panel_id = spec.time_id, spec.panel_id
-        detail = cast(HacVcovTypeOptions, spec.vcov_type_detail)
-        try:
-            sortable = np.issubdtype(time, np.number) or np.issubdtype(
-                time, np.datetime64
-            )
-        except (TypeError, ValueError):
-            sortable = False
-        if not sortable:
-            raise ValueError(
-                f"vcov={detail!r} needs a numeric or datetime time_id column. "
-                f"Column {time_id!r} has dtype {time.dtype}. Convert it to a "
-                "chronologically ordered numeric or datetime column."
-            )
-
-        time_arr = time.to_numpy()
-        panel_arr = panel.to_numpy() if panel is not None else None
-        if panel_arr is None and detail == "NW":
-            missing_time = int(pd.isna(time_arr).sum())
-            if missing_time:
-                raise ValueError(
-                    f"Time-series Newey-West inference found {missing_time} missing "
-                    f"values in time_id column {time_id!r} on the estimation sample. "
-                    "Supply a time value for every observation before refitting. "
-                    "See https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.html"
-                )
-
-        meat = meat_hac(
-            scores=self.sandwich.scores,
-            time_arr=time_arr,
-            panel_arr=panel_arr,
-            lag=spec.lag,
-            vcov_type_detail=detail,
-            time_id=time_id,
-            panel_id=panel_id,
-        )
-        bread = self.sandwich.bread
-        return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
+        return hac_term(self, spec, time=time, panel=panel)
 
     def _vcov_nid(self) -> VcovTerm:
         raise NotImplementedError(
@@ -981,23 +920,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         )
 
     def _vcov_crv1(self, clustid: np.ndarray, cluster_col: np.ndarray) -> VcovTerm:
-        meat = meat_crv1(
-            scores=self.sandwich.scores,
-            clustid=clustid,
-            cluster_col=cluster_col,
-        )
-        bread = self.sandwich.bread
-        return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
+        return crv1_term(self, clustid, cluster_col)
 
     def _vcov_crv3_fast(self, clustid, cluster_col) -> np.ndarray:
-        return vcov_crv3_fast(
-            X=self.within_data.design,
-            Y=self.within_data.response,
-            weights=self.observation_weights.values,
-            beta_hat=self._beta_hat,
-            clustid=clustid,
-            cluster_col=cluster_col,
-        )
+        return crv3_fast_vcov(self, clustid, cluster_col)
 
     def _vcov_crv3_slow(self, clustid, cluster_col) -> np.ndarray:
         beta_jack = np.zeros((len(clustid), self._k))

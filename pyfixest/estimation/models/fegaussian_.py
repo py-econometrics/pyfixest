@@ -7,8 +7,7 @@ from pyfixest.estimation.internals.fit_statistics import (
     FitStatistics,
     linear_fit_statistics,
 )
-from pyfixest.estimation.internals.inference import VcovTerm
-from pyfixest.estimation.internals.vcov_ import vcov_iid_ols
+from pyfixest.estimation.internals.inference import VcovTerm, gaussian_iid_term
 from pyfixest.estimation.models.feglm_ import Feglm
 
 
@@ -27,14 +26,7 @@ class Fegaussian(Feglm):
     _family: ClassVar[GlmFamily] = GAUSSIAN
 
     def _vcov_iid(self) -> VcovTerm:
-        # we set gaussian glms to match pf.feols exactly
-        vcov = vcov_iid_ols(
-            residuals=self.working_state.working_residuals,
-            bread=self.sandwich.bread,
-            N=self.sample_info.n_obs,
-            weights=self.observation_weights.values,
-        )
-        return VcovTerm(vcov=vcov, meat=None)
+        return gaussian_iid_term(self)
 
     def _fit_statistics(self) -> FitStatistics:
         """Add the linear fit statistics to the deviance.
