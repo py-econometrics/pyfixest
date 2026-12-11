@@ -17,7 +17,8 @@ Then settle three things before writing code:
   [reference selection](../../../docs/developer/testing.md#choosing-a-numerical-reference).
 - **Invariance.** Whether results must stay unchanged. Read "Release
   contract" for the baseline check; do not silently turn a refactor into a
-  behavior fix.
+  behavior fix. A refactor that relocates code takes its commit order from
+  [stacks and commits](../../../docs/developer/git-and-pr-style.md#stacks-and-commits).
 
 For a small fix, these can be a brief note in the ongoing work. Write a
 separate plan only when it helps coordinate substantial work or the user asks
