@@ -68,7 +68,9 @@ exempts, a [ledger](../../../docs/developer/fixest-compatibility.md) entry for
 behavior that matches `fixest` or was never investigated, or a rule restated
 in a second place. Apply the
 [scope policy](../../../docs/developer/git-and-pr-style.md#change-scope) to
-independent improvements discovered in review.
+independent improvements discovered in review, and flag a commit that both
+relocates and edits code under
+[stacks and commits](../../../docs/developer/git-and-pr-style.md#stacks-and-commits).
 
 Use [existing verification evidence](../../../docs/developer/testing.md#runtime-tiers)
 before rerunning checks. A green suite does not rebut a demonstrated defect.
