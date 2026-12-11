@@ -12,6 +12,7 @@ import formulaic
 import numpy as np
 import pandas as pd
 from formulaic.errors import FactorEvaluationError
+from numpy.typing import NDArray
 from scipy.sparse import csc_matrix, diags
 from scipy.stats import t
 from within import Effect
@@ -86,6 +87,7 @@ from pyfixest.estimation.internals.retention import (
     require_retained,
 )
 from pyfixest.estimation.internals.solvers import solve_lsqr
+from pyfixest.estimation.internals.vcov_ import jackknife_vcov
 from pyfixest.estimation.models._deprecated_attributes import DeprecatedAttributes
 from pyfixest.estimation.models._result_accessor_mixin import ResultAccessorMixin
 from pyfixest.estimation.post_estimation.decomposition import (
@@ -927,25 +929,23 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
     def _vcov_crv3_slow(self, clustid, cluster_col) -> np.ndarray:
         beta_jack = np.zeros((len(clustid), self._k))
-
         for ixg, g in enumerate(clustid):
-            data = self._data[~np.equal(g, cluster_col)]
-            fit = refit(
-                self,
-                data=data,
-                # inference not needed, iid fastest to compute
-                vcov=VcovSpec(vcov_type="iid", vcov_type_detail="iid"),
+            beta_jack[ixg, :] = self._leave_cluster_out_coefficients(
+                ~np.equal(g, cluster_col)
             )
-            beta_jack[ixg, :] = fit.coef().to_numpy()
+        return jackknife_vcov(beta_jack=beta_jack, beta_center=self._beta_hat)
 
-        beta_center = self._beta_hat
-
-        vcov_mat = np.zeros((self._k, self._k))
-        for ixg, _ in enumerate(clustid):
-            beta_centered = beta_jack[ixg, :] - beta_center
-            vcov_mat += np.outer(beta_centered, beta_centered)
-
-        return vcov_mat
+    def _leave_cluster_out_coefficients(
+        self, keep: NDArray[np.bool_]
+    ) -> NDArray[np.float64]:
+        "Refit on the rows `keep` selects and return the coefficients."
+        fit = refit(
+            self,
+            data=self._data[keep],
+            # inference not needed, iid fastest to compute
+            vcov=VcovSpec(vcov_type="iid", vcov_type_detail="iid"),
+        )
+        return fit.coef().to_numpy()
 
     def _clear_attributes(self):
         """Apply the configured fitted-model retention policy.
