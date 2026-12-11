@@ -60,6 +60,7 @@ from pyfixest.estimation.internals.inference import (
     vcov_columns,
 )
 from pyfixest.estimation.internals.literals import (
+    HeteroVcovTypeOptions,
     PredictionErrorOptions,
     PredictionType,
     WaldDistributionOptions,
@@ -894,8 +895,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         "Pass the fit's stored values to the variance estimators."
         return SandwichVcovInputs(
             sandwich=self.sandwich,
+            design=self.within_data.design,
             iid=ResidualVariance(residuals=self._u_hat),
             observation_weights=self.observation_weights,
+            normal_equation_weights=self.observation_weights.values,
         )
 
     def _vcov_crv_cluster(
@@ -917,7 +920,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         return iid_term(inputs=self._sandwich_vcov_inputs(), N=self.sample_info.n_obs)
 
     def _vcov_hetero(self, *, vcov_type_detail: str) -> VcovTerm:
-        return hetero_term(self, vcov_type_detail=vcov_type_detail)
+        return hetero_term(
+            inputs=self._sandwich_vcov_inputs(),
+            vcov_type_detail=cast(HeteroVcovTypeOptions, vcov_type_detail),
+        )
 
     def _vcov_hac(
         self, spec: VcovSpec, *, time: pd.Series, panel: pd.Series | None

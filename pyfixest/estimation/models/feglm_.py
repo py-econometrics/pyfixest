@@ -15,12 +15,7 @@ from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.families import GlmFamily
 from pyfixest.estimation.internals.fit_glm_ import fit_glm_irls
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
-from pyfixest.estimation.internals.inference import (
-    BreadOnly,
-    SandwichVcovInputs,
-    VcovTerm,
-    glm_hetero_term,
-)
+from pyfixest.estimation.internals.inference import BreadOnly, SandwichVcovInputs
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
     FittedValues,
@@ -276,14 +271,16 @@ class Feglm(Feols):
 
     def _sandwich_vcov_inputs(self) -> SandwichVcovInputs:
         "Pass the final IWLS iteration to the sandwich variance estimators."
+        # The IWLS design is unpremultiplied, so the HC2/HC3 leverage takes the
+        # final IWLS weights, which already contain the observation weights.
+        working_state = self.working_state
         return SandwichVcovInputs(
             sandwich=self.sandwich,
+            design=working_state.design_within,
             iid=BreadOnly(),
             observation_weights=self.observation_weights,
+            normal_equation_weights=working_state.working_weights,
         )
-
-    def _vcov_hetero(self, *, vcov_type_detail: str) -> VcovTerm:
-        return glm_hetero_term(self, vcov_type_detail=vcov_type_detail)
 
     def resid(self, type: str = "response") -> np.ndarray:
         """Return residuals from a fitted GLM.

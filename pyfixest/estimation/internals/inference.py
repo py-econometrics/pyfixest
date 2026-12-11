@@ -36,7 +36,6 @@ from pyfixest.utils.dev_utils import _narwhals_to_pandas
 from pyfixest.utils.utils import Ssc
 
 if TYPE_CHECKING:
-    from pyfixest.estimation.models.feglm_ import Feglm
     from pyfixest.estimation.models.feols_ import Feols
     from pyfixest.estimation.quantreg.frisch_newton_ip import QuantregSolution
 
@@ -108,16 +107,24 @@ class SandwichVcovInputs:
     ----------
     sandwich : SandwichComponents
         Scores, Hessian, and bread of the fit.
+    design : NDArray[np.float64]
+        Demeaned design, shape (n_rows, k), not multiplied by any weights. HC2 and
+        HC3 take their leverage from it.
     iid : BreadOnly or ResidualVariance
         OLS, IV and Gaussian GLMs estimate a residual variance. Other
         GLMs use the bread directly.
     observation_weights : ObservationWeights
         The user's observation weights and their type.
+    normal_equation_weights : NDArray[np.float64] or None
+        Row weights of the normal equations solved with `design`: the
+        observation weights for OLS, the final IWLS weights for GLMs.
     """
 
     sandwich: SandwichComponents
+    design: NDArray[np.float64]
     iid: BreadOnly | ResidualVariance
     observation_weights: ObservationWeights
+    normal_equation_weights: NDArray[np.float64] | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -238,6 +245,12 @@ def compute_variance_covariance(
     )
 
 
+def sandwich_term(*, inputs: SandwichVcovInputs, meat: np.ndarray) -> VcovTerm:
+    "Put `meat` between the fit's bread."
+    bread = inputs.sandwich.bread
+    return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
+
+
 def iid_term(*, inputs: SandwichVcovInputs, N: int | float) -> VcovTerm:
     "Compute the iid term from the residual variance, or from the bread alone."
     bread = inputs.sandwich.bread
@@ -252,44 +265,24 @@ def iid_term(*, inputs: SandwichVcovInputs, N: int | float) -> VcovTerm:
     return VcovTerm(vcov=vcov, meat=None)
 
 
-def hetero_term(self: Feols, *, vcov_type_detail: str) -> VcovTerm:
+def hetero_term(
+    *, inputs: SandwichVcovInputs, vcov_type_detail: HeteroVcovTypeOptions
+) -> VcovTerm:
     "Compute the HC1, HC2, or HC3 term."
-    observation_weights = self.observation_weights.values
+    observation_weights = inputs.observation_weights.values
     meat = meat_hetero(
-        sandwich=self.sandwich,
-        X=self.within_data.design,
+        sandwich=inputs.sandwich,
+        X=inputs.design,
         frequency_weights=(
             observation_weights.reshape((-1, 1))
             if observation_weights is not None
-            and self.options.weights_type == "fweights"
+            and inputs.observation_weights.weights_type == "fweights"
             else None
         ),
-        normal_equation_weights=observation_weights,
-        vcov_type_detail=cast(HeteroVcovTypeOptions, vcov_type_detail),
+        normal_equation_weights=inputs.normal_equation_weights,
+        vcov_type_detail=vcov_type_detail,
     )
-    bread = self.sandwich.bread
-    return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
-
-
-def glm_hetero_term(self: Feglm, *, vcov_type_detail: str) -> VcovTerm:
-    "Compute the HC1, HC2, or HC3 term of a GLM from its final IWLS iteration."
-    # The IRLS design is unpremultiplied, so the HC2/HC3 leverage takes the
-    # final IRLS weights, which already contain the observation weights.
-    observation_weights = self.observation_weights.values
-    meat = meat_hetero(
-        sandwich=self.sandwich,
-        X=self.working_state.design_within,
-        frequency_weights=(
-            observation_weights.reshape((-1, 1))
-            if observation_weights is not None
-            and self.options.weights_type == "fweights"
-            else None
-        ),
-        normal_equation_weights=self.working_state.working_weights,
-        vcov_type_detail=cast(HeteroVcovTypeOptions, vcov_type_detail),
-    )
-    bread = self.sandwich.bread
-    return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
+    return sandwich_term(inputs=inputs, meat=meat)
 
 
 def hac_term(

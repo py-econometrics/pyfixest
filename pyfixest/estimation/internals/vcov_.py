@@ -53,14 +53,14 @@ def meat_hetero(
         ``(X' W X)^-1`` of the supplied ``X``, so the model layer rejects
         them for IV fits, whose bread belongs to the projected design.
     X : np.ndarray
-        Within-scale design, shape (N, k), used for the HC2/HC3 leverage.
+        Within-scale design, shape (n_rows, k), used for the HC2/HC3 leverage.
     frequency_weights : np.ndarray or None
         User-scale weights when ``weights_type == "fweights"``, else ``None``.
         Each row then stands for ``f_i`` repeated observations.
     normal_equation_weights : np.ndarray or None
-        Row weights ``w_i`` of the normal equations when ``X`` is *not*
-        pre-multiplied by ``sqrt(w)``. ``None`` when the caller passes a
-        square-root-weighted design, as GLMs do in this layer.
+        Observation weights for linear models or final IWLS weights for
+        GLMs. The design has no square-root weight factor. Unweighted
+        linear models pass ``None``.
     """
     # For HC2/HC3, h_i = w_i x_i' (X' W X)^-1 x_i. Frequency-weighted
     # rows represent repeated observations, so their per-observation leverage
