@@ -46,6 +46,8 @@ from pyfixest.estimation.internals.fit_statistics import (
 )
 from pyfixest.estimation.internals.inference import (
     DegreesOfFreedomCounts,
+    ResidualVariance,
+    SandwichVcovInputs,
     VcovTerm,
     combine_terms,
     crv1_term,
@@ -888,6 +890,14 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             G=G,
         )
 
+    def _sandwich_vcov_inputs(self) -> SandwichVcovInputs:
+        "Pass the fit's stored values to the variance estimators."
+        return SandwichVcovInputs(
+            sandwich=self.sandwich,
+            iid=ResidualVariance(residuals=self._u_hat),
+            observation_weights=self.observation_weights,
+        )
+
     def _vcov_crv_cluster(
         self,
         *,
@@ -904,7 +914,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         return VcovTerm(vcov=crv3(clustid=clustid, cluster_col=cluster_col), meat=None)
 
     def _vcov_iid(self) -> VcovTerm:
-        return iid_term(self)
+        return iid_term(inputs=self._sandwich_vcov_inputs(), N=self.sample_info.n_obs)
 
     def _vcov_hetero(self, *, vcov_type_detail: str) -> VcovTerm:
         return hetero_term(self, vcov_type_detail=vcov_type_detail)

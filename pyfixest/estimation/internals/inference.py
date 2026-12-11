@@ -20,6 +20,8 @@ from pyfixest.estimation.internals.literals import (
     VcovFamilyOptions,
 )
 from pyfixest.estimation.internals.model_state import (
+    ObservationWeights,
+    SandwichComponents,
     VarianceCovariance,
     VcovSpec,
 )
@@ -28,14 +30,12 @@ from pyfixest.estimation.internals.vcov_ import (
     meat_hac,
     meat_hetero,
     vcov_crv3_fast,
-    vcov_iid_glm,
     vcov_iid_ols,
 )
 from pyfixest.utils.dev_utils import _narwhals_to_pandas
 from pyfixest.utils.utils import Ssc
 
 if TYPE_CHECKING:
-    from pyfixest.estimation.models.fegaussian_ import Fegaussian
     from pyfixest.estimation.models.feglm_ import Feglm
     from pyfixest.estimation.models.feols_ import Feols
     from pyfixest.estimation.quantreg.frisch_newton_ip import QuantregSolution
@@ -86,6 +86,38 @@ def vcov_columns(*, spec: VcovSpec, data: pd.DataFrame) -> VcovColumns:
             panel=None if spec.panel_id is None else data[spec.panel_id],
         )
     return VcovColumns()
+
+
+@dataclass(frozen=True, slots=True)
+class BreadOnly:
+    """Use the bread directly for iid inference."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ResidualVariance:
+    """Scale the bread by the variance estimated from these residuals."""
+
+    residuals: NDArray[np.float64]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SandwichVcovInputs:
+    """What the sandwich variance estimators read from an OLS, IV, or GLM fit.
+
+    Attributes
+    ----------
+    sandwich : SandwichComponents
+        Scores, Hessian, and bread of the fit.
+    iid : BreadOnly or ResidualVariance
+        OLS, IV and Gaussian GLMs estimate a residual variance. Other
+        GLMs use the bread directly.
+    observation_weights : ObservationWeights
+        The user's observation weights and their type.
+    """
+
+    sandwich: SandwichComponents
+    iid: BreadOnly | ResidualVariance
+    observation_weights: ObservationWeights
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -206,30 +238,16 @@ def compute_variance_covariance(
     )
 
 
-def iid_term(self: Feols) -> VcovTerm:
-    "Compute the iid term from the residual variance."
+def iid_term(*, inputs: SandwichVcovInputs, N: int | float) -> VcovTerm:
+    "Compute the iid term from the residual variance, or from the bread alone."
+    bread = inputs.sandwich.bread
+    if isinstance(inputs.iid, BreadOnly):
+        return VcovTerm(vcov=bread, meat=None)
     vcov = vcov_iid_ols(
-        residuals=self._u_hat,
-        bread=self.sandwich.bread,
-        N=self.sample_info.n_obs,
-        weights=self.observation_weights.values,
-    )
-    return VcovTerm(vcov=vcov, meat=None)
-
-
-def glm_iid_term(self: Feglm) -> VcovTerm:
-    "Compute the iid term of a GLM: the bread alone."
-    return VcovTerm(vcov=vcov_iid_glm(bread=self.sandwich.bread), meat=None)
-
-
-def gaussian_iid_term(self: Fegaussian) -> VcovTerm:
-    "Compute the iid term of a Gaussian GLM from its working residuals."
-    # we set gaussian glms to match pf.feols exactly
-    vcov = vcov_iid_ols(
-        residuals=self.working_state.working_residuals,
-        bread=self.sandwich.bread,
-        N=self.sample_info.n_obs,
-        weights=self.observation_weights.values,
+        residuals=inputs.iid.residuals,
+        bread=bread,
+        N=N,
+        weights=inputs.observation_weights.values,
     )
     return VcovTerm(vcov=vcov, meat=None)
 

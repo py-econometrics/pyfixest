@@ -37,11 +37,6 @@ def vcov_iid_ols(
     return bread * sigma2
 
 
-def vcov_iid_glm(bread: np.ndarray) -> np.ndarray:
-    "Compute the iid variance-covariance matrix for GLMs."
-    return bread
-
-
 def meat_hetero(
     sandwich: SandwichComponents,
     X: np.ndarray,

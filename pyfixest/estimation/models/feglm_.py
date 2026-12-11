@@ -16,9 +16,10 @@ from pyfixest.estimation.internals.families import GlmFamily
 from pyfixest.estimation.internals.fit_glm_ import fit_glm_irls
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
+    BreadOnly,
+    SandwichVcovInputs,
     VcovTerm,
     glm_hetero_term,
-    glm_iid_term,
 )
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
@@ -273,8 +274,13 @@ class Feglm(Feols):
             eta = eta - offset.to_numpy().flatten()
         return eta
 
-    def _vcov_iid(self) -> VcovTerm:
-        return glm_iid_term(self)
+    def _sandwich_vcov_inputs(self) -> SandwichVcovInputs:
+        "Pass the final IWLS iteration to the sandwich variance estimators."
+        return SandwichVcovInputs(
+            sandwich=self.sandwich,
+            iid=BreadOnly(),
+            observation_weights=self.observation_weights,
+        )
 
     def _vcov_hetero(self, *, vcov_type_detail: str) -> VcovTerm:
         return glm_hetero_term(self, vcov_type_detail=vcov_type_detail)

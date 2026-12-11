@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import ClassVar
 
 from pyfixest.estimation.internals.families import GAUSSIAN, GlmFamily
@@ -7,7 +8,7 @@ from pyfixest.estimation.internals.fit_statistics import (
     FitStatistics,
     linear_fit_statistics,
 )
-from pyfixest.estimation.internals.inference import VcovTerm, gaussian_iid_term
+from pyfixest.estimation.internals.inference import ResidualVariance, SandwichVcovInputs
 from pyfixest.estimation.models.feglm_ import Feglm
 
 
@@ -25,8 +26,12 @@ class Fegaussian(Feglm):
 
     _family: ClassVar[GlmFamily] = GAUSSIAN
 
-    def _vcov_iid(self) -> VcovTerm:
-        return gaussian_iid_term(self)
+    def _sandwich_vcov_inputs(self) -> SandwichVcovInputs:
+        "Use the working residuals for iid inference with the identity link."
+        return replace(
+            super()._sandwich_vcov_inputs(),
+            iid=ResidualVariance(residuals=self.working_state.working_residuals),
+        )
 
     def _fit_statistics(self) -> FitStatistics:
         """Add the linear fit statistics to the deviance.
