@@ -52,18 +52,11 @@ from pyfixest.estimation.internals.inference import (
     RefitCRV3,
     ResidualVariance,
     SandwichVcovInputs,
-    VcovTerm,
-    cluster_term,
-    combine_terms,
-    get_ssc,
-    hac_term,
-    hetero_term,
-    iid_term,
-    prepare_cluster_state,
+    VcovInputs,
+    compute_variance_covariance,
     vcov_columns,
 )
 from pyfixest.estimation.internals.literals import (
-    HeteroVcovTypeOptions,
     PredictionErrorOptions,
     PredictionType,
     WaldDistributionOptions,
@@ -788,77 +781,12 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """
         require_retained(self, "vcov", "_data")
 
-        vcov_type = spec.vcov_type
-
-        # Every estimator follows the same three steps: small-sample factors,
-        # one unadjusted term per cluster dimension, and their combination.
-        G: tuple[int, ...] = ()
-        columns = vcov_columns(spec=spec, data=self._data)
-        if vcov_type == "CRV":
-            if columns.clusters is None:
-                raise ValueError(
-                    "Clustered inference needs the cluster columns. "
-                    "Please report this pyfixest bug."
-                )
-            prep = prepare_cluster_state(
-                cluster_df=columns.clusters,
-                ssc=self.options.ssc,
-                fixef=self._fixef_with_intercepts(),
-            )
-            G = tuple(int(g) for g in prep.G)
-            correction = get_ssc(
-                ssc_options=self.options.ssc,
-                counts=self._dof_counts(
-                    G=G,
-                    k_fe_nested=prep.k_fe_nested,
-                    n_fe_fully_nested=prep.n_fe_fully_nested,
-                ),
-                vcov_type=vcov_type,
-            )
-            adj_factors = correction.adj * np.array(prep.vcov_signs)
-            terms = [
-                self._vcov_crv_cluster(
-                    clustid=clustid,
-                    cluster_col=cluster_col,
-                    vcov_type_detail=spec.vcov_type_detail,
-                )
-                for clustid, cluster_col in prep.dimensions()
-            ]
-        else:
-            time_periods: tuple[int, ...] = ()
-            if vcov_type == "iid":
-                term = self._vcov_iid()
-            elif vcov_type == "hetero":
-                term = self._vcov_hetero(vcov_type_detail=spec.vcov_type_detail)
-            elif vcov_type == "HAC":
-                if columns.time is None:
-                    raise ValueError(
-                        "HAC inference needs the time column. "
-                        "Please report this pyfixest bug."
-                    )
-                term = self._vcov_hac(spec, time=columns.time, panel=columns.panel)
-                time_periods = (np.unique(np.asarray(columns.time)).shape[0],)
-            elif vcov_type == "nid":
-                term = self._vcov_nid()
-            else:
-                raise ValueError(f"Unknown vcov type {vcov_type!r}.")
-            correction = get_ssc(
-                ssc_options=self.options.ssc,
-                counts=self._dof_counts(G=time_periods),
-                vcov_type=vcov_type,
-            )
-            adj_factors = correction.adj
-            terms = [term]
-        term = combine_terms(terms, adj_factors)
-
-        self.variance_covariance = VarianceCovariance(
-            vcov=term.vcov,
-            meat=term.meat,
-            ssc=adj_factors,
-            df_k=correction.df_k,
-            df_t=correction.df_t,
+        self.variance_covariance = compute_variance_covariance(
             spec=spec,
-            G=G,
+            inputs=self._vcov_inputs(),
+            counts=self._dof_counts(),
+            columns=vcov_columns(spec=spec, data=self._data),
+            ssc_options=self.options.ssc,
         )
         self.get_inference()
 
@@ -883,7 +811,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             G=G,
         )
 
-    def _sandwich_vcov_inputs(self) -> SandwichVcovInputs:
+    def _vcov_inputs(self) -> VcovInputs:
         "Pass the fit's stored values to the variance estimators."
         return self._sandwich_inputs(
             design=self.within_data.design,
@@ -914,43 +842,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             observation_weights=self.observation_weights,
             normal_equation_weights=normal_equation_weights,
             crv3=crv3,
-        )
-
-    def _vcov_crv_cluster(
-        self,
-        *,
-        clustid: np.ndarray,
-        cluster_col: np.ndarray,
-        vcov_type_detail: str,
-    ) -> VcovTerm:
-        return cluster_term(
-            inputs=self._sandwich_vcov_inputs(),
-            clustid=clustid,
-            cluster_col=cluster_col,
-            vcov_type_detail=vcov_type_detail,
-        )
-
-    def _vcov_iid(self) -> VcovTerm:
-        return iid_term(inputs=self._sandwich_vcov_inputs(), N=self.sample_info.n_obs)
-
-    def _vcov_hetero(self, *, vcov_type_detail: str) -> VcovTerm:
-        return hetero_term(
-            inputs=self._sandwich_vcov_inputs(),
-            vcov_type_detail=cast(HeteroVcovTypeOptions, vcov_type_detail),
-        )
-
-    def _vcov_hac(
-        self, spec: VcovSpec, *, time: pd.Series, panel: pd.Series | None
-    ) -> VcovTerm:
-        return hac_term(
-            inputs=self._sandwich_vcov_inputs(), spec=spec, time=time, panel=panel
-        )
-
-    def _vcov_nid(self) -> VcovTerm:
-        raise NotImplementedError(
-            "Only models of type Quantreg support a variance-covariance matrix of type 'nid'. "
-            "Choose a covariance type supported by the fitted estimator. "
-            "See https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.html"
+            fixef_with_intercepts=self._fixef_with_intercepts(),
         )
 
     def _fixef_with_intercepts(self) -> FixedEffectsWithIntercepts | None:

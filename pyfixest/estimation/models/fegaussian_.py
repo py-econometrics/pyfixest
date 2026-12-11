@@ -26,10 +26,10 @@ class Fegaussian(Feglm):
 
     _family: ClassVar[GlmFamily] = GAUSSIAN
 
-    def _sandwich_vcov_inputs(self) -> SandwichVcovInputs:
+    def _vcov_inputs(self) -> SandwichVcovInputs:
         "Use the working residuals for iid inference with the identity link."
         return replace(
-            super()._sandwich_vcov_inputs(),
+            super()._vcov_inputs(),
             iid=ResidualVariance(residuals=self.working_state.working_residuals),
         )
 

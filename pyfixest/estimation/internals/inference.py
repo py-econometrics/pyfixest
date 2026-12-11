@@ -1,11 +1,11 @@
-"""Compute the small-sample correction of a fitted model's variance estimator."""
+"""Compute a fitted model's variance-covariance matrix and its small-sample correction."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, ClassVar, cast
 
 import numpy as np
 import pandas as pd
@@ -160,6 +160,8 @@ class SandwichVcovInputs:
         observation weights for OLS, the final IWLS weights for GLMs.
     crv3 : ClosedFormCRV3 or RefitCRV3 or None
         Leave-one-cluster-out method, or ``None`` for unsupported fits.
+    fixef_with_intercepts : FixedEffectsWithIntercepts or None
+        Fixed effects with level-specific intercepts, if any.
     """
 
     sandwich: SandwichComponents
@@ -169,6 +171,7 @@ class SandwichVcovInputs:
     observation_weights: ObservationWeights
     normal_equation_weights: NDArray[np.float64] | None
     crv3: ClosedFormCRV3 | RefitCRV3 | None
+    fixef_with_intercepts: FixedEffectsWithIntercepts | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -194,6 +197,8 @@ class QuantileVcovInputs:
     fit : Callable
         Solves the quantile regression of `response` on `design` at another
         quantile, for nid inference.
+    fixef_with_intercepts : None
+        Quantile regression has no fixed effects.
     """
 
     design: NDArray[np.float64]
@@ -204,6 +209,7 @@ class QuantileVcovInputs:
     n_rows: int
     method: QuantregMethodOptions
     fit: Callable[..., QuantregSolution]
+    fixef_with_intercepts: ClassVar[None] = None
 
 
 VcovInputs = SandwichVcovInputs | QuantileVcovInputs
@@ -212,7 +218,7 @@ VcovInputs = SandwichVcovInputs | QuantileVcovInputs
 def compute_variance_covariance(
     *,
     spec: VcovSpec,
-    inputs: QuantileVcovInputs,
+    inputs: VcovInputs,
     counts: DegreesOfFreedomCounts,
     columns: VcovColumns,
     ssc_options: Ssc,
@@ -226,11 +232,12 @@ def compute_variance_covariance(
     ----------
     spec : VcovSpec
         The variance estimator.
-    inputs : QuantileVcovInputs
-        The fit's values the estimator reads.
+    inputs : SandwichVcovInputs or QuantileVcovInputs
+        The fit's values the estimator reads; their type selects the
+        estimator family.
     counts : DegreesOfFreedomCounts
         The model's observation, coefficient, and fixed-effect counts. The
-        cluster counts are set here.
+        cluster and time-period counts are set here.
     columns : VcovColumns
         The estimation-sample columns `spec` names, from `vcov_columns`.
     ssc_options : Ssc
@@ -243,11 +250,10 @@ def compute_variance_covariance(
                 "Clustered inference needs the cluster columns. "
                 "Please report this pyfixest bug."
             )
-        # quantile regression has no fixed effects
         cluster = prepare_cluster_state(
             cluster_df=columns.clusters,
             ssc=ssc_options,
-            fixef=None,
+            fixef=inputs.fixef_with_intercepts,
         )
         G = tuple(int(g) for g in cluster.G)
         correction = get_ssc(
@@ -271,9 +277,35 @@ def compute_variance_covariance(
             for clustid, cluster_col in cluster.dimensions()
         ]
     else:
-        term = quantile_term(inputs=inputs, vcov_type=spec.vcov_type)
+        time_periods: tuple[int, ...] = ()
+        if isinstance(inputs, QuantileVcovInputs):
+            term = quantile_term(inputs=inputs, vcov_type=spec.vcov_type)
+        elif spec.vcov_type == "iid":
+            term = iid_term(inputs=inputs, N=counts.N)
+        elif spec.vcov_type == "hetero":
+            term = hetero_term(
+                inputs=inputs,
+                vcov_type_detail=cast(HeteroVcovTypeOptions, spec.vcov_type_detail),
+            )
+        elif spec.vcov_type == "HAC":
+            if columns.time is None:
+                raise ValueError(
+                    "HAC inference needs the time column. "
+                    "Please report this pyfixest bug."
+                )
+            term = hac_term(
+                inputs=inputs, spec=spec, time=columns.time, panel=columns.panel
+            )
+            time_periods = (np.unique(np.asarray(columns.time)).shape[0],)
+        else:
+            raise ValueError(
+                f"The variance estimator family {spec.vcov_type!r} has no "
+                "sandwich estimator. Please report this pyfixest bug."
+            )
         correction = get_ssc(
-            ssc_options=ssc_options, counts=counts, vcov_type=spec.vcov_type
+            ssc_options=ssc_options,
+            counts=replace(counts, G=time_periods),
+            vcov_type=spec.vcov_type,
         )
         adj_factors = correction.adj
         terms = [term]

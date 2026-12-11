@@ -269,7 +269,7 @@ class Feglm(Feols):
             eta = eta - offset.to_numpy().flatten()
         return eta
 
-    def _sandwich_vcov_inputs(self) -> SandwichVcovInputs:
+    def _vcov_inputs(self) -> SandwichVcovInputs:
         "Pass the final IWLS iteration to the sandwich variance estimators."
         # The IWLS design is unpremultiplied, so the HC2/HC3 leverage takes the
         # final IWLS weights, which already contain the observation weights.
