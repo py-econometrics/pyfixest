@@ -34,6 +34,11 @@ follows the [coding standards](../../../CODING_STANDARDS.md). For guidance or
 documentation, check accuracy, links, consistency, and scope.
 Numerical tracing applies only to code that can affect results or state.
 
+Read a PR with several commits one commit at a time, against the question its
+PR body gives that commit under
+[stacks and commits](../../../docs/developer/git-and-pr-style.md#stacks-and-commits).
+A commit that answers more than its question is a finding.
+
 Find [behavior changes](../../../docs/developer/git-and-pr-style.md#change-scope)
 by running code, not by reading the diff. For each check the diff adds or
 rewrites, call the public function on the parent branch with inputs the new
