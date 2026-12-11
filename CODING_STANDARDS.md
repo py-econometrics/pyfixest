@@ -18,6 +18,12 @@ Rules that ruff or ty enforce are not repeated here.
   boundary.
 - Keep one authoritative representation of each value: no parallel access
   paths, and no copies without an ownership reason.
+- When a function needs several values that one frozen state object owns,
+  such as `ObservationWeights`, pass that object. Two parameters or fields
+  that must agree are a finding.
+- Declare a parameter or field optional when some callers have no value for
+  it. A placeholder passed only to satisfy a signature, such as an empty
+  array, is a finding.
 - Model methods validate, unpack state, call numerical functions with keyword
   arguments, and store or return results. Numerical functions take arrays and
   return small typed results with documented shapes. Splitting a solver loop
@@ -44,7 +50,8 @@ Rules that ruff or ty enforce are not repeated here.
 ## Names
 
 - Public names, docstrings, errors, and docs use [glossary](GLOSSARY.md)
-  terms. A term the glossary lists under _Avoid_ is a finding.
+  terms. A term the glossary lists under _Avoid_ is a finding. So is a
+  glossary term reused for a different concept, internal names included.
 - Names expose mathematical meaning, numerical scale, and ordering. Code has
   two array scales the glossary does not cover: formula data (filtered,
   formula-materialized values) and solver data (local arrays transformed for
