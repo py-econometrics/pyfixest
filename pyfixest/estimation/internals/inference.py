@@ -87,6 +87,30 @@ def vcov_columns(*, spec: VcovSpec, data: pd.DataFrame) -> VcovColumns:
     return VcovColumns()
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FixedEffectsWithIntercepts:
+    """Fixed effects with level-specific intercepts.
+
+    Only the intercepts enter the cluster nesting check. Varying-slope
+    coefficients always count toward the degrees of freedom.
+
+    Attributes
+    ----------
+    names : tuple[str, ...]
+        Names of the fixed effects with level intercepts.
+    n_levels : tuple[int, ...]
+        Their level counts.
+    codes : Callable
+        Returns their integer codes, one column per fixed effect, or ``None``
+        where the fit has none. Only ``ssc(k_fixef="nonnested")`` reads
+        the codes because doing so copies them.
+    """
+
+    names: tuple[str, ...]
+    n_levels: tuple[int, ...]
+    codes: Callable[[], pd.DataFrame | None]
+
+
 @dataclass(frozen=True, slots=True)
 class BreadOnly:
     """Use the bread directly for iid inference."""
@@ -223,9 +247,7 @@ def compute_variance_covariance(
         cluster = prepare_cluster_state(
             cluster_df=columns.clusters,
             ssc=ssc_options,
-            fixef=(),
-            fe=None,
-            n_levels_by_fe=(),
+            fixef=None,
         )
         G = tuple(int(g) for g in cluster.G)
         correction = get_ssc(
@@ -516,9 +538,7 @@ def prepare_cluster_state(
     *,
     cluster_df: pd.DataFrame,
     ssc: Ssc,
-    fixef: tuple[str, ...],
-    fe: pd.DataFrame | np.ndarray | None,
-    n_levels_by_fe: tuple[int, ...],
+    fixef: FixedEffectsWithIntercepts | None,
 ) -> ClusterPrep:
     """Build the integer cluster codes, the cluster counts, and the nested fixed-effect counts.
 
@@ -536,24 +556,23 @@ def prepare_cluster_state(
 
     k_fe_nested = 0
     n_fe_fully_nested = 0
-    if fixef and ssc.k_fixef == "nonnested":
-        if fe is None:
+    if fixef is not None and ssc.k_fixef == "nonnested":
+        codes = fixef.codes()
+        if codes is None:
             raise ValueError(
                 "ssc(k_fixef='nonnested') needs the fixed-effect values for "
-                f"{list(fixef)!r} to find which fixed effects are nested in the "
+                f"{list(fixef.names)!r} to find which fixed effects are nested in the "
                 "clusters, but this fit did not keep them. "
                 "Use ssc(k_fixef='full') or refit the model."
             )
         k_fe_nested_flag, n_fe_fully_nested = count_fixef_fully_nested_all(
-            all_fixef_array=np.array(fixef, dtype=str),
+            all_fixef_array=np.array(fixef.names, dtype=str),
             cluster_colnames=np.array(cluster_df.columns, dtype=str),
             cluster_data=cluster_arr_int.astype(np.uintp),
-            fe_data=fe.to_numpy().astype(np.uintp)
-            if isinstance(fe, pd.DataFrame)
-            else fe.astype(np.uintp),
+            fe_data=codes.to_numpy().astype(np.uintp),
         )
         if n_fe_fully_nested > 0:
-            k_fe_nested = int(np.sum(np.asarray(n_levels_by_fe)[k_fe_nested_flag]))
+            k_fe_nested = int(np.sum(np.asarray(fixef.n_levels)[k_fe_nested_flag]))
 
     return ClusterPrep(
         cluster_df=cluster_df,

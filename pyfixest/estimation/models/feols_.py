@@ -48,6 +48,7 @@ from pyfixest.estimation.internals.inference import (
     BreadOnly,
     ClosedFormCRV3,
     DegreesOfFreedomCounts,
+    FixedEffectsWithIntercepts,
     RefitCRV3,
     ResidualVariance,
     SandwichVcovInputs,
@@ -799,20 +800,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                     "Clustered inference needs the cluster columns. "
                     "Please report this pyfixest bug."
                 )
-            # Only level intercepts can be nested in clusters; every
-            # varying-slope coefficient counts.
-            has_intercept = self.fixef_counts.has_intercept_by_fe
-            fixed_effects = self.model_matrix.fixed_effects
             prep = prepare_cluster_state(
                 cluster_df=columns.clusters,
                 ssc=self.options.ssc,
-                fixef=tuple(compress(self.model.fixed_effects, has_intercept)),
-                fe=None
-                if fixed_effects is None
-                else fixed_effects.loc[:, list(has_intercept)],
-                n_levels_by_fe=tuple(
-                    compress(self.fixef_counts.n_levels_by_fe, has_intercept)
-                ),
+                fixef=self._fixef_with_intercepts(),
             )
             G = tuple(int(g) for g in prep.G)
             correction = get_ssc(
@@ -960,6 +951,24 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             "Only models of type Quantreg support a variance-covariance matrix of type 'nid'. "
             "Choose a covariance type supported by the fitted estimator. "
             "See https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.html"
+        )
+
+    def _fixef_with_intercepts(self) -> FixedEffectsWithIntercepts | None:
+        "Describe the fixed effects with level intercepts, which clusters can nest."
+        has_intercept = self.fixef_counts.has_intercept_by_fe
+        if not any(has_intercept):
+            return None
+
+        def codes() -> pd.DataFrame | None:
+            fixed_effects = self.model_matrix.fixed_effects
+            if fixed_effects is None:
+                return None
+            return fixed_effects.loc[:, list(has_intercept)]
+
+        return FixedEffectsWithIntercepts(
+            names=tuple(compress(self.model.fixed_effects, has_intercept)),
+            n_levels=tuple(compress(self.fixef_counts.n_levels_by_fe, has_intercept)),
+            codes=codes,
         )
 
     def _leave_cluster_out_coefficients(
