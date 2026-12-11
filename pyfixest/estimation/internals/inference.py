@@ -286,7 +286,11 @@ def hetero_term(
 
 
 def hac_term(
-    self: Feols, spec: VcovSpec, *, time: pd.Series, panel: pd.Series | None
+    *,
+    inputs: SandwichVcovInputs,
+    spec: VcovSpec,
+    time: pd.Series,
+    panel: pd.Series | None,
 ) -> VcovTerm:
     "Compute the Newey-West or Driscoll-Kraay term after checking the time column."
     time_id, panel_id = spec.time_id, spec.panel_id
@@ -315,7 +319,7 @@ def hac_term(
             )
 
     meat = meat_hac(
-        scores=self.sandwich.scores,
+        scores=inputs.sandwich.scores,
         time_arr=time_arr,
         panel_arr=panel_arr,
         lag=spec.lag,
@@ -323,8 +327,7 @@ def hac_term(
         time_id=time_id,
         panel_id=panel_id,
     )
-    bread = self.sandwich.bread
-    return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
+    return sandwich_term(inputs=inputs, meat=meat)
 
 
 def crv1_term(self: Feols, clustid: np.ndarray, cluster_col: np.ndarray) -> VcovTerm:

@@ -928,7 +928,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def _vcov_hac(
         self, spec: VcovSpec, *, time: pd.Series, panel: pd.Series | None
     ) -> VcovTerm:
-        return hac_term(self, spec, time=time, panel=panel)
+        return hac_term(
+            inputs=self._sandwich_vcov_inputs(), spec=spec, time=time, panel=panel
+        )
 
     def _vcov_nid(self) -> VcovTerm:
         raise NotImplementedError(
