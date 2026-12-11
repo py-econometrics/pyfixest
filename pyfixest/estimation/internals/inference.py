@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations
-from typing import TYPE_CHECKING, ClassVar, cast
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import pandas as pd
@@ -197,8 +197,6 @@ class QuantileVcovInputs:
     fit : Callable
         Solves the quantile regression of `response` on `design` at another
         quantile, for nid inference.
-    fixef_with_intercepts : None
-        Quantile regression has no fixed effects.
     """
 
     design: NDArray[np.float64]
@@ -209,7 +207,6 @@ class QuantileVcovInputs:
     n_rows: int
     method: QuantregMethodOptions
     fit: Callable[..., QuantregSolution]
-    fixef_with_intercepts: ClassVar[None] = None
 
 
 VcovInputs = SandwichVcovInputs | QuantileVcovInputs
@@ -253,7 +250,10 @@ def compute_variance_covariance(
         cluster = prepare_cluster_state(
             cluster_df=columns.clusters,
             ssc=ssc_options,
-            fixef=inputs.fixef_with_intercepts,
+            # quantile regression has no fixed effects
+            fixef=None
+            if isinstance(inputs, QuantileVcovInputs)
+            else inputs.fixef_with_intercepts,
         )
         G = tuple(int(g) for g in cluster.G)
         correction = get_ssc(
