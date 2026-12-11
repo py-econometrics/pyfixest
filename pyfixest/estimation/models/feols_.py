@@ -792,23 +792,18 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         return self
 
-    def _dof_counts(
-        self,
-        *,
-        G: tuple[int, ...] = (),
-        k_fe_nested: int = 0,
-        n_fe_fully_nested: int = 0,
-    ) -> DegreesOfFreedomCounts:
-        "Bundle the model counts that enter get_ssc()."
+    def _dof_counts(self) -> DegreesOfFreedomCounts:
+        """Bundle the model counts that enter get_ssc().
+
+        The group counts and the nested fixed-effect counts depend on the
+        variance estimator; `compute_variance_covariance` sets them.
+        """
         return DegreesOfFreedomCounts(
             N=self.sample_info.n_obs,
             k=self._k,
             k_fe=self.fixef_counts.n_levels,
             n_fe=self.fixef_counts.n_fixef,
-            k_fe_nested=k_fe_nested,
-            n_fe_fully_nested=n_fe_fully_nested,
             k_slopes=self.fixef_counts.n_slope_coefficients,
-            G=G,
         )
 
     def _vcov_inputs(self) -> VcovInputs:
