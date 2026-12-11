@@ -84,8 +84,10 @@ must be independently releasable.
 
 Use `type(scope): imperative summary`; omit an unhelpful scope. Keep the
 subject short and precise, with no trailing period or hand-written PR number.
-Each commit addresses one reviewer concern, pairs behavior with its tests,
-and passes its applicable targeted checks.
+Each commit answers one question a reviewer can put in a sentence, such as
+"did these bodies move unchanged?". A question that needs "and" marks two
+commits. A commit pairs behavior with its tests and passes its applicable
+targeted checks.
 An optional body explains a non-obvious reason or constraint, not the mechanics
 already visible in the diff. No fixed commit sequence is required.
 
@@ -95,6 +97,8 @@ Start with the problem and resulting behavior. A concrete before/after example
 often explains more than a list of files. Use a short paragraph or a few
 bullets, then the applicable parts of the repository PR template. Scale detail
 to the change; omit implementation diaries and internal workflow checklists.
+For a PR with several commits, list them in reading order with the question
+each one answers.
 
 List every behavior change, each with one input that shows it, including
 changes that do not fit the title. Beyond that, include only material
