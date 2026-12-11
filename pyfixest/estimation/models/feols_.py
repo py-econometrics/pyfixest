@@ -45,6 +45,7 @@ from pyfixest.estimation.internals.fit_statistics import (
     linear_fit_statistics,
 )
 from pyfixest.estimation.internals.inference import (
+    BreadOnly,
     ClosedFormCRV3,
     DegreesOfFreedomCounts,
     RefitCRV3,
@@ -893,18 +894,34 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
     def _sandwich_vcov_inputs(self) -> SandwichVcovInputs:
         "Pass the fit's stored values to the variance estimators."
+        return self._sandwich_inputs(
+            design=self.within_data.design,
+            iid=ResidualVariance(residuals=self._u_hat),
+            normal_equation_weights=self.observation_weights.values,
+        )
+
+    def _sandwich_inputs(
+        self,
+        *,
+        design: NDArray[np.float64],
+        iid: BreadOnly | ResidualVariance,
+        normal_equation_weights: NDArray[np.float64] | None,
+    ) -> SandwichVcovInputs:
+        """Combine the estimator's design and iid choice with the fit's shared inputs."""
         crv3: ClosedFormCRV3 | RefitCRV3 | None = None
-        if self._closed_form_ols and not self.model.has_fixef:
-            crv3 = ClosedFormCRV3(response=self.within_data.response)
-        elif self.capabilities.crv3_inference:
-            crv3 = RefitCRV3(leave_cluster_out=self._leave_cluster_out_coefficients)
+        if self.capabilities.crv3_inference:
+            if self._closed_form_ols and not self.model.has_fixef:
+                crv3 = ClosedFormCRV3(response=self.within_data.response)
+            else:
+                crv3 = RefitCRV3(leave_cluster_out=self._leave_cluster_out_coefficients)
+
         return SandwichVcovInputs(
             sandwich=self.sandwich,
             coefficients=self._beta_hat,
-            design=self.within_data.design,
-            iid=ResidualVariance(residuals=self._u_hat),
+            design=design,
+            iid=iid,
             observation_weights=self.observation_weights,
-            normal_equation_weights=self.observation_weights.values,
+            normal_equation_weights=normal_equation_weights,
             crv3=crv3,
         )
 

@@ -15,11 +15,7 @@ from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.families import GlmFamily
 from pyfixest.estimation.internals.fit_glm_ import fit_glm_irls
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
-from pyfixest.estimation.internals.inference import (
-    BreadOnly,
-    RefitCRV3,
-    SandwichVcovInputs,
-)
+from pyfixest.estimation.internals.inference import BreadOnly, SandwichVcovInputs
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
     FittedValues,
@@ -278,16 +274,10 @@ class Feglm(Feols):
         # The IWLS design is unpremultiplied, so the HC2/HC3 leverage takes the
         # final IWLS weights, which already contain the observation weights.
         working_state = self.working_state
-        return SandwichVcovInputs(
-            sandwich=self.sandwich,
-            coefficients=self._beta_hat,
+        return self._sandwich_inputs(
             design=working_state.design_within,
             iid=BreadOnly(),
-            observation_weights=self.observation_weights,
             normal_equation_weights=working_state.working_weights,
-            crv3=RefitCRV3(leave_cluster_out=self._leave_cluster_out_coefficients)
-            if self.capabilities.crv3_inference
-            else None,
         )
 
     def resid(self, type: str = "response") -> np.ndarray:
