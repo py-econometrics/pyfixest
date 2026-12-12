@@ -62,9 +62,11 @@ def require_retained(model, operation: str, *names: str) -> None:
             getattr(model, name)
         missing.append(name)
     if missing:
-        remedy = "Refit with store_data=True and lean=False."
-        if policy.store_data and policy.lean:
-            remedy = "Refit with lean=False."
+        remedy = "Refit with lean=False."
+        if not policy.store_data and any(
+            name in _STORE_DATA_ATTRIBUTES for name in missing
+        ):
+            remedy = "Refit with store_data=True and lean=False."
         needed = " and ".join(
             _RETAINED_STATE_LABELS.get(name, name) for name in missing
         )
