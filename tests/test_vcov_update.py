@@ -209,19 +209,6 @@ def test_vcov_update_matches_fitting_with_that_vcov(
         _assert_same_inference(updated_fit, fitted_fit)
 
 
-def test_vcov_update_recomputes_a_stored_effective_f_statistic(
-    panel: pd.DataFrame,
-) -> None:
-    formula = "y ~ x1 + [endog ~ z] | group"
-    fitted = pf.feols(formula, panel, vcov={"CRV1": "group"})
-    updated = pf.feols(formula, panel, vcov="iid")
-    updated.IV_Diag()
-
-    updated.vcov({"CRV1": "group"})
-
-    assert updated.first_stage.diagnostics == fitted.IV_Diag()
-
-
 @pytest.mark.parametrize("estimator, vcov_name, message", UNSUPPORTED)
 def test_unsupported_vcov_raises_and_leaves_the_fit_unchanged(
     panel: pd.DataFrame, estimator: str, vcov_name: str, message: str

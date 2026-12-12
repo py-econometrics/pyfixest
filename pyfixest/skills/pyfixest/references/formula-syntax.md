@@ -138,8 +138,8 @@ pf.feols("Y ~ X2 + [X1:X2 ~ Z1:X2]", data)  # interacted endogenous term
   the brackets has no effect.
 - Fixed effects go after `|` and apply to both stages.
 - The first stage is `fit.first_stage.model`; diagnostics are in
-  `fit.first_stage.diagnostics` (`f_stat`, `p_value`); `fit.IV_Diag()`
-  returns them together with the effective F statistic `eff_f`.
+  `fit.first_stage.diagnostics` (`f_stat`, `p_value`); `fit.eff_F()`
+  returns the effective F statistic.
 
 ## Multiple estimation
 

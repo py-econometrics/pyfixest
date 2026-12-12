@@ -363,21 +363,12 @@ class Feiv(Feols):
         # `_publish_inference()` replaces the whole first stage.
         model = copy(first_stage.model)
         model._vcov_from_spec(spec)
-        instrument_positions = _instrument_positions(
-            model=model, instruments=first_stage.instruments
-        )
         diagnostics = first_stage_f_test(
-            model=model, instrument_positions=instrument_positions
+            model=model,
+            instrument_positions=_instrument_positions(
+                model=model, instruments=first_stage.instruments
+            ),
         )
-        if first_stage.diagnostics.eff_f is not None:
-            # An effective F statistic the user computed follows the variance
-            # estimator like the F test; one never computed stays absent.
-            diagnostics = replace(
-                diagnostics,
-                eff_f=first_stage_effective_f(
-                    model=model, instrument_positions=instrument_positions
-                ),
-            )
         return replace(
             update,
             first_stage=replace(first_stage, model=model, diagnostics=diagnostics),
@@ -400,30 +391,28 @@ class Feiv(Feols):
     def IV_Diag(self, statistics: list[str] | None = None) -> FirstStageDiagnostics:
         """Compute weak-instrument diagnostics for the first stage.
 
-        Returns the first-stage F-statistic, its p-value, and the effective
-        F-statistic (Olea and Pflueger, 2013), and stores them in
-        `fit.first_stage.diagnostics`.
+        Returns the first-stage F-statistic and its p-value, which
+        `fit.first_stage.diagnostics` also holds. The fit is not changed. For
+        the effective F-statistic (Olea and Pflueger, 2013), call `eff_F()`.
 
         Parameters
         ----------
         statistics : list[str], optional
             Diagnostic statistics to compute, out of `"f_stat"` and
             `"effective_f"`; other values raise a `ValueError`. The selection
-            has no effect: both statistics are always computed.
+            has no effect: the F-statistic and its p-value are returned.
 
         Returns
         -------
         FirstStageDiagnostics
-            The diagnostics with `eff_f` filled; the same object is stored as
-            `fit.first_stage.diagnostics`. See
+            The F-statistic and its p-value. See
             [FirstStageDiagnostics](/reference/estimation.state.FirstStageDiagnostics.qmd).
 
         Notes
         -----
-        Unavailable after `lean=True`; see `eff_F()`. Both statistics use the
-        first-stage model's current variance estimator, which `fit.vcov()`
-        changes together with the second stage's. `fit.vcov()` recomputes the
-        stored diagnostics, including an effective F-statistic computed here.
+        The F-statistic uses the first-stage model's current variance
+        estimator, which `fit.vcov()` changes together with the second
+        stage's.
 
         Examples
         --------
@@ -443,6 +432,10 @@ class Feiv(Feols):
 
         fit_iv = pf.feols("y ~ c1 + [d ~ z]", data=data, vcov="hetero")
         fit_iv.IV_Diag()
+        ```
+
+        ```{python}
+        fit_iv.eff_F()
         ```
         """
         iv_diag_stat = ["f_stat", "effective_f"]
@@ -470,12 +463,9 @@ class Feiv(Feols):
         """Implement IV weakness test (F-test).
 
         This method covers hetero-robust and clustered-robust F statistics.
-        It recomputes the selected statistics, stores them in
-        `fit.first_stage.diagnostics` and returns the diagnostics:
-
-        - `f_stat` and `p_value`: F statistic of the first stage
-        - `eff_f`: effective F statistic (Olea and Pflueger 2013) of the
-          first stage
+        It returns the F statistic of the first stage and its p-value and
+        changes nothing on the fit. For the effective F statistic, call
+        `eff_F()`.
 
         Notes
         -----
@@ -484,34 +474,24 @@ class Feiv(Feols):
         Parameters
         ----------
         iv_diag_statistics : list, optional
-            Names to recompute: ``"f_stat"`` and/or ``"effective_f"``.
-            The default ``None`` recomputes nothing. Unknown names are ignored.
+            ``"f_stat"`` recomputes the F statistic from the first-stage
+            model. Other names are ignored, and the default ``None`` returns
+            `fit.first_stage.diagnostics`.
 
         Returns
         -------
         FirstStageDiagnostics
-            `fit.first_stage.diagnostics` with the selected statistics
-            recomputed.
+            The F statistic and its p-value.
         """
-        iv_diag_statistics = iv_diag_statistics or []
-
-        if "f_stat" in iv_diag_statistics:
-            published = self.first_stage
-            diagnostics = first_stage_f_test(
-                model=published.model,
-                instrument_positions=_instrument_positions(
-                    model=published.model, instruments=published.instruments
-                ),
-            )
-            self.first_stage = replace(
-                published,
-                diagnostics=replace(diagnostics, eff_f=published.diagnostics.eff_f),
-            )
-
-        if "effective_f" in iv_diag_statistics:
-            self.eff_F()
-
-        return self.first_stage.diagnostics
+        published = self.first_stage
+        if "f_stat" not in (iv_diag_statistics or []):
+            return published.diagnostics
+        return first_stage_f_test(
+            model=published.model,
+            instrument_positions=_instrument_positions(
+                model=published.model, instruments=published.instruments
+            ),
+        )
 
     def eff_F(self) -> float:
         """Compute the effective first-stage F statistic.
@@ -525,9 +505,7 @@ class Feiv(Feols):
         Returns
         -------
         float
-            The effective F statistic. It is also stored as
-            `fit.first_stage.diagnostics.eff_f`, where `fit.vcov()` recomputes
-            it.
+            The effective F statistic. It is not stored on the fit.
 
         Notes
         -----
@@ -535,17 +513,43 @@ class Feiv(Feols):
         sandwich components. Refit with `lean=False` when needed.
         """
         published = self.first_stage
-        require_retained(published.model, "eff_F", "within_data", "observation_weights")
-        eff_f = first_stage_effective_f(
-            model=published.model,
-            instrument_positions=_instrument_positions(
-                model=published.model, instruments=published.instruments
-            ),
+        model = published.model
+        require_retained(model, "eff_F", "within_data", "observation_weights")
+
+        instrument_positions = _instrument_positions(
+            model=model, instruments=published.instruments
         )
-        self.first_stage = replace(
-            published, diagnostics=replace(published.diagnostics, eff_f=eff_f)
+
+        if model.variance_covariance.spec.vcov_type_detail == "iid":
+            observation_weights = model.observation_weights.values
+            hetero_meat = meat_hetero(
+                sandwich=model.sandwich,
+                X=model.within_data.design,
+                frequency_weights=(
+                    observation_weights.reshape((-1, 1))
+                    if observation_weights is not None
+                    and model.options.weights_type == "fweights"
+                    else None
+                ),
+                normal_equation_weights=observation_weights,
+                vcov_type_detail="hetero",
+            )
+            bread = model.sandwich.bread
+            correction = get_ssc(
+                ssc_options=model.options.ssc,
+                counts=model._dof_counts(),
+                vcov_type="hetero",
+            )
+            vcv = bread @ (hetero_meat * correction.adj[0]) @ bread
+        else:
+            vcv = model.variance_covariance.vcov
+
+        return effective_f_statistic(
+            pi_hat=model._beta_hat[instrument_positions],
+            instruments_within=model.within_data.design[:, instrument_positions],
+            instrument_vcov=vcv[np.ix_(instrument_positions, instrument_positions)],
+            weights=model.observation_weights.values,
         )
-        return eff_f
 
 
 def _instrument_positions(*, model: Feols, instruments: tuple[str, ...]) -> list[int]:
@@ -578,7 +582,7 @@ def first_stage_f_test(
     Returns
     -------
     FirstStageDiagnostics
-        The F statistic and its p-value; `eff_f` is not computed here.
+        The F statistic and its p-value.
     """
     # Pad an identity matrix of size p_iv by p_iv with zeros to select the
     # excluded instruments out of the first stage's k coefficients.
@@ -594,58 +598,7 @@ def first_stage_f_test(
         q=None,
         distribution="chi2",
     )
-    return FirstStageDiagnostics(
-        f_stat=wald.f_statistic, p_value=wald.pvalue, eff_f=None
-    )
-
-
-def first_stage_effective_f(*, model: Feols, instrument_positions: list[int]) -> float:
-    """Compute the effective F statistic of a fitted first-stage model.
-
-    Parameters
-    ----------
-    model : Feols
-        The fitted first-stage model, with its demeaned data retained.
-    instrument_positions : list[int]
-        Positions of the instruments among `model`'s coefficients.
-
-    Returns
-    -------
-    float
-        The effective F statistic under a heteroskedasticity-robust
-        variance-covariance matrix for an `"iid"` model and under the model's
-        own otherwise.
-    """
-    if model.variance_covariance.spec.vcov_type_detail == "iid":
-        observation_weights = model.observation_weights.values
-        hetero_meat = meat_hetero(
-            sandwich=model.sandwich,
-            X=model.within_data.design,
-            frequency_weights=(
-                observation_weights.reshape((-1, 1))
-                if observation_weights is not None
-                and model.options.weights_type == "fweights"
-                else None
-            ),
-            normal_equation_weights=observation_weights,
-            vcov_type_detail="hetero",
-        )
-        bread = model.sandwich.bread
-        correction = get_ssc(
-            ssc_options=model.options.ssc,
-            counts=model._dof_counts(),
-            vcov_type="hetero",
-        )
-        vcv = bread @ (hetero_meat * correction.adj[0]) @ bread
-    else:
-        vcv = model.variance_covariance.vcov
-
-    return effective_f_statistic(
-        pi_hat=model._beta_hat[instrument_positions],
-        instruments_within=model.within_data.design[:, instrument_positions],
-        instrument_vcov=vcv[np.ix_(instrument_positions, instrument_positions)],
-        weights=model.observation_weights.values,
-    )
+    return FirstStageDiagnostics(f_stat=wald.f_statistic, p_value=wald.pvalue)
 
 
 def effective_f_statistic(

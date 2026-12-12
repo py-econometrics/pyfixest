@@ -83,7 +83,7 @@ IV fits:
 iv = pf.feols("Y ~ X2 + [X1 ~ Z1] | f1", data)
 iv.first_stage.model  # was _model_1st_stage (deprecated) or first_stage()
 iv.first_stage.diagnostics.f_stat  # was _f_stat_1st_stage
-iv.IV_Diag().eff_f  # was _eff_F (deprecated) after IV_Diag(); also iv.eff_F()
+iv.eff_F()  # was _eff_F (deprecated) after IV_Diag()
 ```
 
 `fit.first_stage` is a component now, so `fit.first_stage()` raises

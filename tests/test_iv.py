@@ -1,6 +1,5 @@
 import copy
 import re
-from dataclasses import replace
 
 import numpy as np
 import pandas as pd
@@ -147,7 +146,7 @@ def test_iv_Fstat_ivDiag(has_weight, adj_vcov, r_results):
         "y ~ 1 + c1 + c2 | d ~ z", data=data, vcov=adj_vcov, weights=weight_detail_py
     )
     F_stat_pf = fit_iv.first_stage.diagnostics.f_stat
-    F_stat_eff_pf = fit_iv.IV_Diag().eff_f
+    F_stat_eff_pf = fit_iv.eff_F()
 
     F_naive = result[0]
     F_hetero = result[1]
@@ -1202,18 +1201,18 @@ def test_iv_diag_does_not_relabel_vcov_type(weights_type, k_adj):
     reference_first_stage = copy.deepcopy(first_stage_model)
     reference_first_stage.vcov("hetero")
 
-    eff_f_iid = fit_iid.IV_Diag().eff_f
+    eff_f_iid = fit_iid.eff_F()
 
     assert vcov_type_detail_before == "iid"
     assert fit_iid.variance_covariance.spec.vcov_type_detail == "iid", (
-        "IV_Diag() relabelled the main model's covariance type"
+        "eff_F() relabelled the main model's covariance type"
     )
     np.testing.assert_allclose(
         fit_iid.se(),
         se_before,
         rtol=1e-12,
         atol=1e-12,
-        err_msg="IV_Diag() changed the main model's standard errors",
+        err_msg="eff_F() changed the main model's standard errors",
     )
     assert fit_iid.first_stage.model.variance_covariance is first_stage_vcov_before
     np.testing.assert_allclose(first_stage_model.se(), first_stage_se_before)
@@ -1252,7 +1251,7 @@ def test_iv_diag_does_not_relabel_vcov_type(weights_type, k_adj):
     )
     np.testing.assert_allclose(
         eff_f_iid,
-        fit_hetero.IV_Diag().eff_f,
+        fit_hetero.eff_F(),
         rtol=1e-10,
         atol=1e-10,
         err_msg="Effective F differs between iid and hetero specifications",
@@ -1264,15 +1263,15 @@ def test_eff_f_does_not_require_stored_data():
     # it does not need the raw data retained for an iid-vcov fit.
     data = get_data()
     fit_iid = feols("Y ~ X2 + [X1 ~ Z1 + Z2]", data=data, vcov="iid", store_data=False)
-    assert np.isfinite(fit_iid.IV_Diag().eff_f)
+    assert np.isfinite(fit_iid.eff_F())
 
 
-def test_iv_diagnostics_are_returned_and_stored():
+def test_effective_f_is_returned_and_never_stored():
     fit = feols("Y ~ X1 + [X2 ~ Z1]", data=get_data(), vcov="hetero")
-    f_test = fit.first_stage.diagnostics
+    first_stage = fit.first_stage
 
-    eff_f = fit.eff_F()
-
-    assert np.isfinite(eff_f)
-    assert fit.first_stage.diagnostics == replace(f_test, eff_f=eff_f)
-    assert fit.IV_Diag() == fit.first_stage.diagnostics
+    assert np.isfinite(fit.eff_F())
+    assert fit.IV_Diag() == first_stage.diagnostics
+    assert fit.first_stage is first_stage
+    with pytest.raises(AttributeError, match=r"use `fit\.eff_F\(\)`"):
+        _ = first_stage.diagnostics.eff_f

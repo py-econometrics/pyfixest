@@ -206,8 +206,8 @@ def test_fweights_match_literal_expansion(estimator, family, fml):
         )
     if is_iv:
         np.testing.assert_allclose(
-            fit_weighted.IV_Diag().eff_f,
-            fit_expanded.IV_Diag().eff_f,
+            fit_weighted.eff_F(),
+            fit_expanded.eff_F(),
             err_msg="effective F differs",
             **tol,
         )
