@@ -24,9 +24,6 @@ from pyfixest.errors import (
     VcovTypeNotSupportedError,
 )
 from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
-from pyfixest.estimation.formula.formulaic_compat import (
-    formula_required_variables,
-)
 from pyfixest.estimation.formula.model_matrix import (
     ModelMatrix,
     create_model_matrix,
@@ -2387,15 +2384,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         # The fast solver replaces only the bare treatment column. Formula
         # refits must rebuild interactions, transforms, and a response that
         # depends on the assignment.
-        parsed_formula = self.model.parsed_formula
-        other_terms = formulaic.formula.SimpleFormula(
-            [term for term in parsed_formula.exogenous if term != resampvar_]
-        )
-        requires_refit = resampvar_ in formula_required_variables(other_terms)
-        requires_refit |= resampvar_ in formula_required_variables(
-            parsed_formula.dependent
-        )
-        if requires_refit:
+        if self.model.parsed_formula.needs_variable_beyond_its_own_term(resampvar_):
             choose_algorithm = "slow"
 
         if choose_algorithm == "slow" or not self._closed_form_ols:
