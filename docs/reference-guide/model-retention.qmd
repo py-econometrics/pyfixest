@@ -34,6 +34,8 @@ for name, options in retention_modes.items():
         "Residuals": lambda: fit.resid(),
         "Fitted values": lambda: fit.predict(),
         "Predictions on newdata": lambda: fit.predict(newdata=data.head()),
+        "Heteroskedasticity-robust vcov() update": lambda: fit.vcov("hetero"),
+        "Clustered vcov() update": lambda: fit.vcov({"CRV1": "f2"}),
     }
     row = {"Retention": name}
     for operation, call in operations.items():
@@ -55,8 +57,11 @@ print(pd.DataFrame(rows).set_index("Retention").T.to_markdown())
 - Out-of-sample prediction with fixed effects needs `fit.fixef_estimates`, which
   cannot be recovered after `store_data=False` or `lean=True`; keep both at
   their defaults if you need fixed-effect predictions.
-- Set your final `vcov=` at estimation time when dropping data: `fit.vcov()` and
-  resampling operations require retained data.
+- Set your final `vcov=` at estimation time when dropping data: after
+  `store_data=False`, `fit.vcov()` supports only variance estimators that read
+  no column (`"iid"`, `"hetero"`, `"HC1"`–`"HC3"`, `"nid"`); clustered and HAC
+  updates, resampling operations, and every `fit.vcov()` call after
+  `lean=True` require retained data.
 - IV first-stage models follow the same retention options as their parent fit.
 
 ## When state attributes are populated
