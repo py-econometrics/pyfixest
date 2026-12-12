@@ -700,6 +700,22 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 "model. Call `vcov()` without `data`. To cluster on a variable "
                 "missing from the estimation data, refit with it included."
             )
+        update = self._compute_vcov_update(vcov, vcov_kwargs)
+        if update is not None:
+            self._publish_inference(update)
+        return self
+
+    def _compute_vcov_update(
+        self,
+        vcov: str | dict[str, str],
+        vcov_kwargs: dict[str, str | int] | None,
+    ) -> InferenceUpdate | None:
+        """Check the user's variance estimator and compute its inference.
+
+        Changes nothing on the fit, so a caller can compute the updates of
+        several fits before publishing any. Returns `None` for a fit without
+        coefficients, which has no inference to update.
+        """
         self._require_capability(
             capability="covariance_update",
             method="vcov",
@@ -711,9 +727,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             # covariance to compute; estimation skips this step as well, after
             # rejecting cluster and HAC columns that are not in the data.
             self._check_vcov_columns(spec)
-            return self
+            return None
         self._check_vcov_support(spec)
-        return self._vcov_from_spec(spec)
+        return self._compute_inference(spec)
 
     def _check_vcov_columns(self, spec: VcovSpec) -> None:
         """Reject cluster and HAC columns absent from a retained estimation sample."""
@@ -784,8 +800,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def _vcov_from_spec(self, spec: VcovSpec) -> Feols:
         """Compute the inference for `spec`, then publish all of it.
 
-        `vcov()` parses and checks the user's input first; the estimation
-        pipeline passes the spec it parsed before fitting.
+        Callers pass a spec that is already parsed and checked: the estimation
+        pipeline, and an IV fit for its first-stage model.
         """
         self._publish_inference(self._compute_inference(spec))
         return self
