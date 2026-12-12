@@ -1,4 +1,4 @@
-"""Compute the small-sample correction of a fitted model's variance estimator."""
+"""Compute a fitted model's variance-covariance matrix and its small-sample correction."""
 
 from __future__ import annotations
 
@@ -87,6 +87,30 @@ def vcov_columns(*, spec: VcovSpec, data: pd.DataFrame) -> VcovColumns:
     return VcovColumns()
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FixedEffectsWithIntercepts:
+    """Fixed effects with level-specific intercepts.
+
+    Only the intercepts enter the cluster nesting check. Varying-slope
+    coefficients always count toward the degrees of freedom.
+
+    Attributes
+    ----------
+    names : tuple[str, ...]
+        Names of the fixed effects with level intercepts.
+    n_levels : tuple[int, ...]
+        Their level counts.
+    codes : Callable
+        Returns their integer codes, one column per fixed effect, or ``None``
+        where the fit has none. Only ``ssc(k_fixef="nonnested")`` reads
+        the codes because doing so copies them.
+    """
+
+    names: tuple[str, ...]
+    n_levels: tuple[int, ...]
+    codes: Callable[[], pd.DataFrame | None]
+
+
 @dataclass(frozen=True, slots=True)
 class BreadOnly:
     """Use the bread directly for iid inference."""
@@ -125,7 +149,8 @@ class SandwichVcovInputs:
         Estimated coefficients, shape (k,).
     design : NDArray[np.float64]
         Demeaned design, shape (n_rows, k), not multiplied by any weights. HC2 and
-        HC3 take their leverage from it.
+        HC3 take their leverage from it, and closed-form CRV3 its
+        leave-one-cluster-out estimates.
     iid : BreadOnly or ResidualVariance
         OLS, IV and Gaussian GLMs estimate a residual variance. Other
         GLMs use the bread directly.
@@ -136,6 +161,8 @@ class SandwichVcovInputs:
         observation weights for OLS, the final IWLS weights for GLMs.
     crv3 : ClosedFormCRV3 or RefitCRV3 or None
         Leave-one-cluster-out method, or ``None`` for unsupported fits.
+    fixef_with_intercepts : FixedEffectsWithIntercepts or None
+        Fixed effects with level-specific intercepts, if any.
     """
 
     sandwich: SandwichComponents
@@ -145,6 +172,7 @@ class SandwichVcovInputs:
     observation_weights: ObservationWeights
     normal_equation_weights: NDArray[np.float64] | None
     crv3: ClosedFormCRV3 | RefitCRV3 | None
+    fixef_with_intercepts: FixedEffectsWithIntercepts | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -188,7 +216,7 @@ VcovInputs = SandwichVcovInputs | QuantileVcovInputs
 def compute_variance_covariance(
     *,
     spec: VcovSpec,
-    inputs: QuantileVcovInputs,
+    inputs: VcovInputs,
     counts: DegreesOfFreedomCounts,
     columns: VcovColumns,
     ssc_options: Ssc,
@@ -202,11 +230,12 @@ def compute_variance_covariance(
     ----------
     spec : VcovSpec
         The variance estimator.
-    inputs : QuantileVcovInputs
-        The fit's values the estimator reads.
+    inputs : SandwichVcovInputs or QuantileVcovInputs
+        The fit's values the estimator reads; their type selects the
+        estimator family.
     counts : DegreesOfFreedomCounts
         The model's observation, coefficient, and fixed-effect counts. The
-        cluster counts are set here.
+        cluster and time-period counts are set here.
     columns : VcovColumns
         The estimation-sample columns `spec` names, from `vcov_columns`.
     ssc_options : Ssc
@@ -219,13 +248,13 @@ def compute_variance_covariance(
                 "Clustered inference needs the cluster columns. "
                 "Please report this pyfixest bug."
             )
-        # quantile regression has no fixed effects
         cluster = prepare_cluster_state(
             cluster_df=columns.clusters,
             ssc=ssc_options,
-            fixef=(),
-            fe=None,
-            n_levels_by_fe=(),
+            # quantile regression has no fixed effects
+            fixef=None
+            if isinstance(inputs, QuantileVcovInputs)
+            else inputs.fixef_with_intercepts,
         )
         G = tuple(int(g) for g in cluster.G)
         correction = get_ssc(
@@ -249,9 +278,35 @@ def compute_variance_covariance(
             for clustid, cluster_col in cluster.dimensions()
         ]
     else:
-        term = quantile_term(inputs=inputs, vcov_type=spec.vcov_type)
+        time_periods: tuple[int, ...] = ()
+        if isinstance(inputs, QuantileVcovInputs):
+            term = quantile_term(inputs=inputs, vcov_type=spec.vcov_type)
+        elif spec.vcov_type == "iid":
+            term = iid_term(inputs=inputs, N=counts.N)
+        elif spec.vcov_type == "hetero":
+            term = hetero_term(
+                inputs=inputs,
+                vcov_type_detail=cast(HeteroVcovTypeOptions, spec.vcov_type_detail),
+            )
+        elif spec.vcov_type == "HAC":
+            if columns.time is None:
+                raise ValueError(
+                    "HAC inference needs the time column. "
+                    "Please report this pyfixest bug."
+                )
+            term = hac_term(
+                inputs=inputs, spec=spec, time=columns.time, panel=columns.panel
+            )
+            time_periods = (np.unique(np.asarray(columns.time)).shape[0],)
+        else:
+            raise ValueError(
+                f"The variance estimator family {spec.vcov_type!r} has no "
+                "sandwich estimator. Please report this pyfixest bug."
+            )
         correction = get_ssc(
-            ssc_options=ssc_options, counts=counts, vcov_type=spec.vcov_type
+            ssc_options=ssc_options,
+            counts=replace(counts, G=time_periods),
+            vcov_type=spec.vcov_type,
         )
         adj_factors = correction.adj
         terms = [term]
@@ -516,9 +571,7 @@ def prepare_cluster_state(
     *,
     cluster_df: pd.DataFrame,
     ssc: Ssc,
-    fixef: tuple[str, ...],
-    fe: pd.DataFrame | np.ndarray | None,
-    n_levels_by_fe: tuple[int, ...],
+    fixef: FixedEffectsWithIntercepts | None,
 ) -> ClusterPrep:
     """Build the integer cluster codes, the cluster counts, and the nested fixed-effect counts.
 
@@ -536,24 +589,23 @@ def prepare_cluster_state(
 
     k_fe_nested = 0
     n_fe_fully_nested = 0
-    if fixef and ssc.k_fixef == "nonnested":
-        if fe is None:
+    if fixef is not None and ssc.k_fixef == "nonnested":
+        codes = fixef.codes()
+        if codes is None:
             raise ValueError(
                 "ssc(k_fixef='nonnested') needs the fixed-effect values for "
-                f"{list(fixef)!r} to find which fixed effects are nested in the "
+                f"{list(fixef.names)!r} to find which fixed effects are nested in the "
                 "clusters, but this fit did not keep them. "
                 "Use ssc(k_fixef='full') or refit the model."
             )
         k_fe_nested_flag, n_fe_fully_nested = count_fixef_fully_nested_all(
-            all_fixef_array=np.array(fixef, dtype=str),
+            all_fixef_array=np.array(fixef.names, dtype=str),
             cluster_colnames=np.array(cluster_df.columns, dtype=str),
             cluster_data=cluster_arr_int.astype(np.uintp),
-            fe_data=fe.to_numpy().astype(np.uintp)
-            if isinstance(fe, pd.DataFrame)
-            else fe.astype(np.uintp),
+            fe_data=codes.to_numpy().astype(np.uintp),
         )
         if n_fe_fully_nested > 0:
-            k_fe_nested = int(np.sum(np.asarray(n_levels_by_fe)[k_fe_nested_flag]))
+            k_fe_nested = int(np.sum(np.asarray(fixef.n_levels)[k_fe_nested_flag]))
 
     return ClusterPrep(
         cluster_df=cluster_df,
