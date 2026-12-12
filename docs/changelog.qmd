@@ -35,6 +35,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `fit.wald` of a `did2s()` fit, and of `event_study(estimator="did2s")`, is
+  now the joint Wald test under the fit's two-stage GMM variance-covariance
+  matrix, with the number of clusters minus one as denominator degrees of
+  freedom. Before, it held the test from the second stage's iid inference
+  ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
 - `vcov()` on a multiple estimation (`FixestMulti`) now updates every fitted
   model or none. Before, when a later model rejected the variance estimator or
   failed to compute it, the earlier models had already been updated
