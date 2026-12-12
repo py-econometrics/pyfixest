@@ -51,8 +51,6 @@ class DID2S(DID):
             cluster=cluster,
         )
 
-        self._estimator = "did2s"
-
         if self._xfml is not None:
             self._fml1 = f" ~ {xfml} | {idname} + {tname}"
             self._fml2 = f" ~ is_treated + {xfml}"
