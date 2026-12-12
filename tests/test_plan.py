@@ -1,37 +1,28 @@
-"""Unit tests for the estimation planner (`pyfixest.estimation.plan_`)."""
+"""Tests for estimation planning.
+
+Covers the model registry, `fit_one`, and the order and model classes of
+fitted models returned by estimation functions.
+"""
 
 from __future__ import annotations
+
+import re
+from functools import partial
 
 import numpy as np
 import pytest
 
 import pyfixest as pf
 from pyfixest.demeaners import MapDemeaner
-from pyfixest.estimation.config import EstimationConfig, QuantileProcess
 from pyfixest.estimation.formula.parse import Formula
-from pyfixest.estimation.internals.literals import EstimationMethod
 from pyfixest.estimation.internals.model_state import (
     EstimationOptions,
     GlmEstimationOptions,
     QuantregEstimationOptions,
-    SampleSplit,
     VcovSpec,
 )
-from pyfixest.estimation.models.fegaussian_ import Fegaussian
 from pyfixest.estimation.models.feiv_ import Feiv
-from pyfixest.estimation.models.felogit_ import Felogit
-from pyfixest.estimation.models.feols_ import Feols
-from pyfixest.estimation.models.fepois_ import Fepois
-from pyfixest.estimation.plan_ import (
-    MODEL_REGISTRY,
-    ModelSpec,
-    _resolve_model_class,
-    build_all_splits,
-    expand_specs,
-    fit_one,
-    plan_formulas,
-)
-from pyfixest.estimation.quantreg.quantreg_ import Quantreg
+from pyfixest.estimation.plan_ import MODEL_REGISTRY, ModelSpec, fit_one
 from pyfixest.estimation.quantreg.QuantregMulti import QuantregMulti
 from pyfixest.utils.utils import Ssc
 
@@ -52,25 +43,8 @@ _SHARED_OPTIONS = dict(
 )
 
 
-def _config(method: EstimationMethod, fml: str, data, **overrides) -> EstimationConfig:
-    """Minimal config builder for planner tests, with feols options."""
-    base = dict(
-        method=method,
-        data=data,
-        formulas=tuple(Formula.parse(fml)),
-        options=EstimationOptions(**_SHARED_OPTIONS),
-        vcov=VcovSpec.from_user_input("iid"),
-    )
-    base.update(overrides)
-    return EstimationConfig(**base)
-
-
-def _is_iv(formula_dict) -> bool:
-    return any(f.is_instrumental_variable for fs in formula_dict.values() for f in fs)
-
-
 # ---------------------------------------------------------------------------
-# Model registry / dispatch
+# Model registry
 # ---------------------------------------------------------------------------
 
 
@@ -86,196 +60,86 @@ def test_registry_covers_every_supported_method():
     assert set(MODEL_REGISTRY.keys()) == expected
 
 
-@pytest.mark.parametrize(
-    "method,is_iv,fits_quantile_process,expected_cls",
-    [
-        ("feols", False, False, Feols),
-        ("feols", True, False, Feiv),
-        ("fepois", False, False, Fepois),
-        ("feglm-logit", False, False, Felogit),
-        ("feglm-gaussian", False, False, Fegaussian),
-        ("quantreg", False, False, Quantreg),
-        ("quantreg", False, True, QuantregMulti),
-    ],
-)
-def test_resolve_model_class(method, is_iv, fits_quantile_process, expected_cls):
-    resolved = _resolve_model_class(
-        method, is_iv=is_iv, fits_quantile_process=fits_quantile_process
-    )
-    assert resolved is expected_cls
-
-
-def test_iv_only_promotes_feols():
-    """is_iv=True for any non-feols method falls back to the registry entry."""
-    resolved = _resolve_model_class("fepois", is_iv=True, fits_quantile_process=False)
-    assert resolved is Fepois
-
-
-def test_quantile_process_needs_a_method_that_fits_one():
-    """A method without a quantile-process model class rejects a process."""
-    with pytest.raises(TypeError, match="cannot fit a quantile process"):
-        _resolve_model_class("feols", is_iv=False, fits_quantile_process=True)
-
-
 # ---------------------------------------------------------------------------
-# Split enumeration
-# ---------------------------------------------------------------------------
-
-
-def test_build_all_splits_full_only():
-    data = pf.get_data()
-    splits = build_all_splits(run_full=True, run_split=False, splitvar=None, data=data)
-    assert splits == [None]
-
-
-def test_build_all_splits_split_only():
-    data = pf.get_data()
-    splits = build_all_splits(run_full=False, run_split=True, splitvar="f1", data=data)
-    expected = sorted(data["f1"].dropna().unique().tolist())
-    assert splits == [SampleSplit(var="f1", value=value) for value in expected]
-
-
-def test_build_all_splits_full_plus_split_puts_full_first():
-    data = pf.get_data()
-    splits = build_all_splits(run_full=True, run_split=True, splitvar="f1", data=data)
-    assert splits[0] == SampleSplit(var="f1", value=None)
-    assert [split.value for split in splits[1:]] == sorted(
-        data["f1"].dropna().unique().tolist()
-    )
-
-
-# ---------------------------------------------------------------------------
-# Formula grouping
+# Fit order and model dispatch
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    "fml, expected_groups",
+    "sample_option, samples",
     [
-        ("Y ~ X1", {None: ["Y"]}),
-        ("Y ~ X1 | f1", {"f1": ["Y"]}),
-        ("Y ~ X1 | sw(f1, f2)", {"f1": ["Y"], "f2": ["Y"]}),
-        (
-            "Y ~ X1 | csw0(f1, f2)",
-            {None: ["Y"], "f1": ["Y"], "f1 + f2": ["Y"]},
-        ),
-        ("Y + Y2 ~ X1 | sw(f1, f2)", {"f1": ["Y", "Y2"], "f2": ["Y", "Y2"]}),
+        ("fsplit", ["all", "'a'", "'b'", "'c'"]),
+        ("split", ["'a'", "'b'", "'c'"]),
     ],
 )
-def test_plan_formulas_groups_by_fixed_effects(fml, expected_groups):
-    """The planner preserves FE group order and parsed formula order within groups."""
-    config = _config("feols", fml, pf.get_data())
-    formula_dict = plan_formulas(config=config).formula_dict
+def test_multiple_estimation_fits_by_sample_then_fixed_effects(sample_option, samples):
+    """Order fitted models by sample split, then by fixed effects.
 
-    assert list(formula_dict) == list(expected_groups)
-    assert {
-        key: [str(formula.dependent) for formula in formulas]
-        for key, formulas in formula_dict.items()
-    } == expected_groups
-    for key, formulas in formula_dict.items():
-        for formula in formulas:
-            assert formula.fixed_effects_key == key
-
-
-# ---------------------------------------------------------------------------
-# expand_specs: spec count & ordering
-# ---------------------------------------------------------------------------
-
-
-def test_single_formula_emits_one_spec():
-    data = pf.get_data()
-    cfg = _config("feols", "Y ~ X1 + X2 | f1", data)
-    fd = plan_formulas(cfg).formula_dict
-    specs = expand_specs(
-        config=cfg,
-        formula_dict=fd,
-        data=data,
-        splits=[None],
-        is_iv=False,
-    )
-    assert len(specs) == 1
-    assert specs[0].method == "feols"
-    assert specs[0].model_cls is Feols
-    assert specs[0].cache_key == (None, "f1")
-
-
-def test_csw_emits_one_spec_per_fixef_step():
-    data = pf.get_data()
-    cfg = _config("feols", "Y ~ X1 | csw(f1, f2)", data)
-    fd = plan_formulas(cfg).formula_dict
-    specs = expand_specs(
-        config=cfg,
-        formula_dict=fd,
-        data=data,
-        splits=[None],
-        is_iv=False,
-    )
-    # csw(f1, f2) → two fixef keys: "f1" then "f1+f2"
-    assert len(specs) == 2
-    assert specs[0].fixef_key != specs[1].fixef_key
-
-
-def test_cache_keys_are_contiguous_blocks():
-    """Cache blocks form contiguous runs in the spec list.
-
-    This is the invariant the runner relies on to drop the demean /
-    preconditioner cache without re-allocating per spec.
+    Within each fixed-effect block, models keep their formula order. For
+    `fsplit`, the full sample comes first, followed by sorted split values.
     """
-    data = pf.get_data()
-    cfg = _config("feols", "Y + Y2 ~ X1 | csw(f1, f2)", data)
-    fd = plan_formulas(cfg).formula_dict
-    specs = expand_specs(
-        config=cfg,
-        formula_dict=fd,
-        data=data,
-        splits=[None],
-        is_iv=False,
+    data = pf.get_data(N=200, seed=17).dropna()
+    data["group"] = np.resize(["b", "c", "a"], len(data))
+    multi = pf.feols(
+        "sw(Y, Y2) ~ X1 | csw0(f1, f2)", data=data, **{sample_option: "group"}
     )
-    seen: list = []
-    for spec in specs:
-        if not seen or spec.cache_key != seen[-1]:
-            seen.append(spec.cache_key)
-    # Each cache_key should appear in `seen` exactly once if blocks
-    # are contiguous — i.e. once the runner has left a block it
-    # never comes back.
-    assert len(seen) == len(set(seen))
-
-
-def test_split_expansion_walks_full_then_each_split_value():
-    data = pf.get_data()
-    cfg = _config(
-        "feols",
+    models = [
+        "Y ~ 1 + X1",
+        "Y2 ~ 1 + X1",
         "Y ~ X1 | f1",
-        data,
-        fsplit="f2",
-    )
-    fd = plan_formulas(cfg).formula_dict
-    splits = build_all_splits(run_full=True, run_split=True, splitvar="f2", data=data)
-    specs = expand_specs(
-        config=cfg,
-        formula_dict=fd,
-        data=data,
-        splits=splits,
-        is_iv=False,
-    )
-    assert len(specs) == len(splits)
-    assert [s.sample_split for s in specs] == splits
+        "Y2 ~ X1 | f1",
+        "Y ~ X1 | f1 + f2",
+        "Y2 ~ X1 | f1 + f2",
+    ]
+    assert list(multi.all_fitted_models) == [
+        f"{model} (Sample: group = {sample})" for sample in samples for model in models
+    ]
 
 
-def test_iv_formula_resolves_each_spec_to_feiv():
+def test_feols_fits_iv_formulas_with_feiv():
     data = pf.get_data()
-    cfg = _config("feols", "Y ~ X2 | f1 | X1 ~ Z1", data)
-    fd = plan_formulas(cfg).formula_dict
-    is_iv = _is_iv(fd)
-    assert is_iv
-    specs = expand_specs(
-        config=cfg,
-        formula_dict=fd,
-        data=data,
-        splits=[None],
-        is_iv=is_iv,
-    )
-    assert all(s.model_cls is Feiv for s in specs)
+    assert type(pf.feols("Y ~ X2 | f1 | X1 ~ Z1", data=data)) is Feiv
+    multi = pf.feols("sw(Y, Y2) ~ X2 | csw0(f1) | X1 ~ Z1", data=data)
+    assert [type(fit) for fit in multi.to_list()] == [Feiv] * 4
+
+
+_GLM_IV_REJECTION = (
+    "feglm(family={family!r}) does not support an instrument block. "
+    "Use feols() if the intended model is linear IV. "
+    "See https://pyfixest.org/tutorials/instrumental-variables.html"
+)
+_QUANTREG_IV_REJECTION = (
+    "quantreg() does not support an instrument block. Use feols() if the "
+    "intended model is linear IV. "
+    "See https://pyfixest.org/tutorials/quantile-regression.html"
+)
+
+
+@pytest.mark.parametrize(
+    "estimate, message",
+    [
+        pytest.param(
+            partial(pf.feglm, family=family),
+            _GLM_IV_REJECTION.format(family=family),
+            id=family,
+        )
+        for family in ["logit", "probit", "gaussian", "poisson"]
+    ]
+    + [
+        pytest.param(
+            pf.fepois, _GLM_IV_REJECTION.format(family="poisson"), id="fepois"
+        ),
+        pytest.param(pf.quantreg, _QUANTREG_IV_REJECTION, id="quantreg"),
+        pytest.param(
+            partial(pf.quantreg, quantile=[0.25, 0.75]),
+            _QUANTREG_IV_REJECTION,
+            id="quantile_process",
+        ),
+    ],
+)
+def test_estimators_without_iv_reject_iv_formulas(estimate, message):
+    with pytest.raises(NotImplementedError, match=f"^{re.escape(message)}$"):
+        estimate("Y ~ 1 | X1 ~ Z1", data=pf.get_data())
 
 
 # ---------------------------------------------------------------------------
@@ -393,50 +257,15 @@ def test_fepois_and_feglm_poisson_honor_accelerate():
     assert fit_feglm.options.accelerate is False
 
 
-def test_options_object_is_shared_across_multiple_estimation():
-    """`expand_specs` builds one options object and shares it across every spec.
-
-    Guards the options-at-boundary refactor's core invariant: a
-    multi-estimation call (here, multiple LHS combined with `csw()`) must
-    not rebuild or mutate the options per spec, since that could let option
-    values silently drift between the estimations it fans out.
-    """
-    data = pf.get_data()
-    cfg = _config("feols", "Y + Y2 ~ csw(X1, X2) | f1", data)
-    fd = plan_formulas(cfg).formula_dict
-    specs = expand_specs(
-        config=cfg,
-        formula_dict=fd,
-        data=data,
-        splits=[None],
-        is_iv=False,
+def test_multiple_estimation_models_share_the_estimation_options():
+    """Fitted models in a multiple estimation share one `EstimationOptions`."""
+    multi = pf.feols(
+        "sw(Y, Y2) ~ csw(X1, X2) | f1", data=pf.get_data(), collin_tol=1e-8
     )
-    assert len(specs) > 1
-    assert all(spec.options is cfg.options for spec in specs)
-
-
-def test_quantile_process_is_handed_to_every_spec():
-    """`QuantregMulti` gets the fan-out on top of the shared options."""
-    data = pf.get_data()
-    process = QuantileProcess(quantiles=[0.25, 0.75], multi_method="cfm1")
-    options = QuantregEstimationOptions(
-        **_SHARED_OPTIONS,
-        quantile=0.25,
-        method="fn",
-        quantile_tol=1e-6,
-        quantile_maxiter=None,
-        seed=None,
-    )
-    cfg = _config("quantreg", "Y ~ X1", data, options=options, quantile_process=process)
-    specs = expand_specs(
-        config=cfg,
-        formula_dict=plan_formulas(cfg).formula_dict,
-        data=data,
-        splits=[None],
-        is_iv=False,
-    )
-    assert [spec.quantile_process for spec in specs] == [process]
-    assert specs[0].model_cls is QuantregMulti
+    options = [fit.options for fit in multi.to_list()]
+    assert len(options) == 4
+    assert all(option is options[0] for option in options)
+    assert options[0].collin_tol == 1e-8
 
 
 def test_quantile_process_children_get_distinct_quantiles_shared_options():
@@ -452,20 +281,6 @@ def test_quantile_process_children_get_distinct_quantiles_shared_options():
     for child in children:
         assert child.options.seed == 7
         assert child.options.method == "pfn"
-
-
-def test_options_must_match_the_model_class():
-    """A config whose options do not fit the method's model class is rejected."""
-    data = pf.get_data()
-    cfg = _config("fepois", "Y ~ X1", data)
-    with pytest.raises(TypeError, match="GlmEstimationOptions"):
-        expand_specs(
-            config=cfg,
-            formula_dict=plan_formulas(cfg).formula_dict,
-            data=data,
-            splits=[None],
-            is_iv=False,
-        )
 
 
 # ---------------------------------------------------------------------------
