@@ -132,6 +132,10 @@ and warning messages clearer across the library and fixed several bugs from
 
 ### Bug Fixes
 
+- `i(x, bin=...)` bins a pandas `Categorical` column. Before, it raised
+  `TypeError: Cannot setitem on a Categorical with a new category` under pandas 3
+  and a `FutureWarning` under pandas 2. As in `fixest`, a bin takes the place of
+  the first value listed for it ([#1910](https://github.com/py-econometrics/pyfixest/issues/1910)).
 - Missing `time_id` values in time-series Newey–West inference no longer abort
   the Python process; they now raise a `ValueError` naming the column and the
   number of affected rows, while HAC errors name the `time_id` and `panel_id`
