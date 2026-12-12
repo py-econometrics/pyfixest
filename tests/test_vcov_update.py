@@ -186,8 +186,8 @@ def _assert_same_inference(updated: Any, fitted: Any) -> None:
             getattr(fitted.coeftable, column),
             err_msg=column,
         )
-    # only OLS fits run the joint Wald test at fit time
-    assert getattr(updated, "wald", None) == getattr(fitted, "wald", None)
+    # every fit stores the joint Wald test that `wald_test()` returns by default
+    assert updated.wald == fitted.wald == fitted.wald_test()
     if hasattr(fitted, "first_stage"):
         assert updated.first_stage.diagnostics == fitted.first_stage.diagnostics
         _assert_same_inference(updated.first_stage.model, fitted.first_stage.model)

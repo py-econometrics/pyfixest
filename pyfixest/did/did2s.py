@@ -305,7 +305,6 @@ def _did2s_estimate(
             ),
             counts=fit2._dof_counts(),
             inference_dist=fit2.model.inference_dist,
-            joint_wald=True,
         )
     )
     return fit2
