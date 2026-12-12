@@ -57,6 +57,13 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   correction. Their standard errors were slightly too large before
   ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
 
+### Deprecations
+
+- `fit.get_inference()` is deprecated and will be removed in a future release.
+  It now returns the coefficient table and no longer changes `fit.coeftable`,
+  which `fit.vcov()` keeps up to date. Use `fit.tidy(alpha=...)` or
+  `fit.confint(alpha=...)` for other significance levels.
+
 ## PyFixest 0.70.1
 
 This release focuses on improving the documentation for both human and agentic
