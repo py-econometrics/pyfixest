@@ -465,6 +465,24 @@ def test_iv_identification_errors(
 
 
 @pytest.mark.parametrize("weights", [None, "weights"])
+def test_iv_without_regressors_rejects_an_instrument_that_only_fits_the_mean(
+    weights,
+):
+    """Like fixest, compare the first stage with the endogenous regressor's mean."""
+    data = get_data().dropna().copy()
+    data["Zc"] = 2.0
+
+    with pytest.raises(
+        IVIdentificationError,
+        match="no explanatory power for the endogenous regressor 'X1'",
+    ):
+        feols("Y ~ 0 + [X1 ~ Zc]", data=data, weights=weights)
+
+    fit = feols("Y ~ 0 + [X1 ~ Zc + Z1]", data=data, weights=weights)
+    assert np.isfinite(fit.coef()["X1"])
+
+
+@pytest.mark.parametrize("weights", [None, "weights"])
 @pytest.mark.parametrize(
     "control_scale, covariates, fixed_effects, expected_names",
     [
@@ -501,19 +519,6 @@ def test_iv_identification_valid_designs(
 
     assert set(fit.coef().index) == expected_names
     assert np.isfinite(fit.coef()).all()
-    assert np.isfinite(fit.se()).all()
-
-
-def test_iv_constant_instrument_without_intercept(iv_identification_data):
-    """A constant instrument is accepted when the IV formula has no intercept."""
-    data = iv_identification_data.assign(K=1.0)
-    fit = pf.feols("Y ~ 0 + [D ~ K]", data=data)
-
-    assert list(fit.coef().index) == ["D"]
-    # The just-identified IV estimator sum(K * Y) / sum(K * D) with K = 1.
-    np.testing.assert_allclose(
-        fit.coef()["D"], data.Y.sum() / data.D.sum(), rtol=1e-10, atol=0
-    )
     assert np.isfinite(fit.se()).all()
 
 

@@ -211,8 +211,16 @@ class Feiv(Feols):
 
         residuals = endogenous - fitted_endogenous
 
-        if exogenous.shape[1] == 0:
+        if exogenous.shape[1] == 0 and self.model_matrix.fixed_effects is not None:
             residuals_without_instruments = endogenous
+        elif exogenous.shape[1] == 0:
+            # Without regressors or fixed effects, compare against the
+            # endogenous regressor's (weighted) mean, as fixest does.
+            residuals_without_instruments = endogenous - np.average(
+                endogenous,
+                axis=0,
+                weights=None if sqrt_weights is None else sqrt_weights.ravel() ** 2,
+            )
         else:
             fitted_without_instruments = project_onto_design(
                 response=endogenous,
