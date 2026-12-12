@@ -59,8 +59,8 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Deprecations
 
-- `fit.get_inference()` is deprecated and will be removed in a future release.
-  It now returns the coefficient table and no longer changes `fit.coeftable`,
+- `fit.get_inference()` is deprecated and will be removed in pyfixest 1.0. It
+  now returns the coefficient table and no longer changes `fit.coeftable`,
   which `fit.vcov()` keeps up to date. Use `fit.tidy(alpha=...)` or
   `fit.confint(alpha=...)` for other significance levels.
 

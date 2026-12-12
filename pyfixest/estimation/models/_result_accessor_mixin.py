@@ -279,7 +279,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
         """
         Return the coefficient table under the current variance estimator.
 
-        Deprecated; will be removed in a future release. `fit.coeftable` already holds
+        Deprecated; will be removed in pyfixest 1.0. `fit.coeftable` already holds
         the table at the significance level 0.05 and `fit.vcov()` keeps it up
         to date; use `fit.tidy(alpha=...)` or `fit.confint(alpha=...)` for
         other significance levels.
@@ -303,7 +303,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
         - fixest_CI_factor: https://github.com/lrberge/fixest/blob/5523d48ef4a430fa2e82815ca589fc8a47168fe7/R/miscfuns.R#L5614
         """
         warnings.warn(
-            "`fit.get_inference()` is deprecated and will be removed in a future release. "
+            "`fit.get_inference()` is deprecated and will be removed in pyfixest 1.0. "
             "It returns the coefficient table and no longer changes `fit.coeftable`, "
             "which `fit.vcov()` keeps up to date. Use `fit.tidy(alpha=...)` or "
             "`fit.confint(alpha=...)` for other significance levels.",
