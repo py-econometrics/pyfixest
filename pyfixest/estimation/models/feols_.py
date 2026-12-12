@@ -11,7 +11,6 @@ from typing import ClassVar, Literal, cast, overload
 import formulaic
 import numpy as np
 import pandas as pd
-from formulaic.errors import FactorEvaluationError
 from numpy.typing import NDArray
 from scipy.sparse import csc_matrix, diags
 from scipy.stats import t
@@ -37,6 +36,7 @@ from pyfixest.estimation.formula.model_matrix import (
 from pyfixest.estimation.formula.model_spec import (
     replay_design_matrix_with_unseen_levels,
     replay_fixed_effect_codes,
+    replay_offset,
 )
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
@@ -2157,18 +2157,15 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             X = np.full((n_observations, X_coef.shape[1]), np.nan)
             X[valid_idx] = X_coef
             if self.options.offset is not None:
-                try:
-                    offset_mm = model_spec[_ModelMatrixKey.offset].get_model_matrix(
-                        newdata,
-                        context=FORMULAIC_TRANSFORMS | {**context},
-                        na_action="drop",
-                        output="pandas",
-                    )
-                except FactorEvaluationError as exc:
-                    raise exc.__class__(
-                        f"{exc} predict() could not evaluate offset={self.options.offset!r}. "
+                offset_mm = replay_offset(
+                    model_spec,
+                    newdata,
+                    context=context,
+                    hint=(
+                        f"predict() could not evaluate offset={self.options.offset!r}. "
                         "Include the columns needed to calculate this offset in newdata."
-                    ) from (exc.__cause__ or exc)
+                    ),
+                )
                 if not offset_mm.index.equals(newdata.index):
                     raise ValueError(
                         f"Offset expression '{self.options.offset}' evaluates to missing "

@@ -67,6 +67,30 @@ def replay_fixed_effect_codes(
     )
 
 
+def replay_offset(
+    model_spec: _ModelSpecMapping,
+    data: pd.DataFrame,
+    *,
+    context: Mapping[str, Any],
+    hint: str | None = None,
+) -> pd.DataFrame:
+    """Evaluate the fitted offset on `data`.
+
+    Returns
+    -------
+    pd.DataFrame
+        The offset in one column, without the rows where it is missing.
+    """
+    return _replay(
+        model_spec[_ModelMatrixKey.offset],
+        data,
+        context=context,
+        hint=hint,
+        na_action="drop",
+        output="pandas",
+    )
+
+
 def _evaluation_context(context: Mapping[str, Any]) -> dict[str, Any]:
     return FORMULAIC_TRANSFORMS | {**context}
 
