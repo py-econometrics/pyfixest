@@ -70,7 +70,7 @@ def refit(
     # lazy loading to avoid circular import
     from pyfixest.estimation.models.feols_ import Feols
     from pyfixest.estimation.plan_ import estimation_method_of
-    from pyfixest.estimation.runner import plan_formulas, run_estimation
+    from pyfixest.estimation.runner import run_estimation
 
     require_retained(fit, "refit", "_data")
     # `run_estimation` resets the index, so compare it before fitting
@@ -101,8 +101,7 @@ def refit(
         vcov=vcov,
     )
     # the caller reads the refit in full or throws it away
-    plan = plan_formulas(config)
-    result = run_estimation(config, plan, apply_retention=False)
+    result = run_estimation(config, apply_retention=False)
     if not isinstance(result, Feols):
         raise TypeError(f"A refit must return a single model, not {result!r}.")
     if same_sample and result.sample_info.n_obs != fit.sample_info.n_obs:

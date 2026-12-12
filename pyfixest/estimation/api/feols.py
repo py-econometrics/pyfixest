@@ -24,7 +24,7 @@ from pyfixest.estimation.internals.literals import (
 )
 from pyfixest.estimation.internals.model_state import EstimationOptions
 from pyfixest.estimation.models.feols_ import Feols
-from pyfixest.estimation.runner import plan_formulas, run_estimation
+from pyfixest.estimation.runner import run_estimation
 from pyfixest.utils.dev_utils import DataFrameType
 from pyfixest.utils.utils import Ssc, capture_context
 
@@ -280,5 +280,4 @@ def feols(
         fsplit=fsplit,
     )
 
-    plan = plan_formulas(config)
-    return run_estimation(config, plan, apply_retention=True)
+    return run_estimation(config)

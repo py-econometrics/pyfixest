@@ -22,7 +22,7 @@ from pyfixest.estimation.internals.literals import (
     WeightsTypeOptions,
 )
 from pyfixest.estimation.internals.model_state import QuantregEstimationOptions
-from pyfixest.estimation.runner import plan_formulas, run_estimation
+from pyfixest.estimation.runner import run_estimation
 from pyfixest.utils.dev_utils import DataFrameType
 from pyfixest.utils.utils import Ssc, capture_context
 
@@ -306,5 +306,4 @@ def quantreg(
         else None,
     )
 
-    plan = plan_formulas(config)
-    return run_estimation(config, plan, apply_retention=True)
+    return run_estimation(config)

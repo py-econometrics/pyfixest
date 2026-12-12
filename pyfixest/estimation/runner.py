@@ -195,32 +195,33 @@ def expand_specs(
 
 def run_estimation(
     config: EstimationConfig,
-    parsed: ParsedFormula,
     *,
-    apply_retention: bool,
+    apply_retention: bool = True,
 ) -> Feols | Fepois | Feiv | FixestMulti:
-    """Fit every spec the user's call expands into; unwrap when a single model was asked for.
+    """Fit every model in `config` and unwrap a single fitted model.
 
-    Prepares the runtime inputs (data, split plan), builds a
-    `FixestMulti` results container, fits models based on the planner's
-    specs block-by-block (sharing the demean / preconditioner cache within
-    each `cache_key` block), and returns either the multi-object or the
-    single fitted model.
+    Groups the model formulas, picks the model class, prepares the data and
+    sample splits, fits each spec (sharing the demeaning and preconditioner
+    caches within each `cache_key` block), and returns either a `FixestMulti`
+    container or the single fitted model. An IV formula for an estimator
+    without an IV model class raises `NotImplementedError` before the data is
+    converted.
 
-    With `apply_retention`, each model drops the state its `store_data` and
-    `lean` options omit as soon as it is fitted, so a multiple estimation
-    never holds every model's full state at once. The estimation functions
-    set it; refits leave it off and get complete models.
+    With `apply_retention`, each fitted model drops the state its `store_data`
+    and `lean` options omit as soon as it is fitted, so a multiple estimation
+    never holds every fitted model's full state at once. Estimation functions
+    keep the default; refits turn it off and get complete fitted models.
     """
+    plan = plan_formulas(config)
     model_cls = _resolve_model_class(
         method=config.method,
-        is_iv=parsed.is_iv,
+        is_iv=plan.is_iv,
         fits_quantile_process=config.quantile_process is not None,
     )
     data = _prepare_data(config)
     run_full, run_split, splitvar = _split_plan(config)
 
-    fixest = FixestMulti(formula_dict=parsed.formula_dict)
+    fixest = FixestMulti(formula_dict=plan.formula_dict)
 
     all_splits = build_all_splits(
         run_full=run_full,
@@ -232,7 +233,7 @@ def run_estimation(
     specs = expand_specs(
         config=config,
         model_cls=model_cls,
-        formula_dict=parsed.formula_dict,
+        formula_dict=plan.formula_dict,
         data=data,
         splits=all_splits,
     )
@@ -286,6 +287,6 @@ def run_estimation(
             stacklevel=_find_stack_level(),
         )
 
-    if parsed.is_multiple_estimation:
+    if plan.is_multiple_estimation:
         return fixest
     return fixest.fetch_model(0, print_fml=False)
