@@ -9,10 +9,12 @@ frames and NumPy arrays. `context` is the context the fit stores.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, cast
 
+import formulaic
 import numpy as np
 import pandas as pd
+from formulaic.errors import FactorEvaluationError
 from numpy.typing import NDArray
 
 from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
@@ -41,5 +43,49 @@ def replay_design_matrix_with_unseen_levels(
     return unwrap_model_matrix(design_matrix), unseen
 
 
+def replay_fixed_effect_codes(
+    model_spec: _ModelSpecMapping,
+    data: pd.DataFrame,
+    *,
+    context: Mapping[str, Any],
+    hint: str | None = None,
+) -> pd.DataFrame:
+    """Encode the fixed effects of `data` with the codes of the fit.
+
+    Returns
+    -------
+    pd.DataFrame
+        One column of codes per fixed effect and one row per row of `data`.
+        A missing value and a level that the fit did not see are `NaN`.
+    """
+    return _replay(
+        model_spec[_ModelMatrixKey.fixed_effects],
+        data,
+        context=context,
+        hint=hint,
+        na_action="ignore",
+    )
+
+
 def _evaluation_context(context: Mapping[str, Any]) -> dict[str, Any]:
     return FORMULAIC_TRANSFORMS | {**context}
+
+
+def _replay(
+    role_spec: formulaic.ModelSpec,
+    data: pd.DataFrame,
+    *,
+    context: Mapping[str, Any],
+    hint: str | None,
+    **overrides: Any,
+) -> pd.DataFrame:
+    """Evaluate one role on `data`; `hint` is appended to an evaluation error."""
+    try:
+        model_matrix = role_spec.get_model_matrix(
+            data, context=_evaluation_context(context), **overrides
+        )
+    except FactorEvaluationError as exc:
+        if hint is None:
+            raise
+        raise exc.__class__(f"{exc} {hint}") from (exc.__cause__ or exc)
+    return cast(pd.DataFrame, unwrap_model_matrix(model_matrix))

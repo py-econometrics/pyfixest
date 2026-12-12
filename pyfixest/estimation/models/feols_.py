@@ -36,6 +36,7 @@ from pyfixest.estimation.formula.model_matrix import (
 )
 from pyfixest.estimation.formula.model_spec import (
     replay_design_matrix_with_unseen_levels,
+    replay_fixed_effect_codes,
 )
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
@@ -2127,19 +2128,16 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             # matching how unseen fixed-effect levels are handled below.
             valid_idx = valid_idx[~unseen[valid_idx]]
             if self.model.has_fixef:
-                fe_spec = model_spec[_ModelMatrixKey.fixed_effects]
-                # na_action="ignore" keeps unseen-level rows as NaN codes
-                try:
-                    fe_mm = fe_spec.get_model_matrix(
-                        newdata,
-                        context=FORMULAIC_TRANSFORMS | {**context},
-                        na_action="ignore",
-                    )
-                except FactorEvaluationError as exc:
-                    raise exc.__class__(
-                        f"{exc} While predicting from {self.model.model_name!r}, "
+                # unseen-level rows are kept, as NaN codes
+                fe_mm = replay_fixed_effect_codes(
+                    model_spec,
+                    newdata,
+                    context=context,
+                    hint=(
+                        f"While predicting from {self.model.model_name!r}, "
                         "include the fixed-effect columns used during fitting in newdata."
-                    ) from (exc.__cause__ or exc)
+                    ),
+                )
                 valid_fixed_effects = fe_mm.notna().all(axis="columns").to_numpy()
                 valid_idx = valid_idx[valid_fixed_effects[valid_idx]]
                 if not hasattr(self, "fixef_estimates"):
