@@ -60,6 +60,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `quantreg()` and `fit.vcov()` now raise a `ValueError` when the quantile plus
+  or minus its Hall-Sheather bandwidth leaves [0, 1], for every variance
+  estimator. Before, only `"nid"` did; `"iid"`, `"hetero"` and `"CRV1"`
+  returned NaN standard errors.
 - `vcov="HC2"` and `"HC3"` now raise a `ValueError` when an observation has
   leverage one, for example with a dummy variable that is one for a single row,
   as R `fixest` does. Both estimators are undefined there. Before, `feols()`

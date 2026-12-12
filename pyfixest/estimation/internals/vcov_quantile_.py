@@ -38,11 +38,28 @@ def get_hall_sheather_bandwidth(q: float, N: float, alpha: float = 0.05) -> floa
     return h
 
 
+def _vcov_bandwidth(q: float, N: float) -> float:
+    """Return the bandwidth of the quantile variance estimators.
+
+    All of them evaluate the quantiles ``q - h`` and ``q + h``, so both must be
+    inside [0, 1].
+    """
+    h = get_hall_sheather_bandwidth(q=q, N=N)
+    if q - h < 0 or q + h > 1:
+        raise ValueError(
+            "Quantile regression inference needs quantile plus or minus its "
+            f"Hall-Sheather bandwidth inside [0, 1], but quantile={q:g} with "
+            f"bandwidth {h:.3g} gives [{q - h:.3g}, {q + h:.3g}] for {N} "
+            "observations. Use a quantile closer to 0.5 or more observations."
+        )
+    return h
+
+
 def vcov_iid_qreg(
     X: np.ndarray, Y: np.ndarray, u_hat: np.ndarray, q: float, N: int
 ) -> np.ndarray:
     "Implement the kernel-based sandwich estimator from Powell (1991)."
-    h = get_hall_sheather_bandwidth(q=q, N=N)
+    h = _vcov_bandwidth(q=q, N=N)
     # interquartile range of u_hat - this is what both quantreg and statsmodels use
     # (all three logical lines below in fact)
     rq = np.quantile(np.abs(u_hat), 0.75) - np.quantile(np.abs(u_hat), 0.25)
@@ -61,7 +78,7 @@ def vcov_hetero_qreg(
     X: np.ndarray, Y: np.ndarray, u_hat: np.ndarray, q: float, N: int
 ) -> np.ndarray:
     "Implement the kernel-based sandwich estimator from Powell (1991) for heteroskedasticity robust inference."
-    h = get_hall_sheather_bandwidth(q=q, N=N)
+    h = _vcov_bandwidth(q=q, N=N)
     rq = np.quantile(np.abs(u_hat), 0.75) - np.quantile(np.abs(u_hat), 0.25)
     sigma = np.std(Y)
     hk = np.minimum(sigma, rq / 1.34) * (norm.ppf(q + h) - norm.ppf(q - h))
@@ -92,15 +109,7 @@ def vcov_nid_qreg(
     'nid' stands for 'non-iid'.
     For details, see page 80 in Koenker's "Quantile Regression" (2005) book.
     """
-    h = get_hall_sheather_bandwidth(q=q, N=N)
-    if q - h < 0 or q + h > 1:
-        raise ValueError(
-            "vcov='nid', the quantreg() default, needs quantile plus or minus its "
-            f"Hall-Sheather bandwidth inside [0, 1], but quantile={q:g} with "
-            f"bandwidth {h:.3g} gives "
-            f"[{q - h:.3g}, {q + h:.3g}] for {N} observations. Use vcov='iid' or "
-            "vcov='hetero', a quantile closer to 0.5, or more observations."
-        )
+    h = _vcov_bandwidth(q=q, N=N)
     beta_init = beta_hat if method == "pfn" else None
 
     beta_hat_plus = fit(X=X, Y=Y, q=q + h, beta_init=beta_init).beta
@@ -137,7 +146,7 @@ def vcov_crv1_qreg(
     N, _ = X.shape
 
     kappa = np.median(np.abs(u_hat - np.median(u_hat)))
-    h_G = get_hall_sheather_bandwidth(q=q, N=N)
+    h_G = _vcov_bandwidth(q=q, N=N)
     delta = kappa * (norm.ppf(q + h_G) - norm.ppf(q - h_G))
 
     A, B = crv1_vcov_qreg_loop(

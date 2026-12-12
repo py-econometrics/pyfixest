@@ -2534,10 +2534,11 @@ def test_leverage_one_is_rejected(estimate, vcov):
     )
 
 
-def test_quantreg_nid_reports_bandwidth_outside_unit_interval():
+@pytest.mark.parametrize("vcov", ["nid", "iid", "hetero", {"CRV1": "f1"}])
+def test_quantreg_reports_bandwidth_outside_unit_interval(vcov):
     data = pf.get_data(N=30).dropna()
-    with pytest.raises(ValueError, match=r"vcov='nid'.*Hall-Sheather bandwidth"):
-        pf.quantreg("Y ~ X1", data=data, quantile=0.99)
+    with pytest.raises(ValueError, match=r"Hall-Sheather bandwidth inside"):
+        pf.quantreg("Y ~ X1", data=data, quantile=0.99, vcov=vcov)
 
 
 def test_quantreg_nid_reports_singular_covariance():
