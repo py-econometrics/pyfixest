@@ -126,15 +126,15 @@ def linear_fit_statistics(
         # depend on the scale of the weights.
         sum_weights = np.sum(w)
 
-    if has_fixef:
-        adj_factor = (N - has_intercept) / (N - k - k_fe)
-    else:
-        adj_factor = (N - has_intercept) / (N - k)
+    # Saturated fits have no residual degrees of freedom, so the adjusted
+    # measures are undefined (NaN) rather than a division by zero.
+    residual_df = N - k - k_fe if has_fixef else N - k
+    adj_factor = (N - has_intercept) / residual_df if residual_df > 0 else np.nan
 
     r2_within = adj_r2_within = np.nan
     if has_fixef:
         ssy_within = np.sum(Y_within**2) if weights is None else np.sum(w * Y_within**2)
-        adj_factor_within = (N - k_fe) / (N - k - k_fe)
+        adj_factor_within = (N - k_fe) / residual_df if residual_df > 0 else np.nan
         r2_within = 1 - (ssu / ssy_within)
         adj_r2_within = 1 - (ssu / ssy_within) * adj_factor_within
 
