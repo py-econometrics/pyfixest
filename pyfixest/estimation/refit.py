@@ -69,8 +69,8 @@ def refit(
     """
     # lazy loading to avoid circular import
     from pyfixest.estimation.models.feols_ import Feols
-    from pyfixest.estimation.plan_ import estimation_method_of, plan_formulas
-    from pyfixest.estimation.runner import run_estimation
+    from pyfixest.estimation.plan_ import estimation_method_of
+    from pyfixest.estimation.runner import plan_formulas, run_estimation
 
     require_retained(fit, "refit", "_data")
     # `run_estimation` resets the index, so compare it before fitting

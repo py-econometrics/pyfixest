@@ -22,8 +22,7 @@ from pyfixest.estimation.internals.literals import (
     WeightsTypeOptions,
 )
 from pyfixest.estimation.internals.model_state import QuantregEstimationOptions
-from pyfixest.estimation.plan_ import plan_formulas
-from pyfixest.estimation.runner import run_estimation
+from pyfixest.estimation.runner import plan_formulas, run_estimation
 from pyfixest.utils.dev_utils import DataFrameType
 from pyfixest.utils.utils import Ssc, capture_context
 

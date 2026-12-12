@@ -24,8 +24,7 @@ from pyfixest.estimation.internals.literals import (
 )
 from pyfixest.estimation.internals.model_state import EstimationOptions
 from pyfixest.estimation.models.feols_ import Feols
-from pyfixest.estimation.plan_ import plan_formulas
-from pyfixest.estimation.runner import run_estimation
+from pyfixest.estimation.runner import plan_formulas, run_estimation
 from pyfixest.utils.dev_utils import DataFrameType
 from pyfixest.utils.utils import Ssc, capture_context
 
