@@ -32,6 +32,15 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   longer public. They are internal to the estimators: choose the correction with
   `pf.ssc()`. Standard errors are unchanged
   ([#2248](https://github.com/py-econometrics/pyfixest/pull/2248)).
+- `fit.wald_test()` returns its result and no longer stores it in `fit.wald`.
+  `fit.wald` is now always the joint test that every coefficient is zero under
+  the current variance estimator, which non-IV OLS fits run during estimation;
+  IV, GLM and quantile regression fits have no `fit.wald`. Use the return
+  value of `wald_test()`: a call whose result differs from `fit.wald` emits a
+  `PyfixestDeprecationWarning` until pyfixest 1.0. The first-stage F test of
+  IV fits and `test_treatment_heterogeneity()` of saturated event studies no
+  longer overwrite `wald` either
+  ([#1664](https://github.com/py-econometrics/pyfixest/issues/1664)).
 
 ### Bug Fixes
 
@@ -46,9 +55,7 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   ([#1662](https://github.com/py-econometrics/pyfixest/issues/1662)).
 - `fit.vcov()` on an OLS fit now recomputes the joint Wald test in `fit.wald`
   under the new variance estimator. Before, `fit.wald` kept the statistic of
-  the variance estimator the model was fitted with. A custom test stored by
-  `wald_test(R=...)` is replaced by the joint test, so keep the return value
-  of `wald_test()` instead of reading it from `fit.wald`
+  the variance estimator the model was fitted with
   ([#1664](https://github.com/py-econometrics/pyfixest/issues/1664)).
 - `fit.vcov()` on an IV fit now also updates the first stage:
   `fit.first_stage.model` and the F statistic in

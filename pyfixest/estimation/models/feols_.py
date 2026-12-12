@@ -193,9 +193,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Scores, Hessian, and bread for the variance-covariance matrix. Absent
         on fixed-effects-only fits; removed by `lean=True`.
     wald : WaldTest
-        Latest Wald test. Non-IV OLS fits with coefficients run the joint test
-        automatically and `vcov()` recomputes it; `wald_test()` updates this
-        attribute.
+        Joint Wald test that every coefficient is zero, under the current
+        variance estimator. Non-IV OLS fits with coefficients run it during
+        estimation and `vcov()` recomputes it; other fits have no `wald`.
+        `wald_test()` returns its result without storing it.
     fixef_estimates : FixedEffectEstimates
         Populated by `fixef()`: fixed-effect estimates and their per-row
         contribution `sumFE`.
@@ -974,9 +975,14 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Notes
         -----
-        Stores the result on `fit.wald`. Columns of `R` must follow
-        `fit.coef().index` order, and the test uses the model's current
-        variance-covariance matrix.
+        Columns of `R` must follow `fit.coef().index` order, and the test uses
+        the model's current variance-covariance matrix.
+
+        The result is returned and not stored. `fit.wald` holds the joint test
+        that OLS fits run during estimation and `fit.vcov()` recomputes. A
+        call that returns a different test emits a
+        `PyfixestDeprecationWarning`, because earlier versions stored every
+        result in `fit.wald`.
         """
         _validate_literal_argument(
             distribution, WaldDistributionOptions, name="distribution"
@@ -1002,7 +1008,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             )
             distribution = "chi2"
 
-        self.wald = wald_test_from_covariance(
+        wald = wald_test_from_covariance(
             coefficients=self._beta_hat,
             variance_covariance=self.variance_covariance,
             counts=self._dof_counts(),
@@ -1010,8 +1016,16 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             q=q,
             distribution=distribution,
         )
-
-        return self.wald
+        # Until 0.80 every call stored its result in `fit.wald`. Warn where
+        # that changed what the attribute holds.
+        if wald != getattr(self, "wald", None):
+            warnings.warn(
+                "`wald_test()` no longer stores its result in `fit.wald`; use the "
+                "return value. This warning will be removed in pyfixest 1.0.",
+                PyfixestDeprecationWarning,
+                stacklevel=_find_stack_level(),
+            )
+        return wald
 
     def wildboottest(
         self,
