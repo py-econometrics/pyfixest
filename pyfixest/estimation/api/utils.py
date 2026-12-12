@@ -64,13 +64,33 @@ def _bare_column_hint(name: str) -> str:
     return ""
 
 
+def _validate_fixef_rm(fixef_rm: str) -> None:
+    """Check `fixef_rm` before estimation options reduce it to `drop_singletons`."""
+    if not isinstance(fixef_rm, str):
+        raise TypeError(f"fixef_rm must be a string; got {fixef_rm!r}.")
+    if fixef_rm not in ["none", "singleton"]:
+        raise ValueError(
+            f"fixef_rm must be either 'none' or 'singleton'; got {fixef_rm!r}."
+        )
+
+
+def _validate_separation_check(separation_check: list[str]) -> None:
+    """Check that `separation_check` is a list of `'fe'` or `'ir'` values."""
+    if not isinstance(separation_check, list):
+        raise TypeError(f"separation_check must be a list; got {separation_check!r}.")
+    if not all(x in ["fe", "ir"] for x in separation_check):
+        raise ValueError(
+            "separation_check must be a list of strings containing 'fe' "
+            f"and/or 'ir'; got {separation_check!r}."
+        )
+
+
 def _estimation_input_checks(
     fml: str,
     data: DataFrameType,
     vcov: VcovSpec,
     weights: str | None,
     ssc: Ssc,
-    fixef_rm: str,
     collin_tol: float,
     copy_data: bool,
     store_data: bool,
@@ -78,7 +98,6 @@ def _estimation_input_checks(
     weights_type: str,
     split: str | None,
     fsplit: str | None,
-    separation_check: list[str] | None = None,
 ):
     if not isinstance(fml, str):
         raise TypeError(
@@ -86,15 +105,8 @@ def _estimation_input_checks(
         )
     if not isinstance(data, pd.DataFrame):
         data = _narwhals_to_pandas(data)
-    if not isinstance(fixef_rm, str):
-        raise TypeError(f"fixef_rm must be a string; got {fixef_rm!r}.")
     if not isinstance(collin_tol, float):
         raise TypeError(f"collin_tol must be a float; got {collin_tol!r}.")
-
-    if fixef_rm not in ["none", "singleton"]:
-        raise ValueError(
-            f"fixef_rm must be either 'none' or 'singleton'; got {fixef_rm!r}."
-        )
     if not 0 < collin_tol < 1:
         raise ValueError(
             f"collin_tol must be greater than 0 and less than 1; got {collin_tol!r}."
@@ -146,18 +158,6 @@ def _estimation_input_checks(
             f"Column '{fsplit}' not found in data. Pass an existing column to fsplit."
             + _bare_column_hint(fsplit)
         )
-
-    if separation_check is not None:
-        if not isinstance(separation_check, list):
-            raise TypeError(
-                f"separation_check must be a list; got {separation_check!r}."
-            )
-
-        if not all(x in ["fe", "ir"] for x in separation_check):
-            raise ValueError(
-                "separation_check must be a list of strings containing 'fe' "
-                f"and/or 'ir'; got {separation_check!r}."
-            )
 
     for column in vcov.clustervar:
         if column not in data.columns:

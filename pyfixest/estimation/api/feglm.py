@@ -9,6 +9,8 @@ from pyfixest.estimation.api.utils import (
     _estimation_input_checks,
     _resolve_ssc,
     _resolve_vcov,
+    _validate_fixef_rm,
+    _validate_separation_check,
 )
 from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
@@ -306,13 +308,14 @@ def feglm(
     demeaner = _resolve_demeaner(demeaner)
     _warn_if_experimental_torch_demeaner(demeaner)
 
+    _validate_fixef_rm(fixef_rm)
+    _validate_separation_check(separation_check)
     _estimation_input_checks(
         fml=fml,
         data=data,
         vcov=vcov_spec,
         weights=weights,
         ssc=ssc,
-        fixef_rm=fixef_rm,
         collin_tol=collin_tol,
         copy_data=copy_data,
         store_data=store_data,
@@ -320,7 +323,6 @@ def feglm(
         weights_type=weights_type,
         split=split,
         fsplit=fsplit,
-        separation_check=separation_check,
     )
     if family in ("logit", "probit") and "ir" in separation_check:
         warnings.warn(

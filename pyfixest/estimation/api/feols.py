@@ -8,6 +8,7 @@ from pyfixest.estimation.api.utils import (
     _estimation_input_checks,
     _resolve_ssc,
     _resolve_vcov,
+    _validate_fixef_rm,
 )
 from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
@@ -239,13 +240,13 @@ def feols(
     demeaner = _resolve_demeaner(demeaner)
     _warn_if_experimental_torch_demeaner(demeaner)
 
+    _validate_fixef_rm(fixef_rm)
     _estimation_input_checks(
         fml=fml,
         data=data,
         vcov=vcov_spec,
         weights=weights,
         ssc=ssc,
-        fixef_rm=fixef_rm,
         collin_tol=collin_tol,
         copy_data=copy_data,
         store_data=store_data,

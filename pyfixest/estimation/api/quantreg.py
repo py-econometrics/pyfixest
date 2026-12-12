@@ -9,6 +9,7 @@ from pyfixest.estimation.api.utils import (
     _estimation_input_checks,
     _resolve_ssc,
     _resolve_vcov,
+    _validate_separation_check,
     _warn_argument_without_effect,
 )
 from pyfixest.estimation.config import EstimationConfig, QuantileProcess
@@ -251,6 +252,8 @@ def quantreg(
     vcov_spec = _resolve_vcov(vcov, None)
 
     _quantreg_input_checks(quantile, tol, maxiter)
+    if separation_check is not None:
+        _validate_separation_check(separation_check)
 
     _estimation_input_checks(
         fml=fml,
@@ -258,7 +261,6 @@ def quantreg(
         vcov=vcov_spec,
         weights=weights,
         ssc=ssc,
-        fixef_rm=fixef_rm,
         collin_tol=collin_tol,
         copy_data=copy_data,
         store_data=store_data,
@@ -266,7 +268,6 @@ def quantreg(
         weights_type=weights_type,
         split=split,
         fsplit=fsplit,
-        separation_check=separation_check,
     )
     if separation_check is not None:
         _warn_argument_without_effect(function="quantreg", argument="separation_check")
