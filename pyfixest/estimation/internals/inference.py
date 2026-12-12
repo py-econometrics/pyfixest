@@ -18,6 +18,7 @@ from pyfixest.estimation.internals.literals import (
     HeteroVcovTypeOptions,
     QuantregMethodOptions,
     VcovFamilyOptions,
+    WaldDistributionOptions,
 )
 from pyfixest.estimation.internals.model_state import (
     CoefficientTable,
@@ -836,17 +837,34 @@ def coefficient_table(
     )
 
 
-def wald_df2(
-    *, variance_covariance: VarianceCovariance, counts: DegreesOfFreedomCounts
-) -> int | float:
-    """Compute the denominator degrees of freedom of a Wald test's F distribution.
+def wald_test_from_covariance(
+    *,
+    coefficients: NDArray[np.float64],
+    variance_covariance: VarianceCovariance,
+    counts: DegreesOfFreedomCounts,
+    R: NDArray[np.float64],
+    q: float | NDArray[np.float64] | None,
+    distribution: WaldDistributionOptions,
+) -> WaldTest:
+    """Test `R @ coefficients = q` under `variance_covariance`.
 
-    The number of clusters minus one under clustered inference, otherwise the
-    observations minus the coefficients and fixed-effect levels.
+    The denominator degrees of freedom of the F distribution are the number of
+    clusters minus one under clustered inference, otherwise the observations
+    minus the coefficients and fixed-effect levels.
     """
     if variance_covariance.spec.is_clustered:
-        return min(variance_covariance.G) - 1
-    return counts.N - counts.k - counts.k_fe - counts.k_slopes
+        df2: int | float = min(variance_covariance.G) - 1
+    else:
+        df2 = counts.N - counts.k - counts.k_fe - counts.k_slopes
+    return wald_test(
+        beta_hat=coefficients,
+        vcov=variance_covariance.vcov,
+        R=R,
+        q=q,
+        df2=df2,
+        distribution=distribution,
+        vcov_type=variance_covariance.spec.vcov_type_detail,
+    )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -902,14 +920,13 @@ def derive_inference(
     """
     wald = None
     if joint_wald:
-        wald = wald_test(
-            beta_hat=coefficients,
-            vcov=variance_covariance.vcov,
+        wald = wald_test_from_covariance(
+            coefficients=coefficients,
+            variance_covariance=variance_covariance,
+            counts=counts,
             R=np.eye(coefficients.shape[0]),
             q=None,
-            df2=wald_df2(variance_covariance=variance_covariance, counts=counts),
             distribution="F",
-            vcov_type=variance_covariance.spec.vcov_type_detail,
         )
     return InferenceUpdate(
         variance_covariance=variance_covariance,
