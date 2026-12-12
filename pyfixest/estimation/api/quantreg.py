@@ -100,11 +100,13 @@ def quantreg(
         Variance estimator for inference; defaults to `"nid"`. Supported
         options are `"iid"`, `"hetero"` (`"HC1"`, `"HC2"`, and `"HC3"` alias to
         `"hetero"`), `"nid"`, and one-way cluster-robust inference via a dict
-        such as `{"CRV1": "cluster_var"}`. `"iid"`, `"hetero"`, and `"CRV1"`
-        use a kernel-based variance estimator (Powell 1991; Parente and Santos
-        Silva 2016), while `"nid"` uses the robust sandwich estimator of
-        Hendricks and Koenker (1992). `"CRV3"`, multiway clustering, and HAC
-        (`"NW"`, `"DK"`) are unsupported. Passing `None` uses `"iid"`.
+        such as `{"CRV1": "cluster_var"}`. `"hetero"` follows the
+        Gaussian-kernel sandwich of R's `quantreg::summary.rq(se="ker")`;
+        `"iid"` and `"CRV1"` use a kernel-based variance estimator (Powell 1991;
+        Parente and Santos Silva 2016), while `"nid"` uses the robust sandwich
+        estimator of Hendricks and Koenker (1992). `"CRV3"`, multiway
+        clustering, and HAC (`"NW"`, `"DK"`) are unsupported. Passing `None`
+        uses `"iid"`.
 
     quantile : float | list[float], optional
         Quantile in `(0, 1)` to estimate, or a list of quantiles fitted jointly
