@@ -89,6 +89,7 @@ from pyfixest.estimation.internals.retention import (
     require_retained,
 )
 from pyfixest.estimation.internals.solvers import solve_lsqr
+from pyfixest.estimation.internals.wald import _normalize_q
 from pyfixest.estimation.models._deprecated_attributes import DeprecatedAttributes
 from pyfixest.estimation.models._result_accessor_mixin import ResultAccessorMixin
 from pyfixest.estimation.post_estimation.decomposition import (
@@ -103,7 +104,6 @@ from pyfixest.estimation.post_estimation.fixed_effects import (
     sum_fixed_effects,
 )
 from pyfixest.estimation.post_estimation.prediction import _compute_prediction_error
-from pyfixest.estimation.post_estimation.wald import _normalize_q
 from pyfixest.estimation.refit import refit
 from pyfixest.utils.dev_utils import (
     DataFrameType,
