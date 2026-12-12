@@ -420,7 +420,7 @@ def quantile_term(
     "Compute the iid, heteroskedasticity-robust, or nid quantile term."
     # imported here: the quantreg package imports the model classes, which
     # import this module
-    from pyfixest.estimation.quantreg.vcov_ import (
+    from pyfixest.estimation.internals.vcov_quantile_ import (
         vcov_hetero_qreg,
         vcov_iid_qreg,
         vcov_nid_qreg,
@@ -469,7 +469,7 @@ def cluster_term(
 ) -> VcovTerm:
     "Compute the CRV1 or CRV3 term of one cluster combination."
     if isinstance(inputs, QuantileVcovInputs):
-        from pyfixest.estimation.quantreg.vcov_ import vcov_crv1_qreg
+        from pyfixest.estimation.internals.vcov_quantile_ import vcov_crv1_qreg
 
         if vcov_type_detail != "CRV1":
             raise ValueError(
