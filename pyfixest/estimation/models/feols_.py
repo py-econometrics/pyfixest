@@ -12,6 +12,7 @@ import formulaic
 import numpy as np
 import pandas as pd
 from formulaic.errors import FactorEvaluationError
+from numpy.typing import NDArray
 from scipy.sparse import csc_matrix, diags
 from scipy.stats import t
 from within import Effect
@@ -44,15 +45,23 @@ from pyfixest.estimation.internals.fit_statistics import (
     linear_fit_statistics,
 )
 from pyfixest.estimation.internals.inference import (
+    BreadOnly,
+    ClosedFormCRV3,
     DegreesOfFreedomCounts,
+    RefitCRV3,
+    ResidualVariance,
+    SandwichVcovInputs,
     VcovTerm,
+    cluster_term,
     combine_terms,
     get_ssc,
+    hac_term,
+    hetero_term,
+    iid_term,
     prepare_cluster_state,
     vcov_columns,
 )
 from pyfixest.estimation.internals.literals import (
-    HacVcovTypeOptions,
     HeteroVcovTypeOptions,
     PredictionErrorOptions,
     PredictionType,
@@ -83,13 +92,6 @@ from pyfixest.estimation.internals.retention import (
     require_retained,
 )
 from pyfixest.estimation.internals.solvers import solve_lsqr
-from pyfixest.estimation.internals.vcov_ import (
-    meat_crv1,
-    meat_hac,
-    meat_hetero,
-    vcov_crv3_fast,
-    vcov_iid_ols,
-)
 from pyfixest.estimation.models._deprecated_attributes import DeprecatedAttributes
 from pyfixest.estimation.models._result_accessor_mixin import ResultAccessorMixin
 from pyfixest.estimation.post_estimation.decomposition import (
@@ -890,6 +892,39 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             G=G,
         )
 
+    def _sandwich_vcov_inputs(self) -> SandwichVcovInputs:
+        "Pass the fit's stored values to the variance estimators."
+        return self._sandwich_inputs(
+            design=self.within_data.design,
+            iid=ResidualVariance(residuals=self._u_hat),
+            normal_equation_weights=self.observation_weights.values,
+        )
+
+    def _sandwich_inputs(
+        self,
+        *,
+        design: NDArray[np.float64],
+        iid: BreadOnly | ResidualVariance,
+        normal_equation_weights: NDArray[np.float64] | None,
+    ) -> SandwichVcovInputs:
+        """Combine the estimator's design and iid choice with the fit's shared inputs."""
+        crv3: ClosedFormCRV3 | RefitCRV3 | None = None
+        if self.capabilities.crv3_inference:
+            if self._closed_form_ols and not self.model.has_fixef:
+                crv3 = ClosedFormCRV3(response=self.within_data.response)
+            else:
+                crv3 = RefitCRV3(leave_cluster_out=self._leave_cluster_out_coefficients)
+
+        return SandwichVcovInputs(
+            sandwich=self.sandwich,
+            coefficients=self._beta_hat,
+            design=design,
+            iid=iid,
+            observation_weights=self.observation_weights,
+            normal_equation_weights=normal_equation_weights,
+            crv3=crv3,
+        )
+
     def _vcov_crv_cluster(
         self,
         *,
@@ -897,81 +932,28 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         cluster_col: np.ndarray,
         vcov_type_detail: str,
     ) -> VcovTerm:
-        "Pick CRV1 / CRV3-fast / CRV3-slow for one cluster column."
-        if vcov_type_detail == "CRV1":
-            return self._vcov_crv1(clustid=clustid, cluster_col=cluster_col)
-
-        use_fast = self._closed_form_ols and not self.model.has_fixef
-        crv3 = self._vcov_crv3_fast if use_fast else self._vcov_crv3_slow
-        return VcovTerm(vcov=crv3(clustid=clustid, cluster_col=cluster_col), meat=None)
+        return cluster_term(
+            inputs=self._sandwich_vcov_inputs(),
+            clustid=clustid,
+            cluster_col=cluster_col,
+            vcov_type_detail=vcov_type_detail,
+        )
 
     def _vcov_iid(self) -> VcovTerm:
-        vcov = vcov_iid_ols(
-            residuals=self._u_hat,
-            bread=self.sandwich.bread,
-            N=self.sample_info.n_obs,
-            weights=self.observation_weights.values,
-        )
-        return VcovTerm(vcov=vcov, meat=None)
+        return iid_term(inputs=self._sandwich_vcov_inputs(), N=self.sample_info.n_obs)
 
     def _vcov_hetero(self, *, vcov_type_detail: str) -> VcovTerm:
-        observation_weights = self.observation_weights.values
-        meat = meat_hetero(
-            sandwich=self.sandwich,
-            X=self.within_data.design,
-            frequency_weights=(
-                observation_weights.reshape((-1, 1))
-                if observation_weights is not None
-                and self.options.weights_type == "fweights"
-                else None
-            ),
-            normal_equation_weights=observation_weights,
+        return hetero_term(
+            inputs=self._sandwich_vcov_inputs(),
             vcov_type_detail=cast(HeteroVcovTypeOptions, vcov_type_detail),
         )
-        bread = self.sandwich.bread
-        return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
 
     def _vcov_hac(
         self, spec: VcovSpec, *, time: pd.Series, panel: pd.Series | None
     ) -> VcovTerm:
-        time_id, panel_id = spec.time_id, spec.panel_id
-        detail = cast(HacVcovTypeOptions, spec.vcov_type_detail)
-        try:
-            sortable = np.issubdtype(time, np.number) or np.issubdtype(
-                time, np.datetime64
-            )
-        except (TypeError, ValueError):
-            sortable = False
-        if not sortable:
-            raise ValueError(
-                f"vcov={detail!r} needs a numeric or datetime time_id column. "
-                f"Column {time_id!r} has dtype {time.dtype}. Convert it to a "
-                "chronologically ordered numeric or datetime column."
-            )
-
-        time_arr = time.to_numpy()
-        panel_arr = panel.to_numpy() if panel is not None else None
-        if panel_arr is None and detail == "NW":
-            missing_time = int(pd.isna(time_arr).sum())
-            if missing_time:
-                raise ValueError(
-                    f"Time-series Newey-West inference found {missing_time} missing "
-                    f"values in time_id column {time_id!r} on the estimation sample. "
-                    "Supply a time value for every observation before refitting. "
-                    "See https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.html"
-                )
-
-        meat = meat_hac(
-            scores=self.sandwich.scores,
-            time_arr=time_arr,
-            panel_arr=panel_arr,
-            lag=spec.lag,
-            vcov_type_detail=detail,
-            time_id=time_id,
-            panel_id=panel_id,
+        return hac_term(
+            inputs=self._sandwich_vcov_inputs(), spec=spec, time=time, panel=panel
         )
-        bread = self.sandwich.bread
-        return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
 
     def _vcov_nid(self) -> VcovTerm:
         raise NotImplementedError(
@@ -980,46 +962,17 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             "See https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.html"
         )
 
-    def _vcov_crv1(self, clustid: np.ndarray, cluster_col: np.ndarray) -> VcovTerm:
-        meat = meat_crv1(
-            scores=self.sandwich.scores,
-            clustid=clustid,
-            cluster_col=cluster_col,
+    def _leave_cluster_out_coefficients(
+        self, keep: NDArray[np.bool_]
+    ) -> NDArray[np.float64]:
+        "Refit on the rows `keep` selects and return the coefficients."
+        fit = refit(
+            self,
+            data=self._data[keep],
+            # inference not needed, iid fastest to compute
+            vcov=VcovSpec(vcov_type="iid", vcov_type_detail="iid"),
         )
-        bread = self.sandwich.bread
-        return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
-
-    def _vcov_crv3_fast(self, clustid, cluster_col) -> np.ndarray:
-        return vcov_crv3_fast(
-            X=self.within_data.design,
-            Y=self.within_data.response,
-            weights=self.observation_weights.values,
-            beta_hat=self._beta_hat,
-            clustid=clustid,
-            cluster_col=cluster_col,
-        )
-
-    def _vcov_crv3_slow(self, clustid, cluster_col) -> np.ndarray:
-        beta_jack = np.zeros((len(clustid), self._k))
-
-        for ixg, g in enumerate(clustid):
-            data = self._data[~np.equal(g, cluster_col)]
-            fit = refit(
-                self,
-                data=data,
-                # inference not needed, iid fastest to compute
-                vcov=VcovSpec(vcov_type="iid", vcov_type_detail="iid"),
-            )
-            beta_jack[ixg, :] = fit.coef().to_numpy()
-
-        beta_center = self._beta_hat
-
-        vcov_mat = np.zeros((self._k, self._k))
-        for ixg, _ in enumerate(clustid):
-            beta_centered = beta_jack[ixg, :] - beta_center
-            vcov_mat += np.outer(beta_centered, beta_centered)
-
-        return vcov_mat
+        return fit.coef().to_numpy()
 
     def _clear_attributes(self):
         """Apply the configured fitted-model retention policy.
