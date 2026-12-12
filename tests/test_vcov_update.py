@@ -14,7 +14,11 @@ import pandas as pd
 import pytest
 
 import pyfixest as pf
-from pyfixest.errors import NanInClusterVarError, VcovTypeNotSupportedError
+from pyfixest.errors import (
+    MissingModelDataError,
+    NanInClusterVarError,
+    VcovTypeNotSupportedError,
+)
 
 Vcov = str | dict[str, str]
 VcovKwargs = dict[str, str | int] | None
@@ -106,6 +110,16 @@ SUPPORTED = [
     for vcov in VCOVS
     if vcov not in unsupported
     and not ("quantile" in estimator and vcov in QUANTREG_SKIPPED)
+]
+# Variance estimators that read no column of the estimation sample, so a fit
+# made with `store_data=False` can switch to them.
+COLUMN_FREE = {
+    name
+    for name, (vcov, vcov_kwargs) in VCOVS.items()
+    if isinstance(vcov, str) and vcov_kwargs is None
+}
+SUPPORTED_WITHOUT_STORED_DATA = [
+    param for param in SUPPORTED if param.values[1] in COLUMN_FREE
 ]
 UNSUPPORTED = [
     pytest.param(estimator, vcov, message, id=f"{estimator}-{vcov}")
@@ -203,6 +217,58 @@ def test_vcov_update_matches_fitting_with_that_vcov(
     fitted = fit(panel, vcov=vcov, **kwargs)
     updated = fit(panel, vcov=start).vcov(vcov, vcov_kwargs=vcov_kwargs)
 
+    _assert_same_inference_of_each_fit(updated, fitted)
+
+
+@pytest.mark.parametrize("estimator, vcov_name", SUPPORTED_WITHOUT_STORED_DATA)
+def test_vcov_update_without_stored_data_matches_fitting_with_that_vcov(
+    panel: pd.DataFrame, estimator: str, vcov_name: str
+) -> None:
+    fit, _ = ESTIMATORS[estimator]
+    vcov, _ = VCOVS[vcov_name]
+
+    fitted = fit(panel, vcov=vcov)
+    updated = fit(panel, vcov={"CRV1": "period"}, store_data=False).vcov(vcov)
+
+    _assert_same_inference_of_each_fit(updated, fitted)
+
+
+@pytest.mark.parametrize(
+    "storage, vcov_name, remedy",
+    [
+        ({"store_data": False}, "CRV1", "store_data=True and lean=False"),
+        ({"store_data": False}, "NW", "store_data=True and lean=False"),
+        ({"lean": True}, "iid", "lean=False"),
+        ({"lean": True, "store_data": False}, "iid", "lean=False"),
+    ],
+    ids=["store_data=False-CRV1", "store_data=False-NW", "lean-iid", "both-iid"],
+)
+@pytest.mark.parametrize(
+    "estimator", ["OLS", "IV", "Poisson", "Gaussian GLM", "quantile regression"]
+)
+def test_vcov_update_without_the_state_it_reads_raises(
+    panel: pd.DataFrame,
+    estimator: str,
+    storage: dict[str, bool],
+    vcov_name: str,
+    remedy: str,
+) -> None:
+    fit, unsupported = ESTIMATORS[estimator]
+    if vcov_name in unsupported:
+        pytest.skip(f"{estimator} rejects {vcov_name} whatever it retained")
+    vcov, vcov_kwargs = VCOVS[vcov_name]
+
+    result = fit(panel, **storage)
+    before = [_inference_components(model) for model in _fits(result)]
+    with pytest.raises(
+        MissingModelDataError,
+        match=rf"`vcov` needs .*did not retain\. Refit with {remedy}\.$",
+    ):
+        result.vcov(vcov, vcov_kwargs=vcov_kwargs)
+    _assert_unchanged(result, before)
+
+
+def _assert_same_inference_of_each_fit(updated: Any, fitted: Any) -> None:
     updated_fits, fitted_fits = _fits(updated), _fits(fitted)
     assert len(updated_fits) == len(fitted_fits)
     for updated_fit, fitted_fit in zip(updated_fits, fitted_fits, strict=True):
