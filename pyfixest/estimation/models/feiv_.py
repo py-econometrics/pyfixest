@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import warnings
 from copy import copy
 from dataclasses import replace
 from typing import Any, ClassVar
@@ -10,7 +11,7 @@ from numpy.typing import NDArray
 
 from pyfixest.core.collinear import find_collinear_variables
 from pyfixest.core.demean import Preconditioner
-from pyfixest.errors import IVIdentificationError
+from pyfixest.errors import IVIdentificationError, PyfixestDeprecationWarning
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
 from pyfixest.estimation.internals.demean_ import DemeanedData
@@ -37,6 +38,7 @@ from pyfixest.estimation.internals.retention import require_retained
 from pyfixest.estimation.internals.vcov_ import meat_hetero
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.refit import refit
+from pyfixest.utils.dev_utils import _find_stack_level
 
 
 class Feiv(Feols):
@@ -79,9 +81,8 @@ class Feiv(Feols):
     fit.first_stage.diagnostics.f_stat
     ```
 
-    Inspect the first-stage fit with `fit.first_stage.model.tidy()`, or call
-    `fit.IV_Diag()` to compute weak-instrument diagnostics such as the
-    effective F-statistic.
+    Inspect the first-stage fit with `fit.first_stage.model.tidy()`, and call
+    `fit.eff_F()` for the effective F statistic.
 
     Notes
     -----
@@ -389,57 +390,33 @@ class Feiv(Feols):
         super()._clear_attributes()
 
     def IV_Diag(self, statistics: list[str] | None = None) -> FirstStageDiagnostics:
-        """Compute weak-instrument diagnostics for the first stage.
+        """Return the first-stage F statistic and its p-value.
 
-        Returns the first-stage F-statistic and its p-value, which
-        `fit.first_stage.diagnostics` also holds. The fit is not changed. For
-        the effective F-statistic (Olea and Pflueger, 2013), call `eff_F()`.
+        Deprecated; will be removed in a future release. Use
+        `fit.first_stage.diagnostics` for the F statistic and its p-value, which
+        `fit.vcov()` keeps up to date, and `fit.eff_F()` for the effective F
+        statistic.
 
         Parameters
         ----------
         statistics : list[str], optional
-            Diagnostic statistics to compute, out of `"f_stat"` and
-            `"effective_f"`; other values raise a `ValueError`. The selection
-            has no effect: the F-statistic and its p-value are returned.
+            Out of `"f_stat"` and `"effective_f"`; other values raise a
+            `ValueError`. The selection has no effect.
 
         Returns
         -------
         FirstStageDiagnostics
-            The F-statistic and its p-value. See
+            The F statistic and its p-value. See
             [FirstStageDiagnostics](/reference/estimation.state.FirstStageDiagnostics.qmd).
-
-        Notes
-        -----
-        The F-statistic uses the first-stage model's current variance
-        estimator, which `fit.vcov()` changes together with the second
-        stage's.
-
-        Examples
-        --------
-        ```{python}
-        import numpy as np
-        import pandas as pd
-        import pyfixest as pf
-
-        rng = np.random.default_rng(1)
-        n = 1000
-
-        z = rng.binomial(1, 0.5, size=n)
-        d = 0.5 * z + rng.normal(size=n)
-        c1 = rng.normal(size=n)
-        y = 1.0 + 1.5 * d + 0.8 * c1 + rng.normal(size=n)
-        data = pd.DataFrame({"y": y, "d": d, "z": z, "c1": c1})
-
-        fit_iv = pf.feols("y ~ c1 + [d ~ z]", data=data, vcov="hetero")
-        fit_iv.IV_Diag()
-        ```
-
-        ```{python}
-        fit_iv.eff_F()
-        ```
         """
-        iv_diag_stat = ["f_stat", "effective_f"]
-
+        warnings.warn(
+            "`fit.IV_Diag()` is deprecated and will be removed in a future "
+            "release. Use `fit.first_stage.diagnostics` for the first-stage F "
+            "statistic and its p-value, which `fit.vcov()` keeps up to date, and "
+            "`fit.eff_F()` for the effective F statistic.",
+            PyfixestDeprecationWarning,
+            stacklevel=_find_stack_level(),
+        )
         iv_diag_stat_allowed = ["f_stat", "effective_f"]
 
         if statistics:
@@ -453,45 +430,37 @@ class Feiv(Feols):
                     f"Pass statistics from {iv_diag_stat_allowed!r}."
                 )
 
-            iv_diag_stat += statistics
-
-        return self.IV_weakness_test(iv_diag_stat)
+        return self.first_stage.diagnostics
 
     def IV_weakness_test(
         self, iv_diag_statistics: list[str] | None = None
     ) -> FirstStageDiagnostics:
-        """Implement IV weakness test (F-test).
+        """Return the first-stage F statistic and its p-value.
 
-        This method covers hetero-robust and clustered-robust F statistics.
-        It returns the F statistic of the first stage and its p-value and
-        changes nothing on the fit. For the effective F statistic, call
-        `eff_F()`.
-
-        Notes
-        -----
-        `f_stat` is adjusted to the specification of vcov.
+        Deprecated; will be removed in a future release. Use
+        `fit.first_stage.diagnostics` for the F statistic and its p-value, which
+        `fit.vcov()` keeps up to date, and `fit.eff_F()` for the effective F
+        statistic.
 
         Parameters
         ----------
         iv_diag_statistics : list, optional
-            ``"f_stat"`` recomputes the F statistic from the first-stage
-            model. Other names are ignored, and the default ``None`` returns
-            `fit.first_stage.diagnostics`.
+            Has no effect.
 
         Returns
         -------
         FirstStageDiagnostics
             The F statistic and its p-value.
         """
-        published = self.first_stage
-        if "f_stat" not in (iv_diag_statistics or []):
-            return published.diagnostics
-        return first_stage_f_test(
-            model=published.model,
-            instrument_positions=_instrument_positions(
-                model=published.model, instruments=published.instruments
-            ),
+        warnings.warn(
+            "`fit.IV_weakness_test()` is deprecated and will be removed in a "
+            "future release. Use `fit.first_stage.diagnostics` for the "
+            "first-stage F statistic and its p-value, which `fit.vcov()` keeps "
+            "up to date, and `fit.eff_F()` for the effective F statistic.",
+            PyfixestDeprecationWarning,
+            stacklevel=_find_stack_level(),
         )
+        return self.first_stage.diagnostics
 
     def eff_F(self) -> float:
         """Compute the effective first-stage F statistic.
@@ -511,6 +480,26 @@ class Feiv(Feols):
         -----
         Requires retained first-stage demeaned data, observation weights, and
         sandwich components. Refit with `lean=False` when needed.
+
+        Examples
+        --------
+        ```{python}
+        import numpy as np
+        import pandas as pd
+        import pyfixest as pf
+
+        rng = np.random.default_rng(1)
+        n = 1000
+
+        z = rng.binomial(1, 0.5, size=n)
+        d = 0.5 * z + rng.normal(size=n)
+        c1 = rng.normal(size=n)
+        y = 1.0 + 1.5 * d + 0.8 * c1 + rng.normal(size=n)
+        data = pd.DataFrame({"y": y, "d": d, "z": z, "c1": c1})
+
+        fit_iv = pf.feols("y ~ c1 + [d ~ z]", data=data, vcov="hetero")
+        fit_iv.eff_F()
+        ```
         """
         published = self.first_stage
         model = published.model
