@@ -35,11 +35,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 - `fit.wald_test()` returns its result and no longer stores it in `fit.wald`.
   `fit.wald` is now always the joint test that every coefficient is zero under
   the current variance estimator, which non-IV OLS fits run during estimation;
-  IV, GLM and quantile regression fits have no `fit.wald`. Use the return
-  value of `wald_test()`: a call whose result differs from `fit.wald` emits a
-  `PyfixestDeprecationWarning` until pyfixest 1.0. The first-stage F test of
-  IV fits and `test_treatment_heterogeneity()` of saturated event studies no
-  longer overwrite `wald` either
+  IV, GLM and quantile regression fits have no `fit.wald`. Code that read
+  `fit.wald` after `wald_test()` must use the return value of `wald_test()`
+  instead. The first-stage F test of IV fits and
+  `test_treatment_heterogeneity()` of saturated event studies no longer
+  overwrite `wald` either
   ([#1664](https://github.com/py-econometrics/pyfixest/issues/1664)).
 
 ### Bug Fixes

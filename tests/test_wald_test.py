@@ -10,7 +10,6 @@ import rpy2.robjects as ro
 from rpy2.robjects.packages import importr
 
 import pyfixest as pf
-from pyfixest.errors import PyfixestDeprecationWarning
 from pyfixest.estimation import feols
 from pyfixest.utils.utils import ssc
 
@@ -294,9 +293,8 @@ def test_wald_test_chi2_warning_names_the_triggered_reason(R, q, expected_messag
     with pytest.warns(UserWarning, match=re.escape(expected_message)) as record:
         wald = fit.wald_test(R=R, q=q)
 
-    # The call also warns that its result is no longer stored in `fit.wald`.
-    fallback = [warning for warning in record if warning.category is UserWarning]
-    assert [str(warning.message) for warning in fallback] == [expected_message]
+    assert len(record) == 1
+    assert str(record[0].message) == expected_message
     assert wald.distribution == "chi2"
 
 
@@ -312,33 +310,23 @@ def test_wald_test_joint_null_keeps_F_without_warning():
     assert wald.distribution == "F"
 
 
-def test_wald_test_with_restrictions_warns_and_leaves_fit_wald_unchanged():
+def test_wald_test_with_restrictions_leaves_fit_wald_unchanged():
     fit = pf.feols("Y ~ X1 + X2", pf.get_data())
     joint = fit.wald
 
-    with pytest.warns(PyfixestDeprecationWarning, match="no longer stores"):
-        custom = fit.wald_test(R=np.array([[0.0, 1.0, -1.0]]), distribution="chi2")
+    custom = fit.wald_test(R=np.array([[0.0, 1.0, -1.0]]), distribution="chi2")
 
     assert custom.df1 == 1
     assert fit.wald is joint
 
 
-def test_wald_test_returning_the_stored_joint_test_does_not_warn():
-    fit = pf.feols("Y ~ X1 + X2", pf.get_data()).vcov("hetero")
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        assert fit.wald_test() == fit.wald
-
-
-def test_wald_test_on_an_iv_fit_warns_and_stores_nothing():
+def test_wald_test_on_an_iv_fit_stores_nothing():
     fit = pf.feols("Y ~ X1 + [X2 ~ Z1]", pf.get_data())
     first_stage = fit.first_stage.model
 
-    with pytest.warns(PyfixestDeprecationWarning, match="no longer stores"):
-        fit.wald_test()
+    fit.wald_test()
 
     assert not hasattr(fit, "wald")
-    # The first-stage F test of the instruments is not stored there either:
-    # the first-stage model keeps its own joint test.
+    # The first-stage F test of the instruments is not stored either: the
+    # first-stage model keeps its own joint test.
     assert first_stage.wald.df1 == len(first_stage.coef())

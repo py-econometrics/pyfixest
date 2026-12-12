@@ -979,10 +979,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         the model's current variance-covariance matrix.
 
         The result is returned and not stored. `fit.wald` holds the joint test
-        that OLS fits run during estimation and `fit.vcov()` recomputes. A
-        call that returns a different test emits a
-        `PyfixestDeprecationWarning`, because earlier versions stored every
-        result in `fit.wald`.
+        that OLS fits run during estimation and `fit.vcov()` recomputes.
         """
         _validate_literal_argument(
             distribution, WaldDistributionOptions, name="distribution"
@@ -1008,7 +1005,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             )
             distribution = "chi2"
 
-        wald = wald_test_from_covariance(
+        return wald_test_from_covariance(
             coefficients=self._beta_hat,
             variance_covariance=self.variance_covariance,
             counts=self._dof_counts(),
@@ -1016,16 +1013,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             q=q,
             distribution=distribution,
         )
-        # Until 0.80 every call stored its result in `fit.wald`. Warn where
-        # that changed what the attribute holds.
-        if wald != getattr(self, "wald", None):
-            warnings.warn(
-                "`wald_test()` no longer stores its result in `fit.wald`; use the "
-                "return value. This warning will be removed in pyfixest 1.0.",
-                PyfixestDeprecationWarning,
-                stacklevel=_find_stack_level(),
-            )
-        return wald
 
     def wildboottest(
         self,
