@@ -23,7 +23,6 @@ from pyfixest.estimation.internals.model_state import (
 )
 from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.plan_ import MODEL_REGISTRY, ModelSpec, fit_one
-from pyfixest.estimation.quantreg.QuantregMulti import QuantregMulti
 from pyfixest.utils.utils import Ssc
 
 _SHARED_OPTIONS = dict(
@@ -301,9 +300,6 @@ def test_fit_one_uses_the_structural_lifecycle_contract():
         def __init__(self, **kwargs):
             self.events = events
 
-        def prepare_model_matrix(self):
-            self.events.append("prepare")
-
         def _validate_response(self):
             self.events.append("validate")
 
@@ -350,7 +346,6 @@ def test_fit_one_uses_the_structural_lifecycle_contract():
     )
 
     assert events == [
-        "prepare",
         "validate",
         "check vcov",
         "fit",
@@ -358,23 +353,6 @@ def test_fit_one_uses_the_structural_lifecycle_contract():
         "vcov",
         "finalize",
     ], "fit_one returns complete models; the estimation functions apply retention"
-
-
-def test_quantreg_multi_prepares_children_in_lifecycle_hook():
-    """Multi-quantile construction is deferred to the preparation phase."""
-    events: list[str] = []
-
-    class StubQuantreg:
-        def prepare_model_matrix(self):
-            events.append("prepare")
-
-    fit = QuantregMulti.__new__(QuantregMulti)
-    fit.all_quantregs = {0.25: StubQuantreg(), 0.75: StubQuantreg()}
-
-    fit.prepare_model_matrix()
-
-    assert events == ["prepare", "prepare"]
-    assert fit._X_is_empty is False
 
 
 @pytest.mark.parametrize("weights", [None, "weights"])

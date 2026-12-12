@@ -48,12 +48,6 @@ class QuantregMulti:
             for q in self.quantiles
         }
         self.multi_method = multi_method
-
-    def prepare_model_matrix(self) -> None:
-        """Prepare the model matrix of every requested quantile."""
-        for quantreg in self.all_quantregs.values():
-            quantreg.prepare_model_matrix()
-
         self._X_is_empty = False
 
     def get_fit(self) -> dict[float, Quantreg]:
@@ -207,5 +201,5 @@ class QuantregMulti:
         """Quantile models require no additional post-fit orchestration."""
 
     def _iter_models(self) -> tuple[Quantreg, ...]:
-        """Yield each fitted quantile to the result container."""
+        """Yield the model of each quantile."""
         return tuple(self.all_quantregs.values())
