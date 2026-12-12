@@ -103,41 +103,36 @@ def test_feols_fits_iv_formulas_with_feiv():
     assert [type(fit) for fit in multi.to_list()] == [Feiv] * 4
 
 
-_GLM_IV_REJECTION = (
-    "feglm(family={family!r}) does not support an instrument block. "
-    "Use feols() if the intended model is linear IV. "
-    "See https://pyfixest.org/tutorials/instrumental-variables.html"
-)
-_QUANTREG_IV_REJECTION = (
-    "quantreg() does not support an instrument block. Use feols() if the "
-    "intended model is linear IV. "
-    "See https://pyfixest.org/tutorials/quantile-regression.html"
-)
-
-
 @pytest.mark.parametrize(
-    "estimate, message",
+    "estimate, estimator",
     [
+        pytest.param(partial(pf.feglm, family="logit"), "logit regression", id="logit"),
         pytest.param(
-            partial(pf.feglm, family=family),
-            _GLM_IV_REJECTION.format(family=family),
-            id=family,
-        )
-        for family in ["logit", "probit", "gaussian", "poisson"]
-    ]
-    + [
-        pytest.param(
-            pf.fepois, _GLM_IV_REJECTION.format(family="poisson"), id="fepois"
+            partial(pf.feglm, family="probit"), "probit regression", id="probit"
         ),
-        pytest.param(pf.quantreg, _QUANTREG_IV_REJECTION, id="quantreg"),
+        pytest.param(
+            partial(pf.feglm, family="gaussian"),
+            "Gaussian GLM regression",
+            id="gaussian",
+        ),
+        pytest.param(
+            partial(pf.feglm, family="poisson"), "Poisson regression", id="poisson"
+        ),
+        pytest.param(pf.fepois, "Poisson regression", id="fepois"),
+        pytest.param(pf.quantreg, "quantile regression", id="quantreg"),
         pytest.param(
             partial(pf.quantreg, quantile=[0.25, 0.75]),
-            _QUANTREG_IV_REJECTION,
+            "quantile regression",
             id="quantile_process",
         ),
     ],
 )
-def test_estimators_without_iv_reject_iv_formulas(estimate, message):
+def test_estimators_without_iv_reject_iv_formulas(estimate, estimator):
+    message = (
+        f"IV estimation is not supported for {estimator}. "
+        "Use feols() if the intended model is linear IV. "
+        "See https://pyfixest.org/tutorials/instrumental-variables.html"
+    )
     with pytest.raises(NotImplementedError, match=f"^{re.escape(message)}$"):
         estimate("Y ~ 1 | X1 ~ Z1", data=pf.get_data())
 

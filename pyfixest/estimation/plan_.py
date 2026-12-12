@@ -36,6 +36,8 @@ class ModelEntry:
     ----------
     model_cls
         The model class to create, e.g. `Feols`.
+    estimator
+        The name of the estimator in messages, e.g. "Poisson regression".
     options_cls
         The type of options the model expects, e.g. `GlmEstimationOptions`
         for GLMs.
@@ -48,6 +50,7 @@ class ModelEntry:
     """
 
     model_cls: ModelFactory
+    estimator: str
     options_cls: type[EstimationOptions] = EstimationOptions
     iv_model_cls: ModelFactory | None = None
     quantile_process_model_cls: ModelFactory | None = None
@@ -57,13 +60,24 @@ class ModelEntry:
 
 
 MODEL_REGISTRY: dict[EstimationMethod, ModelEntry] = {
-    "feols": ModelEntry(Feols, iv_model_cls=Feiv),
-    "fepois": ModelEntry(Fepois, options_cls=GlmEstimationOptions),
-    "feglm-logit": ModelEntry(Felogit, options_cls=GlmEstimationOptions),
-    "feglm-probit": ModelEntry(Feprobit, options_cls=GlmEstimationOptions),
-    "feglm-gaussian": ModelEntry(Fegaussian, options_cls=GlmEstimationOptions),
+    "feols": ModelEntry(Feols, estimator="OLS", iv_model_cls=Feiv),
+    "fepois": ModelEntry(
+        Fepois, estimator="Poisson regression", options_cls=GlmEstimationOptions
+    ),
+    "feglm-logit": ModelEntry(
+        Felogit, estimator="logit regression", options_cls=GlmEstimationOptions
+    ),
+    "feglm-probit": ModelEntry(
+        Feprobit, estimator="probit regression", options_cls=GlmEstimationOptions
+    ),
+    "feglm-gaussian": ModelEntry(
+        Fegaussian,
+        estimator="Gaussian GLM regression",
+        options_cls=GlmEstimationOptions,
+    ),
     "quantreg": ModelEntry(
         Quantreg,
+        estimator="quantile regression",
         options_cls=QuantregEstimationOptions,
         quantile_process_model_cls=QuantregMulti,
         accepts_preconditioner=False,
