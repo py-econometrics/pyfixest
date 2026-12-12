@@ -572,6 +572,13 @@ def test_feols_errors():
     with pytest.raises(ValueError):
         pf.feols(fml="Y ~ X1", data=data, fixef_rm="f1")
 
+    # fixest's fixef.rm = "perfect" is rejected; GLMs drop separated observations
+    # through separation_check instead.
+    with pytest.raises(
+        ValueError, match="fixef_rm must be either 'none' or 'singleton'"
+    ):
+        pf.feols(fml="Y ~ X1", data=data, fixef_rm="perfect")
+
     with pytest.raises(TypeError):
         pf.feols(fml="Y ~ X1", data=data, collin_tol=2)
 

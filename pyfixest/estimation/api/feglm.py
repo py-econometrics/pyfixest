@@ -6,8 +6,8 @@ from typing import Any
 
 from pyfixest.demeaners import AnyDemeaner
 from pyfixest.estimation.api.utils import (
+    _resolve_drop_singletons,
     _resolve_ssc,
-    _validate_fixef_rm,
     _validate_separation_check,
     estimation_config,
 )
@@ -304,7 +304,7 @@ def feglm(
     demeaner = _resolve_demeaner(demeaner)
     _warn_if_experimental_torch_demeaner(demeaner)
 
-    _validate_fixef_rm(fixef_rm)
+    drop_singletons = _resolve_drop_singletons(fixef_rm)
     _validate_separation_check(separation_check)
     ignores_ir = family in ("logit", "probit") and "ir" in separation_check
     if ignores_ir:
@@ -312,7 +312,7 @@ def feglm(
 
     options = GlmEstimationOptions(
         ssc=ssc,
-        drop_singletons=fixef_rm == "singleton",
+        drop_singletons=drop_singletons,
         drop_intercept=drop_intercept,
         weights=weights,
         weights_type=weights_type,
