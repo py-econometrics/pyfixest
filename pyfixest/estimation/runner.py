@@ -46,15 +46,14 @@ def _split_plan(config: EstimationConfig) -> tuple[bool, bool, str | None]:
 
 
 @dataclass(frozen=True)
-class ParsedFormula:
-    """Stores the results from formula parsing = everything the runner needs to know.
+class _FormulaPlan:
+    """Grouped model formulas and dispatch flags for one estimation call.
 
-    `formula_dict` keys by the rendered fixed-effects formula (or
-    `None` when no FE) and maps to the list of `Formula`
-    objects for that block.
-    `is_iv` is true when any formula has a
-    first stage.
-    `is_multiple_estimation` if multiple estimation syntax is used.
+    `formula_dict` maps each fixed-effect key (`None` when there are no fixed
+    effects) to the model formulas sharing it. `is_iv` is True when any model
+    formula has an instrument block. `is_multiple_estimation` is True when the
+    call fits more than one model, through multiple formulas, a sample split,
+    or multiple quantiles.
     """
 
     formula_dict: dict[str | None, list[Formula]]
@@ -62,8 +61,8 @@ class ParsedFormula:
     is_multiple_estimation: bool
 
 
-def plan_formulas(config: EstimationConfig) -> ParsedFormula:
-    """Group parsed formulas and account for sample and quantile fan-out."""
+def _plan_formulas(config: EstimationConfig) -> _FormulaPlan:
+    """Group model formulas by fixed effects and detect IV and multiple estimation."""
     run_split = config.split is not None or config.fsplit is not None
     formula_dictionary: dict[str | None, list[Formula]] = {}
     for formula in config.formulas:
@@ -80,7 +79,7 @@ def plan_formulas(config: EstimationConfig) -> ParsedFormula:
         for formulas in formula_dictionary.values()
         for f in formulas
     )
-    return ParsedFormula(
+    return _FormulaPlan(
         formula_dict=formula_dictionary,
         is_iv=is_iv,
         is_multiple_estimation=is_multiple_estimation,
@@ -124,7 +123,7 @@ def _iv_rejection_message(method: EstimationMethod) -> str:
     )
 
 
-def build_all_splits(
+def _build_all_splits(
     *,
     run_full: bool,
     run_split: bool,
@@ -135,8 +134,7 @@ def build_all_splits(
 
     An unsplit estimation has the single split ``None``. Otherwise the
     full sample comes first if requested, followed by the sorted unique
-    values of the split column. The order matches what `FixestMulti` did
-    before the refactor, which keeps cache blocks contiguous downstream.
+    values of the split column.
     """
     if not run_split:
         return [None]
@@ -152,7 +150,7 @@ def build_all_splits(
     return all_splits
 
 
-def expand_specs(
+def _expand_specs(
     *,
     config: EstimationConfig,
     model_cls: ModelFactory,
@@ -162,7 +160,7 @@ def expand_specs(
 ) -> list[ModelSpec]:
     """Build one `ModelSpec` per model the user's call expands into.
 
-    We iterate splits, then fixef keys, then formulas. The order is
+    We iterate splits, then fixed-effect keys, then formulas. The order is
     by design: specs that share a cache key
     end up next to each other in the list, so the runner can
     reuse its demean and preconditioner caches across them and
@@ -212,7 +210,7 @@ def run_estimation(
     never holds every fitted model's full state at once. Estimation functions
     keep the default; refits turn it off and get complete fitted models.
     """
-    plan = plan_formulas(config)
+    plan = _plan_formulas(config)
     model_cls = _resolve_model_class(
         method=config.method,
         is_iv=plan.is_iv,
@@ -223,14 +221,14 @@ def run_estimation(
 
     fixest = FixestMulti(formula_dict=plan.formula_dict)
 
-    all_splits = build_all_splits(
+    all_splits = _build_all_splits(
         run_full=run_full,
         run_split=run_split,
         splitvar=splitvar,
         data=data,
     )
 
-    specs = expand_specs(
+    specs = _expand_specs(
         config=config,
         model_cls=model_cls,
         formula_dict=plan.formula_dict,
