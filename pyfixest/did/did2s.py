@@ -11,6 +11,7 @@ from pyfixest.did.did import DID
 from pyfixest.errors import NanInClusterVarError
 from pyfixest.estimation import feols
 from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
+from pyfixest.estimation.formula.model_spec import replay_fixed_effect_codes
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.inference import derive_inference
 from pyfixest.estimation.internals.model_state import VarianceCovariance, VcovSpec
@@ -364,16 +365,14 @@ def _did2s_vcov(
     # be evaluated as Python (in particular, `a^b` is not a bitwise XOR).
     model_spec = first_stage.model.model_spec
     assert model_spec is not None
-    context = FORMULAIC_TRANSFORMS | dict(first_stage.options.context)
-    fe_codes = model_spec["fe"].get_model_matrix(
-        data, context=context, na_action="ignore"
-    )
+    context = first_stage.options.context
+    fe_codes = replay_fixed_effect_codes(model_spec, data, context=context)
     dummies = build_fixed_effect_dummies(
-        codes=fe_codes, formulaic_columns=fe_codes.columns
+        codes=fe_codes, formulaic_columns=fe_codes.columns.tolist()
     )
-    covariates = model_spec["second_stage"].rhs.get_model_matrix(data, context=context)[
-        first_stage._coefnames
-    ]
+    covariates = model_spec["second_stage"].rhs.get_model_matrix(
+        data, context=FORMULAIC_TRANSFORMS | {**context}
+    )[first_stage._coefnames]
     X1 = (
         hstack([csr_matrix(covariates.to_numpy()), dummies.matrix], format="csr")
         .multiply(weights_array[:, None])
