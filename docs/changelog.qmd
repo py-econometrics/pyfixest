@@ -40,6 +40,12 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   correction. Their standard errors were slightly too large before
   ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
 
+### Bug Fixes
+
+- `LPDID.iplot()` no longer raises `KeyError: 'Coefficient'` for a pooled ATT
+  (`lpdid(att=True)`). Its coefficient table is now indexed by `Coefficient`,
+  as the dynamic table already was.
+
 ## PyFixest 0.70.1
 
 This release focuses on improving the documentation for both human and agentic

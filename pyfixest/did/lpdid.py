@@ -310,6 +310,7 @@ def _lpdid_estimate(
         fit_tidy_post["N"] = int(fit_post.sample_info.n_obs)
 
         res = pd.DataFrame(fit_tidy_post).T
+        res.index.name = "Coefficient"
 
     else:
         for h in range(post_window + 1):
