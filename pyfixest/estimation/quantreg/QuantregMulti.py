@@ -15,8 +15,8 @@ from pyfixest.estimation.internals.model_state import (
     SampleSplit,
     VcovSpec,
 )
+from pyfixest.estimation.internals.vcov_quantile_ import get_hall_sheather_bandwidth
 from pyfixest.estimation.quantreg.quantreg_ import Quantreg
-from pyfixest.estimation.quantreg.utils import get_hall_sheather_bandwidth
 
 
 class QuantregMulti:
