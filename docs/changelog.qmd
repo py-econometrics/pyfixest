@@ -41,17 +41,16 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   `test_treatment_heterogeneity()` of saturated event studies no longer
   overwrite `wald` either
   ([#1664](https://github.com/py-econometrics/pyfixest/issues/1664)).
-- `fit.IV_Diag()` and `fit.eff_F()` on IV fits return their results and no
-  longer store the effective F statistic on the fit. `IV_Diag()` returns a
-  `FirstStageDiagnostics` with `f_stat`, `p_value` and `eff_f`; `eff_F()`
-  returns the effective F statistic as a float. `fit.first_stage.diagnostics`
-  keeps `f_stat` and `p_value`, and its `eff_f` is always `None`: replace
-  `fit.IV_Diag(); fit.first_stage.diagnostics.eff_f` with
-  `fit.IV_Diag().eff_f`. `IV_weakness_test()` returns the diagnostics as well
-  ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
 
 ### Bug Fixes
 
+- `fit.vcov()` on an IV fit now recomputes an effective F statistic that
+  `IV_Diag()` or `eff_F()` stored in `fit.first_stage.diagnostics`, together
+  with the first-stage F test. Before, it kept the value of the variance
+  estimator the model was fitted with. `IV_Diag()`, `IV_weakness_test()` and
+  `eff_F()` now also return what they store: the first-stage diagnostics, or
+  the effective F statistic as a float
+  ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
 - `fit.wald` of a `did2s()` fit, and of `event_study(estimator="did2s")`, is
   now the joint Wald test under the fit's two-stage GMM variance-covariance
   matrix, with the number of clusters minus one as denominator degrees of

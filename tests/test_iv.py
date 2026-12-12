@@ -1267,13 +1267,12 @@ def test_eff_f_does_not_require_stored_data():
     assert np.isfinite(fit_iid.IV_Diag().eff_f)
 
 
-def test_iv_diagnostics_are_returned_and_not_stored():
+def test_iv_diagnostics_are_returned_and_stored():
     fit = feols("Y ~ X1 + [X2 ~ Z1]", data=get_data(), vcov="hetero")
-    first_stage = fit.first_stage
+    f_test = fit.first_stage.diagnostics
 
-    diagnostics = fit.IV_Diag()
     eff_f = fit.eff_F()
 
     assert np.isfinite(eff_f)
-    assert diagnostics == replace(first_stage.diagnostics, eff_f=eff_f)
-    assert fit.first_stage is first_stage
+    assert fit.first_stage.diagnostics == replace(f_test, eff_f=eff_f)
+    assert fit.IV_Diag() == fit.first_stage.diagnostics
