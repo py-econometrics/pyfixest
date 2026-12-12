@@ -60,6 +60,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `vcov="HC2"` and `"HC3"` now raise a `ValueError` when an observation has
+  leverage one, for example with a dummy variable that is one for a single row,
+  as R `fixest` does. Both estimators are undefined there. Before, `feols()`
+  raised a `LinAlgError`, or returned standard errors that were NaN or set by
+  rounding noise, and GLM fits returned NaN standard errors.
 - `fit.wald` of a `did2s()` fit, and of `event_study(estimator="did2s")`, is
   now the joint Wald test under the fit's two-stage GMM variance-covariance
   matrix, with the number of clusters minus one as denominator degrees of

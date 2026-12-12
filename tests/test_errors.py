@@ -2517,6 +2517,23 @@ def test_invalid_solver_reports_available_choices():
         pf.feols("Y ~ X1", data=pf.get_data(N=20), solver="missing")
 
 
+@pytest.mark.parametrize("vcov", ["HC2", "HC3"])
+@pytest.mark.parametrize("estimate", [feols, fepois])
+def test_leverage_one_is_rejected(estimate, vcov):
+    data = pd.DataFrame(
+        {"y": [1, 2, 4, 3, 5, 2, 6, 4], "x": [1, 3, 2, 5, 4, 7, 6, 8]}
+    ).assign(single=lambda d: (d.index == 2) * 1, fw=3)
+
+    with pytest.raises(ValueError, match=r"leverage one.*position\(s\) 2 "):
+        estimate("y ~ x + single", data=data, vcov=vcov)
+
+    # as a frequency weight of three, the row stands for three observations,
+    # each with leverage one third
+    estimate(
+        "y ~ x + single", data=data, vcov=vcov, weights="fw", weights_type="fweights"
+    )
+
+
 def test_quantreg_nid_reports_bandwidth_outside_unit_interval():
     data = pf.get_data(N=30).dropna()
     with pytest.raises(ValueError, match=r"vcov='nid'.*Hall-Sheather bandwidth"):

@@ -37,6 +37,24 @@ def vcov_iid_ols(
     return bread * sigma2
 
 
+def _check_leverage_below_one(leverage: np.ndarray, vcov_type_detail: str) -> None:
+    """Reject observations with leverage one, where HC2 and HC3 divide zero by zero.
+
+    Rounding leaves both near zero, so the result would be NaN or an arbitrary
+    finite number. The tolerance is the one of R `fixest`.
+    """
+    rows = np.flatnonzero(leverage > 1 - np.sqrt(np.finfo(float).eps))
+    if rows.size:
+        listed = ", ".join(map(str, rows[:5])) + (", ..." if rows.size > 5 else "")
+        raise ValueError(
+            f"vcov={vcov_type_detail!r} is undefined for observations with "
+            f"leverage one, found at position(s) {listed} of the estimation sample, "
+            "counting from 0. A dummy variable that is one for a single "
+            "observation causes this. Use vcov='HC1', or drop the regressor or "
+            "the observation."
+        )
+
+
 def meat_hetero(
     sandwich: SandwichComponents,
     X: np.ndarray,
@@ -74,6 +92,7 @@ def meat_hetero(
             leverage = normal_equation_weights.flatten() * leverage
         if frequency_weights is not None:
             leverage = leverage / frequency_weights.flatten()
+        _check_leverage_below_one(leverage, vcov_type_detail)
         transformed_scores = (
             scores / np.sqrt(1 - leverage)[:, None]
             if vcov_type_detail == "HC2"
