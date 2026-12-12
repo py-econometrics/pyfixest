@@ -2196,9 +2196,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     ) -> pd.Series:
         """Run a randomization inference test for one coefficient.
 
-        Supported for unweighted `feols()` fits (without IV, varying slopes,
-        or DiD wrappers) and unweighted `fepois()` fits; unsupported or
-        weighted fits raise `NotImplementedError`.
+        Supported for `feols()` fits (without IV, varying slopes, or DiD
+        wrappers), including analytic observation weights
+        (`weights_type="aweights"`), and for unweighted `fepois()` fits.
+        Frequency weights (`weights_type="fweights"`), weighted `fepois()`
+        fits, and unsupported estimators raise `NotImplementedError`.
 
         Each draw permutes the observed values of `resampvar` across
         observations, or across clusters when `cluster` is given, keeping the
@@ -2307,11 +2309,21 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 "coefficients. Choose a name from fit.coef().index."
             )
 
+        # Permuting a frequency-weighted row moves all of its copies together,
+        # and weighted non-OLS estimators have no reference results yet.
         if self.options.has_weights:
-            raise NotImplementedError(
-                "ritest() does not support observation weights, and this fitted "
-                "model was estimated with them. Refit without `weights`."
-            )
+            if not self._closed_form_ols:
+                raise NotImplementedError(
+                    f"ritest() does not support observation weights on `{self.model.method}()` "
+                    f"(got weights_type={self.options.weights_type!r}). "
+                    "Refit without `weights`, or use `feols()` with `weights_type='aweights'`."
+                )
+            if self.options.weights_type == "fweights":
+                raise NotImplementedError(
+                    "ritest() supports observation weights only with `weights_type='aweights'`; "
+                    f"got weights_type={self.options.weights_type!r}. "
+                    "Refit without `weights` or with `weights_type='aweights'`."
+                )
 
         require_retained(self, "ritest", "_data")
 
