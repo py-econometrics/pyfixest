@@ -34,6 +34,7 @@ from pyfixest.estimation.formula.model_matrix import (
     create_model_matrix,
 )
 from pyfixest.estimation.formula.model_spec import (
+    fixed_effect_encodings,
     replay_design_matrix_with_unseen_levels,
     replay_fixed_effect_codes,
     replay_offset,
@@ -1951,7 +1952,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         require_retained(self, "fixef", "model_matrix")
 
-        fe_spec = self.model_matrix.model_spec[_ModelMatrixKey.fixed_effects]
+        encodings = fixed_effect_encodings(self.model_matrix.model_spec)
 
         # flatten() copies: the weighting below scales uhat in place and must
         # not touch the fitted values the GLM hook may return.
@@ -1966,7 +1967,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         # has_fixef guarantees that the retained matrix contains FE codes.
         fixed_effect_codes = cast(pd.DataFrame, self.model_matrix.fixed_effects)
         dummies = build_fixed_effect_dummies(
-            codes=fixed_effect_codes, formulaic_columns=fe_spec.column_names
+            codes=fixed_effect_codes, formulaic_columns=list(encodings)
         )
         D = dummies.matrix
         D_w = D
@@ -1984,7 +1985,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             fixed_effects=build_fixed_effects(
                 alpha=alpha,
                 dummies=dummies,
-                transform_state=fe_spec.transform_state,
+                encodings=encodings,
             ),
             alpha=alpha,
             sumFE=D.dot(alpha),

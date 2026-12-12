@@ -1,8 +1,8 @@
-"""Replay the model spec of a fitted model on other data.
+"""Read and replay the model spec of a fitted model.
 
 A fitted model stores one model spec per role of its model matrix, in
-`fit.model.model_spec`. The functions here evaluate a role on a frame the
-model was not fitted on, with the encodings of the fit, and return pandas
+`fit.model.model_spec`. The `replay_` functions evaluate a role on a frame
+the model was not fitted on, with the encodings of the fit, and return pandas
 frames and NumPy arrays. `context` is the context the fit stores.
 """
 
@@ -19,10 +19,14 @@ from numpy.typing import NDArray
 
 from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
 from pyfixest.estimation.formula.formulaic_compat import (
+    get_fixed_effect_encoding,
     materialize_model_spec_with_unseen_mask,
     unwrap_model_matrix,
 )
 from pyfixest.estimation.formula.model_matrix import _ModelMatrixKey, _ModelSpecMapping
+from pyfixest.estimation.formula.transforms.fixed_effects_encoding import (
+    FixedEffectEncoding,
+)
 
 
 def replay_design_matrix_with_unseen_levels(
@@ -89,6 +93,26 @@ def replay_offset(
         na_action="drop",
         output="pandas",
     )
+
+
+def fixed_effect_encodings(
+    model_spec: _ModelSpecMapping,
+) -> dict[str, FixedEffectEncoding]:
+    """Return the fitted encoding of each fixed effect.
+
+    Returns
+    -------
+    dict[str, FixedEffectEncoding]
+        The encodings by Formulaic column name, in the column order of the
+        fixed-effect codes.
+    """
+    fixed_effects = model_spec[_ModelMatrixKey.fixed_effects]
+    return {
+        column: get_fixed_effect_encoding(
+            transform_state=fixed_effects.transform_state, column=column
+        )
+        for column in fixed_effects.column_names
+    }
 
 
 def _evaluation_context(context: Mapping[str, Any]) -> dict[str, Any]:
