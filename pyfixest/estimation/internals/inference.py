@@ -1,4 +1,4 @@
-"""Compute a fitted model's variance-covariance matrix and its small-sample correction."""
+"""Compute a fit's variance-covariance matrix and derive its coefficient table and Wald tests."""
 
 from __future__ import annotations
 
