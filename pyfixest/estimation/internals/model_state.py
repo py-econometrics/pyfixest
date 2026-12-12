@@ -1020,7 +1020,8 @@ class VarianceCovariance:
 class FirstStageDiagnostics:
     """Instrument-strength diagnostics of a 2SLS first stage.
 
-    Access as ``fit.first_stage.diagnostics`` on IV fits.
+    Access as ``fit.first_stage.diagnostics`` on IV fits; `IV_Diag()` returns
+    one with `eff_f` filled.
 
     Parameters
     ----------
@@ -1036,7 +1037,8 @@ class FirstStageDiagnostics:
         [Olea and Pflueger (2013)](https://doi.org/10.1080/00401706.2013.806694),
         computed with a heteroskedasticity-robust variance-covariance matrix
         for an `"iid"` fit and with the current first-stage variance-covariance
-        matrix otherwise. `None` until `IV_Diag()` or `eff_F()` computes it.
+        matrix otherwise. `None` on `fit.first_stage.diagnostics`: `IV_Diag()`
+        and `eff_F()` return it without storing it.
 
     Examples
     --------
