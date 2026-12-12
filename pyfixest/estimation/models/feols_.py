@@ -26,15 +26,14 @@ from pyfixest.errors import (
 from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
 from pyfixest.estimation.formula.formulaic_compat import (
     formula_required_variables,
-    i_term_columns,
 )
 from pyfixest.estimation.formula.model_matrix import (
     ModelMatrix,
-    _ModelMatrixKey,
     create_model_matrix,
 )
 from pyfixest.estimation.formula.model_spec import (
     fixed_effect_encodings,
+    i_columns,
     replay_design_matrix_with_unseen_levels,
     replay_fixed_effect_codes,
     replay_offset,
@@ -390,9 +389,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             self.model,
             depvar=model_matrix.dependent.columns[0],
             fixed_effects=_fixed_effect_names(model_matrix=model_matrix),
-            interacted_covariates=(
-                tuple(i_term_columns(model_matrix.model_spec[_ModelMatrixKey.main].rhs))
-            ),
+            interacted_covariates=i_columns(model_matrix.model_spec),
             model_spec=model_matrix.model_spec,
         )
         self._X_is_empty = independent.shape[1] == 0

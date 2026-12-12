@@ -20,6 +20,7 @@ from numpy.typing import NDArray
 from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
 from pyfixest.estimation.formula.formulaic_compat import (
     get_fixed_effect_encoding,
+    i_term_columns,
     materialize_model_spec_with_unseen_mask,
     unwrap_model_matrix,
 )
@@ -128,6 +129,11 @@ def fixed_effect_encodings(
         )
         for column in fixed_effects.column_names
     }
+
+
+def i_columns(model_spec: _ModelSpecMapping) -> tuple[str, ...]:
+    """Return the design-matrix columns that terms with `i()` produced."""
+    return tuple(i_term_columns(model_spec[_ModelMatrixKey.main].rhs))
 
 
 def _evaluation_context(context: Mapping[str, Any]) -> dict[str, Any]:
