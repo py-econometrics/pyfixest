@@ -831,3 +831,16 @@ def coefficient_table(
         conf_int=np.array([coefficients - z_se, coefficients + z_se]),
         alpha=alpha,
     )
+
+
+def wald_df2(
+    *, variance_covariance: VarianceCovariance, counts: DegreesOfFreedomCounts
+) -> int | float:
+    """Compute the denominator degrees of freedom of a Wald test's F distribution.
+
+    The number of clusters minus one under clustered inference, otherwise the
+    observations minus the coefficients and fixed-effect levels.
+    """
+    if variance_covariance.spec.is_clustered:
+        return min(variance_covariance.G) - 1
+    return counts.N - counts.k - counts.k_fe - counts.k_slopes

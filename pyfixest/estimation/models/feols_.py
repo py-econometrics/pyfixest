@@ -55,6 +55,7 @@ from pyfixest.estimation.internals.inference import (
     VcovInputs,
     compute_variance_covariance,
     vcov_columns,
+    wald_df2,
 )
 from pyfixest.estimation.internals.literals import (
     PredictionErrorOptions,
@@ -947,15 +948,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         q = _normalize_q(q=q, n_restrictions=R.shape[0])
 
         covariance = self.variance_covariance
-        if covariance.spec.is_clustered:
-            df2: int | float = min(covariance.G) - 1
-        else:
-            df2 = (
-                self.sample_info.n_obs
-                - self._k
-                - self.fixef_counts.n_levels
-                - self.fixef_counts.n_slope_coefficients
-            )
+        df2 = wald_df2(variance_covariance=covariance, counts=self._dof_counts())
 
         # The F distribution is only used for the joint test that all
         # coefficients are zero (R identity, q zero).
