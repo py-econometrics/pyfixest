@@ -57,7 +57,7 @@ from pyfixest.estimation.internals.inference import (
     compute_variance_covariance,
     derive_inference,
     vcov_columns,
-    wald_df2,
+    wald_test_from_covariance,
 )
 from pyfixest.estimation.internals.literals import (
     PredictionErrorOptions,
@@ -103,7 +103,7 @@ from pyfixest.estimation.post_estimation.fixed_effects import (
     sum_fixed_effects,
 )
 from pyfixest.estimation.post_estimation.prediction import _compute_prediction_error
-from pyfixest.estimation.post_estimation.wald import _normalize_q, wald_test
+from pyfixest.estimation.post_estimation.wald import _normalize_q
 from pyfixest.estimation.refit import refit
 from pyfixest.utils.dev_utils import (
     DataFrameType,
@@ -985,9 +985,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         R = np.eye(self._k) if R is None else np.atleast_2d(np.asarray(R, dtype=float))
         q = _normalize_q(q=q, n_restrictions=R.shape[0])
 
-        covariance = self.variance_covariance
-        df2 = wald_df2(variance_covariance=covariance, counts=self._dof_counts())
-
         # The F distribution is only used for the joint test that all
         # coefficients are zero (R identity, q zero).
         R_is_identity = np.array_equal(R, np.eye(self._k))
@@ -1005,14 +1002,13 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             )
             distribution = "chi2"
 
-        self.wald = wald_test(
-            beta_hat=self._beta_hat,
-            vcov=covariance.vcov,
+        self.wald = wald_test_from_covariance(
+            coefficients=self._beta_hat,
+            variance_covariance=self.variance_covariance,
+            counts=self._dof_counts(),
             R=R,
             q=q,
-            df2=df2,
             distribution=distribution,
-            vcov_type=covariance.spec.vcov_type_detail,
         )
 
         return self.wald
