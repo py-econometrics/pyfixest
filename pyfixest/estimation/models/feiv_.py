@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-import warnings
 from copy import copy
 from dataclasses import replace
-from typing import Any, ClassVar
+from typing import Any, ClassVar, NoReturn
 
 import numpy as np
 import pandas as pd
@@ -11,7 +10,7 @@ from numpy.typing import NDArray
 
 from pyfixest.core.collinear import find_collinear_variables
 from pyfixest.core.demean import Preconditioner
-from pyfixest.errors import IVIdentificationError, PyfixestDeprecationWarning
+from pyfixest.errors import FeatureDeprecationError, IVIdentificationError
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
 from pyfixest.estimation.internals.demean_ import DemeanedData
@@ -38,7 +37,6 @@ from pyfixest.estimation.internals.retention import require_retained
 from pyfixest.estimation.internals.vcov_ import meat_hetero
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.refit import refit
-from pyfixest.utils.dev_utils import _find_stack_level
 
 
 class Feiv(Feols):
@@ -389,78 +387,13 @@ class Feiv(Feols):
             first_stage.model._clear_attributes()
         super()._clear_attributes()
 
-    def IV_Diag(self, statistics: list[str] | None = None) -> FirstStageDiagnostics:
-        """Return the first-stage F statistic and its p-value.
+    def IV_Diag(self, *args: Any, **kwargs: Any) -> NoReturn:
+        """Raise `FeatureDeprecationError`; removed in pyfixest 0.80.0."""
+        _raise_removed_iv_method("IV_Diag")
 
-        Deprecated; will be removed in a future release. Use
-        `fit.first_stage.diagnostics` for the F statistic and its p-value, which
-        `fit.vcov()` keeps up to date, and `fit.eff_F()` for the effective F
-        statistic.
-
-        Parameters
-        ----------
-        statistics : list[str], optional
-            Out of `"f_stat"` and `"effective_f"`; other values raise a
-            `ValueError`. The selection has no effect.
-
-        Returns
-        -------
-        FirstStageDiagnostics
-            The F statistic and its p-value. See
-            [FirstStageDiagnostics](/reference/estimation.state.FirstStageDiagnostics.qmd).
-        """
-        warnings.warn(
-            "`fit.IV_Diag()` is deprecated and will be removed in a future "
-            "release. Use `fit.first_stage.diagnostics` for the first-stage F "
-            "statistic and its p-value, which `fit.vcov()` keeps up to date, and "
-            "`fit.eff_F()` for the effective F statistic.",
-            PyfixestDeprecationWarning,
-            stacklevel=_find_stack_level(),
-        )
-        iv_diag_stat_allowed = ["f_stat", "effective_f"]
-
-        if statistics:
-            invalid_stats = [
-                stat for stat in statistics if stat not in iv_diag_stat_allowed
-            ]
-
-            if invalid_stats:
-                raise ValueError(
-                    f"IV_Diag() received unsupported statistics {invalid_stats!r}. "
-                    f"Pass statistics from {iv_diag_stat_allowed!r}."
-                )
-
-        return self.first_stage.diagnostics
-
-    def IV_weakness_test(
-        self, iv_diag_statistics: list[str] | None = None
-    ) -> FirstStageDiagnostics:
-        """Return the first-stage F statistic and its p-value.
-
-        Deprecated; will be removed in a future release. Use
-        `fit.first_stage.diagnostics` for the F statistic and its p-value, which
-        `fit.vcov()` keeps up to date, and `fit.eff_F()` for the effective F
-        statistic.
-
-        Parameters
-        ----------
-        iv_diag_statistics : list, optional
-            Has no effect.
-
-        Returns
-        -------
-        FirstStageDiagnostics
-            The F statistic and its p-value.
-        """
-        warnings.warn(
-            "`fit.IV_weakness_test()` is deprecated and will be removed in a "
-            "future release. Use `fit.first_stage.diagnostics` for the "
-            "first-stage F statistic and its p-value, which `fit.vcov()` keeps "
-            "up to date, and `fit.eff_F()` for the effective F statistic.",
-            PyfixestDeprecationWarning,
-            stacklevel=_find_stack_level(),
-        )
-        return self.first_stage.diagnostics
+    def IV_weakness_test(self, *args: Any, **kwargs: Any) -> NoReturn:
+        """Raise `FeatureDeprecationError`; removed in pyfixest 0.80.0."""
+        _raise_removed_iv_method("IV_weakness_test")
 
     def eff_F(self) -> float:
         """Compute the effective first-stage F statistic.
@@ -539,6 +472,15 @@ class Feiv(Feols):
             instrument_vcov=vcv[np.ix_(instrument_positions, instrument_positions)],
             weights=model.observation_weights.values,
         )
+
+
+def _raise_removed_iv_method(name: str) -> NoReturn:
+    raise FeatureDeprecationError(
+        f"`fit.{name}()` was removed in pyfixest 0.80.0. Use "
+        "`fit.first_stage.diagnostics` for the first-stage F statistic and its "
+        "p-value, which `fit.vcov()` keeps up to date, and `fit.eff_F()` for the "
+        "effective F statistic."
+    )
 
 
 def _instrument_positions(*, model: Feols, instruments: tuple[str, ...]) -> list[int]:

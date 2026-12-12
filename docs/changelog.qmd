@@ -41,12 +41,12 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   `test_treatment_heterogeneity()` of saturated event studies no longer
   overwrite `wald` either
   ([#1664](https://github.com/py-econometrics/pyfixest/issues/1664)).
-- The effective F statistic of an IV fit is no longer stored on the fit.
-  `fit.eff_F()` returns it as a float, and `fit.first_stage.diagnostics` holds
-  only `f_stat` and `p_value`: replace
-  `fit.IV_Diag(); fit.first_stage.diagnostics.eff_f` with `fit.eff_F()`.
-  `IV_Diag()` and `IV_weakness_test()` return the first-stage F statistic and
-  its p-value and no longer change the fit
+- `fit.IV_Diag()` and `fit.IV_weakness_test()` on IV fits were removed and
+  raise `pyfixest.errors.FeatureDeprecationError`. Use
+  `fit.first_stage.diagnostics` for the first-stage F statistic and its p-value,
+  and `fit.eff_F()` for the effective F statistic. The effective F statistic is
+  no longer stored on the fit: replace
+  `fit.IV_Diag(); fit.first_stage.diagnostics.eff_f` with `fit.eff_F()`
   ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
 
 ### Bug Fixes
@@ -81,10 +81,6 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Deprecations
 
-- `fit.IV_Diag()` and `fit.IV_weakness_test()` on IV fits are deprecated and
-  will be removed in a future release. Use `fit.first_stage.diagnostics` for
-  the first-stage F statistic and its p-value, and `fit.eff_F()` for the
-  effective F statistic.
 - `fit.get_inference()` is deprecated and will be removed in a future release.
   It now returns the coefficient table and no longer changes `fit.coeftable`,
   which `fit.vcov()` keeps up to date. Use `fit.tidy(alpha=...)` or

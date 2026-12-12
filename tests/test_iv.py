@@ -8,7 +8,6 @@ import rpy2.robjects as ro
 from rpy2.robjects import pandas2ri
 from rpy2.robjects.packages import importr
 
-from pyfixest.errors import PyfixestDeprecationWarning
 from pyfixest.estimation import feols
 from pyfixest.utils.check_r_install import check_r_install
 from pyfixest.utils.utils import get_data, ssc
@@ -1275,16 +1274,3 @@ def test_effective_f_is_returned_and_never_stored():
     assert fit.first_stage is first_stage
     with pytest.raises(AttributeError, match=r"use `fit\.eff_F\(\)`"):
         _ = first_stage.diagnostics.eff_f
-
-
-def test_iv_diag_and_iv_weakness_test_warn_and_return_the_stored_diagnostics():
-    fit = feols("Y ~ X1 + [X2 ~ Z1]", data=get_data(), vcov="hetero")
-    fit.vcov("iid")
-    diagnostics = fit.first_stage.diagnostics
-
-    with pytest.warns(PyfixestDeprecationWarning, match=r"IV_Diag\(\)") as record:
-        assert fit.IV_Diag() == diagnostics
-    assert [w.category for w in record] == [PyfixestDeprecationWarning]
-
-    with pytest.warns(PyfixestDeprecationWarning, match=r"IV_weakness_test\(\)"):
-        assert fit.IV_weakness_test(["f_stat"]) == diagnostics
