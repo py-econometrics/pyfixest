@@ -35,6 +35,12 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- The joint Wald test in `fit.wald`, and `wald_test()` without `R`, no longer
+  tests the intercept, matching `fixest::wald()`. For `feols("Y ~ X1", vcov=
+  {"CRV1": "f1"})`, `df1` drops from 2 to 1. For an intercept-only fit such as
+  `Y ~ 1`, the statistic and p-value in `fit.wald` are `nan`; pass `R` to test
+  the intercept
+  ([#2096](https://github.com/py-econometrics/pyfixest/issues/2096)).
 - `fepois()` and `feglm()` fits whose separation check leaves a fixed effect
   with a single level now count that fixed effect in the small-sample
   correction. Their standard errors were slightly too large before
