@@ -29,6 +29,21 @@ from pyfixest.estimation.formula.transforms.fixed_effects_encoding import (
 )
 
 
+def replay_design_matrix(
+    model_spec: _ModelSpecMapping, data: pd.DataFrame, *, context: Mapping[str, Any]
+) -> pd.DataFrame:
+    """Evaluate the fitted design matrix on `data`.
+
+    Returns
+    -------
+    pd.DataFrame
+        The design matrix without the rows that have a missing value.
+    """
+    return _replay(
+        model_spec[_ModelMatrixKey.main].rhs, data, context=context, hint=None
+    )
+
+
 def replay_design_matrix_with_unseen_levels(
     model_spec: _ModelSpecMapping, data: pd.DataFrame, *, context: Mapping[str, Any]
 ) -> tuple[pd.DataFrame, NDArray[np.bool_]]:

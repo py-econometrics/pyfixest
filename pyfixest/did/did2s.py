@@ -10,8 +10,10 @@ from scipy.sparse.linalg import spsolve
 from pyfixest.did.did import DID
 from pyfixest.errors import NanInClusterVarError
 from pyfixest.estimation import feols
-from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
-from pyfixest.estimation.formula.model_spec import replay_fixed_effect_codes
+from pyfixest.estimation.formula.model_spec import (
+    replay_design_matrix,
+    replay_fixed_effect_codes,
+)
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.inference import derive_inference
 from pyfixest.estimation.internals.model_state import VarianceCovariance, VcovSpec
@@ -370,9 +372,9 @@ def _did2s_vcov(
     dummies = build_fixed_effect_dummies(
         codes=fe_codes, formulaic_columns=fe_codes.columns.tolist()
     )
-    covariates = model_spec["second_stage"].rhs.get_model_matrix(
-        data, context=FORMULAIC_TRANSFORMS | {**context}
-    )[first_stage._coefnames]
+    covariates = replay_design_matrix(model_spec, data, context=context)[
+        first_stage._coefnames
+    ]
     X1 = (
         hstack([csr_matrix(covariates.to_numpy()), dummies.matrix], format="csr")
         .multiply(weights_array[:, None])
