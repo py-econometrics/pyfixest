@@ -53,6 +53,7 @@ from pyfixest.estimation.internals.inference import (
     RefitCRV3,
     ResidualVariance,
     SandwichVcovInputs,
+    VcovColumns,
     VcovInputs,
     compute_variance_covariance,
     derive_inference,
@@ -663,11 +664,13 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Notes
         -----
-        All `vcov()` updates—including `"iid"` and `"hetero"`—require the
-        retained estimation sample (`store_data=True, lean=False`). Cluster and
-        time variables are read from that sample, so they need not appear in
-        the formula. When fitting with `store_data=False` or `lean=True`,
-        choose `vcov` at estimation time instead.
+        Variance estimators that read no column of the data (`"iid"`,
+        `"hetero"`, `"HC1"` to `"HC3"`, and `"nid"`) also work on fits made
+        with `store_data=False`. Clustered and HAC variance estimators read
+        their cluster and time variables from the retained estimation sample
+        (`store_data=True, lean=False`), so those variables need not appear in
+        the formula. Fits made with `lean=True` support no update; choose
+        `vcov` at estimation time instead.
 
         Returns
         -------
@@ -809,7 +812,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
     def _compute_inference(self, spec: VcovSpec) -> InferenceUpdate:
         """Compute every inference component for `spec` without changing the fit."""
-        require_retained(self, "vcov", "_data")
+        columns = VcovColumns()
+        if spec.vcov_type in ("CRV", "HAC"):
+            # Only clustered and HAC estimators read the estimation sample.
+            require_retained(self, "vcov", "_data")
+            columns = vcov_columns(spec=spec, data=self._data)
         counts = self._dof_counts()
         return derive_inference(
             coefficients=self._beta_hat,
@@ -817,7 +824,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 spec=spec,
                 inputs=self._vcov_inputs(),
                 counts=counts,
-                columns=vcov_columns(spec=spec, data=self._data),
+                columns=columns,
                 ssc_options=self.options.ssc,
             ),
             counts=counts,
@@ -848,6 +855,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
     def _vcov_inputs(self) -> VcovInputs:
         "Pass the fit's stored values to the variance estimators."
+        require_retained(
+            self, "vcov", "within_data", "_u_hat", "sandwich", "observation_weights"
+        )
         return self._sandwich_inputs(
             design=self.within_data.design,
             iid=ResidualVariance(residuals=self._u_hat),
