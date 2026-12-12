@@ -4,6 +4,7 @@ import matplotlib
 import numpy as np
 import pandas as pd
 import pytest
+from scipy.stats import norm
 
 import pyfixest as pf
 from pyfixest.estimation.formula.parse import Formula
@@ -366,8 +367,16 @@ def test_ritest_nonzero_null_scale(h0, statistic, algorithm):
         atol=1e-10,
         err_msg="The null was subtracted on the wrong statistic scale",
     )
-    expected_pvalue = np.mean(np.abs(expected_draws[1:]) >= abs(expected_sample))
+    # Every one of the reps draws counts (GH 1653).
+    expected_pvalue = np.mean(np.abs(expected_draws) >= abs(expected_sample))
     assert result["Pr(>|t|)"] == expected_pvalue
+    assert fit.ritest_statistics.pvalue == expected_pvalue
+    expected_se = np.sqrt(expected_pvalue * (1 - expected_pvalue) / 7)
+    np.testing.assert_allclose(result["Std. Error (Pr(>|t|))"], expected_se)
+    np.testing.assert_allclose(
+        [result["2.5% (Pr(>|t|))"], result["97.5% (Pr(>|t|))"]],
+        expected_pvalue + np.array([-1, 1]) * norm.ppf(0.975) * expected_se,
+    )
 
 
 @pytest.mark.parametrize("h0", [0.0, 0.25])

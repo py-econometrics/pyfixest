@@ -39,6 +39,15 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   with a single level now count that fixed effect in the small-sample
   correction. Their standard errors were slightly too large before
   ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
+- `ritest()` computes its p-value from all `reps` randomization draws; it
+  dropped the first, so `fit.ritest_statistics.pvalue` and the p-value in the
+  returned series disagreed with the stored draws and with `rwolf()` and
+  `wyoung()`. The standard error of the p-value is now its Monte Carlo
+  standard error, `sqrt(p (1 - p) / reps)`, and the interval around it uses the
+  two-sided normal quantile its column labels name. Both were multiplied by
+  `norm.ppf(level)`, as R's `ritest` does, which made the standard error 1.64
+  times too large at `level=0.95`
+  ([#1653](https://github.com/py-econometrics/pyfixest/issues/1653)).
 
 ## PyFixest 0.70.1
 
