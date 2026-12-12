@@ -917,12 +917,6 @@ def _binary_treatment_fit(data):
     return feols("Y ~ D", data=data)
 
 
-def _cluster_treatment_fit(data):
-    data = data.dropna().copy()
-    data["D"] = (data.f1 % 2 == 0).astype(float)
-    return feols("Y ~ D", data=data)
-
-
 @pytest.mark.parametrize(
     "kwargs,error,match",
     [

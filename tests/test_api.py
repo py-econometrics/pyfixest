@@ -116,19 +116,6 @@ def test_fepois_args():
     np.testing.assert_allclose(fit4.coef(), fit5.coef(), rtol=1e-12)
 
 
-def _run_with_deprecated_kwargs(estimator_name, **kwargs):
-    if estimator_name == "feols":
-        return pf.feols("Y ~ X1 | f1", data=pf.get_data(), **kwargs)
-    if estimator_name == "fepois":
-        return pf.fepois("Y ~ X1 | f1", data=pf.get_data(model="Fepois"), **kwargs)
-    if estimator_name == "feglm":
-        return pf.feglm("Y ~ X1 | f1", data=pf.get_data(), family="gaussian", **kwargs)
-    raise ValueError(estimator_name)
-
-
-_DEPRECATION_ESTIMATORS = ["feols", "fepois", "feglm"]
-
-
 @pytest.mark.parametrize("removed_backend", ["cupy", "scipy"])
 def test_lsmr_demeaner_rejects_removed_backends(removed_backend):
     """Removed LSMR backends fail at construction and name the allowed values."""
