@@ -41,6 +41,13 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   `test_treatment_heterogeneity()` of saturated event studies no longer
   overwrite `wald` either
   ([#1664](https://github.com/py-econometrics/pyfixest/issues/1664)).
+- The effective F statistic of an IV fit is no longer stored on the fit.
+  `fit.eff_F()` returns it as a float, and `fit.first_stage.diagnostics` holds
+  only `f_stat` and `p_value`: replace
+  `fit.IV_Diag(); fit.first_stage.diagnostics.eff_f` with `fit.eff_F()`.
+  `IV_Diag()` and `IV_weakness_test()` return the first-stage F statistic and
+  its p-value and no longer change the fit
+  ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
 
 ### Bug Fixes
 
@@ -65,8 +72,7 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 - `fit.vcov()` on an IV fit now also updates the first stage:
   `fit.first_stage.model` and the F statistic in
   `fit.first_stage.diagnostics` use the new variance estimator. Before, both
-  stayed at the variance estimator the model was fitted with. An effective F
-  statistic stored by `IV_Diag()` is reset to `None`; call `IV_Diag()` again
+  stayed at the variance estimator the model was fitted with
   ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
 - `fepois()` and `feglm()` fits whose separation check leaves a fixed effect
   with a single level now count that fixed effect in the small-sample

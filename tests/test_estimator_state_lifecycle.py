@@ -611,9 +611,8 @@ def test_iv_first_stage_follows_parent_retention(
         assert model.sample_info.dropped_by_stage == DroppedRowCounts()
 
     retained_f = fit.first_stage.diagnostics.f_stat
-    fit.IV_weakness_test(["f_stat"])
     np.testing.assert_allclose(
-        fit.first_stage.diagnostics.f_stat,
+        fit.IV_weakness_test(["f_stat"]).f_stat,
         retained_f,
         rtol=1e-12,
         atol=1e-12,
@@ -636,12 +635,9 @@ def test_store_data_false_retains_robust_effective_f(
         store_data=False,
     )
 
-    reference.eff_F()
-    fit.eff_F()
-
     np.testing.assert_allclose(
-        fit.first_stage.diagnostics.eff_f,
-        reference.first_stage.diagnostics.eff_f,
+        fit.eff_F(),
+        reference.eff_F(),
         rtol=1e-12,
         atol=1e-12,
         err_msg="store_data=False changed robust effective-F",

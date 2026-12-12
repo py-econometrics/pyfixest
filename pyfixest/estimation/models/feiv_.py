@@ -363,8 +363,6 @@ class Feiv(Feols):
         # `_publish_inference()` replaces the whole first stage.
         model = copy(first_stage.model)
         model._vcov_from_spec(spec)
-        # The effective F statistic depends on the variance estimator, so a
-        # stored one is not carried over.
         diagnostics = first_stage_f_test(
             model=model,
             instrument_positions=_instrument_positions(
@@ -390,26 +388,31 @@ class Feiv(Feols):
             first_stage.model._clear_attributes()
         super()._clear_attributes()
 
-    def IV_Diag(self, statistics: list[str] | None = None):
+    def IV_Diag(self, statistics: list[str] | None = None) -> FirstStageDiagnostics:
         """Compute weak-instrument diagnostics for the first stage.
 
-        Recomputes the first-stage F-statistic and the effective F-statistic
-        (Olea and Pflueger, 2013) and stores them in
-        `fit.first_stage.diagnostics`. The method returns `None`.
+        Returns the first-stage F-statistic and its p-value, which
+        `fit.first_stage.diagnostics` also holds. The fit is not changed. For
+        the effective F-statistic (Olea and Pflueger, 2013), call `eff_F()`.
 
         Parameters
         ----------
         statistics : list[str], optional
             Diagnostic statistics to compute, out of `"f_stat"` and
             `"effective_f"`; other values raise a `ValueError`. The selection
-            has no effect: both statistics are always computed.
+            has no effect: the F-statistic and its p-value are returned.
+
+        Returns
+        -------
+        FirstStageDiagnostics
+            The F-statistic and its p-value. See
+            [FirstStageDiagnostics](/reference/estimation.state.FirstStageDiagnostics.qmd).
 
         Notes
         -----
-        Unavailable after `lean=True`; see `eff_F()`. The first-stage
-        F-statistic uses the first-stage model's variance estimator, which
-        `fit.vcov()` changes together with the second stage's. `fit.vcov()`
-        resets the effective F-statistic to `None`.
+        The F-statistic uses the first-stage model's current variance
+        estimator, which `fit.vcov()` changes together with the second
+        stage's.
 
         Examples
         --------
@@ -429,7 +432,10 @@ class Feiv(Feols):
 
         fit_iv = pf.feols("y ~ c1 + [d ~ z]", data=data, vcov="hetero")
         fit_iv.IV_Diag()
-        fit_iv.first_stage.diagnostics
+        ```
+
+        ```{python}
+        fit_iv.eff_F()
         ```
         """
         iv_diag_stat = ["f_stat", "effective_f"]
@@ -449,17 +455,17 @@ class Feiv(Feols):
 
             iv_diag_stat += statistics
 
-        self.IV_weakness_test(iv_diag_stat)
+        return self.IV_weakness_test(iv_diag_stat)
 
-    def IV_weakness_test(self, iv_diag_statistics: list[str] | None = None) -> None:
+    def IV_weakness_test(
+        self, iv_diag_statistics: list[str] | None = None
+    ) -> FirstStageDiagnostics:
         """Implement IV weakness test (F-test).
 
         This method covers hetero-robust and clustered-robust F statistics.
-        It republishes `first_stage` with two updated statistics:
-
-        - `first_stage.diagnostics.f_stat`: F statistic of the first stage
-        - `first_stage.diagnostics.eff_f`: effective F statistic
-          (Olea and Pflueger 2013) of the first stage
+        It returns the F statistic of the first stage and its p-value and
+        changes nothing on the fit. For the effective F statistic, call
+        `eff_F()`.
 
         Notes
         -----
@@ -468,34 +474,27 @@ class Feiv(Feols):
         Parameters
         ----------
         iv_diag_statistics : list, optional
-            Names to recompute: ``"f_stat"`` and/or ``"effective_f"``.
-            The default ``None`` performs no update. Unknown names are ignored.
+            ``"f_stat"`` recomputes the F statistic from the first-stage
+            model. Other names are ignored, and the default ``None`` returns
+            `fit.first_stage.diagnostics`.
 
         Returns
         -------
-        None
-            Updates the selected fields on `fit.first_stage.diagnostics`.
+        FirstStageDiagnostics
+            The F statistic and its p-value.
         """
-        iv_diag_statistics = iv_diag_statistics or []
+        published = self.first_stage
+        if "f_stat" not in (iv_diag_statistics or []):
+            return published.diagnostics
+        return first_stage_f_test(
+            model=published.model,
+            instrument_positions=_instrument_positions(
+                model=published.model, instruments=published.instruments
+            ),
+        )
 
-        if "f_stat" in iv_diag_statistics:
-            published = self.first_stage
-            diagnostics = first_stage_f_test(
-                model=published.model,
-                instrument_positions=_instrument_positions(
-                    model=published.model, instruments=published.instruments
-                ),
-            )
-            self.first_stage = replace(
-                published,
-                diagnostics=replace(diagnostics, eff_f=published.diagnostics.eff_f),
-            )
-
-        if "effective_f" in iv_diag_statistics:
-            self.eff_F()
-
-    def eff_F(self) -> None:
-        """Compute and store the effective first-stage F statistic.
+    def eff_F(self) -> float:
+        """Compute the effective first-stage F statistic.
 
         Uses Olea and Pflueger (2013),
         [Journal of Business & Economic Statistics](https://doi.org/10.1080/00401706.2013.806694).
@@ -505,8 +504,8 @@ class Feiv(Feols):
 
         Returns
         -------
-        None
-            Updates `fit.first_stage.diagnostics.eff_f`.
+        float
+            The effective F statistic. It is not stored on the fit.
 
         Notes
         -----
@@ -545,14 +544,11 @@ class Feiv(Feols):
         else:
             vcv = model.variance_covariance.vcov
 
-        eff_f = effective_f_statistic(
+        return effective_f_statistic(
             pi_hat=model._beta_hat[instrument_positions],
             instruments_within=model.within_data.design[:, instrument_positions],
             instrument_vcov=vcv[np.ix_(instrument_positions, instrument_positions)],
             weights=model.observation_weights.values,
-        )
-        self.first_stage = replace(
-            published, diagnostics=replace(published.diagnostics, eff_f=eff_f)
         )
 
 
@@ -586,7 +582,7 @@ def first_stage_f_test(
     Returns
     -------
     FirstStageDiagnostics
-        The F statistic and its p-value; `eff_f` is not computed here.
+        The F statistic and its p-value.
     """
     # Pad an identity matrix of size p_iv by p_iv with zeros to select the
     # excluded instruments out of the first stage's k coefficients.
@@ -602,9 +598,7 @@ def first_stage_f_test(
         q=None,
         distribution="chi2",
     )
-    return FirstStageDiagnostics(
-        f_stat=wald.f_statistic, p_value=wald.pvalue, eff_f=None
-    )
+    return FirstStageDiagnostics(f_stat=wald.f_statistic, p_value=wald.pvalue)
 
 
 def effective_f_statistic(

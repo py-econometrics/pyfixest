@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, get_args
+from typing import TYPE_CHECKING, Any, NoReturn, get_args
 
 import numpy as np
 from numpy.typing import NDArray
@@ -1031,12 +1031,10 @@ class FirstStageDiagnostics:
         whenever the second stage is.
     p_value : float
         P-value of `f_stat`.
-    eff_f : float or None
-        Effective F statistic of
-        [Olea and Pflueger (2013)](https://doi.org/10.1080/00401706.2013.806694),
-        computed with a heteroskedasticity-robust variance-covariance matrix
-        for an `"iid"` fit and with the current first-stage variance-covariance
-        matrix otherwise. `None` until `IV_Diag()` or `eff_F()` computes it.
+
+    Notes
+    -----
+    The effective F statistic is not stored; `fit.eff_F()` returns it.
 
     Examples
     --------
@@ -1049,12 +1047,19 @@ class FirstStageDiagnostics:
 
     See Also
     --------
-    [IV_Diag()](/reference/estimation.models.feiv_.Feiv.IV_Diag.qmd).
+    [eff_F()](/reference/estimation.models.feiv_.Feiv.eff_F.qmd).
     """
 
     f_stat: float
     p_value: float
-    eff_f: float | None
+
+    @property
+    def eff_f(self) -> NoReturn:
+        """Reject the field that held the effective F statistic in 0.70."""
+        raise AttributeError(
+            "The effective F statistic is no longer stored in "
+            "`fit.first_stage.diagnostics`; use `fit.eff_F()` instead."
+        )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
