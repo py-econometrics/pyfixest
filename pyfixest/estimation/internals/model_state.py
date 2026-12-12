@@ -679,11 +679,13 @@ class GlmWorkingState:
     """Final demeaned IWLS state of a GLM fit.
 
     Stored as `fit.working_state` on GLM and Poisson fits (removed by
-    `lean=True`). `working_weights` are the IWLS weights of the final
-    iteration, `W_i = w_i / (g'(mu_i)^2 V(mu_i))`, where `w_i` is the
-    observation weight (1 when unweighted), so they already incorporate the
-    observation weights stored in `ObservationWeights`. For the Gaussian
-    family, `W` equals `w`.
+    `lean=True`). For the Poisson family the working quantities are evaluated
+    at the reported fitted mean `mu`; for other families they are those of the
+    final IWLS iteration, as in R's `glm.fit`. `working_weights` are
+    `W_i = w_i / (g'(mu_i)^2 V(mu_i))`, where
+    `w_i` is the observation weight (1 when unweighted), so they already
+    incorporate the observation weights stored in `ObservationWeights`. For
+    the Gaussian family, `W` equals `w`.
 
     Parameters
     ----------
@@ -693,7 +695,7 @@ class GlmWorkingState:
         Demeaned working regressors after removing collinear regressors,
         shape `(n_rows, n_coefficients)`.
     working_weights : NDArray[np.float64]
-        Final IWLS working weights including observation weights, shape `(n_rows,)`.
+        IWLS working weights including observation weights, shape `(n_rows,)`.
     eta : NDArray[np.float64]
         Linear predictor including any offset, shape `(n_rows,)`.
     mu : NDArray[np.float64]
