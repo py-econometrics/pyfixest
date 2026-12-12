@@ -20,10 +20,13 @@ from pyfixest.estimation.internals.literals import (
     VcovFamilyOptions,
 )
 from pyfixest.estimation.internals.model_state import (
+    CoefficientTable,
+    FirstStage,
     ObservationWeights,
     SandwichComponents,
     VarianceCovariance,
     VcovSpec,
+    WaldTest,
 )
 from pyfixest.estimation.internals.vcov_ import (
     jackknife_vcov,
@@ -33,10 +36,12 @@ from pyfixest.estimation.internals.vcov_ import (
     vcov_crv3_fast,
     vcov_iid_ols,
 )
+from pyfixest.estimation.post_estimation.wald import wald_test
 from pyfixest.utils.dev_utils import _narwhals_to_pandas
 from pyfixest.utils.utils import Ssc
 
 if TYPE_CHECKING:
+    from pyfixest.estimation.internals.families import InferenceDist
     from pyfixest.estimation.quantreg.frisch_newton_ip import QuantregSolution
 
 
@@ -794,3 +799,125 @@ def get_ssc(
 
     df_t = N - df_k if vcov_type in ["iid", "hetero", "nid"] else int(G.min()) - 1
     return SmallSampleCorrection(adj=adj_value * G_adj_value, df_k=df_k, df_t=df_t)
+
+
+def coefficient_table(
+    *,
+    coefficients: NDArray[np.float64],
+    variance_covariance: VarianceCovariance,
+    inference_dist: InferenceDist,
+    alpha: float,
+) -> CoefficientTable:
+    """Build the coefficient table under `variance_covariance`.
+
+    Parameters
+    ----------
+    coefficients : NDArray[np.float64]
+        Estimated coefficients, shape (k,).
+    variance_covariance : VarianceCovariance
+        Their variance-covariance matrix and the degrees of freedom of the
+        t distribution.
+    inference_dist : InferenceDist
+        Reference distribution of the estimator's t statistics.
+    alpha : float
+        Significance level of the confidence intervals.
+    """
+    se = np.sqrt(np.diagonal(variance_covariance.vcov))
+    tstat = coefficients / se
+    pvalue = inference_dist.pvalue(tstat, variance_covariance.df_t)
+    z_se = inference_dist.crit_val(alpha, variance_covariance.df_t) * se
+    return CoefficientTable(
+        estimate=coefficients,
+        se=se,
+        tstat=tstat,
+        pvalue=pvalue,
+        conf_int=np.array([coefficients - z_se, coefficients + z_se]),
+        alpha=alpha,
+    )
+
+
+def wald_df2(
+    *, variance_covariance: VarianceCovariance, counts: DegreesOfFreedomCounts
+) -> int | float:
+    """Compute the denominator degrees of freedom of a Wald test's F distribution.
+
+    The number of clusters minus one under clustered inference, otherwise the
+    observations minus the coefficients and fixed-effect levels.
+    """
+    if variance_covariance.spec.is_clustered:
+        return min(variance_covariance.G) - 1
+    return counts.N - counts.k - counts.k_fe - counts.k_slopes
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class InferenceUpdate:
+    """The inference components `vcov()` replaces on a fit.
+
+    All of them are computed before any is assigned, so an update that fails
+    leaves the fit unchanged.
+
+    Attributes
+    ----------
+    variance_covariance : VarianceCovariance
+        The variance-covariance matrix the other components are derived from.
+    coeftable : CoefficientTable
+        Coefficient table at the significance level 0.05.
+    wald : WaldTest or None
+        Joint test that every coefficient is zero; ``None`` for estimators
+        that run no such test at fit time.
+    first_stage : FirstStage or None
+        An IV fit's first stage under the same variance estimator; ``None``
+        for other fits, and during estimation, which fits the first stage
+        afterwards.
+    """
+
+    variance_covariance: VarianceCovariance
+    coeftable: CoefficientTable
+    wald: WaldTest | None
+    first_stage: FirstStage | None = None
+
+
+def derive_inference(
+    *,
+    coefficients: NDArray[np.float64],
+    variance_covariance: VarianceCovariance,
+    counts: DegreesOfFreedomCounts,
+    inference_dist: InferenceDist,
+    joint_wald: bool,
+) -> InferenceUpdate:
+    """Derive the components that depend on `variance_covariance`.
+
+    Parameters
+    ----------
+    coefficients : NDArray[np.float64]
+        Estimated coefficients, shape (k,).
+    variance_covariance : VarianceCovariance
+        Their variance-covariance matrix, from `compute_variance_covariance`.
+    counts : DegreesOfFreedomCounts
+        The model's observation, coefficient, and fixed-effect counts.
+    inference_dist : InferenceDist
+        Reference distribution of the estimator's t statistics.
+    joint_wald : bool
+        Whether to run the joint Wald test that every coefficient is zero.
+    """
+    wald = None
+    if joint_wald:
+        wald = wald_test(
+            beta_hat=coefficients,
+            vcov=variance_covariance.vcov,
+            R=np.eye(coefficients.shape[0]),
+            q=None,
+            df2=wald_df2(variance_covariance=variance_covariance, counts=counts),
+            distribution="F",
+            vcov_type=variance_covariance.spec.vcov_type_detail,
+        )
+    return InferenceUpdate(
+        variance_covariance=variance_covariance,
+        coeftable=coefficient_table(
+            coefficients=coefficients,
+            variance_covariance=variance_covariance,
+            inference_dist=inference_dist,
+            alpha=0.05,
+        ),
+        wald=wald,
+    )

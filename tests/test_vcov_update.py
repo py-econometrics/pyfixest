@@ -172,6 +172,21 @@ def _assert_same_inference(updated: Any, fitted: Any) -> None:
             getattr(fitted.coeftable, column),
             err_msg=column,
         )
+    # only OLS fits run the joint Wald test at fit time
+    assert getattr(updated, "wald", None) == getattr(fitted, "wald", None)
+    if hasattr(fitted, "first_stage"):
+        assert updated.first_stage.diagnostics == fitted.first_stage.diagnostics
+        _assert_same_inference(updated.first_stage.model, fitted.first_stage.model)
+
+
+def _inference_components(model: Any) -> tuple[Any, ...]:
+    """List the components `vcov()` replaces; absent ones are `None`."""
+    return (
+        model.variance_covariance,
+        model.coeftable,
+        getattr(model, "wald", None),
+        getattr(model, "first_stage", None),
+    )
 
 
 @pytest.mark.parametrize("estimator, vcov_name", SUPPORTED)
@@ -194,6 +209,16 @@ def test_vcov_update_matches_fitting_with_that_vcov(
         _assert_same_inference(updated_fit, fitted_fit)
 
 
+def test_vcov_update_resets_the_effective_f_statistic(panel: pd.DataFrame) -> None:
+    fit = pf.feols("y ~ x1 + [endog ~ z] | group", panel, vcov="iid")
+    fit.IV_Diag()
+    assert fit.first_stage.diagnostics.eff_f is not None
+
+    fit.vcov({"CRV1": "group"})
+
+    assert fit.first_stage.diagnostics.eff_f is None
+
+
 @pytest.mark.parametrize("estimator, vcov_name, message", UNSUPPORTED)
 def test_unsupported_vcov_raises_and_leaves_the_fit_unchanged(
     panel: pd.DataFrame, estimator: str, vcov_name: str, message: str
@@ -203,13 +228,14 @@ def test_unsupported_vcov_raises_and_leaves_the_fit_unchanged(
     unsupported = (NotImplementedError, VcovTypeNotSupportedError)
 
     result = fit(panel, vcov="iid")
-    before = [(model.variance_covariance, model.coeftable) for model in _fits(result)]
+    before = [_inference_components(model) for model in _fits(result)]
     with pytest.raises(unsupported, match=message):
         result.vcov(vcov, vcov_kwargs=vcov_kwargs)
-    after = [(model.variance_covariance, model.coeftable) for model in _fits(result)]
+    after = [_inference_components(model) for model in _fits(result)]
     assert all(
-        new[0] is old[0] and new[1] is old[1]
-        for new, old in zip(after, before, strict=True)
+        new is old
+        for new_components, old_components in zip(after, before, strict=True)
+        for new, old in zip(new_components, old_components, strict=True)
     )
 
     # Fitting with the variance estimator fails the same way. quantreg() has

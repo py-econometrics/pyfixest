@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import warnings
+from copy import copy
 from dataclasses import replace
 from typing import Any, ClassVar
 
@@ -16,7 +17,7 @@ from pyfixest.estimation.internals.collinearity import drop_multicollinear_varia
 from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.fit_ import fit_iv, project_onto_design
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
-from pyfixest.estimation.internals.inference import get_ssc
+from pyfixest.estimation.internals.inference import InferenceUpdate, get_ssc
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
     CollinearityCheck,
@@ -26,6 +27,7 @@ from pyfixest.estimation.internals.model_state import (
     FittedValues,
     ModelDescription,
     SampleSplit,
+    VcovSpec,
     WithinIvData,
 )
 from pyfixest.estimation.internals.retention import require_retained
@@ -94,6 +96,7 @@ class Feiv(Feols):
     collinearity_instruments: CollinearityCheck
     # Two-stage fit: no single least-squares solve to shortcut.
     _closed_form_ols = False
+    _runs_joint_wald_test = False
 
     _declared_capabilities: ClassVar[Capabilities] = Capabilities(
         covariance_update=True,
@@ -343,6 +346,39 @@ class Feiv(Feols):
         """Fit and retain the first-stage model after second-stage inference."""
         self._fit_first_stage()
 
+    def _compute_inference(self, spec: VcovSpec) -> InferenceUpdate:
+        """Add the first stage under `spec` to the second-stage inference.
+
+        Estimation has no first stage yet at this point; `_finalize_fit()`
+        fits it under `spec` afterwards.
+        """
+        update = super()._compute_inference(spec)
+        first_stage = getattr(self, "first_stage", None)
+        if first_stage is None:
+            return update
+        # Update a copy: the published first-stage model stays as it is until
+        # `_publish_inference()` replaces the whole first stage.
+        model = copy(first_stage.model)
+        model._vcov_from_spec(spec)
+        # The effective F statistic depends on the variance estimator, so a
+        # stored one is not carried over.
+        diagnostics = first_stage_f_test(
+            model=model,
+            instrument_positions=_instrument_positions(
+                model=model, instruments=first_stage.instruments
+            ),
+        )
+        return replace(
+            update,
+            first_stage=replace(first_stage, model=model, diagnostics=diagnostics),
+        )
+
+    def _publish_inference(self, update: InferenceUpdate) -> None:
+        """Replace the second-stage inference and, if present, the first stage."""
+        super()._publish_inference(update)
+        if update.first_stage is not None:
+            self.first_stage = update.first_stage
+
     def _clear_attributes(self) -> None:
         """Apply the retention policy to this model and its first stage."""
         first_stage = getattr(self, "first_stage", None)
@@ -368,8 +404,9 @@ class Feiv(Feols):
         Notes
         -----
         Unavailable after `lean=True`; see `eff_F()`. The first-stage
-        F-statistic uses the first-stage model's variance estimator (updating
-        the second stage with `fit.vcov()` does not change the first stage).
+        F-statistic uses the first-stage model's variance estimator, which
+        `fit.vcov()` changes together with the second stage's. `fit.vcov()`
+        resets the effective F-statistic to `None`.
 
         Examples
         --------

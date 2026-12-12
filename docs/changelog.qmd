@@ -35,6 +35,18 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `fit.vcov()` on an OLS fit now recomputes the joint Wald test in `fit.wald`
+  under the new variance estimator. Before, `fit.wald` kept the statistic of
+  the variance estimator the model was fitted with. A custom test stored by
+  `wald_test(R=...)` is replaced by the joint test, so keep the return value
+  of `wald_test()` instead of reading it from `fit.wald`
+  ([#1664](https://github.com/py-econometrics/pyfixest/issues/1664)).
+- `fit.vcov()` on an IV fit now also updates the first stage:
+  `fit.first_stage.model` and the F statistic in
+  `fit.first_stage.diagnostics` use the new variance estimator. Before, both
+  stayed at the variance estimator the model was fitted with. An effective F
+  statistic stored by `IV_Diag()` is reset to `None`; call `IV_Diag()` again
+  ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
 - `fepois()` and `feglm()` fits whose separation check leaves a fixed effect
   with a single level now count that fixed effect in the small-sample
   correction. Their standard errors were slightly too large before

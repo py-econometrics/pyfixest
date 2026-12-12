@@ -86,6 +86,7 @@ class Feglm(Feols):
     options: GlmEstimationOptions
     # Iterative IRLS fit: no single least-squares solve to shortcut.
     _closed_form_ols = False
+    _runs_joint_wald_test = False
     # Link, variance, deviance, and method name; each subclass declares one.
     _family: ClassVar[GlmFamily]
 
@@ -425,9 +426,6 @@ class Feglm(Feols):
         except ValueError as exc:
             exc.add_note(f"Dependent variable {self.model.depvar!r}.")
             raise
-
-    def _finalize_fit(self) -> None:
-        """Skip the OLS Wald test; GLMs run no Wald test at fit time."""
 
 
 def _glm_input_checks(tol: float, maxiter: int) -> None:
