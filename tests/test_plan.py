@@ -327,7 +327,7 @@ def test_fit_one_uses_the_structural_lifecycle_contract():
         def _clear_attributes(self):
             self.events.append("clear")
 
-        def _iter_fitted_models(self):
+        def _iter_models(self):
             return ()
 
     iid = VcovSpec.from_user_input("iid")

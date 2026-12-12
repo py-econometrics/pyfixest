@@ -41,7 +41,7 @@ class FittedModel(Protocol):
         """Run estimator-specific post-fit orchestration."""
         ...
 
-    def _iter_fitted_models(self) -> Iterable[Feols]:
+    def _iter_models(self) -> Iterable[Feols]:
         """Yield concrete fitted models produced by this pipeline object."""
         ...
 

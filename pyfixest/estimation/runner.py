@@ -255,7 +255,7 @@ def run_estimation(
                 )
             raise
 
-        for fitted_result in FIT._iter_fitted_models():
+        for fitted_result in FIT._iter_models():
             if apply_retention:
                 fitted_result._clear_attributes()
             model_name = fitted_result.model.model_name

@@ -620,7 +620,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def _finalize_fit(self) -> None:
         """Run the steps that need the fit's inference; only IV fits have one."""
 
-    def _iter_fitted_models(self) -> tuple[Feols, ...]:
+    def _iter_models(self) -> tuple[Feols, ...]:
         """Yield this fitted model to the result container."""
         return (self,)
 

@@ -206,6 +206,6 @@ class QuantregMulti:
     def _finalize_fit(self) -> None:
         """Quantile models require no additional post-fit orchestration."""
 
-    def _iter_fitted_models(self) -> tuple[Quantreg, ...]:
+    def _iter_models(self) -> tuple[Quantreg, ...]:
         """Yield each fitted quantile to the result container."""
         return tuple(self.all_quantregs.values())
