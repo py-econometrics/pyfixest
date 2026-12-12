@@ -83,6 +83,7 @@ class Quantreg(Feols):
     options: QuantregEstimationOptions
     # Quantile loss fit: no single least-squares solve to shortcut.
     _closed_form_ols = False
+    _runs_joint_wald_test = False
 
     _declared_capabilities: ClassVar[Capabilities] = Capabilities(
         covariance_update=True,
@@ -398,9 +399,6 @@ class Quantreg(Feols):
         """Accept ``"nid"``, which only quantile regression supports."""
         if spec.vcov_type != "nid":
             super()._check_vcov_support(spec)
-
-    def _finalize_fit(self) -> None:
-        """Skip the OLS Wald test; quantile regression runs none at fit time."""
 
     @property
     def objective_value(self):

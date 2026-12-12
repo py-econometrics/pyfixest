@@ -1151,8 +1151,9 @@ class WaldTest:
     fit.wald
     ```
 
-    Non-IV `feols()` fits with coefficients run the joint test automatically;
-    IV fits and other estimators publish `fit.wald` after `wald_test()`.
+    Non-IV `feols()` fits with coefficients run the joint test automatically,
+    and `fit.vcov()` recomputes it under the new variance estimator; IV fits
+    and other estimators publish `fit.wald` after `wald_test()`.
 
     ```{python}
     import numpy as np
