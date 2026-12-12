@@ -21,6 +21,7 @@ from pyfixest.estimation.internals.literals import (
 )
 from pyfixest.estimation.internals.model_state import (
     CoefficientTable,
+    FirstStage,
     ObservationWeights,
     SandwichComponents,
     VarianceCovariance,
@@ -864,11 +865,16 @@ class InferenceUpdate:
     wald : WaldTest or None
         Joint test that every coefficient is zero; ``None`` for estimators
         that run no such test at fit time.
+    first_stage : FirstStage or None
+        An IV fit's first stage under the same variance estimator; ``None``
+        for other fits, and during estimation, which fits the first stage
+        afterwards.
     """
 
     variance_covariance: VarianceCovariance
     coeftable: CoefficientTable
     wald: WaldTest | None
+    first_stage: FirstStage | None = None
 
 
 def derive_inference(

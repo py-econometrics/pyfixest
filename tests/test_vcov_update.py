@@ -174,6 +174,9 @@ def _assert_same_inference(updated: Any, fitted: Any) -> None:
         )
     # only OLS fits run the joint Wald test at fit time
     assert getattr(updated, "wald", None) == getattr(fitted, "wald", None)
+    if hasattr(fitted, "first_stage"):
+        assert updated.first_stage.diagnostics == fitted.first_stage.diagnostics
+        _assert_same_inference(updated.first_stage.model, fitted.first_stage.model)
 
 
 def _inference_components(model: Any) -> tuple[Any, ...]:
@@ -182,6 +185,7 @@ def _inference_components(model: Any) -> tuple[Any, ...]:
         model.variance_covariance,
         model.coeftable,
         getattr(model, "wald", None),
+        getattr(model, "first_stage", None),
     )
 
 
@@ -203,6 +207,16 @@ def test_vcov_update_matches_fitting_with_that_vcov(
     assert len(updated_fits) == len(fitted_fits)
     for updated_fit, fitted_fit in zip(updated_fits, fitted_fits, strict=True):
         _assert_same_inference(updated_fit, fitted_fit)
+
+
+def test_vcov_update_resets_the_effective_f_statistic(panel: pd.DataFrame) -> None:
+    fit = pf.feols("y ~ x1 + [endog ~ z] | group", panel, vcov="iid")
+    fit.IV_Diag()
+    assert fit.first_stage.diagnostics.eff_f is not None
+
+    fit.vcov({"CRV1": "group"})
+
+    assert fit.first_stage.diagnostics.eff_f is None
 
 
 @pytest.mark.parametrize("estimator, vcov_name, message", UNSUPPORTED)

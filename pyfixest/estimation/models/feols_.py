@@ -632,8 +632,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """Update a fitted model's variance-covariance matrix and inference in place.
 
         Returns the same fitted model without refitting coefficients, updating
-        `variance_covariance`, `coeftable`, and the joint Wald test `wald` of
-        OLS fits.
+        `variance_covariance`, `coeftable`, the joint Wald test `wald` of OLS
+        fits, and the `first_stage` of IV fits.
 
         Parameters
         ----------
