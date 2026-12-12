@@ -1112,7 +1112,8 @@ class FirstStage:
 class WaldTest:
     """Wald test of a linear hypothesis `R @ beta = q`.
 
-    Access as ``fit.wald``. Created by ``wald_test()``; automatic only for non-IV OLS fits with coefficients.
+    Returned by ``wald_test()``. ``fit.wald`` holds the joint test of non-IV
+    OLS fits with coefficients.
 
     Mirrors the return value of R `fixest`'s `wald()`: `stat` is the statistic
     of the reference distribution actually used, `df1` and `df2` are its
@@ -1154,8 +1155,8 @@ class WaldTest:
     ```
 
     Non-IV `feols()` fits with coefficients run the joint test automatically,
-    and `fit.vcov()` recomputes it under the new variance estimator; IV fits
-    and other estimators publish `fit.wald` after `wald_test()`.
+    and `fit.vcov()` recomputes it under the new variance estimator. On every
+    estimator, `wald_test()` returns a test without storing it:
 
     ```{python}
     import numpy as np

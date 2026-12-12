@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import warnings
 from copy import copy
 from dataclasses import replace
 from typing import Any, ClassVar
@@ -17,7 +16,11 @@ from pyfixest.estimation.internals.collinearity import drop_multicollinear_varia
 from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.fit_ import fit_iv, project_onto_design
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
-from pyfixest.estimation.internals.inference import InferenceUpdate, get_ssc
+from pyfixest.estimation.internals.inference import (
+    InferenceUpdate,
+    get_ssc,
+    wald_test_from_covariance,
+)
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
     CollinearityCheck,
@@ -595,9 +598,14 @@ def first_stage_f_test(
     R = np.zeros((p_iv, model._k))
     R[:, instrument_positions] = np.eye(p_iv)
 
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        wald = model.wald_test(R=R)
+    wald = wald_test_from_covariance(
+        coefficients=model._beta_hat,
+        variance_covariance=model.variance_covariance,
+        counts=model._dof_counts(),
+        R=R,
+        q=None,
+        distribution="chi2",
+    )
     return FirstStageDiagnostics(
         f_stat=wald.f_statistic, p_value=wald.pvalue, eff_f=None
     )

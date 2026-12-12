@@ -308,3 +308,25 @@ def test_wald_test_joint_null_keeps_F_without_warning():
 
     assert not [w for w in record if "Distribution changed to chi2" in str(w.message)]
     assert wald.distribution == "F"
+
+
+def test_wald_test_with_restrictions_leaves_fit_wald_unchanged():
+    fit = pf.feols("Y ~ X1 + X2", pf.get_data())
+    joint = fit.wald
+
+    custom = fit.wald_test(R=np.array([[0.0, 1.0, -1.0]]), distribution="chi2")
+
+    assert custom.df1 == 1
+    assert fit.wald is joint
+
+
+def test_wald_test_on_an_iv_fit_stores_nothing():
+    fit = pf.feols("Y ~ X1 + [X2 ~ Z1]", pf.get_data())
+    first_stage = fit.first_stage.model
+
+    fit.wald_test()
+
+    assert not hasattr(fit, "wald")
+    # The first-stage F test of the instruments is not stored either: the
+    # first-stage model keeps its own joint test.
+    assert first_stage.wald.df1 == len(first_stage.coef())
