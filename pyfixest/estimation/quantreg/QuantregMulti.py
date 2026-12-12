@@ -50,16 +50,18 @@ class QuantregMulti:
         self.multi_method = multi_method
 
     def prepare_model_matrix(self) -> None:
-        """Prepare the model inputs for every requested quantile."""
+        """Prepare the model matrix of every requested quantile."""
         for quantreg in self.all_quantregs.values():
             quantreg.prepare_model_matrix()
-            quantreg.to_array()
-            quantreg.drop_multicol_vars()
 
         self._X_is_empty = False
 
     def get_fit(self) -> dict[float, Quantreg]:
         "Fit multiple quantile regressions via either algo 2 or 3 of CFM."
+        for quantreg in self.all_quantregs.values():
+            quantreg.to_array()
+            quantreg.drop_multicol_vars()
+
         q = np.sort(self.quantiles)
         n_quantiles = len(q)
 

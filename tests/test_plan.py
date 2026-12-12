@@ -368,25 +368,12 @@ def test_quantreg_multi_prepares_children_in_lifecycle_hook():
         def prepare_model_matrix(self):
             events.append("prepare")
 
-        def to_array(self):
-            events.append("to_array")
-
-        def drop_multicol_vars(self):
-            events.append("drop_multicol_vars")
-
     fit = QuantregMulti.__new__(QuantregMulti)
     fit.all_quantregs = {0.25: StubQuantreg(), 0.75: StubQuantreg()}
 
     fit.prepare_model_matrix()
 
-    assert events == [
-        "prepare",
-        "to_array",
-        "drop_multicol_vars",
-        "prepare",
-        "to_array",
-        "drop_multicol_vars",
-    ]
+    assert events == ["prepare", "prepare"]
     assert fit._X_is_empty is False
 
 
