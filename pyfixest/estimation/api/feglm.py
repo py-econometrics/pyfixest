@@ -361,11 +361,4 @@ def feglm(
     )
 
     plan = plan_formulas(config)
-    if plan.is_iv:
-        raise NotImplementedError(
-            f"feglm(family={family!r}) does not support an instrument block. "
-            "Use feols() if the intended model is linear IV. "
-            "See https://pyfixest.org/tutorials/instrumental-variables.html"
-        )
-
     return run_estimation(config, plan, apply_retention=True)

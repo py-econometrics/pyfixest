@@ -90,21 +90,38 @@ def plan_formulas(config: EstimationConfig) -> ParsedFormula:
 def _resolve_model_class(
     method: EstimationMethod, *, is_iv: bool, fits_quantile_process: bool
 ) -> ModelFactory:
-    """Pick the model class to instantiate for this method.
+    """Pick the model class to instantiate for `method`.
 
-    IV formulas dispatch to the entry's `iv_model_cls`. Methods without one
-    reject IV formulas in their estimation function, so `is_iv` is ignored.
-    A quantile process dispatches to the entry's `quantile_process_model_cls`;
-    a method without one cannot fit it.
+    IV formulas dispatch to the registry entry's `iv_model_cls` and raise
+    `NotImplementedError` when the estimator has none. A quantile process
+    dispatches to `quantile_process_model_cls` and raises `TypeError` when the
+    entry has none.
     """
     entry = MODEL_REGISTRY[method]
+    if is_iv:
+        if entry.iv_model_cls is None:
+            raise NotImplementedError(_iv_rejection_message(method))
+        return entry.iv_model_cls
     if fits_quantile_process:
         if entry.quantile_process_model_cls is None:
             raise TypeError(f"{method!r} models cannot fit a quantile process.")
         return entry.quantile_process_model_cls
-    if is_iv and entry.iv_model_cls is not None:
-        return entry.iv_model_cls
     return entry.model_cls
+
+
+def _iv_rejection_message(method: EstimationMethod) -> str:
+    """Name the estimation function of `method` that cannot fit IV formulas."""
+    if method == "quantreg":
+        return (
+            "quantreg() does not support an instrument block. Use feols() if the "
+            "intended model is linear IV. See https://pyfixest.org/tutorials/quantile-regression.html"
+        )
+    family = "poisson" if method == "fepois" else method.removeprefix("feglm-")
+    return (
+        f"feglm(family={family!r}) does not support an instrument block. "
+        "Use feols() if the intended model is linear IV. "
+        "See https://pyfixest.org/tutorials/instrumental-variables.html"
+    )
 
 
 def build_all_splits(
@@ -138,10 +155,10 @@ def build_all_splits(
 def expand_specs(
     *,
     config: EstimationConfig,
+    model_cls: ModelFactory,
     formula_dict: Mapping[str | None, list[Formula]],
     data: pd.DataFrame,
     splits: list[SampleSplit | None],
-    is_iv: bool,
 ) -> list[ModelSpec]:
     """Build one `ModelSpec` per model the user's call expands into.
 
@@ -158,11 +175,6 @@ def expand_specs(
             f"{config.method!r} models take {entry.options_cls.__name__}; "
             f"got {type(config.options).__name__}."
         )
-    model_cls = _resolve_model_class(
-        config.method,
-        is_iv=is_iv,
-        fits_quantile_process=config.quantile_process is not None,
-    )
 
     return [
         ModelSpec(
@@ -200,6 +212,11 @@ def run_estimation(
     never holds every model's full state at once. The estimation functions
     set it; refits leave it off and get complete models.
     """
+    model_cls = _resolve_model_class(
+        method=config.method,
+        is_iv=parsed.is_iv,
+        fits_quantile_process=config.quantile_process is not None,
+    )
     data = _prepare_data(config)
     run_full, run_split, splitvar = _split_plan(config)
 
@@ -214,10 +231,10 @@ def run_estimation(
 
     specs = expand_specs(
         config=config,
+        model_cls=model_cls,
         formula_dict=parsed.formula_dict,
         data=data,
         splits=all_splits,
-        is_iv=parsed.is_iv,
     )
 
     _NO_CACHE_KEY: Any = object()
