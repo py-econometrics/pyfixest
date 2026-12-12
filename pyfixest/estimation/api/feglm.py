@@ -6,15 +6,12 @@ from typing import Any
 
 from pyfixest.demeaners import AnyDemeaner
 from pyfixest.estimation.api.utils import (
-    _estimation_input_checks,
     _resolve_ssc,
-    _resolve_vcov,
     _validate_fixef_rm,
     _validate_separation_check,
+    estimation_config,
 )
-from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
-from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demeaner_options import (
     _resolve_demeaner,
     _warn_if_experimental_torch_demeaner,
@@ -302,7 +299,6 @@ def feglm(
     if separation_check is None:
         separation_check = ["fe"]
     ssc = _resolve_ssc(ssc)
-    vcov_spec = _resolve_vcov(vcov, vcov_kwargs)
 
     context = {} if context is None else capture_context(context)
     demeaner = _resolve_demeaner(demeaner)
@@ -333,10 +329,12 @@ def feglm(
         separation_check=separation_check,
         accelerate=accelerate,
     )
-    _estimation_input_checks(
+    config = estimation_config(
+        method=_GLM_METHODS[family],
         fml=fml,
         data=data,
-        vcov=vcov_spec,
+        vcov=vcov,
+        vcov_kwargs=vcov_kwargs,
         options=options,
         split=split,
         fsplit=fsplit,
@@ -348,14 +346,5 @@ def feglm(
             UserWarning,
             stacklevel=_find_stack_level(),
         )
-    config = EstimationConfig(
-        method=_GLM_METHODS[family],
-        data=data,
-        formulas=tuple(Formula.parse(fml)),
-        options=options,
-        vcov=vcov_spec,
-        split=split,
-        fsplit=fsplit,
-    )
 
     return run_estimation(config)

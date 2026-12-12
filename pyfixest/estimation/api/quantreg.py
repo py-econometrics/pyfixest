@@ -6,14 +6,12 @@ from typing import Any
 
 from pyfixest.demeaners import MapDemeaner
 from pyfixest.estimation.api.utils import (
-    _estimation_input_checks,
     _resolve_ssc,
-    _resolve_vcov,
     _validate_separation_check,
     _warn_argument_without_effect,
+    estimation_config,
 )
-from pyfixest.estimation.config import EstimationConfig, QuantileProcess
-from pyfixest.estimation.formula.parse import Formula
+from pyfixest.estimation.config import QuantileProcess
 from pyfixest.estimation.internals.literals import (
     FixedRmOptions,
     QuantregMethodOptions,
@@ -249,7 +247,6 @@ def quantreg(
 
     if isinstance(vcov, str) and vcov in ["HC1", "HC2", "HC3"]:
         vcov = "hetero"
-    vcov_spec = _resolve_vcov(vcov, None)
 
     _quantreg_input_checks(quantile, tol, maxiter)
     if separation_check is not None:
@@ -277,27 +274,20 @@ def quantreg(
         quantile_maxiter=maxiter,
         seed=seed,
     )
-    _estimation_input_checks(
+    config = estimation_config(
+        method="quantreg",
         fml=fml,
         data=data,
-        vcov=vcov_spec,
+        vcov=vcov,
+        vcov_kwargs=None,
         options=options,
-        split=split,
-        fsplit=fsplit,
-    )
-    if separation_check is not None:
-        _warn_argument_without_effect(function="quantreg", argument="separation_check")
-    config = EstimationConfig(
-        method="quantreg",
-        data=data,
-        formulas=tuple(Formula.parse(fml)),
-        options=options,
-        vcov=vcov_spec,
         split=split,
         fsplit=fsplit,
         quantile_process=QuantileProcess(quantiles=quantile, multi_method=multi_method)
         if isinstance(quantile, list)
         else None,
     )
+    if separation_check is not None:
+        _warn_argument_without_effect(function="quantreg", argument="separation_check")
 
     return run_estimation(config)

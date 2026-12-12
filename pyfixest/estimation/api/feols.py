@@ -5,14 +5,11 @@ from typing import Any
 
 from pyfixest.demeaners import AnyDemeaner
 from pyfixest.estimation.api.utils import (
-    _estimation_input_checks,
     _resolve_ssc,
-    _resolve_vcov,
     _validate_fixef_rm,
+    estimation_config,
 )
-from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
-from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demeaner_options import (
     _resolve_demeaner,
     _warn_if_experimental_torch_demeaner,
@@ -235,7 +232,6 @@ def feols(
     prediction, and post-estimation workflows.
     """
     ssc = _resolve_ssc(ssc)
-    vcov_spec = _resolve_vcov(vcov, vcov_kwargs)
     context = {} if context is None else capture_context(context)
     demeaner = _resolve_demeaner(demeaner)
     _warn_if_experimental_torch_demeaner(demeaner)
@@ -257,20 +253,13 @@ def feols(
         lean=lean,
         context=context,
     )
-    _estimation_input_checks(
+    config = estimation_config(
+        method="feols",
         fml=fml,
         data=data,
-        vcov=vcov_spec,
+        vcov=vcov,
+        vcov_kwargs=vcov_kwargs,
         options=options,
-        split=split,
-        fsplit=fsplit,
-    )
-    config = EstimationConfig(
-        method="feols",
-        data=data,
-        formulas=tuple(Formula.parse(fml)),
-        options=options,
-        vcov=vcov_spec,
         split=split,
         fsplit=fsplit,
     )
