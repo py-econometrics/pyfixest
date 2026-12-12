@@ -35,6 +35,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `vcov()` on a multiple estimation (`FixestMulti`) now updates every fitted
+  model or none. Before, when a later model rejected the variance estimator or
+  failed to compute it, the earlier models had already been updated
+  ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
 - `fit.tidy(alpha=...)` no longer overwrites `fit.coeftable`, which now always
   holds the coefficient table at the significance level 0.05 under the current
   variance estimator. Read other significance levels from the return value of
