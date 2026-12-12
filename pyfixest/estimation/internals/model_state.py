@@ -1306,8 +1306,9 @@ class RitestStatistics:
 class CoefficientTable:
     """Coefficient estimates with their standard errors, statistics, and bounds.
 
-    Stored as `fit.coeftable` and updated during estimation, by `vcov()`, and
-    by `tidy()` from the current `fit.variance_covariance`.
+    Stored as `fit.coeftable` at the significance level 0.05: built during
+    estimation and replaced by `vcov()`. `tidy()` and `confint()` compute
+    other significance levels without changing it.
 
     Parameters
     ----------

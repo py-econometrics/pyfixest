@@ -12,6 +12,7 @@ from pyfixest.errors import NanInClusterVarError
 from pyfixest.estimation import feols
 from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
 from pyfixest.estimation.formula.parse import Formula
+from pyfixest.estimation.internals.inference import coefficient_table
 from pyfixest.estimation.internals.model_state import VarianceCovariance, VcovSpec
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.post_estimation.fixed_effects import build_fixed_effect_dummies
@@ -297,6 +298,12 @@ def _did2s_estimate(
     )
     fit2.variance_covariance = _did2s_covariance(
         fit=fit2, vcov=vcov, G=G, cluster=cluster
+    )
+    fit2.coeftable = coefficient_table(
+        coefficients=fit2._beta_hat,
+        variance_covariance=fit2.variance_covariance,
+        inference_dist=fit2.model.inference_dist,
+        alpha=0.05,
     )
     return fit2
 

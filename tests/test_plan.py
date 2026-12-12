@@ -511,9 +511,6 @@ def test_fit_one_uses_the_structural_lifecycle_contract():
             assert spec == iid
             self.events.append("vcov")
 
-        def get_inference(self):
-            self.events.append("inference")
-
         def _finalize_fit(self):
             self.events.append("finalize")
 
@@ -549,7 +546,6 @@ def test_fit_one_uses_the_structural_lifecycle_contract():
         "fit",
         "fit statistics",
         "vcov",
-        "inference",
         "finalize",
     ], "fit_one returns complete models; the estimation functions apply retention"
 
