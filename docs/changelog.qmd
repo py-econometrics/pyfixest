@@ -132,6 +132,13 @@ and warning messages clearer across the library and fixed several bugs from
 
 ### Bug Fixes
 
+- `i()` validates its arguments and raises a `ValueError` that names the
+  unsupported form: `bin` or `bin2` that is not a dict (such as `"bin::2"` or a
+  list), a third positional argument, `keep=`, `ref=True`, and `ref2` or `bin2`
+  without a second variable. Before, these failed with an `AttributeError`,
+  formulaic's `TreatmentContrasts` message or a `TypeError`, and `ref2` or
+  `bin2` without a second variable was silently ignored
+  ([#1805](https://github.com/py-econometrics/pyfixest/issues/1805)).
 - Missing `time_id` values in time-series Newey–West inference no longer abort
   the Python process; they now raise a `ValueError` naming the column and the
   number of affected rows, while HAC errors name the `time_id` and `panel_id`
