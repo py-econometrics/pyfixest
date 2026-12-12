@@ -67,7 +67,7 @@ def _bare_column_hint(name: str) -> str:
     return ""
 
 
-def _parse_fixef_rm(fixef_rm: object) -> bool:
+def _resolve_drop_singletons(fixef_rm: object) -> bool:
     """Return whether `fixef_rm` asks to drop singleton fixed-effect levels."""
     if not isinstance(fixef_rm, str):
         raise TypeError(f"fixef_rm must be a string; got {fixef_rm!r}.")

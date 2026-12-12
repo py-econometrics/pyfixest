@@ -5,7 +5,7 @@ from typing import Any
 
 from pyfixest.demeaners import AnyDemeaner
 from pyfixest.estimation.api.utils import (
-    _parse_fixef_rm,
+    _resolve_drop_singletons,
     _resolve_ssc,
     estimation_config,
 )
@@ -236,7 +236,7 @@ def feols(
     demeaner = _resolve_demeaner(demeaner)
     _warn_if_experimental_torch_demeaner(demeaner)
 
-    drop_singletons = _parse_fixef_rm(fixef_rm)
+    drop_singletons = _resolve_drop_singletons(fixef_rm)
 
     options = EstimationOptions(
         ssc=ssc,
