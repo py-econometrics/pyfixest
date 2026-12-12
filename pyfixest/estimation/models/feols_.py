@@ -1675,7 +1675,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         nthreads: int | None = None,
         agg_first: bool | None = None,
         only_coef: bool = False,
-        digits=4,
+        digits: int | None = None,
     ) -> GelbachDecomposition:
         """Implement the Gelbach (2016) decomposition method for mediation analysis.
 
@@ -1730,7 +1730,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             If `True`, skip bootstrap inference and return point estimates
             only. Defaults to `False`.
         digits : int, optional
-            Currently has no effect; results are not rounded. Defaults to 4.
+            Deprecated and ignored; passing it emits a
+            `PyfixestDeprecationWarning`. The results are never rounded: round
+            the output of `tidy()`, or pass `digits` to `etable()`.
 
         Returns
         -------
@@ -1820,6 +1822,14 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 stacklevel=_find_stack_level(),
             )
             decomp_var = param
+
+        if digits is not None:
+            warnings.warn(
+                "The 'digits' argument of decompose() is deprecated and has no "
+                "effect. Round the output of tidy(), or pass digits to etable().",
+                PyfixestDeprecationWarning,
+                stacklevel=_find_stack_level(),
+            )
 
         if x1_vars is not None:
             if isinstance(x1_vars, str):

@@ -33,6 +33,13 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   `pf.ssc()`. Standard errors are unchanged
   ([#2248](https://github.com/py-econometrics/pyfixest/pull/2248)).
 
+### Deprecations
+
+- The `digits` argument of `decompose()` is deprecated. It never had an effect,
+  and passing it now emits a `PyfixestDeprecationWarning`. Round the output of
+  `tidy()`, or pass `digits` to `etable()`
+  ([#2198](https://github.com/py-econometrics/pyfixest/issues/2198)).
+
 ### Bug Fixes
 
 - `fepois()` and `feglm()` fits whose separation check leaves a fixed effect
