@@ -687,3 +687,19 @@ def test_weights(fml):
             tidy_orig.select_dtypes(include=[np.number]),
             tidy_agg.select_dtypes(include=[np.number]),
         )
+
+
+def test_share_explained_note_names_the_explained_difference():
+    fit = pf.feols("y ~ x1 + x21 + x22 + x23", data=gelbach_data(nobs=200))
+    gb = fit.decompose(decomp_var="x1", only_coef=True)
+    shares = gb.tidy(panels="share_explained")["coefficients"]
+    results = gb.results
+
+    tex = gb.etable(type="tex", panels="share_explained")
+
+    assert shares["x21"] == pytest.approx(
+        results.mediator_effects["x21"] / results.explained_effect
+    )
+    assert "normalized by the explained difference" in tex
+    assert "short-minus-long change in the coefficient on x1" in tex
+    assert "coefficient of the long regression" not in tex

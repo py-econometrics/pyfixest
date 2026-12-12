@@ -1001,7 +1001,7 @@ class GelbachDecomposition:
         if "Share of Explained Effect" in panel_list:
             panel_num += 1
             default_model_notes.append(
-                f"Panel {panel_num}: Share of Explained Effect: Levels normalized by coefficient of the long regression."
+                f"Panel {panel_num}: Share of Explained Effect: Levels normalized by the explained difference, the short-minus-long change in the coefficient on {self.decomp_var}."
             )
 
         default_model_heads = [
