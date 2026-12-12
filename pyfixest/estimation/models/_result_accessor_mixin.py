@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 
 from pyfixest.errors import EmptyVcovError, PyfixestDeprecationWarning
+from pyfixest.estimation.internals.inference import coefficient_table
 from pyfixest.estimation.internals.model_state import CoefficientTable
 from pyfixest.estimation.internals.retention import require_retained
 
@@ -297,20 +298,10 @@ class ResultAccessorMixin(TidyColumnAccessors):
         """
         if not hasattr(self, "variance_covariance"):
             raise EmptyVcovError()
-        covariance = self.variance_covariance
-        dist = self.model.inference_dist
-
-        beta_hat = self._beta_hat
-        se = np.sqrt(np.diagonal(covariance.vcov))
-        tstat = beta_hat / se
-        pvalue = dist.pvalue(tstat, covariance.df_t)
-        z_se = dist.crit_val(alpha, covariance.df_t) * se
-        self.coeftable = CoefficientTable(
-            estimate=beta_hat,
-            se=se,
-            tstat=tstat,
-            pvalue=pvalue,
-            conf_int=np.array([beta_hat - z_se, beta_hat + z_se]),
+        self.coeftable = coefficient_table(
+            coefficients=self._beta_hat,
+            variance_covariance=self.variance_covariance,
+            inference_dist=self.model.inference_dist,
             alpha=alpha,
         )
 

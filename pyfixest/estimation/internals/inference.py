@@ -20,6 +20,7 @@ from pyfixest.estimation.internals.literals import (
     VcovFamilyOptions,
 )
 from pyfixest.estimation.internals.model_state import (
+    CoefficientTable,
     ObservationWeights,
     SandwichComponents,
     VarianceCovariance,
@@ -37,6 +38,7 @@ from pyfixest.utils.dev_utils import _narwhals_to_pandas
 from pyfixest.utils.utils import Ssc
 
 if TYPE_CHECKING:
+    from pyfixest.estimation.internals.families import InferenceDist
     from pyfixest.estimation.quantreg.frisch_newton_ip import QuantregSolution
 
 
@@ -794,3 +796,38 @@ def get_ssc(
 
     df_t = N - df_k if vcov_type in ["iid", "hetero", "nid"] else int(G.min()) - 1
     return SmallSampleCorrection(adj=adj_value * G_adj_value, df_k=df_k, df_t=df_t)
+
+
+def coefficient_table(
+    *,
+    coefficients: NDArray[np.float64],
+    variance_covariance: VarianceCovariance,
+    inference_dist: InferenceDist,
+    alpha: float,
+) -> CoefficientTable:
+    """Build the coefficient table under `variance_covariance`.
+
+    Parameters
+    ----------
+    coefficients : NDArray[np.float64]
+        Estimated coefficients, shape (k,).
+    variance_covariance : VarianceCovariance
+        Their variance-covariance matrix and the degrees of freedom of the
+        t distribution.
+    inference_dist : InferenceDist
+        Reference distribution of the estimator's t statistics.
+    alpha : float
+        Significance level of the confidence intervals.
+    """
+    se = np.sqrt(np.diagonal(variance_covariance.vcov))
+    tstat = coefficients / se
+    pvalue = inference_dist.pvalue(tstat, variance_covariance.df_t)
+    z_se = inference_dist.crit_val(alpha, variance_covariance.df_t) * se
+    return CoefficientTable(
+        estimate=coefficients,
+        se=se,
+        tstat=tstat,
+        pvalue=pvalue,
+        conf_int=np.array([coefficients - z_se, coefficients + z_se]),
+        alpha=alpha,
+    )
