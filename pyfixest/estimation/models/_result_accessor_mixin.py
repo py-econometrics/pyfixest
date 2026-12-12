@@ -279,7 +279,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
         """
         Return the coefficient table under the current variance estimator.
 
-        Deprecated and removed in a future release. `fit.coeftable` already holds
+        Deprecated; will be removed in a future release. `fit.coeftable` already holds
         the table at the significance level 0.05 and `fit.vcov()` keeps it up
         to date; use `fit.tidy(alpha=...)` or `fit.confint(alpha=...)` for
         other significance levels.
