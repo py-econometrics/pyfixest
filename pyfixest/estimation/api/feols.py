@@ -115,9 +115,8 @@ def feols(
         `- 1` in the formula. This option is mainly used by `did2s()`.
 
     copy_data : bool, optional
-        Whether to copy the data before estimation, by default `True`. If `False`,
-        the data is not copied, which can save memory but may lead to unintended
-        changes in the input data.
+        Whether to copy `data` before estimation (default `True`). Setting
+        `False` saves memory but may mutate `data` in place.
 
     store_data : bool, optional
         Keep the estimation sample and model matrix on the fitted model
@@ -151,13 +150,10 @@ def feols(
         the optional Numba and PyTorch demeaner backends.
 
     context : int | Mapping[str, Any] | None, optional
-        Additional context variables to be used by formulaic during the
-        creation of the model matrix. This can include custom factorization
-        functions, transformations, or any other variables that need to be
-        available in the formula environment. An int is a frame offset
-        relative to the caller (`0` = the frame that calls `feols()`, so
-        all names visible there are available); a mapping supplies the names
-        directly.
+        Extra names passed to Formulaic when building the model matrix (such as
+        custom transforms or variables referenced in the formula). An `int` is a
+        frame offset relative to the caller (`0` = the frame calling `feols()`);
+        a mapping supplies the names directly.
 
     split : str | None, optional
         Column name for a sample split, e.g. `split="var"`: fits one model per
@@ -170,11 +166,10 @@ def feols(
     Returns
     -------
     `Feols` | `Feiv` | `FixestMulti`
-        A [Feols](/reference/estimation.models.feols_.Feols.qmd) fitted model
-        for a single OLS model, or
-        [Feiv](/reference/estimation.models.feiv_.Feiv.qmd) for IV/2SLS.
-        Multiple models or sample splits (`split`/`fsplit`) return a
-        [FixestMulti](/reference/estimation.FixestMulti_.FixestMulti.qmd)
+        A [Feols](/reference/estimation.models.feols_.Feols.qmd) fit for a
+        single OLS model, or [Feiv](/reference/estimation.models.feiv_.Feiv.qmd)
+        for IV/2SLS. Multiple models or sample splits (`split`/`fsplit`) return
+        a [FixestMulti](/reference/estimation.FixestMulti_.FixestMulti.qmd)
         container; use `fits.to_list()` or `fits.fetch_model(0)` to extract
         individual fits.
 

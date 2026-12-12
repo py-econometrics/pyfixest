@@ -50,10 +50,7 @@ def demean(
     maxiter: int = 10_000,
 ) -> tuple[NDArray, bool]:
     r"""
-    Demean an array.
-
-    Workhorse for demeaning an input array `x` by fixed effects and weights via
-    the method of alternating projections (MAP).
+    Demean `x` by fixed effects and observation weights via alternating projections (MAP).
 
     Parameters
     ----------
@@ -117,67 +114,55 @@ def demean_within(
     """
     Demean an array using modified LSMR via `within`.
 
-    Uses the LSMR solver of the `within` Python package (`within-py`), by
-    default with its adaptive preconditioner.
-    This backend is designed to be fast for sparse / poorly connected fixed effect
-    structures, where the method of alternating projections (MAP) can struggle.
+    Solves the fixed-effect projection with `within`'s LSMR solver (adaptive
+    preconditioning by default), which converges faster than alternating
+    projections (MAP) on sparse or poorly connected fixed-effect graphs.
 
-    For a single fixed effect supplied as a code array, falls back to alternating
-    projections (``_demean_rs``). Explicit ``within.Effect`` objects, including
-    varying slopes, are passed directly to the LSMR solver.
+    A single fixed effect passed as an integer code array falls back to MAP
+    (`_demean_rs`). Explicit `within.Effect` objects, including varying
+    slopes, always use LSMR.
 
     Parameters
     ----------
     x : numpy.ndarray
-        Finite numeric array of shape `(n_samples, n_features)`, converted to float64.
+        Finite numeric array of shape `(n_samples, n_features)`, converted to
+        `float64`.
     flist : numpy.ndarray or list[within.Effect]
-        Array of shape `(n_samples, n_factors)` specifying the fixed effects
-        (integer-encoded), or complete effects containing their group codes,
-        intercept flags, and varying-slope variables.
+        Integer-encoded fixed-effect level codes of shape
+        `(n_samples, n_fixed_effects)`, or explicit `within.Effect` objects
+        carrying level codes, intercept flags, and varying-slope variables.
     weights : numpy.ndarray or None, optional
         Finite, positive observation weights of shape `(n_samples,)`, aligned
-        with x and flist. `None` weights every row equally.
+        with `x` and `flist`. `None` weights every row equally.
     tol : float, optional
-        Convergence tolerance. Defaults to 1e-08.
+        Convergence tolerance. Defaults to `1e-08`.
     maxiter : int, optional
-        Maximum number of LSMR iterations. Defaults to 1_000.
+        Maximum number of LSMR iterations. Defaults to `1_000`.
     local_size : int or None, optional
-        Numerical-stability knob for the LSMR solver. ``None`` (default) is
-        usually fine and is the fastest setting. Try a small integer
-        (typically ``5`` to ``20``) if the solver fails to converge on a
-        numerically difficult problem — for example, fixed effects with
-        very unequal group sizes, near-collinear factors, or extreme
-        weights. Larger values are more numerically robust but use more
-        memory: the solver keeps ``local_size`` extra working vectors,
-        each the length of the total fixed-effect coefficient count,
-        and twice that many when a preconditioner is active. Under the
-        hood this enables windowed Gram-Schmidt reorthogonalization
-        inside LSMR's bidiagonalization.
+        Window size for Gram-Schmidt reorthogonalization in LSMR
+        bidiagonalization. `None` (default) disables it and is fastest. A
+        small integer (typically `5` to `20`) can help convergence on
+        ill-conditioned designs (very unequal level sizes, near-collinear
+        fixed effects, or extreme weights) at the cost of `local_size` extra
+        working vectors of length equal to the total fixed-effect coefficient
+        count (twice that when a preconditioner is active).
     preconditioner : {"adaptive", "additive", "off", "diagonal"} or Preconditioner, optional
-        Preconditioner choice for `within`'s LSMR solver. ``"adaptive"``
-        (default) starts with a diagonal preconditioner and escalates to
-        additive Schwarz only when convergence stalls; ``"additive"`` uses
-        additive Schwarz preconditioning from the start; ``"off"`` disables
-        preconditioning; ``"diagonal"`` uses a diagonal (Jacobi) preconditioner.
-        Single-factor code arrays use MAP without a preconditioner.
-        Explicit effect objects always use LSMR. Alternatively, you can
-        pass a previously-built [Preconditioner](/reference/core.demean.Preconditioner.qmd) and reuse it for
-        the current problem.
-        If the computation of the pre-conditioner takes a long time, this can
-        speed up subsequent calls to ``demean_within`` with the same fixed effect structure.
+        Preconditioner for `within`'s LSMR solver: `"adaptive"` (default,
+        starts with diagonal and escalates to additive Schwarz if convergence
+        stalls), `"additive"` (additive Schwarz), `"diagonal"` (Jacobi),
+        `"off"` (none), or a previously built
+        [Preconditioner](/reference/core.demean.Preconditioner.qmd) to reuse
+        across calls with the same fixed-effect structure. Ignored on the
+        single-fixed-effect MAP fallback path.
 
     Returns
     -------
     tuple[numpy.ndarray, bool, Preconditioner | None]
         The demeaned array, a convergence flag, and the preconditioner used
-        during the solve (additive Schwarz for ``preconditioner="additive"``,
-        diagonal for ``"diagonal"``, the diagonal base or its additive Schwarz
-        escalation for ``"adaptive"``, or an equivalent object for a
-        user-supplied preconditioner). This low-level helper does not
-        preserve Python object identity for user-supplied preconditioners.
-        The preconditioner is ``None`` when none was constructed or applied —
-        i.e. when ``preconditioner="off"`` or the single-factor MAP fallback
-        path was taken.
+        during the solve (`None` when `preconditioner="off"` or on the
+        single-fixed-effect MAP fallback path). For a user-supplied
+        preconditioner, an equivalent object is returned without preserving
+        Python object identity.
 
     See Also
     --------

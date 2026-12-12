@@ -130,7 +130,7 @@ def fit_glm_irls(
     tol: float = 1e-8,
     fixef_tol: float = 1e-8,
 ) -> GlmFit:
-    """Fit a fixed-effects GLM via iterated weighted least squares.
+    """Fit a fixed-effects GLM via iteratively reweighted least squares (IWLS).
 
     The implementation follows ideas developed in
     - Bergé (2018): https://ideas.repec.org/p/luc/wpaper/18-13.html

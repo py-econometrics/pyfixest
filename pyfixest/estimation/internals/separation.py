@@ -52,14 +52,14 @@ def check_for_separation(
         Demeaner configuration used by the estimated model.
     collin_tol : float
         Collinearity tolerance used by the estimated model.
-    methods: list[str], optional
-        Methods used to check for separation. One of fixed effects ("fe") or
-        iterative rectifier ("ir"). Executes all methods by default.
+    methods : list[str], optional
+        Separation checks to run: ``"fe"`` (fixed-effect check), ``"ir"``
+        (iterative rectifier), or both by default.
 
     Returns
     -------
     list
-        List of indices of observations that are removed due to separation.
+        Row indices of separated observations.
     """
     valid_methods: dict[str, _SeparationMethod] = {
         "fe": partial(_check_for_separation_fe, fe=fe),
@@ -115,8 +115,7 @@ def _check_for_separation_fe(
     fe: pd.DataFrame,
     outcome_bounds: tuple[float, ...],
 ) -> set[int]:
-    """
-    Check for separation using the "fe" check.
+    """Detect separated observations with the fixed-effect check.
 
     Drops fixed-effect levels where the retained dependent-variable values
     all equal the same bound. Dropping a level can leave a level of another
@@ -167,12 +166,11 @@ def _check_for_separation_ir(
     tol: float = 1e-4,
     maxiter: int = 100,
 ) -> set[int]:
-    """
-    Check for separation using the "iterative rectifier" algorithm
-    proposed by Correia et al. (2021). For details see http://arxiv.org/abs/1903.01633.
+    """Detect separated observations with the iterative rectifier of Correia et al. (2021).
 
-    The rectifier detects separation at only one bound of the dependent
-    variable, so `feglm()` skips it for logit and probit.
+    See http://arxiv.org/abs/1903.01633. The rectifier detects separation at
+    only one bound of the dependent variable, so `feglm()` skips it for logit
+    and probit.
 
     The inputs contain the outer model's evaluated columns and retained rows.
     Auxiliary weighted projections preserve the estimation sample and the
@@ -195,7 +193,7 @@ def _check_for_separation_ir(
     collin_tol : float
         Collinearity tolerance used by the estimated model.
     tol : float
-        Tolerance to detect separated observation. Defaults to 1e-4.
+        Tolerance for detecting separated observations, default `1e-4`.
     maxiter : int
         Maximum number of iterations. Defaults to 100.
 

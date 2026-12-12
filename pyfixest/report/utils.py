@@ -218,33 +218,31 @@ def _post_processing_input_checks(
     check_duplicate_model_names: bool = False,
     rename_models: dict[str, str] | None = None,
 ) -> list[Feols | Fepois | Feiv]:
-    """
-    Perform input checks for post-processing models.
+    """Validate and normalize fitted-model inputs to a list.
 
     Parameters
     ----------
-        models : Union[List[Union[Feols, Fepois, Feiv]], FixestMulti]
-                The models to be checked. This can either be a list of models
-                (Feols, Fepois, Feiv) or a single FixestMulti object.
-        check_duplicate_model_names : bool, optional
-                Whether to check for duplicate model names. Default is False.
-                Mostly used to avoid overlapping models in plots created via
-                pf.coefplot() and pf.iplot().
-        rename_models : dict, optional
-                A dictionary to rename the models. The keys are the original model names
-                and the values are the new model names.
+    models : Feols, Fepois, Feiv, FixestMulti, or list
+        One fitted model, a `FixestMulti` container, or a list of fitted
+        models.
+    check_duplicate_model_names : bool, optional
+        Disambiguate duplicate model names on `_model_name_plot` and warn.
+        Default is `False`.
+    rename_models : dict[str, str], optional
+        Map original model names to display names; unknown keys trigger a
+        warning.
 
     Returns
     -------
-        List[Union[Feols, Fepois]]
-            A list of checked and validated models. The returned list contains only
-            Feols and Fepois types.
+    list[Feols | Fepois | Feiv]
+        Normalized list of fitted models.
 
     Raises
     ------
-        TypeError: If the models argument is not of the expected type.
-        ValueError: If the models argument contains no models.
-
+    TypeError
+        If `models` is not a supported fitted-model input.
+    ValueError
+        If `models` contains no models.
     """
     models_list: list[Feols | Fepois | Feiv] = []
 

@@ -39,11 +39,11 @@ def lsmr_torch(
     use_compile: bool | None = None,
 ) -> tuple[torch.Tensor, int, int, float, float, float, float, float]:
     """
-    LSMR solver - unified single-RHS entry point.
+    Solve a single right-hand side with PyTorch LSMR.
 
-    Auto-selects implementation based on device:
-    - CUDA: compiled (torch.compile fuses ~60 scalar ops into one kernel)
-    - CPU/MPS: eager (see PR comments for why MPS uses eager)
+    Dispatches by device when ``use_compile is None``: CUDA uses the compiled
+    kernel (fusing ~60 scalar ops); CPU and MPS use the eager implementation
+    (``torch.compile`` is not reliable on MPS for LSMR).
     """
     device = b.device
     if use_compile is None:

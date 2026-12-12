@@ -53,12 +53,7 @@ def demean(
     tol: float = 1e-08,
     maxiter: int = 100_000,
 ) -> tuple[np.ndarray, bool]:
-    """
-    Demean an array via the Numba MAP implementation.
-
-    Workhorse for demeaning an input array `x` based on fixed effects and weights
-    via the alternating projections algorithm.
-    """
+    """Demean `x` by fixed effects and observation weights via Numba alternating projections (MAP)."""
     n_samples, n_features = x.shape
     n_factors = flist.shape[1]
 
