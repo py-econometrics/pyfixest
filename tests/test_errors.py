@@ -1374,7 +1374,10 @@ def test_IV_Diag_unsupported_statistics():
 
     unsupported_statistics = ["unsupported_stat"]
 
-    with pytest.raises(ValueError):
+    with (
+        pytest.warns(PyfixestDeprecationWarning, match=r"IV_Diag\(\)"),
+        pytest.raises(ValueError),
+    ):
         feiv_instance.IV_Diag(statistics=unsupported_statistics)
 
 

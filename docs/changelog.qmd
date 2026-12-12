@@ -81,6 +81,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Deprecations
 
+- `fit.IV_Diag()` and `fit.IV_weakness_test()` on IV fits are deprecated and
+  will be removed in a future release. Use `fit.first_stage.diagnostics` for
+  the first-stage F statistic and its p-value, and `fit.eff_F()` for the
+  effective F statistic.
 - `fit.get_inference()` is deprecated and will be removed in a future release.
   It now returns the coefficient table and no longer changes `fit.coeftable`,
   which `fit.vcov()` keeps up to date. Use `fit.tidy(alpha=...)` or
