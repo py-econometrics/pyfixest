@@ -533,6 +533,16 @@ class Formula:
         return self._left_hand_side
 
     @property
+    def n_dependent_terms(self) -> int:
+        """Number of terms on the left-hand side; `0 ~ x` has none."""
+        return len(self.dependent)
+
+    @property
+    def has_intercept(self) -> bool:
+        """Whether the exogenous regressors include the intercept term."""
+        return any(term == "1" for term in self.exogenous)
+
+    @property
     def exogenous(self) -> formulaic.formula.SimpleFormula:
         """Terms for the exogenous regressors."""
         exogenous = self._right_hand_side

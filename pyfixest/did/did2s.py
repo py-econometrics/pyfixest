@@ -199,7 +199,7 @@ def _did2s_estimate(
         ("first_stage", first_formulas),
         ("second_stage", second_formulas),
     ):
-        if len(formulas) != 1 or len(formulas[0].dependent) != 1:
+        if len(formulas) != 1 or formulas[0].n_dependent_terms != 1:
             raise ValueError(
                 f"{name} must specify a single model. Pass one formula without "
                 "stepwise operators."
@@ -225,7 +225,7 @@ def _did2s_estimate(
             "Second stage formula must not contain fixed effects. Put fixed effects "
             "in first_stage and use second_stage for the treatment terms."
         )
-    if not any(term == "1" for term in second_formulas[0].exogenous):
+    if not second_formulas[0].has_intercept:
         raise ValueError(
             "The second stage formula must not remove the intercept with '0' or '-1'. "
             "The intercept is dropped automatically after categorical encoding."
