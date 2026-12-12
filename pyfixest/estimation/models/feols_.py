@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import re
 import warnings
+from collections.abc import Sequence
 from dataclasses import replace
 from functools import partial
 from importlib import import_module
 from itertools import compress
 from typing import ClassVar, Literal, cast, overload
 
-import formulaic
 import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
@@ -23,9 +23,9 @@ from pyfixest.errors import (
     PyfixestDeprecationWarning,
     VcovTypeNotSupportedError,
 )
-from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
 from pyfixest.estimation.formula.model_matrix import (
     ModelMatrix,
+    create_design_with_fixed_effects_as_regressors,
     create_model_matrix,
 )
 from pyfixest.estimation.formula.model_spec import (
@@ -1455,16 +1455,16 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     @overload
     def _model_matrix_one_hot(
         self, output: Literal["numpy"] = ...
-    ) -> tuple[np.ndarray, np.ndarray, list[str]]: ...
+    ) -> tuple[np.ndarray, np.ndarray, Sequence[str]]: ...
 
     @overload
     def _model_matrix_one_hot(
         self, output: Literal["sparse"]
-    ) -> tuple[np.ndarray, csc_matrix, list[str]]: ...
+    ) -> tuple[np.ndarray, csc_matrix, Sequence[str]]: ...
 
     def _model_matrix_one_hot(
         self, output: Literal["numpy", "sparse"] = "numpy"
-    ) -> tuple[np.ndarray, np.ndarray | csc_matrix, list[str]]:
+    ) -> tuple[np.ndarray, np.ndarray | csc_matrix, Sequence[str]]:
         """
         Transform a model matrix with fixed effects into a one-hot encoded matrix.
 
@@ -1477,24 +1477,16 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Returns
         -------
-        Tuple[np.ndarray, np.ndarray, list[str]]
+        Tuple[np.ndarray, np.ndarray, Sequence[str]]
             A tuple with the dependent variable, the model matrix, and the column names.
         """
         if self.model.has_fixef:
-            fml_linear, fixef = self.model.formula.split("|")
-            fixef_vars = fixef.split("+")
-            fixef_vars_C = [f"C({x})" for x in fixef_vars]
-            fixef_fml = "+".join(fixef_vars_C)
-            fml_dummies = f"{fml_linear} + {fixef_fml}"
-
-            Y, X = formulaic.Formula(fml_dummies).get_model_matrix(
+            Y, X, xnames = create_design_with_fixed_effects_as_regressors(
+                self.model.formula,
                 self._data,
+                context=self.options.context,
                 output=output,
-                context=FORMULAIC_TRANSFORMS | {**self.options.context},
             )
-            xnames = X.model_spec.column_names
-            Y = Y.toarray().flatten() if output == "sparse" else Y.flatten()
-            X = csc_matrix(X) if output == "sparse" else X
 
             collinear = set(self.collinearity.dropped_coef_names)
             if collinear:
