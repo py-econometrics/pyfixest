@@ -2541,6 +2541,14 @@ def test_quantreg_reports_bandwidth_outside_unit_interval(vcov):
         pf.quantreg("Y ~ X1", data=data, quantile=0.99, vcov=vcov)
 
 
+@pytest.mark.parametrize("vcov", ["iid", "hetero", {"CRV1": "g"}])
+def test_quantreg_reports_residuals_without_spread(vcov):
+    data = pd.DataFrame({"y": 0.1, "x": np.arange(40.0), "g": np.arange(40) % 4})
+
+    with pytest.raises(ValueError, match=r"residuals near the fitted quantile"):
+        pf.quantreg("y ~ x", data=data, vcov=vcov)
+
+
 def test_quantreg_nid_reports_singular_covariance():
     # Both quantiles used to estimate the covariance have the same fitted value.
     data = pd.DataFrame({"y": np.zeros(40)})

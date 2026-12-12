@@ -55,6 +55,18 @@ def _vcov_bandwidth(q: float, N: float) -> float:
     return h
 
 
+def _require_finite(vcov: np.ndarray) -> np.ndarray:
+    """Reject the non-finite matrix that a kernel density of zero width leaves."""
+    if not np.isfinite(vcov).all():
+        raise ValueError(
+            "Quantile regression could not estimate the variance-covariance matrix "
+            "because the residuals near the fitted quantile have no spread, as "
+            "with a constant outcome or one that takes the same value for most "
+            "observations."
+        )
+    return vcov
+
+
 def vcov_iid_qreg(
     X: np.ndarray, Y: np.ndarray, u_hat: np.ndarray, q: float, N: int
 ) -> np.ndarray:
@@ -71,7 +83,7 @@ def vcov_iid_qreg(
     D = X.T @ X
     Dinv = _invert_covariance_component(D, component="iid")
 
-    return 1 / (f**2) * q * (1 - q) * Dinv
+    return _require_finite(1 / (f**2) * q * (1 - q) * Dinv)
 
 
 def vcov_hetero_qreg(
@@ -89,7 +101,7 @@ def vcov_hetero_qreg(
     C = f * D
     Cinv = _invert_covariance_component(C, component="heteroskedasticity-robust")
 
-    return q * (1 - q) * Cinv @ D @ Cinv
+    return _require_finite(q * (1 - q) * Cinv @ D @ Cinv)
 
 
 def vcov_nid_qreg(
@@ -129,7 +141,7 @@ def vcov_nid_qreg(
     H = XFplus.T @ XFplus
     Hinv = _invert_covariance_component(H, component="nid")
 
-    return q * (1 - q) * Hinv @ J @ Hinv
+    return _require_finite(q * (1 - q) * Hinv @ J @ Hinv)
 
 
 def vcov_crv1_qreg(
@@ -153,6 +165,4 @@ def vcov_crv1_qreg(
         X, clustid.astype(np.uintp), cluster_col.astype(np.uintp), q, u_hat, delta
     )
     B_inv = _invert_covariance_component(B, component="cluster-robust")
-    vcov = B_inv @ A @ B_inv
-
-    return vcov
+    return _require_finite(B_inv @ A @ B_inv)
