@@ -37,6 +37,12 @@ from pyfixest.estimation.internals.vcov_ import (
     vcov_crv3_fast,
     vcov_iid_ols,
 )
+from pyfixest.estimation.internals.vcov_quantile_ import (
+    vcov_crv1_qreg,
+    vcov_hetero_qreg,
+    vcov_iid_qreg,
+    vcov_nid_qreg,
+)
 from pyfixest.estimation.internals.wald import wald_test
 from pyfixest.utils.dev_utils import _narwhals_to_pandas
 from pyfixest.utils.utils import Ssc
@@ -418,14 +424,6 @@ def quantile_term(
     *, inputs: QuantileVcovInputs, vcov_type: VcovFamilyOptions
 ) -> VcovTerm:
     "Compute the iid, heteroskedasticity-robust, or nid quantile term."
-    # imported here: the quantreg package imports the model classes, which
-    # import this module
-    from pyfixest.estimation.internals.vcov_quantile_ import (
-        vcov_hetero_qreg,
-        vcov_iid_qreg,
-        vcov_nid_qreg,
-    )
-
     if vcov_type == "iid":
         vcov = vcov_iid_qreg(
             X=inputs.design,
@@ -469,8 +467,6 @@ def cluster_term(
 ) -> VcovTerm:
     "Compute the CRV1 or CRV3 term of one cluster combination."
     if isinstance(inputs, QuantileVcovInputs):
-        from pyfixest.estimation.internals.vcov_quantile_ import vcov_crv1_qreg
-
         if vcov_type_detail != "CRV1":
             raise ValueError(
                 f"The variance estimator {vcov_type_detail!r} has no quantile "
