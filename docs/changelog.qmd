@@ -40,6 +40,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   correction. Their standard errors were slightly too large before
   ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
 
+### Bug Fixes
+
+- Fixed spurious deprecation warnings from `coefplot()` and `iplot()`
+  ([#2220](https://github.com/py-econometrics/pyfixest/issues/2220)).
+
 ## PyFixest 0.70.1
 
 This release focuses on improving the documentation for both human and agentic
