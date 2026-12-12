@@ -28,12 +28,14 @@ from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
 from pyfixest.estimation.formula.formulaic_compat import (
     formula_required_variables,
     i_term_columns,
-    materialize_model_spec_with_unseen_mask,
 )
 from pyfixest.estimation.formula.model_matrix import (
     ModelMatrix,
     _ModelMatrixKey,
     create_model_matrix,
+)
+from pyfixest.estimation.formula.model_spec import (
+    replay_design_matrix_with_unseen_levels,
 )
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
@@ -2107,17 +2109,17 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 drop=True
             )
             n_observations = newdata.shape[0]
-            context = FORMULAIC_TRANSFORMS | {**self.options.context}
-            # Use na_action="drop" on each sub-spec separately because dependent variable
-            # may not be available in newdata, then intersect indices so a NaN in *any* variable
-            # (covariate or FE) marks the whole row as NaN in the output.
+            context = self.options.context
+            # Each role is replayed on its own because the dependent variable
+            # may not be available in newdata; the row indices are then
+            # intersected so a NaN in *any* variable (covariate or FE) marks
+            # the whole row as NaN in the output.
             model_spec = self.model.model_spec
             assert model_spec is not None, (
                 "predict() runs after the model matrix is built"
             )
-            rhs_spec = model_spec[_ModelMatrixKey.main].rhs
-            X_mm, unseen = materialize_model_spec_with_unseen_mask(
-                rhs_spec, newdata, context
+            X_mm, unseen = replay_design_matrix_with_unseen_levels(
+                model_spec, newdata, context=context
             )
             valid_idx = X_mm.index.to_numpy()
             # rows with a categorical level unseen during fitting (in C()/i()) would
@@ -2130,7 +2132,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 try:
                     fe_mm = fe_spec.get_model_matrix(
                         newdata,
-                        context=context,
+                        context=FORMULAIC_TRANSFORMS | {**context},
                         na_action="ignore",
                     )
                 except FactorEvaluationError as exc:
@@ -2160,7 +2162,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 try:
                     offset_mm = model_spec[_ModelMatrixKey.offset].get_model_matrix(
                         newdata,
-                        context=context,
+                        context=FORMULAIC_TRANSFORMS | {**context},
                         na_action="drop",
                         output="pandas",
                     )
