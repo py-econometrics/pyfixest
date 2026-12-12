@@ -252,14 +252,11 @@ class GelbachDecomposition:
     atol: float = 1e-6
     btol: float = 1e-6
 
-    cluster_dict: dict[Any, Any] | None = field(init=False, default=None)
     unique_clusters: np.ndarray | None = field(init=False, default=None)
     mask: np.ndarray = field(init=False)
     x1_indices: list[int] = field(init=False)
     mediator_names: list[str] = field(init=False)
     X_dict: dict[Any, Any] = field(init=False, default_factory=dict)
-    X1_dict: dict[Any, Any] = field(init=False, default_factory=dict)
-    X2_dict: dict[Any, Any] = field(init=False, default_factory=dict)
     Y_dict: dict[Any, Any] = field(init=False, default_factory=dict)
 
     def __post_init__(self):
@@ -280,13 +277,8 @@ class GelbachDecomposition:
 
         if self.cluster_df is not None and not self.only_coef:
             self.unique_clusters = cast(np.ndarray, self.cluster_df.unique())
-            self.cluster_dict = {
-                cluster: self.cluster_df[self.cluster_df == cluster].index
-                for cluster in self.unique_clusters
-            }
         else:
             self.unique_clusters = None
-            self.cluster_dict = None
 
         if self.combine_covariates is None:
             self.combine_covariates_dict = {
