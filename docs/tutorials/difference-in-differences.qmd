@@ -53,6 +53,7 @@ Before any DiD estimation, we need to examine the treatment timing, since it is 
 
 
 ```{python}
+#| fig-alt: "Heatmap of treatment status by cohort and year: one cohort switches into treatment partway through the panel and stays treated, the other is never treated."
 pf.panelview(
     df_one_cohort,
     unit="unit",
@@ -70,6 +71,7 @@ pf.panelview(
 
 
 ```{python}
+#| fig-alt: "Heatmap of treatment status by cohort and year: two cohorts start treatment in different years and stay treated, a third is never treated."
 pf.panelview(
     df_multi_cohort,
     unit="unit",
@@ -91,6 +93,7 @@ We can also plot treatment assignment in a disaggregated fashion, which gives us
 
 
 ```{python}
+#| fig-alt: "Heatmap of treatment status for every unit by year, sorted by treatment timing, showing the sizes of the two treated cohorts and the never-treated group."
 pf.panelview(
     df_multi_cohort,
     unit="unit",
@@ -112,6 +115,7 @@ pf.panelview(
 ```{python}
 #| fig-width: 0.4
 #| fig-height: 0.1
+#| fig-alt: "Line plot of the average outcome by cohort over time: each treated cohort's outcome rises once its treatment starts, while the control cohort stays flat."
 
 pf.panelview(
     df_multi_cohort,
@@ -137,6 +141,7 @@ of units.
 ```{python}
 #| fig-width: 4
 #| fig-height: 1
+#| fig-alt: "Line plot of the outcome over time for a subsample of 100 units, coloured by control, pre-treatment and post-treatment status."
 
 pf.panelview(
     df_multi_cohort,
@@ -260,6 +265,7 @@ fit_twfe_event = pf.event_study(
 In a similar spirit, you can fit a fully-interacted difference-in-differences model by selecting the `estimator = "saturated"`:
 
 ```{python}
+#| fig-alt: "Event study estimates by cohort with 95% confidence bands: both cohorts have estimates near zero before treatment and positive, growing effects afterwards."
 fit_saturated = pf.event_study(
     data=df_multi_cohort,
     yname="dep_var",
@@ -281,6 +287,7 @@ fit_saturated.aggregate(weighting = "shares")
 and plot the effects
 
 ```{python}
+#| fig-alt: "Aggregated event study estimates with a 95% confidence band: near zero before treatment, a jump when treatment starts, and a growing effect afterwards."
 fit_saturated.iplot_aggregate(weighting = "shares")
 ```
 

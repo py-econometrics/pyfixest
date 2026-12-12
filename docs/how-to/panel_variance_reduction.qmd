@@ -54,6 +54,7 @@ data.head()
 We can inspect the data generating process via the `panelview()` function:
 
 ```{python}
+#| fig-alt: "Heatmap of treatment status by cohort and day: one cohort switches into treatment partway through the experiment, the other is never treated."
 pf.panelview(
     data,
     unit="user",
@@ -268,6 +269,7 @@ One example of the panel estimator is that it allows us to track treatment effec
 users interact a lot with a new feature, i.e. they spend a lot of time playing a game, but over time lose interest.
 
 ```{python}
+#| fig-alt: "Event study coefficients by day with 95% confidence intervals, relative to day 14."
 fit_panel_time = pf.feols(
     "minutes_watched ~ i(day, ever_treated, ref = 14) | user + day",
     vcov={"CRV1": "user"},
