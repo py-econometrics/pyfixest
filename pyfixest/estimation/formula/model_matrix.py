@@ -32,6 +32,7 @@ from pyfixest.estimation.formula.parse import (
 from pyfixest.estimation.formula.utils import _get_weights
 from pyfixest.estimation.internals.literals import DropStageOptions
 from pyfixest.estimation.internals.model_state import DroppedRowCounts
+from pyfixest.utils.dev_utils import _with_default_index
 from pyfixest.utils.utils import capture_context
 
 _ModelSpecMapping: TypeAlias = Mapping[str, formulaic.ModelSpec]
@@ -706,7 +707,7 @@ def create_model_matrix(
     [ModelMatrix](/reference/estimation.state.ModelMatrix.qmd) : Inspect frames, offsets, and dropped rows.
     [Formula syntax](/tutorials/formula-syntax.qmd) : Public formula interface.
     """
-    data = data.reset_index(drop=True)
+    data = _with_default_index(data)
     n_observations: Final[int] = data.shape[0]
     formula_formulaic = _get_formulaic_formula(
         formula=formula, data=data, weights=weights, offset=offset

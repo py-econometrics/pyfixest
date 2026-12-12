@@ -110,6 +110,7 @@ from pyfixest.utils.dev_utils import (
     DataFrameType,
     _find_stack_level,
     _narwhals_to_pandas,
+    _with_default_index,
 )
 
 decomposition_type = Literal["gelbach"]
@@ -291,7 +292,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         else:
             data = data.loc[data[sample_split.var] == sample_split.value]
 
-        data = data.reset_index(drop=True)
+        data = _with_default_index(data)
 
         self._data = data.copy() if options.copy_data else data
         self._demean_cache = DemeanCache(lookup_demeaned_data, lookup_preconditioner)
