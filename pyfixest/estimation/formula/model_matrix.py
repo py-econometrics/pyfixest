@@ -32,6 +32,7 @@ from pyfixest.estimation.formula.parse import (
 from pyfixest.estimation.formula.utils import _get_weights
 from pyfixest.estimation.internals.literals import DropStageOptions
 from pyfixest.estimation.internals.model_state import DroppedRowCounts
+from pyfixest.utils.dev_utils import _find_stack_level
 from pyfixest.utils.utils import capture_context
 
 _ModelSpecMapping: TypeAlias = Mapping[str, formulaic.ModelSpec]
@@ -387,7 +388,9 @@ class ModelMatrix:
         )
         self._data = self._data.loc[~is_dropped]
         rows = "row" if n_dropped == 1 else "rows"
-        warnings.warn(f"Dropped {n_dropped} {rows} {reason}")
+        warnings.warn(
+            f"Dropped {n_dropped} {rows} {reason}", stacklevel=_find_stack_level()
+        )
 
     def without_rows(self, rows: list[int], *, stage: DropStageOptions) -> ModelMatrix:
         """Return a shallow copy without ``rows``, counted under ``stage``.

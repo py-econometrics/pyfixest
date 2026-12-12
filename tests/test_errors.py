@@ -2648,3 +2648,13 @@ def test_vcov_robust_names_hetero(data):
     with pytest.raises(ValueError, match="got 'sandwich'") as exc:
         pf.feols("Y ~ X1", data, vcov="sandwich")
     assert "Heteroskedasticity-robust" not in str(exc.value)
+
+
+def test_dropped_rows_warning_points_to_caller():
+    data = get_data().dropna()
+    data.loc[data.index[0], "X1"] = np.inf
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        pf.feols("Y ~ X1 | f1", data=data)
+    (w,) = [w for w in caught if str(w.message).startswith("Dropped")]
+    assert w.filename == __file__
