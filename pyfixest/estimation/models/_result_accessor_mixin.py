@@ -351,9 +351,10 @@ class ResultAccessorMixin(TidyColumnAccessors):
 
         Notes
         -----
-        Uses the current variance estimator and refreshes `fit.coeftable`
-        with the requested `alpha`. For simultaneous intervals or SAVI
-        confidence sequences, use `fit.confint(inference_type=...)` instead.
+        Uses the current variance estimator and leaves `fit.coeftable`, which
+        holds the table at the significance level 0.05, unchanged. For
+        simultaneous intervals or SAVI confidence sequences, use
+        `fit.confint(inference_type=...)` instead.
 
         See Also
         --------
@@ -375,12 +376,16 @@ class ResultAccessorMixin(TidyColumnAccessors):
             )
 
         ub, lb = 1 - alpha / 2, alpha / 2
-        try:
-            self.get_inference(alpha=alpha)
-            table = self.coeftable
+        if hasattr(self, "variance_covariance"):
+            table = coefficient_table(
+                coefficients=self._beta_hat,
+                variance_covariance=self.variance_covariance,
+                inference_dist=self.model.inference_dist,
+                alpha=alpha,
+            )
             se, tstat, pvalue = table.se, table.tstat, table.pvalue
             conf_int = table.conf_int
-        except EmptyVcovError:
+        else:
             warnings.warn(
                 "Empty variance-covariance matrix detected. This fit estimated no coefficients, "
                 "so there is no coefficient inference to report.",

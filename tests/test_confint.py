@@ -96,6 +96,16 @@ def test_tidy_inference_type_regular():
     pd.testing.assert_frame_equal(fit.tidy(), fit.tidy(inference_type="regular"))
 
 
+def test_tidy_at_another_significance_level_leaves_coeftable_unchanged():
+    fit = feols("Y ~ X1 + X2", data=get_data())
+    coeftable = fit.coeftable
+
+    tidy = fit.tidy(alpha=0.10)
+
+    assert fit.coeftable is coeftable
+    np.testing.assert_allclose(tidy[["5.0%", "95.0%"]], fit.confint(alpha=0.10))
+
+
 @pytest.mark.skipif(sys.version_info >= (3, 12), reason="requires python3.11 or lower.")
 def test_against_doubleml():
     """Test joint CIs against DoubleML."""
