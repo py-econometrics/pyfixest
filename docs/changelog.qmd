@@ -60,6 +60,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `feols()` and `fit.vcov()` with `vcov="HC2"` or `"HC3"` no longer raise a
+  `LinAlgError` when an observation has leverage one. The standard errors are
+  NaN, as they already were for GLM fits, and the fit has no `fit.wald`: the
+  joint Wald test is undefined when the variance-covariance matrix has
+  non-finite entries.
 - `fit.wald` of a `did2s()` fit, and of `event_study(estimator="did2s")`, is
   now the joint Wald test under the fit's two-stage GMM variance-covariance
   matrix, with the number of clusters minus one as denominator degrees of

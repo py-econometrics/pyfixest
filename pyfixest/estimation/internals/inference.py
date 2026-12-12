@@ -878,7 +878,8 @@ class InferenceUpdate:
         Coefficient table at the significance level 0.05.
     wald : WaldTest or None
         Joint test that every coefficient is zero; ``None`` for estimators
-        that run no such test at fit time.
+        that run no such test at fit time, and when the variance-covariance
+        matrix has non-finite entries, for which the test is undefined.
     first_stage : FirstStage or None
         An IV fit's first stage under the same variance estimator; ``None``
         for other fits, and during estimation, which fits the first stage
@@ -912,10 +913,12 @@ def derive_inference(
     inference_dist : InferenceDist
         Reference distribution of the estimator's t statistics.
     joint_wald : bool
-        Whether to run the joint Wald test that every coefficient is zero.
+        Whether to run the joint Wald test that every coefficient is zero. It
+        is skipped when the variance-covariance matrix has non-finite entries,
+        as after HC3 with an observation of leverage one.
     """
     wald = None
-    if joint_wald:
+    if joint_wald and np.isfinite(variance_covariance.vcov).all():
         wald = wald_test_from_covariance(
             coefficients=coefficients,
             variance_covariance=variance_covariance,

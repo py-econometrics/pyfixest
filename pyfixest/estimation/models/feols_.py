@@ -196,8 +196,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     wald : WaldTest
         Joint Wald test that every coefficient is zero, under the current
         variance estimator. Non-IV OLS fits with coefficients run it during
-        estimation and `vcov()` recomputes it; other fits have no `wald`.
-        `wald_test()` returns its result without storing it.
+        estimation and `vcov()` recomputes it; other fits have no `wald`, and
+        neither has a fit whose variance-covariance matrix has non-finite
+        entries. `wald_test()` returns its result without storing it.
     fixef_estimates : FixedEffectEstimates
         Populated by `fixef()`: fixed-effect estimates and their per-row
         contribution `sumFE`.
@@ -836,7 +837,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """Replace the fit's inference components with `update`."""
         self.variance_covariance = update.variance_covariance
         self.coeftable = update.coeftable
-        if update.wald is not None:
+        if update.wald is None:
+            # No joint test under this variance estimator: drop the earlier one.
+            vars(self).pop("wald", None)
+        else:
             self.wald = update.wald
 
     def _dof_counts(self) -> DegreesOfFreedomCounts:

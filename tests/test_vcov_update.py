@@ -234,6 +234,30 @@ def test_vcov_update_without_stored_data_matches_fitting_with_that_vcov(
 
 
 @pytest.mark.parametrize(
+    "fit, vcov",
+    [
+        # `single` marks one row, whose leverage is then one: HC3 divides by zero.
+        (_feols("y ~ x1 + single"), "HC3"),
+        (_feglm("count ~ x1 + single", "poisson"), "HC3"),
+        # the Hall-Sheather bandwidth of this quantile extends below zero
+        (_quantreg(0.01), "iid"),
+    ],
+    ids=["OLS", "Poisson", "quantile regression"],
+)
+def test_vcov_with_non_finite_entries_leaves_no_joint_wald_test(
+    panel: pd.DataFrame, fit: Callable[..., Any], vcov: str
+) -> None:
+    data = panel.assign(single=lambda d: (d.index == d["count"].gt(0).idxmax()) * 1.0)
+
+    fitted = fit(data, vcov=vcov)
+    updated = fit(data, vcov="hetero").vcov(vcov)
+
+    for model in (fitted, updated):
+        assert not np.isfinite(model.variance_covariance.vcov).all()
+        assert not hasattr(model, "wald")
+
+
+@pytest.mark.parametrize(
     "storage, vcov_name, remedy",
     [
         ({"store_data": False}, "CRV1", "store_data=True and lean=False"),
