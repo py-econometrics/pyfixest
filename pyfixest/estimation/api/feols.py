@@ -241,20 +241,6 @@ def feols(
     _warn_if_experimental_torch_demeaner(demeaner)
 
     _validate_fixef_rm(fixef_rm)
-    _estimation_input_checks(
-        fml=fml,
-        data=data,
-        vcov=vcov_spec,
-        weights=weights,
-        ssc=ssc,
-        collin_tol=collin_tol,
-        copy_data=copy_data,
-        store_data=store_data,
-        lean=lean,
-        weights_type=weights_type,
-        split=split,
-        fsplit=fsplit,
-    )
 
     options = EstimationOptions(
         ssc=ssc,
@@ -270,6 +256,14 @@ def feols(
         copy_data=copy_data,
         lean=lean,
         context=context,
+    )
+    _estimation_input_checks(
+        fml=fml,
+        data=data,
+        vcov=vcov_spec,
+        options=options,
+        split=split,
+        fsplit=fsplit,
     )
     config = EstimationConfig(
         method="feols",

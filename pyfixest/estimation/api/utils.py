@@ -7,7 +7,7 @@ from typing import Any
 import pandas as pd
 
 from pyfixest.errors import PyfixestDeprecationWarning
-from pyfixest.estimation.internals.model_state import VcovSpec
+from pyfixest.estimation.internals.model_state import EstimationOptions, VcovSpec
 from pyfixest.utils.dev_utils import (
     DataFrameType,
     _find_stack_level,
@@ -89,13 +89,7 @@ def _estimation_input_checks(
     fml: str,
     data: DataFrameType,
     vcov: VcovSpec,
-    weights: str | None,
-    ssc: Ssc,
-    collin_tol: float,
-    copy_data: bool,
-    store_data: bool,
-    lean: bool,
-    weights_type: str,
+    options: EstimationOptions,
     split: str | None,
     fsplit: str | None,
 ):
@@ -105,6 +99,8 @@ def _estimation_input_checks(
         )
     if not isinstance(data, pd.DataFrame):
         data = _narwhals_to_pandas(data)
+
+    collin_tol = options.collin_tol
     if not isinstance(collin_tol, float):
         raise TypeError(f"collin_tol must be a float; got {collin_tol!r}.")
     if not 0 < collin_tol < 1:
@@ -112,6 +108,7 @@ def _estimation_input_checks(
             f"collin_tol must be greater than 0 and less than 1; got {collin_tol!r}."
         )
 
+    weights = options.weights
     if not (isinstance(weights, str) or weights is None):
         raise ValueError(f"weights must be a string or None; got weights={weights!r}.")
     if weights is not None and weights not in data.columns:
@@ -121,17 +118,17 @@ def _estimation_input_checks(
         )
 
     for name, value in (
-        ("copy_data", copy_data),
-        ("store_data", store_data),
-        ("lean", lean),
+        ("copy_data", options.copy_data),
+        ("store_data", options.store_data),
+        ("lean", options.lean),
     ):
         if not isinstance(value, bool):
             raise TypeError(f"{name} must be True or False; got {value!r}.")
 
-    if weights_type not in ["aweights", "fweights"]:
+    if options.weights_type not in ["aweights", "fweights"]:
         raise ValueError(
             "weights_type must be 'aweights' (analytic weights) or "
-            f"'fweights' (frequency weights); got {weights_type!r}."
+            f"'fweights' (frequency weights); got {options.weights_type!r}."
         )
 
     if split is not None and not isinstance(split, str):

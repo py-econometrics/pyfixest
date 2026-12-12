@@ -255,23 +255,6 @@ def quantreg(
     if separation_check is not None:
         _validate_separation_check(separation_check)
 
-    _estimation_input_checks(
-        fml=fml,
-        data=data,
-        vcov=vcov_spec,
-        weights=weights,
-        ssc=ssc,
-        collin_tol=collin_tol,
-        copy_data=copy_data,
-        store_data=store_data,
-        lean=lean,
-        weights_type=weights_type,
-        split=split,
-        fsplit=fsplit,
-    )
-    if separation_check is not None:
-        _warn_argument_without_effect(function="quantreg", argument="separation_check")
-
     options = QuantregEstimationOptions(
         ssc=ssc,
         drop_singletons=fixef_rm == "singleton",
@@ -294,6 +277,16 @@ def quantreg(
         quantile_maxiter=maxiter,
         seed=seed,
     )
+    _estimation_input_checks(
+        fml=fml,
+        data=data,
+        vcov=vcov_spec,
+        options=options,
+        split=split,
+        fsplit=fsplit,
+    )
+    if separation_check is not None:
+        _warn_argument_without_effect(function="quantreg", argument="separation_check")
     config = EstimationConfig(
         method="quantreg",
         data=data,
