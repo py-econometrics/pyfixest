@@ -86,7 +86,6 @@ class Feglm(Feols):
     options: GlmEstimationOptions
     # Iterative IRLS fit: no single least-squares solve to shortcut.
     _closed_form_ols = False
-    _runs_joint_wald_test = False
     # Link, variance, deviance, and method name; each subclass declares one.
     _family: ClassVar[GlmFamily]
 

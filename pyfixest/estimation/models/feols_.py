@@ -195,9 +195,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         on fixed-effects-only fits; removed by `lean=True`.
     wald : WaldTest
         Joint Wald test that every coefficient is zero, under the current
-        variance estimator. Non-IV OLS fits with coefficients run it during
-        estimation and `vcov()` recomputes it; other fits have no `wald`.
-        `wald_test()` returns its result without storing it.
+        variance estimator, as `wald_test()` returns it by default. Estimation
+        runs it and `vcov()` recomputes it. Absent on fits without
+        coefficients. `wald_test()` returns its result without storing it.
     fixef_estimates : FixedEffectEstimates
         Populated by `fixef()`: fixed-effect estimates and their per-row
         contribution `sumFE`.
@@ -249,10 +249,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     # The fit is a single least-squares solve, so the fast CRV3 jackknife and
     # the fast ritest algorithm apply. Subclasses with other fits override it.
     _closed_form_ols: bool = True
-
-    # Estimation runs the joint Wald test that every coefficient is zero, and
-    # `vcov()` recomputes it. Only OLS fits do.
-    _runs_joint_wald_test: bool = True
 
     # Features this model class supports; __init__ copies them to
     # `capabilities`. Each subclass declares its own value in full.
@@ -634,8 +630,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """Update a fitted model's variance-covariance matrix and inference in place.
 
         Returns the same fitted model without refitting coefficients, updating
-        `variance_covariance`, `coeftable`, the joint Wald test `wald` of OLS
-        fits, and the `first_stage` of IV fits.
+        `variance_covariance`, `coeftable`, the joint Wald test `wald`, and
+        the `first_stage` of IV fits.
 
         Parameters
         ----------
@@ -829,15 +825,13 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             ),
             counts=counts,
             inference_dist=self.model.inference_dist,
-            joint_wald=self._runs_joint_wald_test,
         )
 
     def _publish_inference(self, update: InferenceUpdate) -> None:
         """Replace the fit's inference components with `update`."""
         self.variance_covariance = update.variance_covariance
         self.coeftable = update.coeftable
-        if update.wald is not None:
-            self.wald = update.wald
+        self.wald = update.wald
 
     def _dof_counts(self) -> DegreesOfFreedomCounts:
         """Bundle the model counts that enter get_ssc().
@@ -989,7 +983,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         the model's current variance-covariance matrix.
 
         The result is returned and not stored. `fit.wald` holds the joint test
-        that OLS fits run during estimation and `fit.vcov()` recomputes.
+        that estimation runs and `fit.vcov()` recomputes.
         """
         _validate_literal_argument(
             distribution, WaldDistributionOptions, name="distribution"

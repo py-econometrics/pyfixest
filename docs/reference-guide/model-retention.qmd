@@ -76,7 +76,7 @@ estimators or after specific calls:
 | `fit.first_stage` | IV fits |
 | `fit.fixef_estimates` | After calling `fit.fixef()` |
 | `fit.ritest_statistics` | After calling `fit.ritest(..., store_ritest_statistics=True)` |
-| `fit.wald` | Non-IV OLS fits with coefficients; `fit.wald_test()` returns its result without storing it |
+| `fit.wald` | Fits with estimated coefficients and a finite variance-covariance matrix; `fit.wald_test()` returns its result without storing it |
 | `fit.solution` | Quantile fits (removed by `lean=True`) |
 
 If an operation needs dropped state, PyFixest raises `MissingModelDataError`

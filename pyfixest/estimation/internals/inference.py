@@ -876,9 +876,8 @@ class InferenceUpdate:
         The variance-covariance matrix the other components are derived from.
     coeftable : CoefficientTable
         Coefficient table at the significance level 0.05.
-    wald : WaldTest or None
-        Joint test that every coefficient is zero; ``None`` for estimators
-        that run no such test at fit time.
+    wald : WaldTest
+        Joint test that every coefficient is zero.
     first_stage : FirstStage or None
         An IV fit's first stage under the same variance estimator; ``None``
         for other fits, and during estimation, which fits the first stage
@@ -887,7 +886,7 @@ class InferenceUpdate:
 
     variance_covariance: VarianceCovariance
     coeftable: CoefficientTable
-    wald: WaldTest | None
+    wald: WaldTest
     first_stage: FirstStage | None = None
 
 
@@ -897,7 +896,6 @@ def derive_inference(
     variance_covariance: VarianceCovariance,
     counts: DegreesOfFreedomCounts,
     inference_dist: InferenceDist,
-    joint_wald: bool,
 ) -> InferenceUpdate:
     """Derive the components that depend on `variance_covariance`.
 
@@ -911,19 +909,15 @@ def derive_inference(
         The model's observation, coefficient, and fixed-effect counts.
     inference_dist : InferenceDist
         Reference distribution of the estimator's t statistics.
-    joint_wald : bool
-        Whether to run the joint Wald test that every coefficient is zero.
     """
-    wald = None
-    if joint_wald:
-        wald = wald_test_from_covariance(
-            coefficients=coefficients,
-            variance_covariance=variance_covariance,
-            counts=counts,
-            R=np.eye(coefficients.shape[0]),
-            q=None,
-            distribution="F",
-        )
+    wald = wald_test_from_covariance(
+        coefficients=coefficients,
+        variance_covariance=variance_covariance,
+        counts=counts,
+        R=np.eye(coefficients.shape[0]),
+        q=None,
+        distribution="F",
+    )
     return InferenceUpdate(
         variance_covariance=variance_covariance,
         coeftable=coefficient_table(

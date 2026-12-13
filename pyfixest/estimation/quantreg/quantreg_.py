@@ -83,7 +83,6 @@ class Quantreg(Feols):
     options: QuantregEstimationOptions
     # Quantile loss fit: no single least-squares solve to shortcut.
     _closed_form_ols = False
-    _runs_joint_wald_test = False
 
     _declared_capabilities: ClassVar[Capabilities] = Capabilities(
         covariance_update=True,
