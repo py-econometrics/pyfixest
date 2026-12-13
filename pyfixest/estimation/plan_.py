@@ -107,23 +107,17 @@ class ModelSpec:
     course of the run; `fit_spec` passes them to `model_cls`. The cache
     dicts (`lookup_demeaned_data` and, for non-quantreg methods,
     `lookup_preconditioner`) are deliberately *not* in here — the runner
-    injects them at fit time so that specs sharing the same `cache_key`
-    can share the cache.
+    injects them at fit time so that the models of a batch can share them.
+    `data` holds the rows of the model's sample split.
     """
 
     method: EstimationMethod
     model_cls: ModelFactory
     formula: Formula
-    fixef_key: str | None
     data: pd.DataFrame
     options: EstimationOptions
     sample_split: SampleSplit | None
     quantile_process: QuantileProcess | None = None
-
-    @property
-    def cache_key(self) -> tuple[SampleSplit | None, str | None]:
-        """Specs with the same key can share demean / preconditioner caches."""
-        return (self.sample_split, self.fixef_key)
 
 
 def _construct(

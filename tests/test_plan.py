@@ -332,7 +332,6 @@ def test_fit_spec_uses_the_structural_lifecycle_contract():
         method="quantreg",
         model_cls=StubModel,
         formula=formula,
-        fixef_key=None,
         data=pf.get_data(),
         options=EstimationOptions(**_SHARED_OPTIONS),
         sample_split=None,

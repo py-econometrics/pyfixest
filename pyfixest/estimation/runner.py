@@ -4,7 +4,6 @@ import warnings
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any
 
 import pandas as pd
 
@@ -14,12 +13,12 @@ from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.literals import EstimationMethod
-from pyfixest.estimation.internals.model_state import SampleSplit
+from pyfixest.estimation.internals.model_state import SampleSplit, VcovSpec
 from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
 from pyfixest.estimation.plan_ import MODEL_REGISTRY, ModelSpec, fit_spec
-from pyfixest.estimation.protocols import ModelFactory
+from pyfixest.estimation.protocols import FittedModel, ModelFactory
 from pyfixest.utils.dev_utils import _find_stack_level, _narwhals_to_pandas
 
 
@@ -156,14 +155,12 @@ def _expand_specs(
     formula_dict: Mapping[str | None, list[Formula]],
     data: pd.DataFrame,
     splits: list[SampleSplit | None],
-) -> Iterator[ModelSpec]:
-    """Yield one `ModelSpec` per model the user's call expands into.
+) -> Iterator[list[ModelSpec]]:
+    """Yield the `ModelSpec`s of the user's call, grouped by sample split and fixed effects.
 
-    We iterate splits, then fixed-effect keys, then formulas. The order is
-    by design: specs that share a cache key
-    end up next to each other, so the runner can
-    reuse its demean and preconditioner caches across them and
-    drop them as soon as the cache key changes. Every spec shares
+    We iterate splits, then fixed-effect keys, then formulas. Each list holds
+    the models of one sample split that share fixed effects, in formula
+    order, so the models of a batch are always in one list. Every spec shares
     the one options value the estimation function built, and the specs of
     one sample split share its rows, which are selected when the first of
     them is requested.
@@ -177,18 +174,19 @@ def _expand_specs(
 
     for sample_split in splits:
         sample = _sample_of(data, sample_split)
-        for fixef_key in formula_dict:
-            for formula in formula_dict[fixef_key]:
-                yield ModelSpec(
+        for formulas in formula_dict.values():
+            yield [
+                ModelSpec(
                     method=config.method,
                     model_cls=model_cls,
                     formula=formula,
-                    fixef_key=fixef_key,
                     data=sample,
                     options=config.options,
                     sample_split=sample_split,
                     quantile_process=config.quantile_process,
                 )
+                for formula in formulas
+            ]
 
 
 @contextmanager
@@ -206,6 +204,34 @@ def _naming_model(spec: ModelSpec) -> Iterator[None]:
         raise
 
 
+def _fit_specs(
+    specs: list[ModelSpec], *, vcov: VcovSpec, apply_retention: bool
+) -> list[FittedModel]:
+    """Fit the models of one sample split that share fixed effects, in formula order.
+
+    The models share the demeaning and preconditioner caches.
+
+    With `apply_retention`, each fitted model drops the state its options
+    omit as soon as it is fitted.
+    """
+    lookup_demeaned_data: dict[frozenset[int], DemeanedData] = {}
+    lookup_preconditioner: dict[frozenset[int], Preconditioner] = {}
+    fits: list[FittedModel] = []
+    for spec in specs:
+        with _naming_model(spec):
+            FIT = fit_spec(
+                spec,
+                lookup_demeaned_data=lookup_demeaned_data,
+                lookup_preconditioner=lookup_preconditioner,
+                vcov=vcov,
+            )
+        if apply_retention:
+            for fitted_model in FIT._iter_models():
+                fitted_model._clear_attributes()
+        fits.append(FIT)
+    return fits
+
+
 def run_estimation(
     config: EstimationConfig,
     *,
@@ -215,10 +241,10 @@ def run_estimation(
 
     Groups the model formulas, picks the model class, prepares the data and
     sample splits, fits each spec (sharing the demeaning and preconditioner
-    caches within each `cache_key` block), and returns either a `FixestMulti`
-    container or the single fitted model. An IV formula for an estimator
-    without an IV model class raises `NotImplementedError` before the data is
-    converted.
+    caches among the models of one sample split that share fixed effects),
+    and returns either a `FixestMulti` container or the single fitted model.
+    An IV formula for an estimator without an IV model class raises
+    `NotImplementedError` before the data is converted.
 
     With `apply_retention`, each fitted model drops the state its `store_data`
     and `lean` options omit as soon as it is fitted, so a multiple estimation
@@ -243,41 +269,22 @@ def run_estimation(
         data=data,
     )
 
-    specs = _expand_specs(
+    duplicate_model_names: list[str] = []
+
+    for specs in _expand_specs(
         config=config,
         model_cls=model_cls,
         formula_dict=plan.formula_dict,
         data=data,
         splits=all_splits,
-    )
-
-    _NO_CACHE_KEY: Any = object()
-    prev_cache_key: Any = _NO_CACHE_KEY
-    lookup_demeaned_data: dict[frozenset[int], DemeanedData] = {}
-    lookup_preconditioner: dict[frozenset[int], Preconditioner] = {}
-    duplicate_model_names: list[str] = []
-
-    for spec in specs:
-        if spec.cache_key != prev_cache_key:
-            lookup_demeaned_data = {}
-            lookup_preconditioner = {}
-            prev_cache_key = spec.cache_key
-
-        with _naming_model(spec):
-            FIT = fit_spec(
-                spec,
-                lookup_demeaned_data=lookup_demeaned_data,
-                lookup_preconditioner=lookup_preconditioner,
-                vcov=config.vcov,
-            )
-
-        for fitted_result in FIT._iter_models():
-            if apply_retention:
-                fitted_result._clear_attributes()
-            model_name = fitted_result.model.model_name
-            if model_name in fixest.all_fitted_models:
-                duplicate_model_names.append(model_name)
-            fixest.all_fitted_models[model_name] = fitted_result
+    ):
+        fits = _fit_specs(specs, vcov=config.vcov, apply_retention=apply_retention)
+        for FIT in fits:
+            for fitted_result in FIT._iter_models():
+                model_name = fitted_result.model.model_name
+                if model_name in fixest.all_fitted_models:
+                    duplicate_model_names.append(model_name)
+                fixest.all_fitted_models[model_name] = fitted_result
 
     if duplicate_model_names:
         # Formulaic drops repeated terms, so steps such as `csw(X1, X1)` or a
