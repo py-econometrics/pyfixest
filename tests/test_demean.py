@@ -246,6 +246,32 @@ def test_demean_within_preconditioner_pickle_roundtrip(demean_data):
     np.testing.assert_allclose(result_reused, result, rtol=1e-10, atol=1e-10)
 
 
+@pytest.mark.parametrize(
+    ("requested", "expected"),
+    [
+        ("auto", "adaptive"),
+        ("adaptive", "adaptive"),
+        ("additive", "additive"),
+        ("diagonal", "diagonal"),
+        ("off", "off"),
+    ],
+)
+def test_lsmr_demeaner_passes_resolved_preconditioner_to_within(
+    demean_data, monkeypatch, requested, expected
+):
+    x, flist, weights = demean_data
+    received = {}
+
+    def fake_demean_within(**kwargs):
+        received.update(kwargs)
+        return kwargs["x"], True, None
+
+    monkeypatch.setattr(demeaners, "demean_within", fake_demean_within)
+    LsmrDemeaner(preconditioner=requested).demean(x, flist, weights)
+
+    assert received["preconditioner"] == expected
+
+
 def test_map_demeaner_rejects_explicit_effects(demean_data):
     x, flist, weights = demean_data
     effects = [
