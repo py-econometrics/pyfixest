@@ -7,6 +7,7 @@ import pytest
 from formulaic.errors import FactorEvaluationError
 
 import pyfixest as pf
+from pyfixest.errors import FeatureDeprecationError
 from pyfixest.estimation.internals.retention import RetentionPolicy
 from pyfixest.utils.utils import get_data
 
@@ -129,13 +130,20 @@ def _run_with_deprecated_kwargs(estimator_name, **kwargs):
 _DEPRECATION_ESTIMATORS = ["feols", "fepois", "feglm"]
 
 
-@pytest.mark.parametrize("removed_backend", ["cupy", "scipy"])
-def test_lsmr_demeaner_rejects_removed_backends(removed_backend):
-    """Removed LSMR backends fail at construction and name the allowed values."""
-    with pytest.raises(
-        ValueError, match=r"`backend` must be one of \('within', 'torch'\)"
-    ):
-        pf.LsmrDemeaner(backend=removed_backend)  # type: ignore[arg-type]
+@pytest.mark.parametrize(
+    "removed",
+    [
+        {"backend": "cupy"},
+        {"backend": "jax"},
+        {"backend": "scipy"},
+        {"backend": "torch", "device": "cuda"},
+        {"backend": "torch", "device": "mps"},
+    ],
+)
+def test_lsmr_demeaner_rejects_removed_backends_and_devices(removed):
+    """Removed LSMR backends and GPU devices fail at construction, naming `within`."""
+    with pytest.raises(FeatureDeprecationError, match=r"`LsmrDemeaner\(\)`"):
+        pf.LsmrDemeaner(**removed)
 
 
 @pytest.mark.parametrize(

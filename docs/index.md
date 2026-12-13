@@ -93,7 +93,7 @@ pf.feols(
 )
 ```
 
-The GPU devices `device="cuda"` and `device="mps"` are deprecated and will be removed in a future release.
+The torch backend runs on CPU only. The GPU devices `device="cuda"` and `device="mps"` were removed: use the default `LsmrDemeaner()`, which runs the `within` LSMR solver.
 
 </details>
 

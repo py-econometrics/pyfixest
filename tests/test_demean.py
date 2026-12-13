@@ -15,7 +15,6 @@ import pyfixest.demeaners as demeaners
 from pyfixest.core import demean as demean_rs
 from pyfixest.core.demean import demean_within, within_preconditioner_name
 from pyfixest.demeaners import LsmrDemeaner, MapDemeaner, _resolve_preconditioner
-from pyfixest.errors import PyfixestDeprecationWarning
 from pyfixest.estimation.internals.demean_ import DemeanCache, DemeanedData
 from pyfixest.estimation.numba.demean_nb import demean as demean_numba
 from tests._torch_test_utils import HAS_TORCH, torch_param
@@ -44,11 +43,6 @@ if HAS_TORCH:
             id="lsmr_torch_cpu",
         )
     )
-
-
-TORCH_DEVICE_DEMEANERS = [
-    torch_param(("demean_torch_cpu", 1e-6, 1e-8), id="demean_torch_cpu"),
-]
 
 
 @pytest.fixture(scope="module")
@@ -84,42 +78,20 @@ def test_demean(benchmark, demean_func, demean_data):
     assert np.allclose(res_pyhdfe[10, 0:], res_pyfixest[10, 0:], rtol=1e-06, atol=1e-08)
 
 
-@pytest.mark.parametrize(("backend_name", "rtol", "atol"), TORCH_DEVICE_DEMEANERS)
-def test_torch_device_backends_match_pyhdfe(backend_name, rtol, atol, demean_data):
-    from pyfixest.estimation.torch.demean_torch_ import demean_torch_cpu
-
-    backend_map = {"demean_torch_cpu": demean_torch_cpu}
-
+@pytest.mark.skipif(not HAS_TORCH, reason="torch not available")
+def test_torch_demean_matches_pyhdfe(demean_data):
     x, flist, weights = demean_data
-    demean_func = backend_map[backend_name]
 
     algorithm = pyhdfe.create(flist)
     res_pyhdfe = algorithm.residualize(x)
-    res_torch, success = demean_func(x, flist, np.ones(x.shape[0]), tol=1e-10)
-    assert success, f"{backend_name} did not converge on unweighted demeaning"
-    np.testing.assert_allclose(res_torch, res_pyhdfe, rtol=rtol, atol=atol)
+    res_torch, success = demean_torch(x, flist, np.ones(x.shape[0]), tol=1e-10)
+    assert success, "torch did not converge on unweighted demeaning"
+    np.testing.assert_allclose(res_torch, res_pyhdfe, rtol=1e-6, atol=1e-8)
 
     res_pyhdfe = algorithm.residualize(x, weights.reshape((x.shape[0], 1)))
-    res_torch, success = demean_func(x, flist, weights, tol=1e-10)
-    assert success, f"{backend_name} did not converge on weighted demeaning"
-    np.testing.assert_allclose(res_torch, res_pyhdfe, rtol=rtol, atol=atol)
-
-
-@pytest.mark.skipif(not HAS_TORCH, reason="torch not available")
-@pytest.mark.parametrize("device", ["mps", "cuda"])
-def test_torch_gpu_device_warns_deprecation(device, demean_data, monkeypatch):
-    import pyfixest.estimation.torch.demean_torch_ as demean_torch_module
-
-    x, flist, _ = demean_data
-    monkeypatch.setattr(
-        demean_torch_module,
-        "_demean_torch_on_device_impl",
-        lambda x, **kwargs: (x, True),
-    )
-    demeaner = LsmrDemeaner(backend="torch", device=device, precision="float32")
-
-    with pytest.warns(PyfixestDeprecationWarning, match="device='cpu'"):
-        demeaner.demean(x, flist)
+    res_torch, success = demean_torch(x, flist, weights, tol=1e-10)
+    assert success, "torch did not converge on weighted demeaning"
+    np.testing.assert_allclose(res_torch, res_pyhdfe, rtol=1e-6, atol=1e-8)
 
 
 @pytest.mark.parametrize(
@@ -740,7 +712,7 @@ def test_sparse_dummy_reencodes_non_contiguous_groups():
 
     flist = np.array([[2], [9], [2], [5]], dtype=np.uint64)
 
-    D = _build_sparse_dummy(flist, torch.device("cpu"), torch.float64).to_dense()
+    D = _build_sparse_dummy(flist, torch.float64).to_dense()
     expected = torch.tensor(
         [
             [1.0, 0.0, 0.0],

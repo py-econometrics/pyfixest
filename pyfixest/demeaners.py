@@ -17,14 +17,18 @@ from pyfixest.core.demean import (
     demean_within,
     within_preconditioner_name,
 )
-from pyfixest.errors import PyfixestDeprecationWarning
+from pyfixest.errors import FeatureDeprecationError
 from pyfixest.utils.dev_utils import _find_stack_level
 
 MapBackend = Literal["numba", "rust"]
 LsmrBackend = Literal["within", "torch"]
 LsmrPrecision = Literal["float32", "float64"]
-TorchDevice = Literal["auto", "cpu", "mps", "cuda"]
+TorchDevice = Literal["auto", "cpu"]
 LsmrPreconditioner = Literal["auto", "off", "adaptive", "additive", "diagonal"]
+
+_USE_WITHIN = "Use the default `LsmrDemeaner()`, which runs the `within` LSMR solver."
+_REMOVED_LSMR_BACKENDS = frozenset({"cupy", "jax", "scipy"})
+_REMOVED_TORCH_DEVICES = frozenset({"cuda", "mps"})
 
 _PRECONDITIONER_SUPPORT: dict[LsmrBackend, tuple[set[str], str]] = {
     "within": (set(get_args(WithinPreconditionerName)), "adaptive"),
@@ -52,22 +56,6 @@ def _resolve_preconditioner(backend: LsmrBackend, requested: LsmrPreconditioner)
         stacklevel=_find_stack_level(),
     )
     return default
-
-
-def _warn_torch_gpu_deprecated(device: str, *, auto: bool = False) -> None:
-    """Warn that torch LSMR on an MPS or CUDA device is deprecated."""
-    selected = f"device='auto' selected {device!r}. " if auto else ""
-    then = " `device='auto'` will then run on CPU." if auto else ""
-    warnings.warn(
-        (
-            f"{selected}The torch LSMR demeaner on GPU devices ('mps' and "
-            "'cuda') is deprecated and will be removed in a future release."
-            f"{then} Use the default `LsmrDemeaner()` (backend 'within'), which "
-            "is faster in most cases, or `device='cpu'` to keep the torch backend."
-        ),
-        PyfixestDeprecationWarning,
-        stacklevel=_find_stack_level(),
-    )
 
 
 def _require_fixed_effect_codes(
@@ -285,14 +273,11 @@ class LsmrDemeaner(BaseDemeaner):
         `f1[[z]]` require `"within"`.
     precision : {"float32", "float64"}, optional
         Floating-point precision for `"torch"` (default `"float64"`). Ignored
-        by `"within"`, which always uses `float64`. An explicit `"mps"` device
-        requires `"float32"`.
-    device : {"auto", "cpu", "mps", "cuda"}, optional
-        Device for `"torch"` (default `"auto"`, preferring CUDA, then MPS when
-        `precision="float32"`, otherwise CPU). Ignored by `"within"`, which
-        runs on CPU. The `"mps"` and `"cuda"` devices are deprecated and emit
-        a `PyfixestDeprecationWarning`, as does `"auto"` when it selects one
-        of them. Use the default `"within"` backend or `device="cpu"`.
+        by `"within"`, which always uses `float64`.
+    device : {"auto", "cpu"}, optional
+        Device for `"torch"` (default `"auto"`). Both values run on CPU. The
+        GPU devices `"mps"` and `"cuda"` were removed and raise
+        `FeatureDeprecationError`.
     fixef_atol : float, optional
         Absolute tolerance, strictly between 0 and 1 (default `1e-8`). See
         Notes.
@@ -300,9 +285,8 @@ class LsmrDemeaner(BaseDemeaner):
         Relative tolerance, strictly between 0 and 1 (default `1e-8`). See
         Notes.
     warn_on_cpu_fallback : bool, optional
-        Validated and stored for backwards compatibility, but currently
-        ignored by the `"torch"` demeaner backend: setting this to `False` does
-        not suppress CPU-fallback warnings. Defaults to `True`.
+        Has no effect, since the torch backend runs on CPU only. Validated and
+        stored so that existing code keeps working. Defaults to `True`.
     preconditioner : {"auto", "adaptive", "off", "additive", "diagonal"} or Preconditioner, optional
         Preconditioner for the LSMR solve (default `"auto"`, which chooses
         `"adaptive"` for `"within"` and `"diagonal"` for `"torch"`). See Notes
@@ -378,6 +362,10 @@ class LsmrDemeaner(BaseDemeaner):
             raise TypeError(
                 f"LsmrDemeaner backend must be a string; got {self.backend!r}."
             )
+        if self.backend in _REMOVED_LSMR_BACKENDS:
+            raise FeatureDeprecationError(
+                f"The {self.backend!r} LSMR backend has been removed. {_USE_WITHIN}"
+            )
         if self.backend not in get_args(LsmrBackend):
             raise ValueError(
                 f"`backend` must be one of {get_args(LsmrBackend)}; got {self.backend!r}."
@@ -395,6 +383,12 @@ class LsmrDemeaner(BaseDemeaner):
         if not isinstance(self.device, str):
             raise TypeError(
                 f"LsmrDemeaner device must be a string; got {self.device!r}."
+            )
+        if self.device in _REMOVED_TORCH_DEVICES:
+            raise FeatureDeprecationError(
+                f"`device={self.device!r}` has been removed: the torch LSMR "
+                f"demeaner runs on CPU only. {_USE_WITHIN} To keep the torch "
+                "backend, use `device='cpu'`."
             )
         if self.device not in get_args(TorchDevice):
             raise ValueError(
@@ -425,13 +419,6 @@ class LsmrDemeaner(BaseDemeaner):
 
         if self.local_size is not None:
             _validate_positive_int(self.local_size, "local_size")
-
-        if (
-            self.backend == "torch"
-            and self.device == "mps"
-            and self.precision != "float32"
-        ):
-            raise ValueError("The MPS torch backend requires `precision='float32'`.")
 
     def with_tol(self, tol: float | None) -> LsmrDemeaner:
         """Overwrite LSMR tolerances (used for IWLS acceleration)."""
@@ -555,34 +542,16 @@ class LsmrDemeaner(BaseDemeaner):
         tol = max(self.fixef_atol, self.fixef_btol)
         flist_uint64 = flist.astype(np.uint64, copy=False)
 
-        if self.device == "auto":
-            demean_torch = cast(
-                Callable[..., tuple[np.ndarray, bool]],
-                torch_demean_module.demean_torch,
-            )
-            result, success = demean_torch(
-                x=x,
-                flist=flist_uint64,
-                weights=weights,
-                tol=tol,
-                maxiter=self.fixef_maxiter,
-                dtype=dtype,
-            )
-            return result, success, None
-
-        if self.device != "cpu":
-            _warn_torch_gpu_deprecated(self.device)
-        demean_torch_on_device = cast(
+        demean_torch = cast(
             Callable[..., tuple[np.ndarray, bool]],
-            torch_demean_module._demean_torch_on_device_impl,
+            torch_demean_module.demean_torch,
         )
-        result, success = demean_torch_on_device(
+        result, success = demean_torch(
             x=x,
             flist=flist_uint64,
             weights=weights,
             tol=tol,
             maxiter=self.fixef_maxiter,
-            device=torch.device(self.device),
             dtype=dtype,
         )
         return result, success, None

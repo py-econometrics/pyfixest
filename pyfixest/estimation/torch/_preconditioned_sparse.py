@@ -29,12 +29,9 @@ class _PreconditionedSparse:
 
     @staticmethod
     def _materialize_transpose(D: torch.Tensor) -> torch.Tensor:
-        """Pre-compute ``D^T`` in a GPU-friendly sparse layout."""
+        """Pre-compute ``D^T`` as CSR so each solve step avoids reconversion."""
         D_t = D.t()
-        layout = D_t.layout
-        if layout == torch.sparse_coo:
-            return D_t.coalesce()
-        if layout in (torch.sparse_csr, torch.sparse_csc):
+        if D_t.layout in (torch.sparse_csr, torch.sparse_csc):
             return D_t.to_sparse_csr()
         return D_t
 
@@ -43,12 +40,6 @@ class _PreconditionedSparse:
         if self._transposed:
             return self._M_inv * (self._D_t @ v)
         return self._D @ (self._M_inv * v)
-
-    def mm(self, V: torch.Tensor) -> torch.Tensor:
-        """Compute batched matvec with ``V`` of shape ``(n, K)`` or ``(m, K)``."""
-        if self._transposed:
-            return self._M_inv.unsqueeze(1) * (self._D_t @ V)
-        return self._D @ (self._M_inv.unsqueeze(1) * V)
 
     def t(self) -> _PreconditionedSparse:
         """Return a cached transpose view."""

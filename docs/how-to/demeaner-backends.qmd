@@ -32,13 +32,11 @@ The typical example for "dense" fixed effects is a balanced panel - each unit ap
 | `MapDemeaner(backend="numba")` | An alternative MAP implementation written in `numba`. Requires installation via `pip install pyfixest[numba]`. |
 | `LsmrDemeaner()` | **Default.** Uses modified LSMR from the [`within`](https://github.com/py-econometrics/within) Python package (`within-py`). Its adaptive preconditioner starts with diagonal preconditioning and switches to additive Schwarz if convergence stalls. Well suited to **sparse** fixed-effect structures (e.g. matched employer-employee data). You can also use additive Schwarz from the start or keep diagonal preconditioning throughout, which can work well for dense fixed effects. Disabling preconditioning is rarely useful outside benchmarking. |
 | `LsmrDemeaner(backend="torch", device="cpu")` | LSMR solver on CPU via PyTorch. Requires `pytorch`.|
-| `LsmrDemeaner(backend="torch", device="cuda")` | **Deprecated.** LSMR solver on CUDA GPUs via PyTorch. Will be removed in a future release; the default `LsmrDemeaner()` is faster in most cases. |
-| `LsmrDemeaner(backend="torch", device="mps", precision="float32")` | **Deprecated.** LSMR solver on Apple Silicon GPUs via PyTorch MPS. Will be removed in a future release; the default `LsmrDemeaner()` is faster in most cases. |
 
 `pyfixest` defaults to `LsmrDemeaner(backend="within", preconditioner="auto")`.
 Numba is now an optional dependency: you can install it via `pip install pyfixest[numba]`
 if you want to use `MapDemeaner(backend="numba")` or the fast `ritest` path.
-The torch-based LSMR backends require `pytorch`, which you can install manually or via `pip install pyfixest[torch]`.
+The torch-based LSMR backend requires `pytorch`, which you can install manually or via `pip install pyfixest[torch]`. It runs on CPU only: the GPU devices `device="cuda"` and `device="mps"` were removed, and the default `LsmrDemeaner()` is faster in most cases.
 
 ## Usage
 

@@ -15,9 +15,6 @@ pytestmark = [
         "ignore:The torch LSMR demeaner backend is experimental:UserWarning"
     ),
     pytest.mark.filterwarnings(
-        "ignore:No GPU available .* torch demeaning will run on CPU:UserWarning"
-    ),
-    pytest.mark.filterwarnings(
         "ignore:Sparse CSR tensor support is in beta state:UserWarning"
     ),
 ]

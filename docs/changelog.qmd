@@ -59,6 +59,14 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   no longer stored on the fit: replace
   `fit.IV_Diag(); fit.first_stage.diagnostics.eff_f` with `fit.eff_F()`
   ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
+- Removed the torch LSMR demeaner on GPUs. `LsmrDemeaner(device="cuda")`
+  and `device="mps"` now raise a `FeatureDeprecationError`, and
+  `device="auto"` always runs on CPU. Use the default `LsmrDemeaner()`, which
+  runs the `within` LSMR solver and is faster in most cases, or
+  `device="cpu"` to keep the torch backend. The removed `"scipy"`, `"cupy"`
+  and `"jax"` LSMR backends now raise the same error instead of a
+  `ValueError`, also pointing to `LsmrDemeaner()`
+  ([#2326](https://github.com/py-econometrics/pyfixest/pull/2326)).
 
 ### Bug Fixes
 
@@ -108,12 +116,6 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   It now returns the coefficient table and no longer changes `fit.coeftable`,
   which `fit.vcov()` keeps up to date. Use `fit.tidy(alpha=...)` or
   `fit.confint(alpha=...)` for other significance levels.
-- The torch LSMR demeaner on GPUs, `LsmrDemeaner(backend="torch",
-  device="mps")` and `device="cuda"`, is deprecated and will be removed in a
-  future release. Both devices now emit a `PyfixestDeprecationWarning`, as
-  does `device="auto"` when it selects one. Use the default
-  `LsmrDemeaner()`, which is faster in most cases, or `device="cpu"`
-  ([#2326](https://github.com/py-econometrics/pyfixest/pull/2326)).
 
 ## PyFixest 0.70.1
 

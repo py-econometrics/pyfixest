@@ -7,7 +7,6 @@ from numpy.typing import NDArray
 
 def _build_sparse_dummy(
     flist: NDArray[np.uint64],
-    device: torch.device,
     dtype: torch.dtype,
 ) -> torch.Tensor:
     """
@@ -21,22 +20,18 @@ def _build_sparse_dummy(
     are not uniquely identified in a rank-deficient dummy system, the implied fitted
     FE component, and therefore the demeaned residuals, are unique.
 
-    Returns COO on MPS (Metal has no CSR kernels), CSR otherwise.
-
     Parameters
     ----------
     flist : np.ndarray, shape (N, n_factors), dtype uint64
         Integer-encoded fixed effects. Values are re-encoded to contiguous
         0-based integers per factor when gaps are present.
-    device : torch.device
-        Target device.
     dtype : torch.dtype
         Value dtype (e.g. torch.float64).
 
     Returns
     -------
     D : torch.Tensor
-        Sparse tensor of shape (N, total_groups). COO on MPS, CSR otherwise.
+        Sparse CSR tensor of shape (N, total_groups).
 
     """
     N, n_factors = flist.shape
@@ -59,27 +54,15 @@ def _build_sparse_dummy(
     all_rows = np.concatenate(row_indices)
     all_cols = np.concatenate(col_indices)
 
-    indices = torch.tensor(
-        np.stack([all_rows, all_cols]), dtype=torch.long, device=device
-    )
-    values = torch.ones(len(all_rows), dtype=dtype, device=device)
+    indices = torch.tensor(np.stack([all_rows, all_cols]), dtype=torch.long)
+    values = torch.ones(len(all_rows), dtype=dtype)
 
     D_coo = torch.sparse_coo_tensor(indices, values, size=(N, col_offset))
-
-    if device.type == "mps":
-        return D_coo.coalesce()
     return D_coo.to_sparse_csr()
 
 
 def _scale_sparse_rows(D: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
-    """Scale rows of a sparse matrix by a dense vector (row-wise multiply)."""
-    if D.layout == torch.sparse_csr:
-        return _scale_csr_rows(D, scale)
-    return _scale_coo_rows(D, scale)
-
-
-def _scale_csr_rows(D: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
-    """Scale rows of a sparse CSR matrix."""
+    """Scale rows of a sparse CSR matrix by a dense vector (row-wise multiply)."""
     crow = D.crow_indices()
     col = D.col_indices()
     row_counts = crow[1:] - crow[:-1]
@@ -88,12 +71,3 @@ def _scale_csr_rows(D: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
     return torch.sparse_csr_tensor(
         crow, col, val, D.shape, dtype=D.dtype, device=D.device
     )
-
-
-def _scale_coo_rows(D: torch.Tensor, scale: torch.Tensor) -> torch.Tensor:
-    """Scale rows of a sparse COO matrix."""
-    d_indices = D.indices()
-    new_values = D.values() * scale[d_indices[0]]
-    return torch.sparse_coo_tensor(
-        d_indices, new_values, D.shape, device=D.device
-    ).coalesce()
