@@ -1,6 +1,6 @@
 """Tests for estimation planning.
 
-Covers the model registry, `fit_one`, and the order and model classes of
+Covers the model registry, `fit_spec`, and the order and model classes of
 fitted models returned by estimation functions.
 """
 
@@ -22,7 +22,7 @@ from pyfixest.estimation.internals.model_state import (
     VcovSpec,
 )
 from pyfixest.estimation.models.feiv_ import Feiv
-from pyfixest.estimation.plan_ import MODEL_REGISTRY, ModelSpec, fit_one
+from pyfixest.estimation.plan_ import MODEL_REGISTRY, ModelSpec, fit_spec
 from pyfixest.utils.utils import Ssc
 
 _SHARED_OPTIONS = dict(
@@ -290,7 +290,7 @@ def test_public_feols_matches_legacy_behavior():
     assert abs(fit.coef().iloc[0] - (-0.9240461507764969)) < 1e-10
 
 
-def test_fit_one_uses_the_structural_lifecycle_contract():
+def test_fit_spec_uses_the_structural_lifecycle_contract():
     """The generic pipeline delegates estimator-specific work through hooks."""
     events: list[str] = []
 
@@ -338,7 +338,7 @@ def test_fit_one_uses_the_structural_lifecycle_contract():
         sample_split=None,
     )
 
-    fit_one(
+    fit_spec(
         spec,
         lookup_demeaned_data={},
         lookup_preconditioner={},
@@ -352,7 +352,7 @@ def test_fit_one_uses_the_structural_lifecycle_contract():
         "fit statistics",
         "vcov",
         "finalize",
-    ], "fit_one returns complete models; the estimation functions apply retention"
+    ], "fit_spec returns complete models; the estimation functions apply retention"
 
 
 @pytest.mark.parametrize("weights", [None, "weights"])

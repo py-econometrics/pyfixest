@@ -104,7 +104,7 @@ class ModelSpec:
     """A single model to fit, with everything the runner needs to do it.
 
     The fields are the constructor inputs that don't change over the
-    course of the run; `fit_one` passes them to `model_cls`. The cache
+    course of the run; `fit_spec` passes them to `model_cls`. The cache
     dicts (`lookup_demeaned_data` and, for non-quantreg methods,
     `lookup_preconditioner`) are deliberately *not* in here — the runner
     injects them at fit time so that specs sharing the same `cache_key`
@@ -145,7 +145,7 @@ def _model_matrix_of(model: Feols) -> ModelMatrix:
     )
 
 
-def fit_one(
+def fit_spec(
     spec: ModelSpec,
     *,
     lookup_demeaned_data: dict[frozenset[int], DemeanedData],
