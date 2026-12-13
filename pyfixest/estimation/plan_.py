@@ -126,6 +126,29 @@ class ModelSpec:
         return (self.sample_split, self.fixef_key)
 
 
+def _construct(
+    spec: ModelSpec,
+    *,
+    lookup_demeaned_data: dict[frozenset[int], DemeanedData],
+    lookup_preconditioner: dict[frozenset[int], Preconditioner],
+) -> FittedModel:
+    """Construct the model class of one spec, before it has a model matrix."""
+    entry = MODEL_REGISTRY[spec.method]
+    model_kwargs: dict[str, Any] = {
+        "FixestFormula": spec.formula,
+        "data": spec.data,
+        "options": spec.options,
+        "sample_split": spec.sample_split,
+        "lookup_demeaned_data": lookup_demeaned_data,
+    }
+    if entry.accepts_preconditioner:
+        model_kwargs["lookup_preconditioner"] = lookup_preconditioner
+    if spec.quantile_process is not None:
+        model_kwargs["quantile"] = spec.quantile_process.quantiles
+        model_kwargs["multi_method"] = spec.quantile_process.multi_method
+    return spec.model_cls(**model_kwargs)
+
+
 def _model_matrix_of(model: Feols) -> ModelMatrix:
     """Build the model matrix of one model from its formula, data and options.
 
@@ -165,21 +188,11 @@ def fit_spec(
 
     Returns the fitted model.
     """
-    entry = MODEL_REGISTRY[spec.method]
-    model_kwargs: dict[str, Any] = {
-        "FixestFormula": spec.formula,
-        "data": spec.data,
-        "options": spec.options,
-        "sample_split": spec.sample_split,
-        "lookup_demeaned_data": lookup_demeaned_data,
-    }
-    if entry.accepts_preconditioner:
-        model_kwargs["lookup_preconditioner"] = lookup_preconditioner
-    if spec.quantile_process is not None:
-        model_kwargs["quantile"] = spec.quantile_process.quantiles
-        model_kwargs["multi_method"] = spec.quantile_process.multi_method
-
-    FIT: FittedModel = spec.model_cls(**model_kwargs)
+    FIT = _construct(
+        spec,
+        lookup_demeaned_data=lookup_demeaned_data,
+        lookup_preconditioner=lookup_preconditioner,
+    )
 
     for model in FIT._iter_models():
         model.prepare_model_matrix(_model_matrix_of(model))
