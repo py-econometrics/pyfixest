@@ -49,9 +49,8 @@ def _check_leverage_below_one(leverage: np.ndarray, vcov_type_detail: str) -> No
         raise ValueError(
             f"vcov={vcov_type_detail!r} is undefined for observations with "
             f"leverage one, found at position(s) {listed} of the estimation sample, "
-            "counting from 0. A dummy variable that is one for a single "
-            "observation causes this. Use vcov='HC1', or drop the regressor or "
-            "the observation."
+            "counting from 0. A common cause is a dummy variable or category level "
+            "with a single observation. Drop these observations, or use vcov='HC1'."
         )
 
 
