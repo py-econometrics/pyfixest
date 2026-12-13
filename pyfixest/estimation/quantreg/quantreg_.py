@@ -384,6 +384,7 @@ class Quantreg(Feols):
 
     def _vcov_inputs(self) -> QuantileVcovInputs:
         "Pass the fit's stored values to the quantile variance estimators."
+        require_retained(self, "vcov", "within_data", "_u_hat")
         return QuantileVcovInputs(
             design=self.within_data.design,
             response=self.within_data.response,

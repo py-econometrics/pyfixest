@@ -18,6 +18,15 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ## Unreleased
 
+### New Features
+
+- `fit.vcov()` works on fits made with `store_data=False` when the variance
+  estimator reads no column of the data: `"iid"`, `"hetero"`, `"HC1"` to
+  `"HC3"`, and `"nid"` for quantile regression. Clustered and HAC updates
+  still need the retained estimation sample, and fits made with `lean=True`
+  support no update. See
+  [data retention](/reference-guide/model-retention.qmd).
+
 ### Breaking Changes
 
 - Removed the `use_compression`, `reps`, and `seed` arguments of `feols()`.

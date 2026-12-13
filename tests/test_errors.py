@@ -213,7 +213,7 @@ def test_missing_unrelated_to_retention_remains_attribute_error():
     fit = feols("Y ~ X1", data=get_data())
     del fit._data
     with pytest.raises(AttributeError, match="_data"):
-        fit.vcov("iid")
+        fit.vcov({"CRV1": "f1"})
 
 
 def test_vcov_rejects_data():
