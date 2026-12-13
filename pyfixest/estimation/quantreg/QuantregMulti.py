@@ -15,8 +15,8 @@ from pyfixest.estimation.internals.model_state import (
     SampleSplit,
     VcovSpec,
 )
+from pyfixest.estimation.internals.vcov_quantile_ import get_hall_sheather_bandwidth
 from pyfixest.estimation.quantreg.quantreg_ import Quantreg
-from pyfixest.estimation.quantreg.utils import get_hall_sheather_bandwidth
 
 
 class QuantregMulti:
@@ -192,16 +192,9 @@ class QuantregMulti:
             quantreg._check_vcov_support(spec)
 
     def _vcov_from_spec(self, spec: VcovSpec) -> dict[float, Quantreg]:
-        "Compute the variance-covariance matrix for `spec` at every quantile."
+        "Compute and publish the inference for `spec` at every quantile."
         for quantreg in self.all_quantregs.values():
             quantreg._vcov_from_spec(spec)
-
-        return self.all_quantregs
-
-    def get_inference(self) -> dict[float, Quantreg]:
-        "Compute inference for all models of the quantile regression process."
-        for quantreg in self.all_quantregs.values():
-            quantreg.get_inference()
 
         return self.all_quantregs
 

@@ -34,6 +34,11 @@ follows the [coding standards](../../../CODING_STANDARDS.md). For guidance or
 documentation, check accuracy, links, consistency, and scope.
 Numerical tracing applies only to code that can affect results or state.
 
+Read a PR with several commits one commit at a time, against the question its
+PR body gives that commit under
+[stacks and commits](../../../docs/developer/git-and-pr-style.md#stacks-and-commits).
+A commit that answers more than its question is a finding.
+
 Find [behavior changes](../../../docs/developer/git-and-pr-style.md#change-scope)
 by running code, not by reading the diff. For each check the diff adds or
 rewrites, call the public function on the parent branch with inputs the new
@@ -68,7 +73,9 @@ exempts, a [ledger](../../../docs/developer/fixest-compatibility.md) entry for
 behavior that matches `fixest` or was never investigated, or a rule restated
 in a second place. Apply the
 [scope policy](../../../docs/developer/git-and-pr-style.md#change-scope) to
-independent improvements discovered in review.
+independent improvements discovered in review, and flag a commit that both
+relocates and edits code under
+[stacks and commits](../../../docs/developer/git-and-pr-style.md#stacks-and-commits).
 
 Use [existing verification evidence](../../../docs/developer/testing.md#runtime-tiers)
 before rerunning checks. A green suite does not rebut a demonstrated defect.

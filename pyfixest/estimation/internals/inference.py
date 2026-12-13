@@ -1,11 +1,11 @@
-"""Compute the small-sample correction of a fitted model's variance estimator."""
+"""Compute a fit's variance-covariance matrix and derive its coefficient table and Wald tests."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import numpy as np
 import pandas as pd
@@ -14,17 +14,41 @@ from numpy.typing import NDArray
 from pyfixest.core.nested_fixed_effects import count_fixef_fully_nested_all
 from pyfixest.errors import NanInClusterVarError
 from pyfixest.estimation.internals.literals import (
+    HacVcovTypeOptions,
+    HeteroVcovTypeOptions,
     QuantregMethodOptions,
     VcovFamilyOptions,
+    WaldDistributionOptions,
 )
 from pyfixest.estimation.internals.model_state import (
+    CoefficientTable,
+    FirstStage,
+    ObservationWeights,
+    SandwichComponents,
     VarianceCovariance,
     VcovSpec,
+    WaldTest,
 )
+from pyfixest.estimation.internals.vcov_ import (
+    jackknife_vcov,
+    meat_crv1,
+    meat_hac,
+    meat_hetero,
+    vcov_crv3_fast,
+    vcov_iid_ols,
+)
+from pyfixest.estimation.internals.vcov_quantile_ import (
+    vcov_crv1_qreg,
+    vcov_hetero_qreg,
+    vcov_iid_qreg,
+    vcov_nid_qreg,
+)
+from pyfixest.estimation.internals.wald import wald_test
 from pyfixest.utils.dev_utils import _narwhals_to_pandas
 from pyfixest.utils.utils import Ssc
 
 if TYPE_CHECKING:
+    from pyfixest.estimation.internals.families import InferenceDist
     from pyfixest.estimation.quantreg.frisch_newton_ip import QuantregSolution
 
 
@@ -76,6 +100,94 @@ def vcov_columns(*, spec: VcovSpec, data: pd.DataFrame) -> VcovColumns:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class FixedEffectsWithIntercepts:
+    """Fixed effects with level-specific intercepts.
+
+    Only the intercepts enter the cluster nesting check. Varying-slope
+    coefficients always count toward the degrees of freedom.
+
+    Attributes
+    ----------
+    names : tuple[str, ...]
+        Names of the fixed effects with level intercepts.
+    n_levels : tuple[int, ...]
+        Their level counts.
+    codes : Callable
+        Returns their integer codes, one column per fixed effect, or ``None``
+        where the fit has none. Only ``ssc(k_fixef="nonnested")`` reads
+        the codes because doing so copies them.
+    """
+
+    names: tuple[str, ...]
+    n_levels: tuple[int, ...]
+    codes: Callable[[], pd.DataFrame | None]
+
+
+@dataclass(frozen=True, slots=True)
+class BreadOnly:
+    """Use the bread directly for iid inference."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ResidualVariance:
+    """Scale the bread by the variance estimated from these residuals."""
+
+    residuals: NDArray[np.float64]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClosedFormCRV3:
+    """Compute leave-one-cluster-out estimates from the OLS response and design."""
+
+    response: NDArray[np.float64]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RefitCRV3:
+    """Refit on the rows selected by a Boolean mask and return the coefficients."""
+
+    leave_cluster_out: Callable[[NDArray[np.bool_]], NDArray[np.float64]]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SandwichVcovInputs:
+    """What the sandwich variance estimators read from an OLS, IV, or GLM fit.
+
+    Attributes
+    ----------
+    sandwich : SandwichComponents
+        Scores, Hessian, and bread of the fit.
+    coefficients : NDArray[np.float64]
+        Estimated coefficients, shape (k,).
+    design : NDArray[np.float64]
+        Demeaned design, shape (n_rows, k), not multiplied by any weights. HC2 and
+        HC3 take their leverage from it, and closed-form CRV3 its
+        leave-one-cluster-out estimates.
+    iid : BreadOnly or ResidualVariance
+        OLS, IV and Gaussian GLMs estimate a residual variance. Other
+        GLMs use the bread directly.
+    observation_weights : ObservationWeights
+        The user's observation weights and their type.
+    normal_equation_weights : NDArray[np.float64] or None
+        Row weights of the normal equations solved with `design`: the
+        observation weights for OLS, the final IWLS weights for GLMs.
+    crv3 : ClosedFormCRV3 or RefitCRV3 or None
+        Leave-one-cluster-out method, or ``None`` for unsupported fits.
+    fixef_with_intercepts : FixedEffectsWithIntercepts or None
+        Fixed effects with level-specific intercepts, if any.
+    """
+
+    sandwich: SandwichComponents
+    coefficients: NDArray[np.float64]
+    design: NDArray[np.float64]
+    iid: BreadOnly | ResidualVariance
+    observation_weights: ObservationWeights
+    normal_equation_weights: NDArray[np.float64] | None
+    crv3: ClosedFormCRV3 | RefitCRV3 | None
+    fixef_with_intercepts: FixedEffectsWithIntercepts | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class QuantileVcovInputs:
     """What the quantile variance estimators read from a quantile regression fit.
 
@@ -110,10 +222,13 @@ class QuantileVcovInputs:
     fit: Callable[..., QuantregSolution]
 
 
+VcovInputs = SandwichVcovInputs | QuantileVcovInputs
+
+
 def compute_variance_covariance(
     *,
     spec: VcovSpec,
-    inputs: QuantileVcovInputs,
+    inputs: VcovInputs,
     counts: DegreesOfFreedomCounts,
     columns: VcovColumns,
     ssc_options: Ssc,
@@ -127,11 +242,12 @@ def compute_variance_covariance(
     ----------
     spec : VcovSpec
         The variance estimator.
-    inputs : QuantileVcovInputs
-        The fit's values the estimator reads.
+    inputs : SandwichVcovInputs or QuantileVcovInputs
+        The fit's values the estimator reads; their type selects the
+        estimator family.
     counts : DegreesOfFreedomCounts
         The model's observation, coefficient, and fixed-effect counts. The
-        cluster counts are set here.
+        cluster and time-period counts are set here.
     columns : VcovColumns
         The estimation-sample columns `spec` names, from `vcov_columns`.
     ssc_options : Ssc
@@ -144,13 +260,13 @@ def compute_variance_covariance(
                 "Clustered inference needs the cluster columns. "
                 "Please report this pyfixest bug."
             )
-        # quantile regression has no fixed effects
         cluster = prepare_cluster_state(
             cluster_df=columns.clusters,
             ssc=ssc_options,
-            fixef=(),
-            fe=None,
-            n_levels_by_fe=(),
+            # quantile regression has no fixed effects
+            fixef=None
+            if isinstance(inputs, QuantileVcovInputs)
+            else inputs.fixef_with_intercepts,
         )
         G = tuple(int(g) for g in cluster.G)
         correction = get_ssc(
@@ -174,9 +290,35 @@ def compute_variance_covariance(
             for clustid, cluster_col in cluster.dimensions()
         ]
     else:
-        term = quantile_term(inputs=inputs, vcov_type=spec.vcov_type)
+        time_periods: tuple[int, ...] = ()
+        if isinstance(inputs, QuantileVcovInputs):
+            term = quantile_term(inputs=inputs, vcov_type=spec.vcov_type)
+        elif spec.vcov_type == "iid":
+            term = iid_term(inputs=inputs, N=counts.N)
+        elif spec.vcov_type == "hetero":
+            term = hetero_term(
+                inputs=inputs,
+                vcov_type_detail=cast(HeteroVcovTypeOptions, spec.vcov_type_detail),
+            )
+        elif spec.vcov_type == "HAC":
+            if columns.time is None:
+                raise ValueError(
+                    "HAC inference needs the time column. "
+                    "Please report this pyfixest bug."
+                )
+            term = hac_term(
+                inputs=inputs, spec=spec, time=columns.time, panel=columns.panel
+            )
+            time_periods = (np.unique(np.asarray(columns.time)).shape[0],)
+        else:
+            raise ValueError(
+                f"The variance estimator family {spec.vcov_type!r} has no "
+                "sandwich estimator. Please report this pyfixest bug."
+            )
         correction = get_ssc(
-            ssc_options=ssc_options, counts=counts, vcov_type=spec.vcov_type
+            ssc_options=ssc_options,
+            counts=replace(counts, G=time_periods),
+            vcov_type=spec.vcov_type,
         )
         adj_factors = correction.adj
         terms = [term]
@@ -193,18 +335,95 @@ def compute_variance_covariance(
     )
 
 
+def sandwich_term(*, inputs: SandwichVcovInputs, meat: np.ndarray) -> VcovTerm:
+    "Put `meat` between the fit's bread."
+    bread = inputs.sandwich.bread
+    return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
+
+
+def iid_term(*, inputs: SandwichVcovInputs, N: int | float) -> VcovTerm:
+    "Compute the iid term from the residual variance, or from the bread alone."
+    bread = inputs.sandwich.bread
+    if isinstance(inputs.iid, BreadOnly):
+        return VcovTerm(vcov=bread, meat=None)
+    vcov = vcov_iid_ols(
+        residuals=inputs.iid.residuals,
+        bread=bread,
+        N=N,
+        weights=inputs.observation_weights.values,
+    )
+    return VcovTerm(vcov=vcov, meat=None)
+
+
+def hetero_term(
+    *, inputs: SandwichVcovInputs, vcov_type_detail: HeteroVcovTypeOptions
+) -> VcovTerm:
+    "Compute the HC1, HC2, or HC3 term."
+    observation_weights = inputs.observation_weights.values
+    meat = meat_hetero(
+        sandwich=inputs.sandwich,
+        X=inputs.design,
+        frequency_weights=(
+            observation_weights.reshape((-1, 1))
+            if observation_weights is not None
+            and inputs.observation_weights.weights_type == "fweights"
+            else None
+        ),
+        normal_equation_weights=inputs.normal_equation_weights,
+        vcov_type_detail=vcov_type_detail,
+    )
+    return sandwich_term(inputs=inputs, meat=meat)
+
+
+def hac_term(
+    *,
+    inputs: SandwichVcovInputs,
+    spec: VcovSpec,
+    time: pd.Series,
+    panel: pd.Series | None,
+) -> VcovTerm:
+    "Compute the Newey-West or Driscoll-Kraay term after checking the time column."
+    time_id, panel_id = spec.time_id, spec.panel_id
+    detail = cast(HacVcovTypeOptions, spec.vcov_type_detail)
+    try:
+        sortable = np.issubdtype(time, np.number) or np.issubdtype(time, np.datetime64)
+    except (TypeError, ValueError):
+        sortable = False
+    if not sortable:
+        raise ValueError(
+            f"vcov={detail!r} needs a numeric or datetime time_id column. "
+            f"Column {time_id!r} has dtype {time.dtype}. Convert it to a "
+            "chronologically ordered numeric or datetime column."
+        )
+
+    time_arr = time.to_numpy()
+    panel_arr = panel.to_numpy() if panel is not None else None
+    if panel_arr is None and detail == "NW":
+        missing_time = int(pd.isna(time_arr).sum())
+        if missing_time:
+            raise ValueError(
+                f"Time-series Newey-West inference found {missing_time} missing "
+                f"values in time_id column {time_id!r} on the estimation sample. "
+                "Supply a time value for every observation before refitting. "
+                "See https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.html"
+            )
+
+    meat = meat_hac(
+        scores=inputs.sandwich.scores,
+        time_arr=time_arr,
+        panel_arr=panel_arr,
+        lag=spec.lag,
+        vcov_type_detail=detail,
+        time_id=time_id,
+        panel_id=panel_id,
+    )
+    return sandwich_term(inputs=inputs, meat=meat)
+
+
 def quantile_term(
     *, inputs: QuantileVcovInputs, vcov_type: VcovFamilyOptions
 ) -> VcovTerm:
     "Compute the iid, heteroskedasticity-robust, or nid quantile term."
-    # imported here: the quantreg package imports the model classes, which
-    # import this module
-    from pyfixest.estimation.quantreg.vcov_ import (
-        vcov_hetero_qreg,
-        vcov_iid_qreg,
-        vcov_nid_qreg,
-    )
-
     if vcov_type == "iid":
         vcov = vcov_iid_qreg(
             X=inputs.design,
@@ -241,26 +460,53 @@ def quantile_term(
 
 def cluster_term(
     *,
-    inputs: QuantileVcovInputs,
+    inputs: VcovInputs,
     clustid: np.ndarray,
     cluster_col: np.ndarray,
     vcov_type_detail: str,
 ) -> VcovTerm:
-    "Compute the CRV1 term of one cluster combination."
-    from pyfixest.estimation.quantreg.vcov_ import vcov_crv1_qreg
-
-    if vcov_type_detail != "CRV1":
-        raise ValueError(
-            f"The variance estimator {vcov_type_detail!r} has no quantile "
-            "estimator. Please report this pyfixest bug."
+    "Compute the CRV1 or CRV3 term of one cluster combination."
+    if isinstance(inputs, QuantileVcovInputs):
+        if vcov_type_detail != "CRV1":
+            raise ValueError(
+                f"The variance estimator {vcov_type_detail!r} has no quantile "
+                "estimator. Please report this pyfixest bug."
+            )
+        vcov = vcov_crv1_qreg(
+            X=inputs.design,
+            u_hat=inputs.residuals,
+            q=inputs.quantile,
+            clustid=clustid,
+            cluster_col=cluster_col,
         )
-    vcov = vcov_crv1_qreg(
-        X=inputs.design,
-        u_hat=inputs.residuals,
-        q=inputs.quantile,
-        clustid=clustid,
-        cluster_col=cluster_col,
-    )
+        return VcovTerm(vcov=vcov, meat=None)
+
+    if vcov_type_detail == "CRV1":
+        meat = meat_crv1(
+            scores=inputs.sandwich.scores, clustid=clustid, cluster_col=cluster_col
+        )
+        return sandwich_term(inputs=inputs, meat=meat)
+
+    if isinstance(inputs.crv3, ClosedFormCRV3):
+        vcov = vcov_crv3_fast(
+            X=inputs.design,
+            Y=inputs.crv3.response,
+            weights=inputs.observation_weights.values,
+            beta_hat=inputs.coefficients,
+            clustid=clustid,
+            cluster_col=cluster_col,
+        )
+        return VcovTerm(vcov=vcov, meat=None)
+
+    if inputs.crv3 is None:
+        raise ValueError(
+            "CRV3 inference needs a leave-one-cluster-out method. "
+            "Please report this pyfixest bug."
+        )
+    beta_jack = np.zeros((len(clustid), inputs.coefficients.shape[0]))
+    for ixg, g in enumerate(clustid):
+        beta_jack[ixg, :] = inputs.crv3.leave_cluster_out(cluster_col != g)
+    vcov = jackknife_vcov(beta_jack=beta_jack, beta_center=inputs.coefficients)
     return VcovTerm(vcov=vcov, meat=None)
 
 
@@ -327,9 +573,7 @@ def prepare_cluster_state(
     *,
     cluster_df: pd.DataFrame,
     ssc: Ssc,
-    fixef: tuple[str, ...],
-    fe: pd.DataFrame | np.ndarray | None,
-    n_levels_by_fe: tuple[int, ...],
+    fixef: FixedEffectsWithIntercepts | None,
 ) -> ClusterPrep:
     """Build the integer cluster codes, the cluster counts, and the nested fixed-effect counts.
 
@@ -347,24 +591,23 @@ def prepare_cluster_state(
 
     k_fe_nested = 0
     n_fe_fully_nested = 0
-    if fixef and ssc.k_fixef == "nonnested":
-        if fe is None:
+    if fixef is not None and ssc.k_fixef == "nonnested":
+        codes = fixef.codes()
+        if codes is None:
             raise ValueError(
                 "ssc(k_fixef='nonnested') needs the fixed-effect values for "
-                f"{list(fixef)!r} to find which fixed effects are nested in the "
+                f"{list(fixef.names)!r} to find which fixed effects are nested in the "
                 "clusters, but this fit did not keep them. "
                 "Use ssc(k_fixef='full') or refit the model."
             )
         k_fe_nested_flag, n_fe_fully_nested = count_fixef_fully_nested_all(
-            all_fixef_array=np.array(fixef, dtype=str),
+            all_fixef_array=np.array(fixef.names, dtype=str),
             cluster_colnames=np.array(cluster_df.columns, dtype=str),
             cluster_data=cluster_arr_int.astype(np.uintp),
-            fe_data=fe.to_numpy().astype(np.uintp)
-            if isinstance(fe, pd.DataFrame)
-            else fe.astype(np.uintp),
+            fe_data=codes.to_numpy().astype(np.uintp),
         )
         if n_fe_fully_nested > 0:
-            k_fe_nested = int(np.sum(np.asarray(n_levels_by_fe)[k_fe_nested_flag]))
+            k_fe_nested = int(np.sum(np.asarray(fixef.n_levels)[k_fe_nested_flag]))
 
     return ClusterPrep(
         cluster_df=cluster_df,
@@ -553,3 +796,141 @@ def get_ssc(
 
     df_t = N - df_k if vcov_type in ["iid", "hetero", "nid"] else int(G.min()) - 1
     return SmallSampleCorrection(adj=adj_value * G_adj_value, df_k=df_k, df_t=df_t)
+
+
+def coefficient_table(
+    *,
+    coefficients: NDArray[np.float64],
+    variance_covariance: VarianceCovariance,
+    inference_dist: InferenceDist,
+    alpha: float,
+) -> CoefficientTable:
+    """Build the coefficient table under `variance_covariance`.
+
+    Parameters
+    ----------
+    coefficients : NDArray[np.float64]
+        Estimated coefficients, shape (k,).
+    variance_covariance : VarianceCovariance
+        Their variance-covariance matrix and the degrees of freedom of the
+        t distribution.
+    inference_dist : InferenceDist
+        Reference distribution of the estimator's t statistics.
+    alpha : float
+        Significance level of the confidence intervals.
+    """
+    se = np.sqrt(np.diagonal(variance_covariance.vcov))
+    tstat = coefficients / se
+    pvalue = inference_dist.pvalue(tstat, variance_covariance.df_t)
+    z_se = inference_dist.crit_val(alpha, variance_covariance.df_t) * se
+    return CoefficientTable(
+        estimate=coefficients,
+        se=se,
+        tstat=tstat,
+        pvalue=pvalue,
+        conf_int=np.array([coefficients - z_se, coefficients + z_se]),
+        alpha=alpha,
+    )
+
+
+def wald_test_from_covariance(
+    *,
+    coefficients: NDArray[np.float64],
+    variance_covariance: VarianceCovariance,
+    counts: DegreesOfFreedomCounts,
+    R: NDArray[np.float64],
+    q: float | NDArray[np.float64] | None,
+    distribution: WaldDistributionOptions,
+) -> WaldTest:
+    """Test `R @ coefficients = q` under `variance_covariance`.
+
+    The denominator degrees of freedom of the F distribution are the number of
+    clusters minus one under clustered inference, otherwise the observations
+    minus the coefficients and fixed-effect levels.
+    """
+    if variance_covariance.spec.is_clustered:
+        df2: int | float = min(variance_covariance.G) - 1
+    else:
+        df2 = counts.N - counts.k - counts.k_fe - counts.k_slopes
+    return wald_test(
+        beta_hat=coefficients,
+        vcov=variance_covariance.vcov,
+        R=R,
+        q=q,
+        df2=df2,
+        distribution=distribution,
+        vcov_type=variance_covariance.spec.vcov_type_detail,
+    )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class InferenceUpdate:
+    """The inference components `vcov()` replaces on a fit.
+
+    All of them are computed before any is assigned, so an update that fails
+    leaves the fit unchanged.
+
+    Attributes
+    ----------
+    variance_covariance : VarianceCovariance
+        The variance-covariance matrix the other components are derived from.
+    coeftable : CoefficientTable
+        Coefficient table at the significance level 0.05.
+    wald : WaldTest or None
+        Joint test that every coefficient is zero; ``None`` for estimators
+        that run no such test at fit time.
+    first_stage : FirstStage or None
+        An IV fit's first stage under the same variance estimator; ``None``
+        for other fits, and during estimation, which fits the first stage
+        afterwards.
+    """
+
+    variance_covariance: VarianceCovariance
+    coeftable: CoefficientTable
+    wald: WaldTest | None
+    first_stage: FirstStage | None = None
+
+
+def derive_inference(
+    *,
+    coefficients: NDArray[np.float64],
+    variance_covariance: VarianceCovariance,
+    counts: DegreesOfFreedomCounts,
+    inference_dist: InferenceDist,
+    joint_wald: bool,
+) -> InferenceUpdate:
+    """Derive the components that depend on `variance_covariance`.
+
+    Parameters
+    ----------
+    coefficients : NDArray[np.float64]
+        Estimated coefficients, shape (k,).
+    variance_covariance : VarianceCovariance
+        Their variance-covariance matrix, from `compute_variance_covariance`.
+    counts : DegreesOfFreedomCounts
+        The model's observation, coefficient, and fixed-effect counts.
+    inference_dist : InferenceDist
+        Reference distribution of the estimator's t statistics.
+    joint_wald : bool
+        Whether to run the joint Wald test that every coefficient is zero.
+    """
+    wald = None
+    if joint_wald:
+        wald = wald_test_from_covariance(
+            coefficients=coefficients,
+            variance_covariance=variance_covariance,
+            counts=counts,
+            R=np.eye(coefficients.shape[0]),
+            q=None,
+            distribution="F",
+        )
+    return InferenceUpdate(
+        variance_covariance=variance_covariance,
+        coeftable=coefficient_table(
+            coefficients=coefficients,
+            variance_covariance=variance_covariance,
+            inference_dist=inference_dist,
+            alpha=0.05,
+        ),
+        wald=wald,
+    )

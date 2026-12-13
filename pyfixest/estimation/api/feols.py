@@ -5,13 +5,11 @@ from typing import Any
 
 from pyfixest.demeaners import AnyDemeaner
 from pyfixest.estimation.api.utils import (
-    _estimation_input_checks,
+    _resolve_drop_singletons,
     _resolve_ssc,
-    _resolve_vcov,
+    estimation_config,
 )
-from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
-from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demeaner_options import (
     _resolve_demeaner,
     _warn_if_experimental_torch_demeaner,
@@ -24,7 +22,6 @@ from pyfixest.estimation.internals.literals import (
 )
 from pyfixest.estimation.internals.model_state import EstimationOptions
 from pyfixest.estimation.models.feols_ import Feols
-from pyfixest.estimation.plan_ import plan_formulas
 from pyfixest.estimation.runner import run_estimation
 from pyfixest.utils.dev_utils import DataFrameType
 from pyfixest.utils.utils import Ssc, capture_context
@@ -235,30 +232,15 @@ def feols(
     prediction, and post-estimation workflows.
     """
     ssc = _resolve_ssc(ssc)
-    vcov_spec = _resolve_vcov(vcov, vcov_kwargs)
     context = {} if context is None else capture_context(context)
     demeaner = _resolve_demeaner(demeaner)
     _warn_if_experimental_torch_demeaner(demeaner)
 
-    _estimation_input_checks(
-        fml=fml,
-        data=data,
-        vcov=vcov_spec,
-        weights=weights,
-        ssc=ssc,
-        fixef_rm=fixef_rm,
-        collin_tol=collin_tol,
-        copy_data=copy_data,
-        store_data=store_data,
-        lean=lean,
-        weights_type=weights_type,
-        split=split,
-        fsplit=fsplit,
-    )
+    drop_singletons = _resolve_drop_singletons(fixef_rm)
 
     options = EstimationOptions(
         ssc=ssc,
-        drop_singletons=fixef_rm == "singleton",
+        drop_singletons=drop_singletons,
         drop_intercept=drop_intercept,
         weights=weights,
         weights_type=weights_type,
@@ -271,15 +253,15 @@ def feols(
         lean=lean,
         context=context,
     )
-    config = EstimationConfig(
+    config = estimation_config(
         method="feols",
+        fml=fml,
         data=data,
-        formulas=tuple(Formula.parse(fml)),
+        vcov=vcov,
+        vcov_kwargs=vcov_kwargs,
         options=options,
-        vcov=vcov_spec,
         split=split,
         fsplit=fsplit,
     )
 
-    plan = plan_formulas(config)
-    return run_estimation(config, plan, apply_retention=True)
+    return run_estimation(config)

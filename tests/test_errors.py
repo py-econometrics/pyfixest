@@ -572,6 +572,13 @@ def test_feols_errors():
     with pytest.raises(ValueError):
         pf.feols(fml="Y ~ X1", data=data, fixef_rm="f1")
 
+    # fixest's fixef.rm = "perfect" is rejected; GLMs drop separated observations
+    # through separation_check instead.
+    with pytest.raises(
+        ValueError, match="fixef_rm must be either 'none' or 'singleton'"
+    ):
+        pf.feols(fml="Y ~ X1", data=data, fixef_rm="perfect")
+
     with pytest.raises(TypeError):
         pf.feols(fml="Y ~ X1", data=data, collin_tol=2)
 
@@ -1379,6 +1386,19 @@ def test_IV_Diag_unsupported_statistics():
 
 
 @pytest.mark.parametrize(
+    ("fixef_rm", "error", "message"),
+    [
+        (1, TypeError, "fixef_rm must be a string; got 1."),
+        ("f1", ValueError, "fixef_rm must be either 'none' or 'singleton'; got 'f1'."),
+    ],
+)
+def test_feglm_rejects_invalid_fixef_rm(fixef_rm, error, message):
+    data = pf.get_data(model="Fepois")
+    with pytest.raises(error, match=re.escape(message)):
+        pf.feglm("Y ~ X1 | f1", data=data, family="poisson", fixef_rm=fixef_rm)
+
+
+@pytest.mark.parametrize(
     ("function", "argument", "value"),
     [
         ("quantreg", "separation_check", ["fe"]),
@@ -1524,6 +1544,20 @@ def test_separation_check_validations():
         match=r"separation_check must be a list of strings containing 'fe' and/or 'ir'; got \['fe', 'invalid'\]\.",
     ):
         pf.fepois("Y ~ X1", data=data, separation_check=["fe", "invalid"])
+
+
+@pytest.mark.parametrize(
+    ("function", "kwargs"),
+    [
+        (pf.feglm, {"family": "logit", "separation_check": ("fe", "ir")}),
+        (pf.quantreg, {"separation_check": "fe"}),
+    ],
+)
+def test_separation_check_must_be_a_list(function, kwargs):
+    data = pf.get_data()
+    data["Y"] = (data["Y"] > 0).astype(int)
+    with pytest.raises(TypeError, match="separation_check must be a list"):
+        function("Y ~ X1", data=data, **kwargs)
 
 
 @pytest.mark.parametrize("family", ["logit", "probit"])

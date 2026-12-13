@@ -32,13 +32,59 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   longer public. They are internal to the estimators: choose the correction with
   `pf.ssc()`. Standard errors are unchanged
   ([#2248](https://github.com/py-econometrics/pyfixest/pull/2248)).
+- `fit.wald_test()` returns its result and no longer stores it in `fit.wald`.
+  `fit.wald` is now always the joint test that every coefficient is zero under
+  the current variance estimator, which non-IV OLS fits run during estimation;
+  IV, GLM and quantile regression fits have no `fit.wald`. Code that read
+  `fit.wald` after `wald_test()` must use the return value of `wald_test()`
+  instead. The first-stage F test of IV fits and
+  `test_treatment_heterogeneity()` of saturated event studies no longer
+  overwrite `wald` either
+  ([#1664](https://github.com/py-econometrics/pyfixest/issues/1664)).
+- The effective F statistic of an IV fit is no longer stored on the fit.
+  `fit.eff_F()` returns it as a float, and `fit.first_stage.diagnostics` holds
+  only `f_stat` and `p_value`: replace
+  `fit.IV_Diag(); fit.first_stage.diagnostics.eff_f` with `fit.eff_F()`.
+  `IV_Diag()` and `IV_weakness_test()` return the first-stage F statistic and
+  its p-value and no longer change the fit
+  ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
 
 ### Bug Fixes
 
+- `fit.wald` of a `did2s()` fit, and of `event_study(estimator="did2s")`, is
+  now the joint Wald test under the fit's two-stage GMM variance-covariance
+  matrix, with the number of clusters minus one as denominator degrees of
+  freedom. Before, it held the test from the second stage's iid inference
+  ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
+- `vcov()` on a multiple estimation (`FixestMulti`) now updates every fitted
+  model or none. Before, when a later model rejected the variance estimator or
+  failed to compute it, the earlier models had already been updated
+  ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
+- `fit.tidy(alpha=...)` no longer overwrites `fit.coeftable`, which now always
+  holds the coefficient table at the significance level 0.05 under the current
+  variance estimator. Read other significance levels from the return value of
+  `tidy()` or `confint()`
+  ([#1662](https://github.com/py-econometrics/pyfixest/issues/1662)).
+- `fit.vcov()` on an OLS fit now recomputes the joint Wald test in `fit.wald`
+  under the new variance estimator. Before, `fit.wald` kept the statistic of
+  the variance estimator the model was fitted with
+  ([#1664](https://github.com/py-econometrics/pyfixest/issues/1664)).
+- `fit.vcov()` on an IV fit now also updates the first stage:
+  `fit.first_stage.model` and the F statistic in
+  `fit.first_stage.diagnostics` use the new variance estimator. Before, both
+  stayed at the variance estimator the model was fitted with
+  ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
 - `fepois()` and `feglm()` fits whose separation check leaves a fixed effect
   with a single level now count that fixed effect in the small-sample
   correction. Their standard errors were slightly too large before
   ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
+
+### Deprecations
+
+- `fit.get_inference()` is deprecated and will be removed in a future release.
+  It now returns the coefficient table and no longer changes `fit.coeftable`,
+  which `fit.vcov()` keeps up to date. Use `fit.tidy(alpha=...)` or
+  `fit.confint(alpha=...)` for other significance levels.
 
 ## PyFixest 0.70.1
 

@@ -11,11 +11,7 @@ from scipy.linalg import cho_factor, solve_triangular
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
-from pyfixest.estimation.internals.inference import (
-    QuantileVcovInputs,
-    compute_variance_covariance,
-    vcov_columns,
-)
+from pyfixest.estimation.internals.inference import QuantileVcovInputs
 from pyfixest.estimation.internals.literals import QuantregMethodOptions
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
@@ -87,6 +83,7 @@ class Quantreg(Feols):
     options: QuantregEstimationOptions
     # Quantile loss fit: no single least-squares solve to shortcut.
     _closed_form_ols = False
+    _runs_joint_wald_test = False
 
     _declared_capabilities: ClassVar[Capabilities] = Capabilities(
         covariance_update=True,
@@ -385,21 +382,6 @@ class Quantreg(Feols):
 
         return solution
 
-    def _vcov_from_spec(self, spec: VcovSpec) -> "Quantreg":
-        "Compute and publish the variance-covariance matrix for `spec`."
-        require_retained(self, "vcov", "_data")
-
-        self.variance_covariance = compute_variance_covariance(
-            spec=spec,
-            inputs=self._vcov_inputs(),
-            counts=self._dof_counts(),
-            columns=vcov_columns(spec=spec, data=self._data),
-            ssc_options=self.options.ssc,
-        )
-        self.get_inference()
-
-        return self
-
     def _vcov_inputs(self) -> QuantileVcovInputs:
         "Pass the fit's stored values to the quantile variance estimators."
         return QuantileVcovInputs(
@@ -417,9 +399,6 @@ class Quantreg(Feols):
         """Accept ``"nid"``, which only quantile regression supports."""
         if spec.vcov_type != "nid":
             super()._check_vcov_support(spec)
-
-    def _finalize_fit(self) -> None:
-        """Skip the OLS Wald test; quantile regression runs none at fit time."""
 
     @property
     def objective_value(self):

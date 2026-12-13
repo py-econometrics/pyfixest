@@ -14,7 +14,7 @@ import pandas as pd
 import pytest
 
 import pyfixest as pf
-from pyfixest.errors import VcovTypeNotSupportedError
+from pyfixest.errors import NanInClusterVarError, VcovTypeNotSupportedError
 
 Vcov = str | dict[str, str]
 VcovKwargs = dict[str, str | int] | None
@@ -172,6 +172,21 @@ def _assert_same_inference(updated: Any, fitted: Any) -> None:
             getattr(fitted.coeftable, column),
             err_msg=column,
         )
+    # only OLS fits run the joint Wald test at fit time
+    assert getattr(updated, "wald", None) == getattr(fitted, "wald", None)
+    if hasattr(fitted, "first_stage"):
+        assert updated.first_stage.diagnostics == fitted.first_stage.diagnostics
+        _assert_same_inference(updated.first_stage.model, fitted.first_stage.model)
+
+
+def _inference_components(model: Any) -> tuple[Any, ...]:
+    """List the components `vcov()` replaces; absent ones are `None`."""
+    return (
+        model.variance_covariance,
+        model.coeftable,
+        getattr(model, "wald", None),
+        getattr(model, "first_stage", None),
+    )
 
 
 @pytest.mark.parametrize("estimator, vcov_name", SUPPORTED)
@@ -203,20 +218,53 @@ def test_unsupported_vcov_raises_and_leaves_the_fit_unchanged(
     unsupported = (NotImplementedError, VcovTypeNotSupportedError)
 
     result = fit(panel, vcov="iid")
-    before = [(model.variance_covariance, model.coeftable) for model in _fits(result)]
+    before = [_inference_components(model) for model in _fits(result)]
     with pytest.raises(unsupported, match=message):
         result.vcov(vcov, vcov_kwargs=vcov_kwargs)
-    after = [(model.variance_covariance, model.coeftable) for model in _fits(result)]
-    assert all(
-        new[0] is old[0] and new[1] is old[1]
-        for new, old in zip(after, before, strict=True)
-    )
+    _assert_unchanged(result, before)
 
     # Fitting with the variance estimator fails the same way. quantreg() has
     # no `vcov_kwargs`, so its HAC rejection is reachable through vcov() only.
     if vcov_kwargs is None:
         with pytest.raises(unsupported, match=message):
             fit(panel, vcov=vcov)
+
+
+def _assert_unchanged(result: Any, before: list[tuple[Any, ...]]) -> None:
+    after = [_inference_components(model) for model in _fits(result)]
+    assert all(
+        new is old
+        for new_components, old_components in zip(after, before, strict=True)
+        for new, old in zip(new_components, old_components, strict=True)
+    )
+
+
+def test_multiple_estimation_rejecting_the_vcov_for_a_later_model_changes_none(
+    panel: pd.DataFrame,
+) -> None:
+    # HC3 is supported for the first model, which has no fixed effects.
+    multi = pf.feols("y ~ x1 | csw0(group)", panel, vcov="iid")
+    before = [_inference_components(model) for model in multi.to_list()]
+
+    with pytest.raises(VcovTypeNotSupportedError, match=NO_HC3):
+        multi.vcov("HC3")
+
+    _assert_unchanged(multi, before)
+
+
+def test_multiple_estimation_failing_to_compute_a_later_model_changes_none(
+    panel: pd.DataFrame,
+) -> None:
+    # The cluster variable is missing in one row, which only the second model uses.
+    data = panel.assign(y2=panel["y"], cluster=panel["group"].astype(float))
+    data.loc[0, ["y", "cluster"]] = np.nan
+    multi = pf.feols("y + y2 ~ x1", data, vcov="iid")
+    before = [_inference_components(model) for model in multi.to_list()]
+
+    with pytest.raises(NanInClusterVarError, match="'cluster'"):
+        multi.vcov({"CRV1": "cluster"})
+
+    _assert_unchanged(multi, before)
 
 
 @pytest.mark.hac
