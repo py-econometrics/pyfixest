@@ -14,6 +14,7 @@ from formulaic.errors import FactorEvaluationError
 import pyfixest as pf
 from pyfixest.errors import (
     EmptyEstimationSampleError,
+    FeatureDeprecationError,
     FixedEffectEvaluationError,
     FormulaSyntaxError,
     IVIdentificationError,
@@ -1376,13 +1377,19 @@ def setup_feiv_instance():
     return pf.feols("Y ~ 1 | X1 ~ Z1", data=data)
 
 
-def test_IV_Diag_unsupported_statistics():
-    feiv_instance = setup_feiv_instance()
+@pytest.mark.parametrize(
+    ("method", "kwargs"),
+    [
+        ("IV_Diag", {}),
+        ("IV_Diag", {"statistics": ["effective_f"]}),
+        ("IV_weakness_test", {"iv_diag_statistics": ["f_stat"]}),
+    ],
+)
+def test_removed_iv_diagnostic_methods_name_the_replacement(method, kwargs):
+    fit = setup_feiv_instance()
 
-    unsupported_statistics = ["unsupported_stat"]
-
-    with pytest.raises(ValueError):
-        feiv_instance.IV_Diag(statistics=unsupported_statistics)
+    with pytest.raises(FeatureDeprecationError, match=r"first_stage\.diagnostics"):
+        getattr(fit, method)(**kwargs)
 
 
 @pytest.mark.parametrize(

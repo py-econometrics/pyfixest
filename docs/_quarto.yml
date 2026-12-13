@@ -186,7 +186,6 @@ quartodoc:
       contents:
       - utils.utils.ssc
       - utils.utils.Ssc
-    - estimation.models.feiv_.Feiv.IV_Diag
     - estimation.models.feiv_.Feiv.eff_F
     - estimation.post_estimation.multcomp.bonferroni
     - estimation.post_estimation.multcomp.rwolf
@@ -308,7 +307,6 @@ quartodoc:
       - etable
       - coefplot
       - iplot
-      - IV_Diag
       - eff_F
     - name: estimation.models.fepois_.Fepois
       include_inherited: true

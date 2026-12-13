@@ -1271,7 +1271,6 @@ def test_effective_f_is_returned_and_never_stored():
     first_stage = fit.first_stage
 
     assert np.isfinite(fit.eff_F())
-    assert fit.IV_Diag() == first_stage.diagnostics
     assert fit.first_stage is first_stage
     with pytest.raises(AttributeError, match=r"use `fit\.eff_F\(\)`"):
         _ = first_stage.diagnostics.eff_f
