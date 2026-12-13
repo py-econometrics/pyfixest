@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -7,7 +8,7 @@ import pandas as pd
 
 from pyfixest.core.demean import Preconditioner
 from pyfixest.estimation.config import QuantileProcess
-from pyfixest.estimation.formula.model_matrix import ModelMatrix, create_model_matrix
+from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.literals import EstimationMethod
@@ -119,6 +120,13 @@ class ModelSpec:
     sample_split: SampleSplit | None
     quantile_process: QuantileProcess | None = None
 
+    @property
+    def n_models(self) -> int:
+        """The number of models the spec fits: one per quantile of a quantile process."""
+        if self.quantile_process is None:
+            return 1
+        return len(set(self.quantile_process.quantiles))
+
 
 def _construct(
     spec: ModelSpec,
@@ -143,42 +151,36 @@ def _construct(
     return spec.model_cls(**model_kwargs)
 
 
-def _model_matrix_of(model: Feols) -> ModelMatrix:
-    """Build the model matrix of one model from its formula, data and options.
+def raise_empty_input(spec: ModelSpec) -> None:
+    """Raise the error of a model whose sample split has no rows.
 
-    A model without input rows raises before its formula is evaluated.
+    No formula can be evaluated on zero rows, so the model reports them
+    before any model matrix is built. It is constructed first, as in
+    `fit_spec`, so that it names itself in the error.
     """
-    if len(model._data) == 0:
+    FIT = _construct(spec, lookup_demeaned_data={}, lookup_preconditioner={})
+    for model in FIT._iter_models():
         model._raise_empty_sample(dropped=DroppedRowCounts())
-    options = model.options
-    return create_model_matrix(
-        formula=model.model.parsed_formula,
-        data=model._data,
-        drop_singletons=options.drop_singletons,
-        drop_intercept=options.drop_intercept,
-        weights=options.weights,
-        offset=options.offset,
-        context=options.context,
-    )
 
 
 def fit_spec(
     spec: ModelSpec,
     *,
+    model_matrices: Sequence[ModelMatrix],
     lookup_demeaned_data: dict[frozenset[int], DemeanedData],
     lookup_preconditioner: dict[frozenset[int], Preconditioner],
     vcov: VcovSpec,
 ) -> FittedModel:
     """Run the full fit pipeline for one model spec.
 
-    Constructs the model class, builds the model matrix of each of its models
-    and hands it over, then runs fit → fit statistics → inference.
+    Constructs the model class, hands each of its models its model matrix
+    from `model_matrices`, then runs fit → fit statistics → inference.
     The model keeps all its state; `run_estimation` applies the storage
     options when its caller asks for it.
     `vcov` was parsed at the API boundary; the model rejects an estimator it
     does not support before fitting.
-    The two per-cache-block dicts are injected here so they're shared
-    across every spec in the block.
+    The two cache dicts are injected here so that the models of a batch
+    share them; their entries are keyed by the rows a batch drops.
 
     Returns the fitted model.
     """
@@ -188,8 +190,8 @@ def fit_spec(
         lookup_preconditioner=lookup_preconditioner,
     )
 
-    for model in FIT._iter_models():
-        model.prepare_model_matrix(_model_matrix_of(model))
+    for model, model_matrix in zip(FIT._iter_models(), model_matrices, strict=True):
+        model.prepare_model_matrix(model_matrix)
     FIT._validate_response()
     # if X is empty: no inference (empty X only as shorthand for demeaning)
     if not FIT._X_is_empty:

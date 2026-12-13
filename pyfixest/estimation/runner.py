@@ -10,6 +10,7 @@ import pandas as pd
 from pyfixest.core.demean import Preconditioner
 from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
+from pyfixest.estimation.formula.batch import ModelMatrixBatcher
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.literals import EstimationMethod
@@ -17,7 +18,12 @@ from pyfixest.estimation.internals.model_state import SampleSplit, VcovSpec
 from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
-from pyfixest.estimation.plan_ import MODEL_REGISTRY, ModelSpec, fit_spec
+from pyfixest.estimation.plan_ import (
+    MODEL_REGISTRY,
+    ModelSpec,
+    fit_spec,
+    raise_empty_input,
+)
 from pyfixest.estimation.protocols import FittedModel, ModelFactory
 from pyfixest.utils.dev_utils import _find_stack_level, _narwhals_to_pandas
 
@@ -204,32 +210,70 @@ def _naming_model(spec: ModelSpec) -> Iterator[None]:
         raise
 
 
-def _fit_specs(
+def _fit_by_batch(
     specs: list[ModelSpec], *, vcov: VcovSpec, apply_retention: bool
 ) -> list[FittedModel]:
-    """Fit the models of one sample split that share fixed effects, in formula order.
+    """Fit the models of one sample split that share fixed effects, batch by batch.
 
-    The models share the demeaning and preconditioner caches.
+    Every model matrix is built before the first model is fitted, because
+    the rows a model drops decide its batch. A quantile process has one
+    model per quantile, each with a model matrix of its own, and is fitted
+    in the place of its first quantile. The models of a batch are fitted
+    one after the other and share the demeaning and preconditioner caches.
+    The fitted models come back in the order of `specs`.
 
     With `apply_retention`, each fitted model drops the state its options
     omit as soon as it is fitted.
     """
-    lookup_demeaned_data: dict[frozenset[int], DemeanedData] = {}
-    lookup_preconditioner: dict[frozenset[int], Preconditioner] = {}
-    fits: list[FittedModel] = []
+    first = specs[0]
+    options = first.options
+    if len(first.data) == 0:
+        with _naming_model(first):
+            raise_empty_input(first)
+
+    batcher = ModelMatrixBatcher(
+        first.data,
+        weights=options.weights,
+        offset=options.offset,
+        drop_singletons=options.drop_singletons,
+        drop_intercept=options.drop_intercept,
+        context=options.context,
+    )
+    # The positions of each spec's models in the batcher.
+    positions: list[list[int]] = []
     for spec in specs:
         with _naming_model(spec):
-            FIT = fit_spec(
-                spec,
-                lookup_demeaned_data=lookup_demeaned_data,
-                lookup_preconditioner=lookup_preconditioner,
-                vcov=vcov,
-            )
-        if apply_retention:
-            for fitted_model in FIT._iter_models():
-                fitted_model._clear_attributes()
-        fits.append(FIT)
-    return fits
+            positions.append([batcher.add(spec.formula) for _ in range(spec.n_models)])
+    spec_at = {own[0]: index for index, own in enumerate(positions)}
+    batch_of = {
+        position: batch for batch in batcher.batches for position in batch.models
+    }
+
+    lookup_demeaned_data: dict[frozenset[int], DemeanedData] = {}
+    lookup_preconditioner: dict[frozenset[int], Preconditioner] = {}
+    fits: dict[int, FittedModel] = {}
+    for batch in batcher.batches:
+        for position in batch.models:
+            if position not in spec_at:
+                # A later quantile of a process, fitted with its first.
+                continue
+            index = spec_at[position]
+            spec = specs[index]
+            with _naming_model(spec):
+                FIT = fit_spec(
+                    spec,
+                    model_matrices=[
+                        batch_of[own].model_matrix(own) for own in positions[index]
+                    ],
+                    lookup_demeaned_data=lookup_demeaned_data,
+                    lookup_preconditioner=lookup_preconditioner,
+                    vcov=vcov,
+                )
+            if apply_retention:
+                for fitted_model in FIT._iter_models():
+                    fitted_model._clear_attributes()
+            fits[index] = FIT
+    return [fits[index] for index in range(len(specs))]
 
 
 def run_estimation(
@@ -240,11 +284,10 @@ def run_estimation(
     """Fit every model in `config` and unwrap a single fitted model.
 
     Groups the model formulas, picks the model class, prepares the data and
-    sample splits, fits each spec (sharing the demeaning and preconditioner
-    caches among the models of one sample split that share fixed effects),
-    and returns either a `FixestMulti` container or the single fitted model.
-    An IV formula for an estimator without an IV model class raises
-    `NotImplementedError` before the data is converted.
+    sample splits, fits the models batch by batch, and returns either a
+    `FixestMulti` container or the single fitted model. An IV formula for an
+    estimator without an IV model class raises `NotImplementedError` before
+    the data is converted.
 
     With `apply_retention`, each fitted model drops the state its `store_data`
     and `lean` options omit as soon as it is fitted, so a multiple estimation
@@ -278,7 +321,7 @@ def run_estimation(
         data=data,
         splits=all_splits,
     ):
-        fits = _fit_specs(specs, vcov=config.vcov, apply_retention=apply_retention)
+        fits = _fit_by_batch(specs, vcov=config.vcov, apply_retention=apply_retention)
         for FIT in fits:
             for fitted_result in FIT._iter_models():
                 model_name = fitted_result.model.model_name
