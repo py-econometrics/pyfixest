@@ -63,8 +63,9 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   extra. `LsmrDemeaner(backend="torch")` and the torch-only arguments
   `device`, `precision`, and `warn_on_cpu_fallback` now raise a
   `FeatureDeprecationError`: use the default `LsmrDemeaner()`, which runs the
-  `within` LSMR solver and is faster in most cases. The `"scipy"`, `"cupy"`,
-  and `"jax"` backends removed in 0.70 raise the same error instead of a
+  `within` LSMR solver and is faster in most cases. The backends removed in
+  0.70, `LsmrDemeaner(backend="scipy")`, `backend="cupy"`, and
+  `MapDemeaner(backend="jax")`, raise the same error instead of a
   `ValueError`, also pointing to `LsmrDemeaner()`
   ([#2326](https://github.com/py-econometrics/pyfixest/pull/2326)).
 

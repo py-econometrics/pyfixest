@@ -21,7 +21,8 @@ LsmrBackend = Literal["within"]
 LsmrPreconditioner = Literal["auto", "off", "adaptive", "additive", "diagonal"]
 
 _USE_WITHIN = "Use the default `LsmrDemeaner()`, which runs the `within` LSMR solver."
-_REMOVED_LSMR_BACKENDS = frozenset({"cupy", "jax", "scipy", "torch"})
+_REMOVED_LSMR_BACKENDS = frozenset({"cupy", "scipy", "torch"})
+_REMOVED_MAP_BACKENDS = frozenset({"jax"})
 
 
 def _require_fixed_effect_codes(
@@ -127,7 +128,8 @@ class MapDemeaner(BaseDemeaner):
         Convergence tolerance, strictly between 0 and 1. Defaults to `1e-6`.
     backend : {"rust", "numba"}, optional
         Demeaner backend for alternating projections. Defaults to `"rust"`.
-        `"numba"` requires `pip install pyfixest[numba]`.
+        `"numba"` requires `pip install pyfixest[numba]`. The removed `"jax"`
+        backend raises `FeatureDeprecationError`.
 
     Examples
     --------
@@ -157,6 +159,11 @@ class MapDemeaner(BaseDemeaner):
         if not isinstance(self.backend, str):
             raise TypeError(
                 f"MapDemeaner backend must be a string; got {self.backend!r}."
+            )
+        if self.backend in _REMOVED_MAP_BACKENDS:
+            raise FeatureDeprecationError(
+                f"The {self.backend!r} MAP backend has been removed. {_USE_WITHIN} "
+                "For MAP, use `MapDemeaner()`, which runs the Rust backend."
             )
         if self.backend not in get_args(MapBackend):
             raise ValueError(
@@ -224,7 +231,7 @@ class LsmrDemeaner(BaseDemeaner):
         Positive maximum number of iterations. Defaults to `1_000`.
     backend : {"within"}, optional
         Demeaner backend. Defaults to `"within"`, the only backend. The
-        removed `"torch"`, `"scipy"`, `"cupy"`, and `"jax"` backends raise
+        removed `"torch"`, `"scipy"`, and `"cupy"` backends raise
         `FeatureDeprecationError`.
     fixef_atol : float, optional
         Absolute tolerance, strictly between 0 and 1 (default `1e-8`). See
@@ -314,10 +321,8 @@ class LsmrDemeaner(BaseDemeaner):
             raise FeatureDeprecationError(
                 f"The {self.backend!r} LSMR backend has been removed. {_USE_WITHIN}"
             )
-        if self.backend not in get_args(LsmrBackend):
-            raise ValueError(
-                f"`backend` must be one of {get_args(LsmrBackend)}; got {self.backend!r}."
-            )
+        if self.backend != "within":
+            raise ValueError(f"`backend` must be 'within'; got {self.backend!r}.")
         for name, value in (
             ("precision", precision),
             ("device", device),
@@ -332,13 +337,13 @@ class LsmrDemeaner(BaseDemeaner):
         _validate_unit_interval_float(self.fixef_atol, "fixef_atol")
         _validate_unit_interval_float(self.fixef_btol, "fixef_btol")
 
-        if isinstance(self.preconditioner, Preconditioner):
-            pass  # A built preconditioner is validated by `within` at solve time.
-        elif not isinstance(self.preconditioner, str):
+        if not isinstance(self.preconditioner, (str, Preconditioner)):
             raise TypeError(
                 f"preconditioner must be a string or a Preconditioner; got {type(self.preconditioner).__name__}."
             )
-        elif self.preconditioner not in get_args(LsmrPreconditioner):
+        if isinstance(self.preconditioner, str) and self.preconditioner not in get_args(
+            LsmrPreconditioner
+        ):
             raise ValueError(
                 f"`preconditioner` must be one of {get_args(LsmrPreconditioner)} "
                 f"or a Preconditioner; got {self.preconditioner!r}."

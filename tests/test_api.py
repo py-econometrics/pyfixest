@@ -131,21 +131,21 @@ _DEPRECATION_ESTIMATORS = ["feols", "fepois", "feglm"]
 
 
 @pytest.mark.parametrize(
-    "removed",
+    ("demeaner_cls", "removed"),
     [
-        {"backend": "cupy"},
-        {"backend": "jax"},
-        {"backend": "scipy"},
-        {"backend": "torch"},
-        {"device": "cuda"},
-        {"precision": "float32"},
-        {"warn_on_cpu_fallback": False},
+        (pf.LsmrDemeaner, {"backend": "cupy"}),
+        (pf.LsmrDemeaner, {"backend": "scipy"}),
+        (pf.LsmrDemeaner, {"backend": "torch"}),
+        (pf.LsmrDemeaner, {"device": "cuda"}),
+        (pf.LsmrDemeaner, {"precision": "float32"}),
+        (pf.LsmrDemeaner, {"warn_on_cpu_fallback": False}),
+        (pf.MapDemeaner, {"backend": "jax"}),
     ],
 )
-def test_lsmr_demeaner_rejects_removed_options(removed):
-    """Removed LSMR backends and torch options fail at construction, naming `within`."""
+def test_demeaners_reject_removed_options(demeaner_cls, removed):
+    """Removed backends and torch options fail at construction, naming `within`."""
     with pytest.raises(FeatureDeprecationError, match=r"`LsmrDemeaner\(\)`"):
-        pf.LsmrDemeaner(**removed)
+        demeaner_cls(**removed)
 
 
 @pytest.mark.parametrize(
