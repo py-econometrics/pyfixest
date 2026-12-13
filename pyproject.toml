@@ -62,9 +62,6 @@ dependencies = [
 numba = [
     "numba>=0.58.0",
 ]
-torch = [
-    "torch>=2.0",
-]
 plots = [
     # lets-plot publishes neither cp315 wheels nor an sdist.
     "lets-plot>=4.0.0; python_version < '3.15'",
@@ -260,11 +257,6 @@ python = "~=3.14.0"
 [tool.pixi.feature.py315.dependencies]
 python = "~=3.15.0"
 
-# -- torch feature ----------------------------------------------------------------------
-
-[tool.pixi.feature.torch.dependencies]
-pytorch = "*"
-
 # -- ty feature ---------------------------------------------------------------------------
 
 [tool.pixi.feature.ty.tasks]
@@ -363,14 +355,13 @@ benchmark-akm-occupation = { cmd = "python benchmarks/modular/benchmark_akm_occu
 # -- environments ----------------------------------------------------------------------
 
 [tool.pixi.environments]
-py311 = ["py311", "torch"]
-py312 = ["py312", "torch", "ty"]
-py313 = ["py313", "torch"]
-py314 = ["py314", "torch"]
-# conda-forge has no pytorch build for Python 3.15 yet.
+py311 = ["py311"]
+py312 = ["py312", "ty"]
+py313 = ["py313"]
+py314 = ["py314"]
 py315 = ["py315"]
-py311-r = { features = ["py311", "torch", "r"], solve-group = "py311" }
-py312-r = { features = ["py312", "torch", "r"], solve-group = "py312" }
+py311-r = { features = ["py311", "r"], solve-group = "py311" }
+py312-r = { features = ["py312", "r"], solve-group = "py312" }
 docs = { features = ["docs", "py312", "r"], solve-group = "py312" }
 lint = { features = ["lint"], no-default-feature = true }
 benchmark = { features = ["py312", "benchmark", "r"] }
