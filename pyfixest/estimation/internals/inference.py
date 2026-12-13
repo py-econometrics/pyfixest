@@ -1,4 +1,4 @@
-"""Compute a fitted model's variance-covariance matrix and its small-sample correction."""
+"""Compute a fit's variance-covariance matrix and derive its coefficient table and Wald tests."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ from pyfixest.estimation.internals.vcov_ import (
     vcov_crv3_fast,
     vcov_iid_ols,
 )
-from pyfixest.estimation.post_estimation.wald import wald_test
+from pyfixest.estimation.internals.wald import wald_test
 from pyfixest.utils.dev_utils import _narwhals_to_pandas
 from pyfixest.utils.utils import Ssc
 
