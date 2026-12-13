@@ -751,3 +751,23 @@ def test_fe_encoding_error_names_term(data, monkeypatch):
         pf.feols("Y ~ X1 | f1", data=data)
     assert "__fixed_effect__" not in str(exc.value)
     assert isinstance(exc.value.__cause__, TypeError)
+
+
+def test_create_model_matrix_ignores_caller_locals_by_default():
+    """A direct call does not resolve names from the caller's frame."""
+    from pyfixest.estimation.formula.model_matrix import create_model_matrix
+
+    frame = pd.DataFrame({"Y": np.arange(5.0), "X": np.arange(5.0) ** 2})
+    formula = Formula.parse("Y ~ I(X * secret_local)")[0]
+
+    def internal_caller():
+        secret_local = 10.0
+        matrix = create_model_matrix(formula, frame.copy())
+        # The name stays bound across the call. The formula must not read it.
+        assert secret_local == 10.0
+        return matrix
+
+    with pytest.raises(
+        FactorEvaluationError, match="name 'secret_local' is not defined"
+    ):
+        internal_caller()
