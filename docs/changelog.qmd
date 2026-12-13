@@ -112,7 +112,8 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   device="mps")` and `device="cuda"`, is deprecated and will be removed in a
   future release. Both devices now emit a `PyfixestDeprecationWarning`, as
   does `device="auto"` when it selects one. Use the default
-  `LsmrDemeaner()`, which is faster in most cases, or `device="cpu"`.
+  `LsmrDemeaner()`, which is faster in most cases, or `device="cpu"`
+  ([#2326](https://github.com/py-econometrics/pyfixest/pull/2326)).
 
 ## PyFixest 0.70.1
 
