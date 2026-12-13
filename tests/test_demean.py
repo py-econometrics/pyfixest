@@ -627,10 +627,12 @@ def test_iwls_cache_keeps_later_adaptive_escalation(demean_data, monkeypatch):
         expected = pyhdfe.create(flist).residualize(x, current_weights[:, None])
         np.testing.assert_allclose(result, expected, rtol=1e-6, atol=1e-8)
 
+    # `config` stays adaptive after escalation; only the repr names the map.
     additive = calls[1][1]
-    assert within_preconditioner_name(additive) == "additive"
-    assert cache.lookup_preconditioner[sample] is additive
+    assert repr(additive).startswith("Preconditioner(Additive")
     assert calls[2][0] is additive
+    assert cache.lookup_preconditioner[sample] is calls[2][1]
+    assert repr(calls[2][1]) == repr(additive)
     assert calls[2][1].build_duration_seconds == additive.build_duration_seconds
     assert not cache.lookup_demeaned_data
 

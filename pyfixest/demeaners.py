@@ -443,8 +443,8 @@ class LsmrDemeaner(BaseDemeaner):
             internal "reuse this if it still matches" handle. The cache is
             used when the current request is a string preconditioner
             built with the same configuration (``"additive"`` or
-            ``"diagonal"``); an ``"adaptive"`` request also reuses an
-            escalated additive Schwarz preconditioner. If the
+            ``"diagonal"``), including an ``"adaptive"`` one that has
+            escalated to additive Schwarz. If the
             user explicitly supplied a ``Preconditioner`` on the demeaner,
             that object is passed through and the model cache is ignored.
 
@@ -489,14 +489,12 @@ class LsmrDemeaner(BaseDemeaner):
                 _resolve_preconditioner("within", self.preconditioner),
             )
 
-        if cached_preconditioner is not None and isinstance(preconditioner, str):
-            cached_name = within_preconditioner_name(cached_preconditioner)
-            same_kind = cached_name == preconditioner
-            already_escalated = (
-                preconditioner == "adaptive" and cached_name == "additive"
-            )
-            if same_kind or already_escalated:
-                preconditioner = cached_preconditioner
+        if (
+            cached_preconditioner is not None
+            and isinstance(preconditioner, str)
+            and within_preconditioner_name(cached_preconditioner) == preconditioner
+        ):
+            preconditioner = cached_preconditioner
 
         return demean_within(
             x=x,

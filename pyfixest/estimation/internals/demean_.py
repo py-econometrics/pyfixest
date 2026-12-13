@@ -74,17 +74,15 @@ class DemeanCache:
     ) -> None:
         """Store the preconditioner to reuse for ``na_index``.
 
-        The first preconditioner observed is kept, unless a later solve
-        escalates an adaptive preconditioner. Retain that additive Schwarz
-        replacement for subsequent IWLS iterations and sibling models.
+        The first additive or diagonal preconditioner observed is kept. An
+        adaptive one is replaced by the latest, which holds additive Schwarz
+        once a solve has escalated: `within` reports the adaptive
+        configuration before and after, so the two cannot be told apart.
         """
         if used_preconditioner is None:
             return
         cached = self.lookup_preconditioner.get(na_index)
-        if cached is None or (
-            within_preconditioner_name(cached) == "adaptive"
-            and within_preconditioner_name(used_preconditioner) == "additive"
-        ):
+        if cached is None or within_preconditioner_name(cached) == "adaptive":
             self.lookup_preconditioner[na_index] = used_preconditioner
 
     def demean_array(
@@ -98,8 +96,8 @@ class DemeanCache:
         """Recompute a projection with current weights and a cached preconditioner.
 
         Unlike :meth:`demean_yx`, this does not cache demeaned columns. Within
-        a cache block, keep using the first handle or its additive replacement
-        after adaptive escalation, including for an explicitly supplied handle.
+        a cache block, keep using the cached preconditioner, including after
+        adaptive escalation and for an explicitly supplied handle.
         """
         cached = self.lookup_preconditioner.get(na_index)
         if (
