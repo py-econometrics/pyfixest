@@ -29,16 +29,6 @@ def _trim_process_memory(demeaner_backend: str) -> None:
     """Return unused Python and native allocator memory after large benchmark cases."""
     gc.collect()
 
-    if demeaner_backend.startswith("torch"):
-        try:
-            import torch
-        except ImportError:
-            pass
-        else:
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
-                torch.cuda.ipc_collect()
-
     if sys.platform.startswith("linux"):
         with suppress(Exception):
             ctypes.CDLL("libc.so.6").malloc_trim(0)
@@ -46,31 +36,18 @@ def _trim_process_memory(demeaner_backend: str) -> None:
 
 @dataclass(frozen=True)
 class TorchRuntimeAvailability:
-    """Runtime availability of optional torch benchmark targets."""
+    """Runtime availability of the optional torch benchmark target."""
 
     has_torch: bool
-    has_mps: bool
-    has_cuda: bool
 
 
 def detect_torch_runtime_availability() -> TorchRuntimeAvailability:
-    """Detect whether torch and optional accelerator backends are available."""
+    """Detect whether torch is installed."""
     try:
-        import torch
+        import torch  # noqa: F401
     except ImportError:
-        return TorchRuntimeAvailability(
-            has_torch=False,
-            has_mps=False,
-            has_cuda=False,
-        )
-
-    has_mps = bool(hasattr(torch.backends, "mps") and torch.backends.mps.is_available())
-    has_cuda = bool(torch.cuda.is_available())
-    return TorchRuntimeAvailability(
-        has_torch=True,
-        has_mps=has_mps,
-        has_cuda=has_cuda,
-    )
+        return TorchRuntimeAvailability(has_torch=False)
+    return TorchRuntimeAvailability(has_torch=True)
 
 
 def _fmt_time(t: float) -> str:
@@ -184,12 +161,6 @@ def _demeaner_from_backend(backend: str, fixef_maxiter: int | None = None):
         return pf.LsmrDemeaner(**kwargs)
     if backend == "torch_cpu":
         return pf.LsmrDemeaner(backend="torch", device="cpu", **kwargs)
-    if backend == "torch_mps":
-        return pf.LsmrDemeaner(
-            backend="torch", device="mps", precision="float32", **kwargs
-        )
-    if backend == "torch_cuda":
-        return pf.LsmrDemeaner(backend="torch", device="cuda", **kwargs)
     raise ValueError(f"Unknown demeaner backend: {backend!r}")
 
 

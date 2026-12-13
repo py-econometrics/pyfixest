@@ -18,28 +18,17 @@ import pandas as pd
 
 # Optional torch availability detection
 try:
-    import torch
+    import torch  # noqa: F401
 
     HAS_TORCH = True
-    HAS_MPS = hasattr(torch.backends, "mps") and torch.backends.mps.is_available()
-    HAS_CUDA = torch.cuda.is_available()
 except ImportError:
     HAS_TORCH = False
-    HAS_MPS = False
-    HAS_CUDA = False
 
 _PYFIXEST_DEMEANERS = {
     "numba": lambda pf: pf.MapDemeaner(backend="numba"),
     "rust": lambda pf: pf.MapDemeaner(backend="rust"),
     "within": lambda pf: pf.LsmrDemeaner(),
     "torch_cpu": lambda pf: pf.LsmrDemeaner(backend="torch", device="cpu"),
-    "torch_mps": lambda pf: pf.LsmrDemeaner(
-        backend="torch", device="mps", precision="float32"
-    ),
-    "torch_cuda": lambda pf: pf.LsmrDemeaner(backend="torch", device="cuda"),
-    "torch_cuda32": lambda pf: pf.LsmrDemeaner(
-        backend="torch", device="cuda", precision="float32"
-    ),
 }
 
 _PYFIXEST_BACKENDS = set(_PYFIXEST_DEMEANERS)
@@ -54,11 +43,6 @@ def _append_optional_backends(estimators, label_prefix, runner_func, func_name):
     optional = []
     if HAS_TORCH:
         optional.append(("torch_cpu", "torch_cpu"))
-    if HAS_MPS:
-        optional.append(("torch_mps", "torch_mps"))
-    if HAS_CUDA:
-        optional.append(("torch_cuda", "torch_cuda"))
-        optional.append(("torch_cuda32", "torch_cuda32"))
     for suffix, backend in optional:
         estimators.append(
             (f"{label_prefix} ({suffix})", backend, runner_func, False, func_name)
@@ -631,7 +615,7 @@ def main():
         "--backends",
         type=str,
         default=None,
-        help="Comma-separated list of backends to run (e.g., 'torch_cuda,torch_cuda32')",
+        help="Comma-separated list of backends to run (e.g., 'within,torch_cpu')",
     )
     args = parser.parse_args()
 
