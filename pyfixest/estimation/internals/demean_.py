@@ -137,7 +137,10 @@ class DemeanCache:
             if isinstance(demeaner, MapDemeaner):
                 tolerances = f"fixef_tol={demeaner.fixef_tol:g}"
             else:
-                tolerances = f"fixef_atol={demeaner.fixef_atol:g}, fixef_btol={demeaner.fixef_btol:g}"
+                tolerances = (
+                    f"fixef_atol={demeaner.fixef_atol}, fixef_btol={demeaner.fixef_btol} "
+                    f"(stopping tolerance {demeaner.fixef_tol:g})"
+                )
             raise ValueError(
                 f"Demeaning with {type(demeaner).__name__}(backend={demeaner.backend!r}) "
                 f"failed to converge with {tolerances} and "
