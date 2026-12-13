@@ -170,17 +170,6 @@ class QuantregMulti:
         )
         return self.all_quantregs
 
-    def vcov(
-        self,
-        vcov: str | dict[str, str],
-        vcov_kwargs: dict[str, str | int] | None = None,
-    ) -> dict[float, Quantreg]:
-        "Compute variance-covariance matrices for all models in the quantile regression process."
-        for quantreg in self.all_quantregs.values():
-            quantreg.vcov(vcov=vcov, vcov_kwargs=vcov_kwargs)
-
-        return self.all_quantregs
-
     def _publish_fit_statistics(self) -> None:
         "Publish the goodness-of-fit measures of every quantile."
         for quantreg in self.all_quantregs.values():
