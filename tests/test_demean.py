@@ -15,6 +15,7 @@ import pyfixest.demeaners as demeaners
 from pyfixest.core import demean as demean_rs
 from pyfixest.core.demean import demean_within, within_preconditioner_name
 from pyfixest.demeaners import LsmrDemeaner, MapDemeaner, _resolve_preconditioner
+from pyfixest.errors import PyfixestDeprecationWarning
 from pyfixest.estimation.internals.demean_ import DemeanCache, DemeanedData
 from pyfixest.estimation.numba.demean_nb import demean as demean_numba
 from tests._torch_test_utils import HAS_TORCH, torch_param
@@ -121,6 +122,23 @@ def test_torch_device_backends_match_pyhdfe(backend_name, rtol, atol, demean_dat
     res_torch, success = demean_func(x, flist, weights, tol=1e-10)
     assert success, f"{backend_name} did not converge on weighted demeaning"
     np.testing.assert_allclose(res_torch, res_pyhdfe, rtol=rtol, atol=atol)
+
+
+@pytest.mark.skipif(not HAS_TORCH, reason="torch not available")
+@pytest.mark.parametrize("device", ["mps", "cuda"])
+def test_torch_gpu_device_warns_deprecation(device, demean_data, monkeypatch):
+    import pyfixest.estimation.torch.demean_torch_ as demean_torch_module
+
+    x, flist, _ = demean_data
+    monkeypatch.setattr(
+        demean_torch_module,
+        "_demean_torch_on_device_impl",
+        lambda x, **kwargs: (x, True),
+    )
+    demeaner = LsmrDemeaner(backend="torch", device=device, precision="float32")
+
+    with pytest.warns(PyfixestDeprecationWarning, match="device='cpu'"):
+        demeaner.demean(x, flist)
 
 
 @pytest.mark.parametrize(

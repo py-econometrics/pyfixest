@@ -17,6 +17,7 @@ from pyfixest.core.demean import (
     demean_within,
     within_preconditioner_name,
 )
+from pyfixest.errors import PyfixestDeprecationWarning
 from pyfixest.utils.dev_utils import _find_stack_level
 
 MapBackend = Literal["numba", "rust"]
@@ -51,6 +52,22 @@ def _resolve_preconditioner(backend: LsmrBackend, requested: LsmrPreconditioner)
         stacklevel=_find_stack_level(),
     )
     return default
+
+
+def _warn_torch_gpu_deprecated(device: str, *, auto: bool = False) -> None:
+    """Warn that torch LSMR on an MPS or CUDA device is deprecated."""
+    selected = f"device='auto' selected {device!r}. " if auto else ""
+    then = " `device='auto'` will then run on CPU." if auto else ""
+    warnings.warn(
+        (
+            f"{selected}The torch LSMR demeaner on GPU devices ('mps' and "
+            "'cuda') is deprecated and will be removed in a future release."
+            f"{then} Use the default `LsmrDemeaner()` (backend 'within'), which "
+            "is faster in most cases, or `device='cpu'` to keep the torch backend."
+        ),
+        PyfixestDeprecationWarning,
+        stacklevel=_find_stack_level(),
+    )
 
 
 def _require_fixed_effect_codes(
@@ -273,7 +290,9 @@ class LsmrDemeaner(BaseDemeaner):
     device : {"auto", "cpu", "mps", "cuda"}, optional
         Device for `"torch"` (default `"auto"`, preferring CUDA, then MPS when
         `precision="float32"`, otherwise CPU). Ignored by `"within"`, which
-        runs on CPU.
+        runs on CPU. The `"mps"` and `"cuda"` devices are deprecated and emit
+        a `PyfixestDeprecationWarning`, as does `"auto"` when it selects one
+        of them. Use the default `"within"` backend or `device="cpu"`.
     fixef_atol : float, optional
         Absolute tolerance, strictly between 0 and 1 (default `1e-8`). See
         Notes.
@@ -551,6 +570,8 @@ class LsmrDemeaner(BaseDemeaner):
             )
             return result, success, None
 
+        if self.device != "cpu":
+            _warn_torch_gpu_deprecated(self.device)
         demean_torch_on_device = cast(
             Callable[..., tuple[np.ndarray, bool]],
             torch_demean_module._demean_torch_on_device_impl,

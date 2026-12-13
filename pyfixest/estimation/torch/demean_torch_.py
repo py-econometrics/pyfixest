@@ -17,6 +17,7 @@ import numpy as np
 import torch
 from numpy.typing import NDArray
 
+from pyfixest.demeaners import _warn_torch_gpu_deprecated
 from pyfixest.estimation.torch._preconditioned_sparse import _PreconditionedSparse
 from pyfixest.estimation.torch._sparse_dummy import (
     _build_sparse_dummy,
@@ -52,9 +53,11 @@ def _get_device(dtype: torch.dtype = torch.float64) -> torch.device:
     When MPS is available but dtype is float64, a hint is issued to use float32.
     """
     if torch.cuda.is_available():
+        _warn_torch_gpu_deprecated("cuda", auto=True)
         return torch.device("cuda")
     if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
         if dtype != torch.float64:
+            _warn_torch_gpu_deprecated("mps", auto=True)
             return torch.device("mps")
         warnings.warn(
             "MPS GPU is available but requires float32. "
@@ -183,7 +186,8 @@ def demean_torch(
     Auto-detects the best available device (CUDA > MPS > CPU).
     For explicit device control, use the device-specific variants:
     `demean_torch_cpu`, `demean_torch_mps`, `demean_torch_cuda`,
-    `demean_torch_cuda32`.
+    `demean_torch_cuda32`. The GPU devices are deprecated: selecting one,
+    automatically or explicitly, emits a `PyfixestDeprecationWarning`.
 
     Parameters
     ----------
@@ -234,6 +238,8 @@ def _make_demean_variant(
         tol: float = 1e-8,
         maxiter: int = 100_000,
     ) -> tuple[NDArray[np.float64], bool]:
+        if device_str != "cpu":
+            _warn_torch_gpu_deprecated(device_str)
         return _demean_torch_on_device_impl(
             x,
             flist,
@@ -253,11 +259,11 @@ demean_torch_cpu = _make_demean_variant(
     "cpu", torch.float64, "Torch demeaner on CPU, float64."
 )
 demean_torch_mps = _make_demean_variant(
-    "mps", torch.float32, "Torch demeaner on MPS (Apple GPU), float32."
+    "mps", torch.float32, "Torch demeaner on MPS (Apple GPU), float32. Deprecated."
 )
 demean_torch_cuda = _make_demean_variant(
-    "cuda", torch.float64, "Torch demeaner on CUDA GPU, float64."
+    "cuda", torch.float64, "Torch demeaner on CUDA GPU, float64. Deprecated."
 )
 demean_torch_cuda32 = _make_demean_variant(
-    "cuda", torch.float32, "Torch demeaner on CUDA GPU, float32."
+    "cuda", torch.float32, "Torch demeaner on CUDA GPU, float32. Deprecated."
 )
