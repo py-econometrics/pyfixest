@@ -18,7 +18,6 @@ from scipy.stats import t
 from within import Effect
 
 from pyfixest.core.demean import Preconditioner
-from pyfixest.demeaners import LsmrDemeaner
 from pyfixest.errors import (
     EmptyEstimationSampleError,
     PyfixestDeprecationWarning,
@@ -317,7 +316,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def _check_varying_slopes_support(self) -> None:
         """Reject estimators and demeaners that cannot absorb varying slopes."""
         demeaner = self.options.demeaner
-        if not isinstance(demeaner, LsmrDemeaner) or demeaner.backend != "within":
+        if demeaner.kind == "map":
             raise ValueError(
                 "Varying slopes such as `f1[z]` require "
                 "`LsmrDemeaner(backend='within')`, the default demeaner."

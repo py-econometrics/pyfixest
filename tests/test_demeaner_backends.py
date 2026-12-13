@@ -8,16 +8,6 @@ import pytest
 
 import pyfixest as pf
 from tests._feols_test_cases import FEOLS_FORMULA_F3_CASES, build_feols_data_variants
-from tests._torch_test_utils import torch_param
-
-pytestmark = [
-    pytest.mark.filterwarnings(
-        "ignore:The torch LSMR demeaner backend is experimental:UserWarning"
-    ),
-    pytest.mark.filterwarnings(
-        "ignore:Sparse CSR tensor support is in beta state:UserWarning"
-    ),
-]
 
 
 @dataclass(frozen=True)
@@ -87,30 +77,6 @@ BACKEND_CASES = [
             tstat_tol=1e-6,
         ),
         id="within_diagonal",
-    ),
-    torch_param(
-        BackendCase(
-            name="torch",
-            demeaner=pf.LsmrDemeaner(backend="torch", device="auto"),
-            coef_tol=1e-8,
-            predict_tol=5e-5,
-            resid_tol=5e-5,
-            inference_tol=1e-6,
-            tstat_tol=1e-5,
-        ),
-        id="torch",
-    ),
-    torch_param(
-        BackendCase(
-            name="torch_cpu",
-            demeaner=pf.LsmrDemeaner(backend="torch", device="cpu"),
-            coef_tol=1e-8,
-            predict_tol=5e-5,
-            resid_tol=5e-5,
-            inference_tol=1e-6,
-            tstat_tol=1e-5,
-        ),
-        id="torch_cpu",
     ),
 ]
 

@@ -136,12 +136,14 @@ _DEPRECATION_ESTIMATORS = ["feols", "fepois", "feglm"]
         {"backend": "cupy"},
         {"backend": "jax"},
         {"backend": "scipy"},
-        {"backend": "torch", "device": "cuda"},
-        {"backend": "torch", "device": "mps"},
+        {"backend": "torch"},
+        {"device": "cuda"},
+        {"precision": "float32"},
+        {"warn_on_cpu_fallback": False},
     ],
 )
-def test_lsmr_demeaner_rejects_removed_backends_and_devices(removed):
-    """Removed LSMR backends and GPU devices fail at construction, naming `within`."""
+def test_lsmr_demeaner_rejects_removed_options(removed):
+    """Removed LSMR backends and torch options fail at construction, naming `within`."""
     with pytest.raises(FeatureDeprecationError, match=r"`LsmrDemeaner\(\)`"):
         pf.LsmrDemeaner(**removed)
 
@@ -293,20 +295,6 @@ def test_within_preconditioner_off_yields_no_cached_preconditioner(data_fn, fit_
     fit = fit_fn(data_fn(), pf.LsmrDemeaner(backend="within", preconditioner="off"))
     assert fit.preconditioner is None
     assert not fit._demean_cache.lookup_preconditioner
-
-
-@pytest.mark.parametrize("backend", ["torch"])
-def test_preconditioner_rejected_on_non_within_backend(backend):
-    """A built ``Preconditioner`` is only valid for ``backend='within'``."""
-    data = pf.get_data()
-    pre = pf.feols(
-        "Y ~ X1 | f1 + f2",
-        data=data,
-        demeaner=pf.LsmrDemeaner(backend="within"),
-    ).preconditioner
-    assert pre is not None
-    with pytest.raises(ValueError, match="Preconditioner"):
-        pf.LsmrDemeaner(backend=backend, preconditioner=pre)
 
 
 def test_feiv_first_stage_reuses_within_preconditioner():

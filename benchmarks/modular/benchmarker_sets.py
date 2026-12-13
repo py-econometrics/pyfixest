@@ -6,7 +6,6 @@ from feols_benchmarkers import (
     FixestFeolsBenchmarker,
     JuliaFeolsBenchmarker,
     PyFeolsBenchmarkerFullApi,
-    detect_torch_runtime_availability,
 )
 
 
@@ -22,7 +21,6 @@ def build_standard_feols_benchmarkers(
     include_pyfixest: bool = True,
     include_fixest: bool = True,
     include_julia: bool = True,
-    include_torch: bool = True,
 ) -> BenchmarkerBundle:
     """Build the shared feols benchmark runner set used by modular benchmarks."""
     pyfixest_kwargs = {}
@@ -42,22 +40,6 @@ def build_standard_feols_benchmarkers(
             ]
         )
 
-    if include_torch:
-        availability = detect_torch_runtime_availability()
-        if not availability.has_torch:
-            print(
-                "[bench] skipping torch benchmarkers: torch is not installed",
-                flush=True,
-            )
-        else:
-            pyfixest_benchmarkers.append(
-                PyFeolsBenchmarkerFullApi(
-                    "pyfixest (torch-cpu)",
-                    "torch_cpu",
-                    **pyfixest_kwargs,
-                )
-            )
-
     benchmarkers = list(pyfixest_benchmarkers)
     if include_fixest:
         benchmarkers.append(FixestFeolsBenchmarker("fixest-map"))
@@ -66,9 +48,8 @@ def build_standard_feols_benchmarkers(
 
     if not benchmarkers:
         raise ValueError(
-            "No benchmarkers available after applying include flags and runtime "
-            "availability checks. Set include_pyfixest, include_fixest, or "
-            "include_julia to True, or install torch for include_torch=True."
+            "No benchmarkers available after applying include flags. Set "
+            "include_pyfixest, include_fixest, or include_julia to True."
         )
 
     figure_backends = [b.name for b in benchmarkers]

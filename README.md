@@ -22,7 +22,7 @@ For questions on `PyFixest`, head over to our [GitHub discussions](https://githu
 
 - **Estimation**
   - **OLS**, **WLS**, **IV**, and **GLMs** (Poisson, logit, probit, gaussian) with high-dimensional fixed effects
-  - Different **demeaners and their backends** (MAP, [within](https://github.com/py-econometrics/within) LSMR, torch LSMR)
+  - Different **demeaners and their backends** (MAP, [within](https://github.com/py-econometrics/within) LSMR)
   - Fast **quantile regression** via an interior-point solver
   - **Difference-in-differences** estimators, including TWFE, `Did2s`, local projections, and Sun-Abraham event studies
   - Regression **decomposition** following [Gelbach (2016)](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=1425737)
@@ -65,24 +65,6 @@ python -m pip install pyfixest[plots]
 ```
 
 `matplotlib` is included by default, so plotting works without this extra.
-
-To run the LSMR demeaner via `PyTorch`, you need to install `PyTorch`, which you can do via
-
-```bash
-python -m pip install pyfixest[torch]
-```
-
-Then use the typed `demeaner` API:
-
-```python
-pf.feols(
-    "Y ~ X1 | f1 + f2",
-    data=data,
-    demeaner=pf.LsmrDemeaner(backend="torch", device="cpu"),
-)
-```
-
-The torch backend runs on CPU only. The GPU devices `device="cuda"` and `device="mps"` were removed: use the default `LsmrDemeaner()`, which runs the `within` LSMR solver.
 
 </details>
 ## Quickstart

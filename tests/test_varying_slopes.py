@@ -39,16 +39,11 @@ def multiple_estimation_data(request):
     return data, fit_model, kwargs
 
 
-@pytest.mark.parametrize(
-    "demeaner",
-    [pf.MapDemeaner(), pf.LsmrDemeaner(backend="torch")],
-    ids=["map", "torch"],
-)
 @pytest.mark.parametrize("estimator", [pf.feols, pf.fepois])
-def test_varying_slopes_require_within_demeaner(data, demeaner, estimator):
+def test_varying_slopes_require_within_demeaner(data, estimator):
     count_data = data.assign(Y=data.Y.abs().round())
     with pytest.raises(ValueError, match=r"require `LsmrDemeaner\(backend='within'\)`"):
-        estimator("Y ~ X1 | f1[X2]", data=count_data, demeaner=demeaner)
+        estimator("Y ~ X1 | f1[X2]", data=count_data, demeaner=pf.MapDemeaner())
 
 
 @pytest.mark.parametrize(

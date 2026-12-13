@@ -12,7 +12,6 @@ import warnings
 from collections import deque
 from collections.abc import Sequence
 from contextlib import suppress
-from dataclasses import dataclass
 from pathlib import Path
 
 import pandas as pd
@@ -32,22 +31,6 @@ def _trim_process_memory(demeaner_backend: str) -> None:
     if sys.platform.startswith("linux"):
         with suppress(Exception):
             ctypes.CDLL("libc.so.6").malloc_trim(0)
-
-
-@dataclass(frozen=True)
-class TorchRuntimeAvailability:
-    """Runtime availability of the optional torch benchmark target."""
-
-    has_torch: bool
-
-
-def detect_torch_runtime_availability() -> TorchRuntimeAvailability:
-    """Detect whether torch is installed."""
-    try:
-        import torch  # noqa: F401
-    except ImportError:
-        return TorchRuntimeAvailability(has_torch=False)
-    return TorchRuntimeAvailability(has_torch=True)
 
 
 def _fmt_time(t: float) -> str:
@@ -159,8 +142,6 @@ def _demeaner_from_backend(backend: str, fixef_maxiter: int | None = None):
         return pf.MapDemeaner(**kwargs)
     if backend == "within":
         return pf.LsmrDemeaner(**kwargs)
-    if backend == "torch_cpu":
-        return pf.LsmrDemeaner(backend="torch", device="cpu", **kwargs)
     raise ValueError(f"Unknown demeaner backend: {backend!r}")
 
 
