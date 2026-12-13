@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 import numpy as np
 from scipy.stats import norm
 
 from pyfixest.core.crv1 import crv1_vcov_qreg_loop
 from pyfixest.estimation.internals.literals import QuantregMethodOptions
-from pyfixest.estimation.quantreg.frisch_newton_ip import QuantregSolution
-from pyfixest.estimation.quantreg.utils import get_hall_sheather_bandwidth
+
+if TYPE_CHECKING:
+    from pyfixest.estimation.quantreg.frisch_newton_ip import QuantregSolution
 
 
 def _invert_covariance_component(matrix: np.ndarray, *, component: str) -> np.ndarray:
@@ -20,6 +22,20 @@ def _invert_covariance_component(matrix: np.ndarray, *, component: str) -> np.nd
             f"A {matrix.shape[0]} by {matrix.shape[1]} matrix could not be inverted. "
             "Check for redundant regressors or insufficient variation at the fitted quantile."
         ) from exc
+
+
+def get_hall_sheather_bandwidth(q: float, N: float, alpha: float = 0.05) -> float:
+    "Compute the Hall-Sheather bandwidth."
+    x0 = norm.ppf(q)
+    f0 = norm.pdf(x0)
+
+    h = (
+        N ** (-1 / 3)
+        * norm.ppf(1 - alpha / 2) ** (2 / 3)
+        * ((1.5 * f0**2) / (2 * x0**2 + 1)) ** (1 / 3)
+    )
+
+    return h
 
 
 def vcov_iid_qreg(
