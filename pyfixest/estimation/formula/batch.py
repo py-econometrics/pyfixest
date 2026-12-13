@@ -1,10 +1,16 @@
 from __future__ import annotations
 
-from collections.abc import Hashable, Iterable
+from collections.abc import Hashable, Iterable, Mapping
+from typing import Any
 
 import pandas as pd
 
-from pyfixest.estimation.formula.model_matrix import ColumnKey, ModelMatrix
+from pyfixest.estimation.formula.model_matrix import (
+    ColumnKey,
+    ModelMatrix,
+    create_model_matrix,
+)
+from pyfixest.estimation.formula.parse import Formula
 
 
 def _relabeled(columns: pd.DataFrame, labels: Iterable[Hashable]) -> pd.DataFrame:
@@ -129,3 +135,68 @@ class ModelMatrixBatch:
             return metadata._with_data(_relabeled(self.columns, names))
         columns = self.columns[list(positions)]
         return metadata._with_data(_copied(_relabeled(columns, names)))
+
+
+class ModelMatrixBatcher:
+    """Build the model matrices of one multiple estimation and group them into batches.
+
+    Add the formula of every model that is fitted on `data`. Each model matrix
+    is built on its own; models whose model matrices drop the same rows and
+    whose formulas have the same fixed effects form one batch. All models
+    share the weights, so the models of a batch do too.
+
+    Parameters
+    ----------
+    data : pd.DataFrame
+        The rows the models are fitted on, after sample splitting. It is not
+        modified.
+    weights, offset, drop_singletons, drop_intercept, context
+        Passed to `create_model_matrix` for every model.
+    """
+
+    def __init__(
+        self,
+        data: pd.DataFrame,
+        *,
+        weights: str | None = None,
+        offset: str | None = None,
+        drop_singletons: bool = False,
+        drop_intercept: bool = False,
+        context: int | Mapping[str, Any] = 0,
+    ) -> None:
+        self._data = data
+        self._weights = weights
+        self._offset = offset
+        self._drop_singletons = drop_singletons
+        self._drop_intercept = drop_intercept
+        self._context = context
+        self._n_models = 0
+        self._batches: dict[tuple[str | None, frozenset[int]], ModelMatrixBatch] = {}
+
+    def add(self, formula: Formula) -> int:
+        """Build the model matrix of one model and store it in its batch.
+
+        Returns the model's position, which its batch lists in `models`.
+        """
+        model_matrix = create_model_matrix(
+            formula=formula,
+            data=self._data,
+            weights=self._weights,
+            offset=self._offset,
+            drop_singletons=self._drop_singletons,
+            drop_intercept=self._drop_intercept,
+            context=self._context,
+        )
+        dropped_row_index = model_matrix.dropped_row_index
+        key = (formula.fixed_effects_key, dropped_row_index)
+        if key not in self._batches:
+            self._batches[key] = ModelMatrixBatch(dropped_row_index)
+        position = self._n_models
+        self._batches[key]._add(position, model_matrix)
+        self._n_models += 1
+        return position
+
+    @property
+    def batches(self) -> tuple[ModelMatrixBatch, ...]:
+        """The batches, in the order in which their first models were added."""
+        return tuple(self._batches.values())
