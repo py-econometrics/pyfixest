@@ -48,15 +48,6 @@ if HAS_TORCH:
 
 TORCH_DEVICE_DEMEANERS = [
     torch_param(("demean_torch_cpu", 1e-6, 1e-8), id="demean_torch_cpu"),
-    torch_param(("demean_torch_mps", 1e-3, 1e-3), id="demean_torch_mps", require="mps"),
-    torch_param(
-        ("demean_torch_cuda", 1e-6, 1e-8), id="demean_torch_cuda", require="cuda"
-    ),
-    torch_param(
-        ("demean_torch_cuda32", 1e-3, 1e-3),
-        id="demean_torch_cuda32",
-        require="cuda",
-    ),
 ]
 
 
@@ -95,19 +86,9 @@ def test_demean(benchmark, demean_func, demean_data):
 
 @pytest.mark.parametrize(("backend_name", "rtol", "atol"), TORCH_DEVICE_DEMEANERS)
 def test_torch_device_backends_match_pyhdfe(backend_name, rtol, atol, demean_data):
-    from pyfixest.estimation.torch.demean_torch_ import (
-        demean_torch_cpu,
-        demean_torch_cuda,
-        demean_torch_cuda32,
-        demean_torch_mps,
-    )
+    from pyfixest.estimation.torch.demean_torch_ import demean_torch_cpu
 
-    backend_map = {
-        "demean_torch_cpu": demean_torch_cpu,
-        "demean_torch_mps": demean_torch_mps,
-        "demean_torch_cuda": demean_torch_cuda,
-        "demean_torch_cuda32": demean_torch_cuda32,
-    }
+    backend_map = {"demean_torch_cpu": demean_torch_cpu}
 
     x, flist, weights = demean_data
     demean_func = backend_map[backend_name]

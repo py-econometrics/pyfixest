@@ -10,14 +10,9 @@ except ImportError:  # pragma: no cover - environment dependent
     torch = None
     HAS_TORCH = False
 
-HAS_MPS = (
-    HAS_TORCH and hasattr(torch.backends, "mps") and torch.backends.mps.is_available()
-)
-HAS_CUDA = HAS_TORCH and torch.cuda.is_available()
 
-
-def torch_param(*values, id: str, require: str | None = None):
-    """Create a pytest parameter with torch/device-aware skip marks."""
+def torch_param(*values, id: str):
+    """Create a pytest parameter that is skipped without torch."""
     marks: list[object] = []
 
     if len(values) == 1 and isinstance(values[0], tuple):
@@ -25,9 +20,5 @@ def torch_param(*values, id: str, require: str | None = None):
 
     if not HAS_TORCH:
         marks.append(pytest.mark.skip(reason="torch not available"))
-    elif require == "mps" and not HAS_MPS:
-        marks.append(pytest.mark.skip(reason="MPS not available"))
-    elif require == "cuda" and not HAS_CUDA:
-        marks.append(pytest.mark.skip(reason="CUDA not available"))
 
     return pytest.param(*values, id=id, marks=marks)

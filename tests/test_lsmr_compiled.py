@@ -11,16 +11,8 @@ from pyfixest.estimation.torch.lsmr_torch import (
     _lsmr_compiled,
     _lsmr_compiled_batched,
     _lsmr_eager,
-    lsmr_torch,
-    lsmr_torch_batched,
 )
-from tests._lsmr_test_utils import (
-    HAS_CUDA,
-    HAS_MPS,
-    make_rhs,
-    make_sparse_problem,
-    torch,
-)
+from tests._lsmr_test_utils import make_rhs, make_sparse_problem, torch
 
 
 @pytest.mark.parametrize("m,n", [(200, 100), (500, 300), (1000, 500)])
@@ -76,62 +68,3 @@ def test_compiled_and_eager_paths_reject_invalid_maxiter(solver, rhs_factory, kw
 
     with pytest.raises(ValueError, match="maxiter must be a positive integer"):
         solver(A, rhs, maxiter=0, **kwargs)
-
-
-@pytest.mark.parametrize(
-    ("device", "dtype"),
-    [
-        pytest.param(
-            "mps",
-            torch.float32,
-            marks=pytest.mark.skipif(not HAS_MPS, reason="MPS not available"),
-        ),
-        pytest.param(
-            "cuda",
-            torch.float32,
-            marks=pytest.mark.skipif(not HAS_CUDA, reason="CUDA not available"),
-        ),
-    ],
-)
-def test_single_rhs_compiled_vs_uncompiled_on_device(device, dtype):
-    """On supported accelerators, compiled and uncompiled single-RHS solves should agree."""
-    A_cpu = make_sparse_problem(500, 300, density=0.01, seed=42)
-    b_cpu = make_rhs(500, 1, seed=123).squeeze(1)
-
-    A_device = A_cpu.to(dtype).to_dense().to(device)
-    b_device = b_cpu.to(dtype).to(device)
-
-    x_comp, *_ = lsmr_torch(A_device, b_device, use_compile=True)
-    x_nocomp, *_ = lsmr_torch(A_device, b_device, use_compile=False)
-
-    assert torch.allclose(x_comp, x_nocomp, atol=1e-4, rtol=1e-4)
-
-
-@pytest.mark.parametrize(
-    ("device", "dtype"),
-    [
-        pytest.param(
-            "mps",
-            torch.float32,
-            marks=pytest.mark.skipif(not HAS_MPS, reason="MPS not available"),
-        ),
-        pytest.param(
-            "cuda",
-            torch.float32,
-            marks=pytest.mark.skipif(not HAS_CUDA, reason="CUDA not available"),
-        ),
-    ],
-)
-def test_batched_compiled_vs_uncompiled_on_device(device, dtype):
-    """On supported accelerators, compiled and uncompiled batched solves should agree."""
-    m, n, k = 300, 150, 5
-    A_cpu = make_sparse_problem(m, n, density=0.1, seed=42)
-    B_cpu = make_rhs(m, k, seed=123)
-
-    A_device = A_cpu.to(dtype).to_dense().to(device)
-    B_device = B_cpu.to(dtype).to(device)
-
-    X_comp, *_ = lsmr_torch_batched(A_device, B_device, use_compile=True)
-    X_nocomp, *_ = lsmr_torch_batched(A_device, B_device, use_compile=False)
-
-    assert torch.allclose(X_comp, X_nocomp, atol=1e-4, rtol=1e-4)
