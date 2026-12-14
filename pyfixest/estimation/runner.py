@@ -221,8 +221,8 @@ def _fit_by_batch(
     the rows a model drops decide its batch. A quantile process has one
     model per quantile, each with a model matrix of its own, and is fitted
     in the place of its first quantile. The models of a batch are fitted
-    one after the other and share the demeaning and preconditioner caches.
-    The fitted models come back in the order of `specs`.
+    one after the other and share its demeaned columns; all models share the
+    preconditioner cache. The fitted models come back in the order of `specs`.
 
     With `apply_retention`, each fitted model drops the state its options
     omit as soon as it is fitted.
@@ -257,10 +257,12 @@ def _fit_by_batch(
         for model_position in batch.model_positions
     }
 
-    lookup_demeaned_data: dict[frozenset[int], DemeanedData] = {}
     lookup_preconditioner: dict[frozenset[int], Preconditioner] = {}
     fits: dict[int, FittedModel] = {}
     for batch in batcher.batches:
+        # A model names its columns by their positions in the batch's union,
+        # so the demeaned columns of one batch mean nothing to another.
+        lookup_demeaned_data: dict[frozenset[int], DemeanedData] = {}
         for model_position in batch.model_positions:
             if model_position not in spec_index_by_first_model_position:
                 # A later quantile of a process, fitted with its first.
