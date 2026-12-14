@@ -95,19 +95,8 @@ class DemeanCache:
     ) -> np.ndarray:
         """Recompute a projection with current weights and a cached preconditioner.
 
-        Unlike :meth:`demean_yx`, this does not cache demeaned columns. Within
-        a cache block, keep using the cached preconditioner, including after
-        adaptive escalation and for an explicitly supplied handle.
+        Unlike :meth:`demean_yx`, this does not cache demeaned columns.
         """
-        cached = self.lookup_preconditioner.get(na_index)
-        if (
-            cached is not None
-            and isinstance(demeaner, LsmrDemeaner)
-            and isinstance(demeaner.preconditioner, Preconditioner)
-        ):
-            # An explicit adaptive handle must not restart the ladder after
-            # an earlier solve has already built the additive preconditioner.
-            demeaner = replace(demeaner, preconditioner=cached)
         result, _ = self._run_or_raise(
             x=x,
             flist=flist,
@@ -125,7 +114,21 @@ class DemeanCache:
         na_index: frozenset[int],
         demeaner: AnyDemeaner,
     ) -> tuple[np.ndarray, Preconditioner | None]:
+        """Demean with the cached preconditioner and store the one used.
+
+        Within a cache block, every solve after the first starts from the
+        cached preconditioner, including after adaptive escalation and for an
+        explicitly supplied handle.
+        """
         cached_preconditioner = self.lookup_preconditioner.get(na_index)
+        if (
+            cached_preconditioner is not None
+            and isinstance(demeaner, LsmrDemeaner)
+            and isinstance(demeaner.preconditioner, Preconditioner)
+        ):
+            # An explicit adaptive handle must not restart the ladder after
+            # an earlier solve has already built the additive preconditioner.
+            demeaner = replace(demeaner, preconditioner=cached_preconditioner)
         result, success, used_preconditioner = demeaner.demean(
             x=x,
             flist=flist,
