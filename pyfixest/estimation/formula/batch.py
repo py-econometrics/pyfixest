@@ -13,37 +13,16 @@ from pyfixest.estimation.formula.model_matrix import (
 from pyfixest.estimation.formula.parse import Formula
 
 
-def _relabeled(columns: pd.DataFrame, labels: Iterable[Hashable]) -> pd.DataFrame:
-    """Return `columns` under `labels`, sharing their arrays.
+def _relabeled(data: pd.DataFrame, column_labels: Iterable[Hashable]) -> pd.DataFrame:
+    """Return `data` under `column_labels`, sharing its arrays.
 
     `DataFrame.set_axis()` copies the arrays where pandas runs without
     copy-on-write.
     """
-    relabeled = columns.copy(deep=False)
-    relabeled.columns = pd.Index(labels)
+    # Keep the data arrays shared while giving the new frame its own labels.
+    relabeled = data.copy(deep=False)
+    relabeled.columns = pd.Index(column_labels)
     return relabeled
-
-
-def _copied(columns: pd.DataFrame) -> pd.DataFrame:
-    """Copy `columns` in one pass, into one new array per dtype.
-
-    The copy keeps the labels and orders the columns by dtype.
-    `DataFrame.copy()` copies every block and then consolidates them, which
-    reads each column twice when it is selected from several blocks.
-    """
-    dtypes = columns.dtypes
-    parts = []
-    for dtype in dtypes.unique():
-        part = columns.loc[:, (dtypes == dtype).to_numpy()]
-        parts.append(
-            pd.DataFrame(
-                part.to_numpy(copy=True),
-                index=part.index,
-                columns=part.columns,
-                copy=False,
-            )
-        )
-    return pd.concat(parts, axis=1)
 
 
 class ModelMatrixBatch:
@@ -67,20 +46,20 @@ class ModelMatrixBatch:
     def __init__(self, dropped_row_index: frozenset[int]) -> None:
         self.dropped_row_index = dropped_row_index
         self.columns = pd.DataFrame()
-        # Where the first column of each key is stored.
-        self._position_by_key: dict[ColumnKey, int] = {}
-        # Each model's metadata without its columns, then the positions and
-        # the names of its columns.
-        self._models: dict[
+        # The position in the union of the first column with each key.
+        self._first_column_position_by_key: dict[ColumnKey, int] = {}
+        # Each model matrix without its columns, plus their union positions
+        # and original names, indexed by model position.
+        self._matrix_parts_by_model: dict[
             int, tuple[ModelMatrix, tuple[int, ...], tuple[Hashable, ...]]
         ] = {}
-        # True while the union is the first model's frame and nobody has it.
-        self._can_hand_out_union = True
+        # The first model's arrays can be handed out once, until the union grows.
+        self._first_model_arrays_available = True
 
     @property
-    def models(self) -> tuple[int, ...]:
+    def model_positions(self) -> tuple[int, ...]:
         """The positions at which `ModelMatrixBatcher` received the batch's models."""
-        return tuple(self._models)
+        return tuple(self._matrix_parts_by_model)
 
     def _add(self, model: int, model_matrix: ModelMatrix) -> None:
         """Store the columns of `model_matrix` that the union does not hold yet.
@@ -92,32 +71,34 @@ class ModelMatrixBatch:
         Such a column is stored again, for its model alone.
         """
         data = model_matrix._data
-        n_stored = self.columns.shape[1]
-        positions: list[int] = []
-        new: list[int] = []
+        n_stored_columns = self.columns.shape[1]
+        union_column_positions: list[int] = []
+        new_column_indices: list[int] = []
+        # Reuse matching columns and assign positions to columns that must be added.
         for index, key in enumerate(model_matrix._stored_column_keys()):
-            position = self._position_by_key.get(key)
+            position = self._first_column_position_by_key.get(key)
             if position is None or not self.columns[position].equals(
                 data.iloc[:, index]
             ):
-                position = n_stored + len(new)
-                new.append(index)
-                self._position_by_key.setdefault(key, position)
-            positions.append(position)
-        if not self._models:
+                position = n_stored_columns + len(new_column_indices)
+                new_column_indices.append(index)
+                self._first_column_position_by_key.setdefault(key, position)
+            union_column_positions.append(position)
+        if not self._matrix_parts_by_model:
             # The first model's frame becomes the union as it is.
-            self.columns = _relabeled(data, positions)
-        elif new:
+            self.columns = _relabeled(data, union_column_positions)
+        elif new_column_indices:
             # No copy: every column has a buffer of its own, so the union keeps
             # none of the model's other columns alive.
             new_columns = _relabeled(
-                data.iloc[:, new], range(n_stored, n_stored + len(new))
+                data.iloc[:, new_column_indices],
+                range(n_stored_columns, n_stored_columns + len(new_column_indices)),
             )
             self.columns = pd.concat([self.columns, new_columns], axis=1)
-            self._can_hand_out_union = False
-        self._models[model] = (
+            self._first_model_arrays_available = False
+        self._matrix_parts_by_model[model] = (
             model_matrix._with_data(pd.DataFrame(index=self.columns.index)),
-            tuple(positions),
+            tuple(union_column_positions),
             tuple(data.columns),
         )
 
@@ -129,12 +110,14 @@ class ModelMatrixBatch:
         frame, the first model that takes all of it gets that frame, so a
         single fit makes no copy.
         """
-        metadata, positions, names = self._models[model]
-        if self._can_hand_out_union and positions == tuple(self.columns.columns):
-            self._can_hand_out_union = False
+        metadata, positions, names = self._matrix_parts_by_model[model]
+        if self._first_model_arrays_available and positions == tuple(
+            self.columns.columns
+        ):
+            self._first_model_arrays_available = False
             return metadata._with_data(_relabeled(self.columns, names))
         columns = self.columns[list(positions)]
-        return metadata._with_data(_copied(_relabeled(columns, names)))
+        return metadata._with_data(_relabeled(columns, names).copy())
 
 
 class ModelMatrixBatcher:
@@ -176,7 +159,7 @@ class ModelMatrixBatcher:
     def add(self, formula: Formula) -> int:
         """Build the model matrix of one model and store it in its batch.
 
-        Returns the model's position, which its batch lists in `models`.
+        Returns the model's position, which its batch lists in `model_positions`.
         """
         model_matrix = create_model_matrix(
             formula=formula,
