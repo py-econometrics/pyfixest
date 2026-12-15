@@ -102,7 +102,7 @@ class ModelMatrixBatch:
             tuple(data.columns),
         )
 
-    def model_matrix(self, model: int) -> ModelMatrix:
+    def _model_matrix(self, model: int) -> ModelMatrix:
         """Hand out the model matrix of one model of the batch.
 
         Each call returns a model matrix with arrays of its own, so that no
@@ -153,13 +153,14 @@ class ModelMatrixBatcher:
         self._drop_singletons = drop_singletons
         self._drop_intercept = drop_intercept
         self._context = context
-        self._n_models = 0
         self._batches: dict[tuple[str | None, frozenset[int]], ModelMatrixBatch] = {}
+        self._batch_by_model_position: dict[int, ModelMatrixBatch] = {}
 
     def add(self, formula: Formula) -> int:
         """Build the model matrix of one model and store it in its batch.
 
-        Returns the model's position, which its batch lists in `model_positions`.
+        Returns the model's position, which its batch lists in `model_positions`
+        and `model_matrix()` takes.
         """
         model_matrix = create_model_matrix(
             formula=formula,
@@ -174,10 +175,15 @@ class ModelMatrixBatcher:
         key = (formula.fixed_effects_key, dropped_row_index)
         if key not in self._batches:
             self._batches[key] = ModelMatrixBatch(dropped_row_index)
-        position = self._n_models
-        self._batches[key]._add(position, model_matrix)
-        self._n_models += 1
-        return position
+        model_position = len(self._batch_by_model_position)
+        self._batches[key]._add(model_position, model_matrix)
+        self._batch_by_model_position[model_position] = self._batches[key]
+        return model_position
+
+    def model_matrix(self, model_position: int) -> ModelMatrix:
+        """Hand out the model matrix of one model, with arrays of its own."""
+        batch = self._batch_by_model_position[model_position]
+        return batch._model_matrix(model_position)
 
     @property
     def batches(self) -> tuple[ModelMatrixBatch, ...]:
