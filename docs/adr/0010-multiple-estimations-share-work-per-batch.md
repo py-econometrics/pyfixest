@@ -2,12 +2,18 @@
 
 The models of a batch have the same estimation sample, fixed effects and
 weights. Work that depends only on those is done once per batch, as in `fixest`,
-and each model takes the part it needs. A multiple estimation is still shorthand
-for its single fits: each model agrees with the same model fitted alone on the
-batch's rows to a relative tolerance of `1e-10` in coefficients and standard
-errors. We do not promise bitwise equality, because a column solved or
-multiplied together with others can differ in its last bits. Requiring it would
-rule out shared cross products.
+and each model takes the part it needs. Each model agrees with an independent
+fit that learns its formula state from the same rows and applies the same
+estimation rules: the same observations and retained regressors, and
+coefficients and standard errors to a relative tolerance of `1e-10`. We do not
+promise bitwise equality, because a column solved or multiplied together with
+others can differ in its last bits. Requiring it would rule out shared cross
+products.
+
+The independent fit starts from the rows of the model's sample split, not from
+the rows of its batch. A formula learns state, such as the mean and scale of
+`scale(x)`, from rows that are dropped later, so a fit on the batch's rows alone
+can give other coefficients.
 
 ## Consequences
 
@@ -21,6 +27,7 @@ rule out shared cross products.
 - A GLM shares only the preconditioner, because its working weights change in
   every iteration. If its separation check drops rows, it shares the
   preconditioner only with models of its batch that drop the same rows.
-- A test that compares a multiple estimation with single fits uses the
-  tolerance. Refactors that should move no number are still compared bitwise
+- A test that compares a multiple estimation with single fits uses the tolerance
+  and states the rows it expects; taking them from the fit under test could hide
+  a wrong sample. Refactors that should move no number are still compared bitwise
   with their base.
