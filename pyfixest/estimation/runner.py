@@ -251,11 +251,6 @@ def _fit_by_batch(
         model_positions[0]: spec_index
         for spec_index, model_positions in enumerate(model_positions_by_spec)
     }
-    batch_by_model_position = {
-        model_position: batch
-        for batch in batcher.batches
-        for model_position in batch.model_positions
-    }
 
     lookup_demeaned_data: dict[frozenset[int], DemeanedData] = {}
     lookup_preconditioner: dict[frozenset[int], Preconditioner] = {}
@@ -269,7 +264,7 @@ def _fit_by_batch(
             spec = specs[spec_index]
             with _naming_model(spec):
                 model_matrices = [
-                    batch_by_model_position[model_position].model_matrix(model_position)
+                    batcher.model_matrix(model_position)
                     for model_position in model_positions_by_spec[spec_index]
                 ]
                 FIT = fit_spec(
