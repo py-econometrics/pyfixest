@@ -173,7 +173,7 @@ class ModelMatrix:
         self._collect_columns(model_matrix)
         self._collect_data(model_matrix)
         # Set by the batch that hands this model matrix out.
-        self._union_position_by_column: Mapping[Hashable, int] | None = None
+        self._position_in_batch_by_column: Mapping[Hashable, int] | None = None
         # formulaic's `na_action="drop"` removed `drop_rows` for missing values;
         # the later stages add the rows they drop.
         self._dropped_row_index = drop_rows
@@ -433,7 +433,7 @@ class ModelMatrix:
         self,
         data: pd.DataFrame,
         *,
-        union_position_by_column: Mapping[Hashable, int] | None = None,
+        position_in_batch_by_column: Mapping[Hashable, int] | None = None,
     ) -> ModelMatrix:
         """Return a shallow copy that stores `data` in place of its own columns.
 
@@ -444,7 +444,7 @@ class ModelMatrix:
         """
         model_matrix = copy.copy(self)
         model_matrix._data = data
-        model_matrix._union_position_by_column = union_position_by_column
+        model_matrix._position_in_batch_by_column = position_in_batch_by_column
         return model_matrix
 
     @property
@@ -605,7 +605,7 @@ class ModelMatrix:
         demeaned values, can therefore be shared by position. `column_keys`
         cannot show that: columns with equal keys can hold other values.
         """
-        position_by_column = self._union_position_by_column
+        position_by_column = self._position_in_batch_by_column
         if position_by_column is None:
             position_by_column = {
                 column: position for position, column in enumerate(self._data.columns)

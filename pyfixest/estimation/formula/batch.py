@@ -119,12 +119,12 @@ class ModelMatrixBatch:
             self._first_model_arrays_available = False
             return metadata._with_data(
                 _relabeled(self.columns, names),
-                union_position_by_column=position_by_name,
+                position_in_batch_by_column=position_by_name,
             )
         columns = self.columns[list(positions)]
         return metadata._with_data(
             _relabeled(columns, names).copy(),
-            union_position_by_column=position_by_name,
+            position_in_batch_by_column=position_by_name,
         )
 
 
