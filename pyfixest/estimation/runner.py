@@ -181,18 +181,20 @@ def _expand_specs(
     for sample_split in splits:
         sample = _sample_of(data, sample_split)
         for formulas in formula_dict.values():
-            yield [
-                ModelSpec(
-                    method=config.method,
-                    model_cls=model_cls,
-                    formula=formula,
-                    data=sample,
-                    options=config.options,
-                    sample_split=sample_split,
-                    quantile_process=config.quantile_process,
+            specs = []
+            for formula in formulas:
+                specs.append(
+                    ModelSpec(
+                        method=config.method,
+                        model_cls=model_cls,
+                        formula=formula,
+                        data=sample,
+                        options=config.options,
+                        sample_split=sample_split,
+                        quantile_process=config.quantile_process,
+                    )
                 )
-                for formula in formulas
-            ]
+            yield specs
 
 
 @contextmanager
@@ -239,32 +241,40 @@ def _fit_by_batch(
         drop_intercept=options.drop_intercept,
         context=options.context,
     )
-    # The positions of each spec's models in the batcher.
-    positions: list[list[int]] = []
+    model_positions_by_spec: list[list[int]] = []
     for spec in specs:
         with _naming_model(spec):
-            positions.append([batcher.add(spec.formula) for _ in range(spec.n_models)])
-    spec_at = {own[0]: index for index, own in enumerate(positions)}
-    batch_of = {
-        position: batch for batch in batcher.batches for position in batch.models
+            model_positions_by_spec.append(
+                [batcher.add(spec.formula) for _ in range(spec.n_models)]
+            )
+    spec_index_by_first_model_position = {
+        model_positions[0]: spec_index
+        for spec_index, model_positions in enumerate(model_positions_by_spec)
+    }
+    batch_by_model_position = {
+        model_position: batch
+        for batch in batcher.batches
+        for model_position in batch.model_positions
     }
 
     lookup_demeaned_data: dict[frozenset[int], DemeanedData] = {}
     lookup_preconditioner: dict[frozenset[int], Preconditioner] = {}
     fits: dict[int, FittedModel] = {}
     for batch in batcher.batches:
-        for position in batch.models:
-            if position not in spec_at:
+        for model_position in batch.model_positions:
+            if model_position not in spec_index_by_first_model_position:
                 # A later quantile of a process, fitted with its first.
                 continue
-            index = spec_at[position]
-            spec = specs[index]
+            spec_index = spec_index_by_first_model_position[model_position]
+            spec = specs[spec_index]
             with _naming_model(spec):
+                model_matrices = [
+                    batch_by_model_position[model_position].model_matrix(model_position)
+                    for model_position in model_positions_by_spec[spec_index]
+                ]
                 FIT = fit_spec(
                     spec,
-                    model_matrices=[
-                        batch_of[own].model_matrix(own) for own in positions[index]
-                    ],
+                    model_matrices=model_matrices,
                     lookup_demeaned_data=lookup_demeaned_data,
                     lookup_preconditioner=lookup_preconditioner,
                     vcov=vcov,
@@ -272,8 +282,8 @@ def _fit_by_batch(
             if apply_retention:
                 for fitted_model in FIT._iter_models():
                     fitted_model._clear_attributes()
-            fits[index] = FIT
-    return [fits[index] for index in range(len(specs))]
+            fits[spec_index] = FIT
+    return [fits[spec_index] for spec_index in range(len(specs))]
 
 
 def run_estimation(
