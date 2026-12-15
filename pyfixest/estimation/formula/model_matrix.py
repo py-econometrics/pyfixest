@@ -31,10 +31,9 @@ from pyfixest.estimation.formula.parse import (
     Formula,
     render_term,
 )
-from pyfixest.estimation.formula.utils import _get_weights
+from pyfixest.estimation.formula.utils import _get_weights, capture_context
 from pyfixest.estimation.internals.literals import DropStageOptions
 from pyfixest.estimation.internals.model_state import DroppedRowCounts
-from pyfixest.utils.utils import capture_context
 
 _ModelSpecMapping: TypeAlias = Mapping[str, formulaic.ModelSpec]
 _ModelMatrixRole: TypeAlias = Literal[
