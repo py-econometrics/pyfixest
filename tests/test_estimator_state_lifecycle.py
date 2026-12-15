@@ -319,10 +319,10 @@ def test_model_matrix_without_rows_returns_filtered_copy(
     assert filtered.n_rows == len(lifecycle_data) - 2
 
 
-def test_multiple_estimation_shares_array_native_demean_cache(
+def test_multiple_estimation_shares_one_batch(
     lifecycle_data: pd.DataFrame,
 ) -> None:
-    """Multiple fits share one ordered array cache without DataFrame round trips."""
+    """The models of a batch share their demeaned columns as arrays."""
     fit = pf.feols(
         "y ~ sw(x, x2) | fe",
         data=lifecycle_data,
@@ -334,14 +334,8 @@ def test_multiple_estimation_shares_array_native_demean_cache(
     models = list(fit.all_fitted_models.values())
     assert len(models) == 2
 
-    demeaned_caches = [model._demean_cache.lookup_demeaned_data for model in models]
-    preconditioner_caches = [
-        model._demean_cache.lookup_preconditioner for model in models
-    ]
-    assert demeaned_caches[0] is demeaned_caches[1]
-    assert preconditioner_caches[0] is preconditioner_caches[1]
-    assert demeaned_caches[0]
-    assert all(isinstance(value, DemeanedData) for value in demeaned_caches[0].values())
+    assert models[0]._batch is models[1]._batch
+    assert isinstance(models[0]._batch.demeaned, DemeanedData)
     assert all(isinstance(model.within_data, WithinLinearData) for model in models)
 
 

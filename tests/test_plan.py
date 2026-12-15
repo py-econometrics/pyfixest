@@ -17,6 +17,7 @@ from formulaic.utils.stateful_transforms import stateful_transform
 import pyfixest as pf
 from pyfixest.demeaners import MapDemeaner
 from pyfixest.estimation.formula.parse import Formula
+from pyfixest.estimation.internals.demean_ import EstimationBatch
 from pyfixest.estimation.internals.model_state import (
     EstimationOptions,
     GlmEstimationOptions,
@@ -484,8 +485,7 @@ def test_fit_spec_uses_the_structural_lifecycle_contract():
     fit_spec(
         spec,
         model_matrices=(),
-        lookup_demeaned_data={},
-        lookup_preconditioner={},
+        batch=EstimationBatch(),
         vcov=iid,
     )
 

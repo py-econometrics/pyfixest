@@ -8,10 +8,9 @@ import numpy as np
 import pandas as pd
 from within import Effect
 
-from pyfixest.core.demean import Preconditioner
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
-from pyfixest.estimation.internals.demean_ import DemeanedData
+from pyfixest.estimation.internals.demean_ import EstimationBatch
 from pyfixest.estimation.internals.families import GlmFamily
 from pyfixest.estimation.internals.fit_glm_ import fit_glm_irls
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
@@ -113,16 +112,14 @@ class Feglm(Feols):
         data: pd.DataFrame,
         *,
         options: GlmEstimationOptions,
-        lookup_demeaned_data: dict[frozenset[int], DemeanedData],
-        lookup_preconditioner: dict[frozenset[int], Preconditioner] | None = None,
+        batch: EstimationBatch,
         sample_split: SampleSplit | None = None,
     ) -> None:
         super().__init__(
             FixestFormula=FixestFormula,
             data=data,
             options=options,
-            lookup_demeaned_data=lookup_demeaned_data,
-            lookup_preconditioner=lookup_preconditioner,
+            batch=batch,
             sample_split=sample_split,
         )
 
@@ -330,11 +327,11 @@ class Feglm(Feols):
             return v, X
 
         effective_demeaner = self.options.demeaner.with_tol(tol)
-        vX_tilde = self._demean_cache.demean_array(
+        vX_tilde = self._batch.demean_array(
             x=np.c_[v, X],
             flist=flist,
             weights=weights.flatten(),
-            na_index=self.sample_info.dropped_row_index,
+            dropped_row_index=self.sample_info.dropped_row_index,
             demeaner=effective_demeaner,
         )
         return vX_tilde[:, 0], vX_tilde[:, 1:]

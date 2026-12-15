@@ -117,7 +117,7 @@ def _with_preconditioner(
 ) -> AnyDemeaner:
     """Pass the fit's preconditioner to an LSMR demeaner on the same sample.
 
-    A refit starts with an empty demean cache, so the fit's preconditioner is
+    A refit starts with an empty batch, so the fit's preconditioner is
     reused only when it is passed in. It depends on the fixed-effect codes,
     the weights, and the rows, which a same-sample refit keeps.
     """
