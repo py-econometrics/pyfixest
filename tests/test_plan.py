@@ -361,10 +361,10 @@ def test_multiple_estimation_keeps_equally_named_columns_of_other_values_apart(
 @pytest.mark.parametrize(
     "fml, n_demeaned_columns",
     [
-        pytest.param("Y ~ csw(X1, X2) | f1", [2, 1], id="regressor of two models"),
+        pytest.param("Y ~ csw(X1, X2) | f1", [3], id="regressor of two models"),
         pytest.param(
             "Y + Y2 ~ X2 | f1 | X1 ~ Z1",
-            [3, 1, 3, 1, 3],
+            [4, 1, 3, 3],
             id="regressor, endogenous variable and instrument",
         ),
     ],
@@ -375,9 +375,10 @@ def test_models_of_a_batch_demean_a_shared_column_once(
     """Demean a column once for all models and roles of a batch that hold it.
 
     `X1` is a regressor and the endogenous variable of both IV models, `X2`
-    a regressor and an instrument. The first model demeans `Y`, `X1` and
-    `X2`, then the instrument `Z1`; the second only `Y2`. The first stage of
-    each is a fit of its own and demeans its three columns again.
+    a regressor and an instrument. One call demeans the dependent variables
+    and regressors of both, `Y`, `Y2`, `X1` and `X2`; the first model then
+    demeans the instrument `Z1`. The first stage of each is a fit of its own
+    and demeans its three columns again.
     """
     demean = MapDemeaner.demean
     demeaned: list[int] = []
