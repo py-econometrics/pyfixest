@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any, get_args
 
 import numpy as np
 import pandas as pd
-from formulaic import Formula
 
 from pyfixest.errors import PyfixestDeprecationWarning
 from pyfixest.utils.dev_utils import _create_rng
@@ -299,8 +298,8 @@ def get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Feols"):
     X["f2"] = X["f2"].astype("category")
     X["f3"] = X["f3"].astype("category")
 
-    formula = Formula("~ X1 + X2 + f1 + f2 + f3")
-    mm = formula.get_model_matrix(data=X, output="pandas")
+    mm = pd.get_dummies(X, columns=["f1", "f2", "f3"], drop_first=True, dtype=float)
+    mm.insert(0, "Intercept", 1.0)
 
     k = mm.shape[1]
 
