@@ -1,4 +1,4 @@
-"""Compute a fitted model's variance-covariance matrix and its small-sample correction."""
+"""Compute a fit's variance-covariance matrix and derive its coefficient table and Wald tests."""
 
 from __future__ import annotations
 
@@ -37,7 +37,13 @@ from pyfixest.estimation.internals.vcov_ import (
     vcov_crv3_fast,
     vcov_iid_ols,
 )
-from pyfixest.estimation.post_estimation.wald import wald_test
+from pyfixest.estimation.internals.vcov_quantile_ import (
+    vcov_crv1_qreg,
+    vcov_hetero_qreg,
+    vcov_iid_qreg,
+    vcov_nid_qreg,
+)
+from pyfixest.estimation.internals.wald import wald_test
 from pyfixest.utils.dev_utils import _narwhals_to_pandas
 from pyfixest.utils.utils import Ssc
 
@@ -418,14 +424,6 @@ def quantile_term(
     *, inputs: QuantileVcovInputs, vcov_type: VcovFamilyOptions
 ) -> VcovTerm:
     "Compute the iid, heteroskedasticity-robust, or nid quantile term."
-    # imported here: the quantreg package imports the model classes, which
-    # import this module
-    from pyfixest.estimation.quantreg.vcov_ import (
-        vcov_hetero_qreg,
-        vcov_iid_qreg,
-        vcov_nid_qreg,
-    )
-
     if vcov_type == "iid":
         vcov = vcov_iid_qreg(
             X=inputs.design,
@@ -469,8 +467,6 @@ def cluster_term(
 ) -> VcovTerm:
     "Compute the CRV1 or CRV3 term of one cluster combination."
     if isinstance(inputs, QuantileVcovInputs):
-        from pyfixest.estimation.quantreg.vcov_ import vcov_crv1_qreg
-
         if vcov_type_detail != "CRV1":
             raise ValueError(
                 f"The variance estimator {vcov_type_detail!r} has no quantile "
@@ -880,9 +876,8 @@ class InferenceUpdate:
         The variance-covariance matrix the other components are derived from.
     coeftable : CoefficientTable
         Coefficient table at the significance level 0.05.
-    wald : WaldTest or None
-        Joint test that every coefficient is zero; ``None`` for estimators
-        that run no such test at fit time.
+    wald : WaldTest
+        Joint test that every coefficient is zero.
     first_stage : FirstStage or None
         An IV fit's first stage under the same variance estimator; ``None``
         for other fits, and during estimation, which fits the first stage
@@ -891,7 +886,7 @@ class InferenceUpdate:
 
     variance_covariance: VarianceCovariance
     coeftable: CoefficientTable
-    wald: WaldTest | None
+    wald: WaldTest
     first_stage: FirstStage | None = None
 
 
@@ -901,7 +896,6 @@ def derive_inference(
     variance_covariance: VarianceCovariance,
     counts: DegreesOfFreedomCounts,
     inference_dist: InferenceDist,
-    joint_wald: bool,
 ) -> InferenceUpdate:
     """Derive the components that depend on `variance_covariance`.
 
@@ -915,19 +909,15 @@ def derive_inference(
         The model's observation, coefficient, and fixed-effect counts.
     inference_dist : InferenceDist
         Reference distribution of the estimator's t statistics.
-    joint_wald : bool
-        Whether to run the joint Wald test that every coefficient is zero.
     """
-    wald = None
-    if joint_wald:
-        wald = wald_test_from_covariance(
-            coefficients=coefficients,
-            variance_covariance=variance_covariance,
-            counts=counts,
-            R=np.eye(coefficients.shape[0]),
-            q=None,
-            distribution="F",
-        )
+    wald = wald_test_from_covariance(
+        coefficients=coefficients,
+        variance_covariance=variance_covariance,
+        counts=counts,
+        R=np.eye(coefficients.shape[0]),
+        q=None,
+        distribution="F",
+    )
     return InferenceUpdate(
         variance_covariance=variance_covariance,
         coeftable=coefficient_table(

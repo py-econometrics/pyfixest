@@ -2,16 +2,15 @@ from __future__ import annotations
 
 import re
 import warnings
+from collections.abc import Sequence
 from dataclasses import replace
 from functools import partial
 from importlib import import_module
 from itertools import compress
 from typing import ClassVar, Literal, cast, overload
 
-import formulaic
 import numpy as np
 import pandas as pd
-from formulaic.errors import FactorEvaluationError
 from numpy.typing import NDArray
 from scipy.sparse import csc_matrix, diags
 from scipy.stats import t
@@ -24,15 +23,16 @@ from pyfixest.errors import (
     PyfixestDeprecationWarning,
     VcovTypeNotSupportedError,
 )
-from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
-from pyfixest.estimation.formula.formulaic_compat import (
-    formula_required_variables,
-    i_term_columns,
-    materialize_model_spec_with_unseen_mask,
-)
 from pyfixest.estimation.formula.model_matrix import (
     ModelMatrix,
-    _ModelMatrixKey,
+    create_design_with_fixed_effects_as_regressors,
+)
+from pyfixest.estimation.formula.model_spec import (
+    fixed_effect_encodings,
+    i_columns,
+    replay_design_matrix_with_unseen_levels,
+    replay_fixed_effect_codes,
+    replay_offset,
 )
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
@@ -52,6 +52,7 @@ from pyfixest.estimation.internals.inference import (
     RefitCRV3,
     ResidualVariance,
     SandwichVcovInputs,
+    VcovColumns,
     VcovInputs,
     compute_variance_covariance,
     derive_inference,
@@ -88,6 +89,7 @@ from pyfixest.estimation.internals.retention import (
     require_retained,
 )
 from pyfixest.estimation.internals.solvers import solve_lsqr
+from pyfixest.estimation.internals.wald import _normalize_q
 from pyfixest.estimation.models._deprecated_attributes import DeprecatedAttributes
 from pyfixest.estimation.models._result_accessor_mixin import ResultAccessorMixin
 from pyfixest.estimation.post_estimation.decomposition import (
@@ -102,7 +104,6 @@ from pyfixest.estimation.post_estimation.fixed_effects import (
     sum_fixed_effects,
 )
 from pyfixest.estimation.post_estimation.prediction import _compute_prediction_error
-from pyfixest.estimation.post_estimation.wald import _normalize_q
 from pyfixest.estimation.refit import refit
 from pyfixest.utils.dev_utils import (
     DataFrameType,
@@ -193,9 +194,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         on fixed-effects-only fits; removed by `lean=True`.
     wald : WaldTest
         Joint Wald test that every coefficient is zero, under the current
-        variance estimator. Non-IV OLS fits with coefficients run it during
-        estimation and `vcov()` recomputes it; other fits have no `wald`.
-        `wald_test()` returns its result without storing it.
+        variance estimator, as `wald_test()` returns it by default. Estimation
+        runs it and `vcov()` recomputes it. Absent on fits without
+        coefficients. `wald_test()` returns its result without storing it.
     fixef_estimates : FixedEffectEstimates
         Populated by `fixef()`: fixed-effect estimates and their per-row
         contribution `sumFE`.
@@ -247,10 +248,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     # The fit is a single least-squares solve, so the fast CRV3 jackknife and
     # the fast ritest algorithm apply. Subclasses with other fits override it.
     _closed_form_ols: bool = True
-
-    # Estimation runs the joint Wald test that every coefficient is zero, and
-    # `vcov()` recomputes it. Only OLS fits do.
-    _runs_joint_wald_test: bool = True
 
     # Features this model class supports; __init__ copies them to
     # `capabilities`. Each subclass declares its own value in full.
@@ -365,9 +362,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             self.model,
             depvar=model_matrix.dependent.columns[0],
             fixed_effects=_fixed_effect_names(model_matrix=model_matrix),
-            interacted_covariates=(
-                tuple(i_term_columns(model_matrix.model_spec[_ModelMatrixKey.main].rhs))
-            ),
+            interacted_covariates=i_columns(model_matrix.model_spec),
             model_spec=model_matrix.model_spec,
         )
         self._X_is_empty = independent.shape[1] == 0
@@ -612,8 +607,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """Update a fitted model's variance-covariance matrix and inference in place.
 
         Returns the same fitted model without refitting coefficients, updating
-        `variance_covariance`, `coeftable`, the joint Wald test `wald` of OLS
-        fits, and the `first_stage` of IV fits.
+        `variance_covariance`, `coeftable`, the joint Wald test `wald`, and
+        the `first_stage` of IV fits.
 
         Parameters
         ----------
@@ -642,11 +637,13 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Notes
         -----
-        All `vcov()` updates—including `"iid"` and `"hetero"`—require the
-        retained estimation sample (`store_data=True, lean=False`). Cluster and
-        time variables are read from that sample, so they need not appear in
-        the formula. When fitting with `store_data=False` or `lean=True`,
-        choose `vcov` at estimation time instead.
+        Variance estimators that read no column of the data (`"iid"`,
+        `"hetero"`, `"HC1"` to `"HC3"`, and `"nid"`) also work on fits made
+        with `store_data=False`. Clustered and HAC variance estimators read
+        their cluster and time variables from the retained estimation sample
+        (`store_data=True, lean=False`), so those variables need not appear in
+        the formula. Fits made with `lean=True` support no update; choose
+        `vcov` at estimation time instead.
 
         Returns
         -------
@@ -788,7 +785,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
     def _compute_inference(self, spec: VcovSpec) -> InferenceUpdate:
         """Compute every inference component for `spec` without changing the fit."""
-        require_retained(self, "vcov", "_data")
+        columns = VcovColumns()
+        if spec.vcov_type in ("CRV", "HAC"):
+            # Only clustered and HAC estimators read the estimation sample.
+            require_retained(self, "vcov", "_data")
+            columns = vcov_columns(spec=spec, data=self._data)
         counts = self._dof_counts()
         return derive_inference(
             coefficients=self._beta_hat,
@@ -796,20 +797,18 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 spec=spec,
                 inputs=self._vcov_inputs(),
                 counts=counts,
-                columns=vcov_columns(spec=spec, data=self._data),
+                columns=columns,
                 ssc_options=self.options.ssc,
             ),
             counts=counts,
             inference_dist=self.model.inference_dist,
-            joint_wald=self._runs_joint_wald_test,
         )
 
     def _publish_inference(self, update: InferenceUpdate) -> None:
         """Replace the fit's inference components with `update`."""
         self.variance_covariance = update.variance_covariance
         self.coeftable = update.coeftable
-        if update.wald is not None:
-            self.wald = update.wald
+        self.wald = update.wald
 
     def _dof_counts(self) -> DegreesOfFreedomCounts:
         """Bundle the model counts that enter get_ssc().
@@ -827,6 +826,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
     def _vcov_inputs(self) -> VcovInputs:
         "Pass the fit's stored values to the variance estimators."
+        require_retained(
+            self, "vcov", "within_data", "_u_hat", "sandwich", "observation_weights"
+        )
         return self._sandwich_inputs(
             design=self.within_data.design,
             iid=ResidualVariance(residuals=self._u_hat),
@@ -958,7 +960,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         the model's current variance-covariance matrix.
 
         The result is returned and not stored. `fit.wald` holds the joint test
-        that OLS fits run during estimation and `fit.vcov()` recomputes.
+        that estimation runs and `fit.vcov()` recomputes.
         """
         _validate_literal_argument(
             distribution, WaldDistributionOptions, name="distribution"
@@ -1436,16 +1438,16 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     @overload
     def _model_matrix_one_hot(
         self, output: Literal["numpy"] = ...
-    ) -> tuple[np.ndarray, np.ndarray, list[str]]: ...
+    ) -> tuple[np.ndarray, np.ndarray, Sequence[str]]: ...
 
     @overload
     def _model_matrix_one_hot(
         self, output: Literal["sparse"]
-    ) -> tuple[np.ndarray, csc_matrix, list[str]]: ...
+    ) -> tuple[np.ndarray, csc_matrix, Sequence[str]]: ...
 
     def _model_matrix_one_hot(
         self, output: Literal["numpy", "sparse"] = "numpy"
-    ) -> tuple[np.ndarray, np.ndarray | csc_matrix, list[str]]:
+    ) -> tuple[np.ndarray, np.ndarray | csc_matrix, Sequence[str]]:
         """
         Transform a model matrix with fixed effects into a one-hot encoded matrix.
 
@@ -1458,24 +1460,16 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Returns
         -------
-        Tuple[np.ndarray, np.ndarray, list[str]]
+        Tuple[np.ndarray, np.ndarray, Sequence[str]]
             A tuple with the dependent variable, the model matrix, and the column names.
         """
         if self.model.has_fixef:
-            fml_linear, fixef = self.model.formula.split("|")
-            fixef_vars = fixef.split("+")
-            fixef_vars_C = [f"C({x})" for x in fixef_vars]
-            fixef_fml = "+".join(fixef_vars_C)
-            fml_dummies = f"{fml_linear} + {fixef_fml}"
-
-            Y, X = formulaic.Formula(fml_dummies).get_model_matrix(
+            Y, X, xnames = create_design_with_fixed_effects_as_regressors(
+                self.model.formula,
                 self._data,
+                context=self.options.context,
                 output=output,
-                context=FORMULAIC_TRANSFORMS | {**self.options.context},
             )
-            xnames = X.model_spec.column_names
-            Y = Y.toarray().flatten() if output == "sparse" else Y.flatten()
-            X = csc_matrix(X) if output == "sparse" else X
 
             collinear = set(self.collinearity.dropped_coef_names)
             if collinear:
@@ -1927,7 +1921,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         require_retained(self, "fixef", "model_matrix")
 
-        fe_spec = self.model_matrix.model_spec[_ModelMatrixKey.fixed_effects]
+        encodings = fixed_effect_encodings(self.model_matrix.model_spec)
 
         # flatten() copies: the weighting below scales uhat in place and must
         # not touch the fitted values the GLM hook may return.
@@ -1942,7 +1936,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         # has_fixef guarantees that the retained matrix contains FE codes.
         fixed_effect_codes = cast(pd.DataFrame, self.model_matrix.fixed_effects)
         dummies = build_fixed_effect_dummies(
-            codes=fixed_effect_codes, formulaic_columns=fe_spec.column_names
+            codes=fixed_effect_codes, formulaic_columns=list(encodings)
         )
         D = dummies.matrix
         D_w = D
@@ -1960,7 +1954,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             fixed_effects=build_fixed_effects(
                 alpha=alpha,
                 dummies=dummies,
-                transform_state=fe_spec.transform_state,
+                encodings=encodings,
             ),
             alpha=alpha,
             sumFE=D.dot(alpha),
@@ -2086,17 +2080,19 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 drop=True
             )
             n_observations = newdata.shape[0]
-            context = FORMULAIC_TRANSFORMS | {**self.options.context}
-            # Use na_action="drop" on each sub-spec separately because dependent variable
-            # may not be available in newdata, then intersect indices so a NaN in *any* variable
-            # (covariate or FE) marks the whole row as NaN in the output.
+            # Snapshot the context once so a custom regressor transform cannot
+            # rebind names used later by the fixed effects or offset.
+            context = dict(self.options.context)
+            # Each role is replayed on its own because the dependent variable
+            # may not be available in newdata; the row indices are then
+            # intersected so a NaN in *any* variable (covariate or FE) marks
+            # the whole row as NaN in the output.
             model_spec = self.model.model_spec
             assert model_spec is not None, (
                 "predict() runs after the model matrix is built"
             )
-            rhs_spec = model_spec[_ModelMatrixKey.main].rhs
-            X_mm, unseen = materialize_model_spec_with_unseen_mask(
-                rhs_spec, newdata, context
+            X_mm, unseen = replay_design_matrix_with_unseen_levels(
+                model_spec, newdata, context=context
             )
             valid_idx = X_mm.index.to_numpy()
             # rows with a categorical level unseen during fitting (in C()/i()) would
@@ -2104,19 +2100,16 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             # matching how unseen fixed-effect levels are handled below.
             valid_idx = valid_idx[~unseen[valid_idx]]
             if self.model.has_fixef:
-                fe_spec = model_spec[_ModelMatrixKey.fixed_effects]
-                # na_action="ignore" keeps unseen-level rows as NaN codes
-                try:
-                    fe_mm = fe_spec.get_model_matrix(
-                        newdata,
-                        context=context,
-                        na_action="ignore",
-                    )
-                except FactorEvaluationError as exc:
-                    raise exc.__class__(
-                        f"{exc} While predicting from {self.model.model_name!r}, "
+                # unseen-level rows are kept, as NaN codes
+                fe_mm = replay_fixed_effect_codes(
+                    model_spec,
+                    newdata,
+                    context=context,
+                    hint=(
+                        f"While predicting from {self.model.model_name!r}, "
                         "include the fixed-effect columns used during fitting in newdata."
-                    ) from (exc.__cause__ or exc)
+                    ),
+                )
                 valid_fixed_effects = fe_mm.notna().all(axis="columns").to_numpy()
                 valid_idx = valid_idx[valid_fixed_effects[valid_idx]]
                 if not hasattr(self, "fixef_estimates"):
@@ -2136,18 +2129,15 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             X = np.full((n_observations, X_coef.shape[1]), np.nan)
             X[valid_idx] = X_coef
             if self.options.offset is not None:
-                try:
-                    offset_mm = model_spec[_ModelMatrixKey.offset].get_model_matrix(
-                        newdata,
-                        context=context,
-                        na_action="drop",
-                        output="pandas",
-                    )
-                except FactorEvaluationError as exc:
-                    raise exc.__class__(
-                        f"{exc} predict() could not evaluate offset={self.options.offset!r}. "
+                offset_mm = replay_offset(
+                    model_spec,
+                    newdata,
+                    context=context,
+                    hint=(
+                        f"predict() could not evaluate offset={self.options.offset!r}. "
                         "Include the columns needed to calculate this offset in newdata."
-                    ) from (exc.__cause__ or exc)
+                    ),
+                )
                 if not offset_mm.index.equals(newdata.index):
                     raise ValueError(
                         f"Offset expression '{self.options.offset}' evaluates to missing "
@@ -2371,15 +2361,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         # The fast solver replaces only the bare treatment column. Formula
         # refits must rebuild interactions, transforms, and a response that
         # depends on the assignment.
-        parsed_formula = self.model.parsed_formula
-        other_terms = formulaic.formula.SimpleFormula(
-            [term for term in parsed_formula.exogenous if term != resampvar_]
-        )
-        requires_refit = resampvar_ in formula_required_variables(other_terms)
-        requires_refit |= resampvar_ in formula_required_variables(
-            parsed_formula.dependent
-        )
-        if requires_refit:
+        if self.model.parsed_formula.needs_variable_beyond_its_own_term(resampvar_):
             choose_algorithm = "slow"
 
         if choose_algorithm == "slow" or not self._closed_form_ols:

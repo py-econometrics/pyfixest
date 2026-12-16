@@ -77,6 +77,10 @@ independent improvements discovered in review, and flag a commit that both
 relocates and edits code under
 [stacks and commits](../../../docs/developer/git-and-pr-style.md#stacks-and-commits).
 
+Check every name the diff introduces, local variables included, where it is
+used rather than where it is defined. In a self-review, rename those that
+break a rule under [names](../../../CODING_STANDARDS.md#names).
+
 Use [existing verification evidence](../../../docs/developer/testing.md#runtime-tiers)
 before rerunning checks. A green suite does not rebut a demonstrated defect.
 For a cumulative stack review, a later layer's fix resolves the final-stack
@@ -85,5 +89,7 @@ finding; it does not make the earlier layer independently acceptable.
 Report actionable findings first, with file/line references and a concrete
 failure mode. Separate introduced defects, pre-existing issues, compatibility
 decisions, questions, and optional cleanup. Say when no findings remain; do
-not manufacture blockers from naming preferences or unfamiliar syntax.
+not manufacture blockers from unfamiliar syntax. A name that breaks a naming
+rule is a finding; a preference between two names that both follow the rules
+is not.
 Summarize verification and remaining uncertainty without a second checklist.

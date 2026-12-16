@@ -12,6 +12,7 @@ from pyfixest.estimation.api.utils import (
     estimation_config,
 )
 from pyfixest.estimation.config import QuantileProcess
+from pyfixest.estimation.formula.utils import capture_context
 from pyfixest.estimation.internals.literals import (
     QuantregMethodOptions,
     QuantregMultiOptions,
@@ -22,7 +23,7 @@ from pyfixest.estimation.internals.literals import (
 from pyfixest.estimation.internals.model_state import QuantregEstimationOptions
 from pyfixest.estimation.runner import run_estimation
 from pyfixest.utils.dev_utils import DataFrameType
-from pyfixest.utils.utils import Ssc, capture_context
+from pyfixest.utils.utils import Ssc
 
 
 def _quantreg_input_checks(
@@ -102,6 +103,8 @@ def quantreg(
         Silva 2016), while `"nid"` uses the robust sandwich estimator of
         Hendricks and Koenker (1992). `"CRV3"`, multiway clustering, and HAC
         (`"NW"`, `"DK"`) are unsupported. Passing `None` uses `"iid"`.
+        Every estimator needs the quantile plus or minus its Hall-Sheather
+        bandwidth inside [0, 1]; extreme quantiles need more observations.
 
     quantile : float | list[float], optional
         Quantile in `(0, 1)` to estimate, or a list of quantiles fitted jointly

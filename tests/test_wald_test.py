@@ -322,11 +322,47 @@ def test_wald_test_with_restrictions_leaves_fit_wald_unchanged():
 
 def test_wald_test_on_an_iv_fit_stores_nothing():
     fit = pf.feols("Y ~ X1 + [X2 ~ Z1]", pf.get_data())
+    joint = fit.wald
     first_stage = fit.first_stage.model
 
-    fit.wald_test()
+    fit.wald_test(R=np.array([[0.0, 1.0, -1.0]]), distribution="chi2")
 
-    assert not hasattr(fit, "wald")
+    assert fit.wald is joint
     # The first-stage F test of the instruments is not stored either: the
     # first-stage model keeps its own joint test.
     assert first_stage.wald.df1 == len(first_stage.coef())
+
+
+@pytest.mark.against_r_core
+@pytest.mark.parametrize(
+    "vcov, vcov_r", [("hetero", "hetero"), ({"CRV1": "f1"}, ro.Formula("~f1"))]
+)
+@pytest.mark.parametrize("estimator", ["IV", "Poisson", "logit"])
+def test_stored_joint_wald_test_matches_fixest(estimator, vcov, vcov_r):
+    # With fixed effects and no intercept, fixest's wald() tests every
+    # coefficient, as the stored joint test does.
+    data = pf.get_data(model="Fepois" if estimator == "Poisson" else "Feols")
+    data = data.dropna().assign(Yb=lambda d: (d["Y2"] > 0).astype(float))
+    r_kwargs = {
+        "data": data,
+        "vcov": vcov_r,
+        "ssc": fixest.ssc(True, "nonnested", False, True, "min", "min"),
+    }
+    if estimator == "IV":
+        fml = "Y2 ~ X2 | f2 | X1 ~ Z1"
+        fit = pf.feols(fml, data, vcov=vcov)
+        fit_r = fixest.feols(ro.Formula(fml), **r_kwargs)
+    else:
+        fml, family = {
+            "Poisson": ("Y ~ X1 + X2 | f2", "poisson"),
+            "logit": ("Yb ~ X1 + X2 | f2", "logit"),
+        }[estimator]
+        fit = pf.feglm(fml, data, family=family, vcov=vcov, iwls_tol=1e-12)
+        fit_r = fixest.feglm(ro.Formula(fml), family=family, glm_tol=1e-12, **r_kwargs)
+
+    wald_r = fixest.wald(fit_r, print=False)
+
+    assert fit.wald.df1 == wald_r.rx2("df1")[0]
+    assert fit.wald.df2 == wald_r.rx2("df2")[0]
+    np.testing.assert_allclose(fit.wald.stat, wald_r.rx2("stat")[0], rtol=1e-6)
+    np.testing.assert_allclose(fit.wald.pvalue, wald_r.rx2("p")[0], rtol=1e-6)

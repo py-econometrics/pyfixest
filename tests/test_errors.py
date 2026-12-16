@@ -14,6 +14,7 @@ from formulaic.errors import FactorEvaluationError
 import pyfixest as pf
 from pyfixest.errors import (
     EmptyEstimationSampleError,
+    FeatureDeprecationError,
     FixedEffectEvaluationError,
     FormulaSyntaxError,
     IVIdentificationError,
@@ -212,7 +213,7 @@ def test_missing_unrelated_to_retention_remains_attribute_error():
     fit = feols("Y ~ X1", data=get_data())
     del fit._data
     with pytest.raises(AttributeError, match="_data"):
-        fit.vcov("iid")
+        fit.vcov({"CRV1": "f1"})
 
 
 def test_vcov_rejects_data():
@@ -1376,13 +1377,19 @@ def setup_feiv_instance():
     return pf.feols("Y ~ 1 | X1 ~ Z1", data=data)
 
 
-def test_IV_Diag_unsupported_statistics():
-    feiv_instance = setup_feiv_instance()
+@pytest.mark.parametrize(
+    ("method", "kwargs"),
+    [
+        ("IV_Diag", {}),
+        ("IV_Diag", {"statistics": ["effective_f"]}),
+        ("IV_weakness_test", {"iv_diag_statistics": ["f_stat"]}),
+    ],
+)
+def test_removed_iv_diagnostic_methods_name_the_replacement(method, kwargs):
+    fit = setup_feiv_instance()
 
-    unsupported_statistics = ["unsupported_stat"]
-
-    with pytest.raises(ValueError):
-        feiv_instance.IV_Diag(statistics=unsupported_statistics)
+    with pytest.raises(FeatureDeprecationError, match=r"first_stage\.diagnostics"):
+        getattr(fit, method)(**kwargs)
 
 
 @pytest.mark.parametrize(
@@ -2510,10 +2517,36 @@ def test_invalid_solver_reports_available_choices():
         pf.feols("Y ~ X1", data=pf.get_data(N=20), solver="missing")
 
 
-def test_quantreg_nid_reports_bandwidth_outside_unit_interval():
+@pytest.mark.parametrize("vcov", ["HC2", "HC3"])
+@pytest.mark.parametrize("estimate", [feols, fepois])
+def test_leverage_one_is_rejected(estimate, vcov):
+    data = pd.DataFrame(
+        {"y": [1, 2, 4, 3, 5, 2, 6, 4], "x": [1, 3, 2, 5, 4, 7, 6, 8]}
+    ).assign(single=lambda d: (d.index == 2) * 1, fw=3)
+
+    with pytest.raises(ValueError, match=r"leverage one.*position\(s\) 2 "):
+        estimate("y ~ x + single", data=data, vcov=vcov)
+
+    # as a frequency weight of three, the row stands for three observations,
+    # each with leverage one third
+    estimate(
+        "y ~ x + single", data=data, vcov=vcov, weights="fw", weights_type="fweights"
+    )
+
+
+@pytest.mark.parametrize("vcov", ["nid", "iid", "hetero", {"CRV1": "f1"}])
+def test_quantreg_reports_bandwidth_outside_unit_interval(vcov):
     data = pf.get_data(N=30).dropna()
-    with pytest.raises(ValueError, match=r"vcov='nid'.*Hall-Sheather bandwidth"):
-        pf.quantreg("Y ~ X1", data=data, quantile=0.99)
+    with pytest.raises(ValueError, match=r"Hall-Sheather bandwidth inside"):
+        pf.quantreg("Y ~ X1", data=data, quantile=0.99, vcov=vcov)
+
+
+@pytest.mark.parametrize("vcov", ["iid", "hetero", {"CRV1": "g"}])
+def test_quantreg_reports_residuals_without_spread(vcov):
+    data = pd.DataFrame({"y": 0.1, "x": np.arange(40.0), "g": np.arange(40) % 4})
+
+    with pytest.raises(ValueError, match=r"residuals near the fitted quantile"):
+        pf.quantreg("y ~ x", data=data, vcov=vcov)
 
 
 def test_quantreg_nid_reports_singular_covariance():

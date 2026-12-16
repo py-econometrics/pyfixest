@@ -407,6 +407,10 @@ def multiple_estimation_cases(
         "weights, csw regressors": lambda: pf.feols(
             "y ~ csw(x1, x2) | group", data, weights="w"
         ),
+        # the second model adds a float, an integer and a float column
+        "sw regressors of mixed dtypes": lambda: pf.feols(
+            "y ~ sw(x1, x2 + assigned + z) | group", data
+        ),
         "poisson, csw regressors": lambda: pf.fepois(
             "count ~ csw(x1, x2_missing) | group", data
         ),
