@@ -67,7 +67,7 @@ class ModelMatrixBatch:
 
     @property
     def model_positions(self) -> tuple[int, ...]:
-        """The positions at which `ModelMatrixBatcher` received the batch's models."""
+        """The positions of the batch's models, see `create_model_matrix_batches`."""
         return tuple(self._matrix_parts_by_model)
 
     def _add(self, model: int, model_matrix: ModelMatrix) -> None:
@@ -111,7 +111,7 @@ class ModelMatrixBatch:
             tuple(data.columns),
         )
 
-    def _model_matrix(self, model: int) -> ModelMatrix:
+    def model_matrix(self, model_position: int) -> ModelMatrix:
         """Hand out the model matrix of one model of the batch.
 
         Each call returns a model matrix with arrays of its own, so that no
@@ -120,7 +120,7 @@ class ModelMatrixBatch:
         frame, the first model that takes all of it gets that frame, so a
         single fit makes no copy.
         """
-        metadata, positions, names = self._matrix_parts_by_model[model]
+        metadata, positions, names = self._matrix_parts_by_model[model_position]
         position_by_name = dict(zip(names, positions, strict=True))
         if self._first_model_arrays_available and positions == tuple(
             self.columns.columns
@@ -135,77 +135,6 @@ class ModelMatrixBatch:
             _relabeled(columns, names).copy(),
             position_in_batch_by_column=position_by_name,
         )
-
-
-class ModelMatrixBatcher:
-    """Build the model matrices of one multiple estimation and group them into batches.
-
-    Add the formula of every model that is fitted on `data`. Each model matrix
-    is built on its own; models whose model matrices drop the same rows and
-    whose formulas have the same fixed effects form one batch. All models
-    share the weights, so the models of a batch do too.
-
-    Parameters
-    ----------
-    data : pd.DataFrame
-        The rows the models are fitted on, after sample splitting. It is not
-        modified.
-    weights, offset, drop_singletons, drop_intercept, context
-        Passed to `create_model_matrix` for every model.
-    """
-
-    def __init__(
-        self,
-        data: pd.DataFrame,
-        *,
-        weights: str | None = None,
-        offset: str | None = None,
-        drop_singletons: bool = False,
-        drop_intercept: bool = False,
-        context: int | Mapping[str, Any] = 0,
-    ) -> None:
-        self._data = data
-        self._weights = weights
-        self._offset = offset
-        self._drop_singletons = drop_singletons
-        self._drop_intercept = drop_intercept
-        self._context = context
-        self._batches: dict[tuple[str | None, frozenset[int]], ModelMatrixBatch] = {}
-        self._batch_by_model_position: dict[int, ModelMatrixBatch] = {}
-
-    def add(self, formula: Formula) -> int:
-        """Build the model matrix of one model and store it in its batch.
-
-        Returns the model's position, which its batch lists in `model_positions`
-        and `model_matrix()` takes.
-        """
-        model_matrix = create_model_matrix(
-            formula=formula,
-            data=self._data,
-            weights=self._weights,
-            offset=self._offset,
-            drop_singletons=self._drop_singletons,
-            drop_intercept=self._drop_intercept,
-            context=self._context,
-        )
-        dropped_row_index = model_matrix.dropped_row_index
-        key = (formula.fixed_effects_key, dropped_row_index)
-        if key not in self._batches:
-            self._batches[key] = ModelMatrixBatch(dropped_row_index)
-        model_position = len(self._batch_by_model_position)
-        self._batches[key]._add(model_position, model_matrix)
-        self._batch_by_model_position[model_position] = self._batches[key]
-        return model_position
-
-    def model_matrix(self, model_position: int) -> ModelMatrix:
-        """Hand out the model matrix of one model, with arrays of its own."""
-        batch = self._batch_by_model_position[model_position]
-        return batch._model_matrix(model_position)
-
-    @property
-    def batches(self) -> tuple[ModelMatrixBatch, ...]:
-        """The batches, in the order in which their first models were added."""
-        return tuple(self._batches.values())
 
 
 def create_model_matrix_batches(
