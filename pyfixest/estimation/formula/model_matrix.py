@@ -15,6 +15,7 @@ from formulaic.model_matrix import ModelMatrices
 from formulaic.parser import DefaultFormulaParser
 from formulaic.parser.types import Factor, Term
 from numpy.typing import NDArray
+from scipy.sparse import csc_matrix
 from within import Effect
 
 from pyfixest.core.detect_singletons import detect_singletons
@@ -23,16 +24,16 @@ from pyfixest.estimation.formula import FORMULAIC_FEATURE_FLAG, FORMULAIC_TRANSF
 from pyfixest.estimation.formula.formulaic_compat import (
     flatten_model_matrix,
     get_fixed_effect_encoding,
+    unwrap_model_matrix,
 )
 from pyfixest.estimation.formula.parse import (
     FixedEffectSpecification,
     Formula,
     render_term,
 )
-from pyfixest.estimation.formula.utils import _get_weights
+from pyfixest.estimation.formula.utils import _get_weights, capture_context
 from pyfixest.estimation.internals.literals import DropStageOptions
 from pyfixest.estimation.internals.model_state import DroppedRowCounts
-from pyfixest.utils.utils import capture_context
 
 _ModelSpecMapping: TypeAlias = Mapping[str, formulaic.ModelSpec]
 _ModelMatrixRole: TypeAlias = Literal[
@@ -793,6 +794,42 @@ def create_model_matrix(
         drop_intercept=drop_intercept,
         fixed_effect_specifications=formula.fixed_effect_specifications,
     )
+
+
+def create_design_with_fixed_effects_as_regressors(
+    formula: str,
+    data: pd.DataFrame,
+    *,
+    context: Mapping[str, Any],
+    output: Literal["numpy", "sparse"],
+) -> tuple[np.ndarray, np.ndarray | csc_matrix, tuple[str, ...]]:
+    """Build a design matrix with the fixed effects of `formula` as `C()` terms.
+
+    Parameters
+    ----------
+    formula : str
+        A formula with fixed effects, as in `"Y ~ X1 | f1 + f2"`.
+    data : pd.DataFrame
+        The estimation sample.
+    context : Mapping[str, Any]
+        The context the fit stores.
+    output : {"numpy", "sparse"}
+        Whether the design matrix is a NumPy array or a sparse matrix.
+
+    Returns
+    -------
+    tuple[np.ndarray, np.ndarray | csc_matrix, tuple[str, ...]]
+        The dependent variable, the design matrix and its column names.
+    """
+    regressors, fixed_effects = formula.split("|")
+    categorical = "+".join(f"C({term})" for term in fixed_effects.split("+"))
+    dependent, design_matrix = formulaic.Formula(
+        f"{regressors} + {categorical}"
+    ).get_model_matrix(data, output=output, context=FORMULAIC_TRANSFORMS | {**context})
+    column_names = design_matrix.model_spec.column_names
+    if output == "sparse":
+        return dependent.toarray().flatten(), csc_matrix(design_matrix), column_names
+    return dependent.flatten(), unwrap_model_matrix(design_matrix), column_names
 
 
 def _dropped_rows(kept: pd.Index, n_observations: int) -> frozenset[int]:

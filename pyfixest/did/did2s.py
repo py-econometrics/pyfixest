@@ -10,7 +10,10 @@ from scipy.sparse.linalg import spsolve
 from pyfixest.did.did import DID
 from pyfixest.errors import NanInClusterVarError
 from pyfixest.estimation import feols
-from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
+from pyfixest.estimation.formula.model_spec import (
+    replay_design_matrix,
+    replay_fixed_effect_codes,
+)
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.inference import derive_inference
 from pyfixest.estimation.internals.model_state import VarianceCovariance, VcovSpec
@@ -196,7 +199,7 @@ def _did2s_estimate(
         ("first_stage", first_formulas),
         ("second_stage", second_formulas),
     ):
-        if len(formulas) != 1 or len(formulas[0].dependent) != 1:
+        if len(formulas) != 1 or formulas[0].n_dependent_terms != 1:
             raise ValueError(
                 f"{name} must specify a single model. Pass one formula without "
                 "stepwise operators."
@@ -222,7 +225,7 @@ def _did2s_estimate(
             "Second stage formula must not contain fixed effects. Put fixed effects "
             "in first_stage and use second_stage for the treatment terms."
         )
-    if not any(term == "1" for term in second_formulas[0].exogenous):
+    if not second_formulas[0].has_intercept:
         raise ValueError(
             "The second stage formula must not remove the intercept with '0' or '-1'. "
             "The intercept is dropped automatically after categorical encoding."
@@ -305,7 +308,6 @@ def _did2s_estimate(
             ),
             counts=fit2._dof_counts(),
             inference_dist=fit2.model.inference_dist,
-            joint_wald=True,
         )
     )
     return fit2
@@ -364,14 +366,12 @@ def _did2s_vcov(
     # be evaluated as Python (in particular, `a^b` is not a bitwise XOR).
     model_spec = first_stage.model.model_spec
     assert model_spec is not None
-    context = FORMULAIC_TRANSFORMS | dict(first_stage.options.context)
-    fe_codes = model_spec["fe"].get_model_matrix(
-        data, context=context, na_action="ignore"
-    )
+    context = first_stage.options.context
+    fe_codes = replay_fixed_effect_codes(model_spec, data, context=context)
     dummies = build_fixed_effect_dummies(
-        codes=fe_codes, formulaic_columns=fe_codes.columns
+        codes=fe_codes, formulaic_columns=fe_codes.columns.tolist()
     )
-    covariates = model_spec["second_stage"].rhs.get_model_matrix(data, context=context)[
+    covariates = replay_design_matrix(model_spec, data, context=context)[
         first_stage._coefnames
     ]
     X1 = (

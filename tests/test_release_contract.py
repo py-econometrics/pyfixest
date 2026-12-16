@@ -582,7 +582,7 @@ def _separated(data):
 
 
 def _with_iv_diag(fit):
-    fit.IV_Diag()
+    fit.eff_F()
     return fit
 
 

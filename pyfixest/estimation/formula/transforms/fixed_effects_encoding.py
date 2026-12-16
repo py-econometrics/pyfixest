@@ -12,7 +12,8 @@ import pandas as pd
 from formulaic.parser.types import Factor, Term
 from formulaic.utils.stateful_transforms import stateful_transform
 
-from pyfixest.errors import FixedEffectEvaluationError, FormulaSyntaxError
+from pyfixest.errors import FormulaSyntaxError
+from pyfixest.estimation.formula.errors import FixedEffectEvaluationError
 from pyfixest.utils.dev_utils import _find_stack_level
 
 FIXED_EFFECT_ENCODING_STATE_KEY: Final[str] = "__fixed_effect_encoding__"

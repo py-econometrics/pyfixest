@@ -114,8 +114,10 @@ multi.vcov({"CRV1": "group_id"})  # every model at once
 
 - `fit.vcov()` mutates `fit`; `coef()`, `se()`, `tidy()`, `summary()` and
   `etable()` then show the new inference.
-- It needs the stored data: fits made with `lean=True` or `store_data=False`
-  raise `MissingModelDataError`. Choose `vcov=` when fitting instead.
+- Fits made with `lean=True` raise `MissingModelDataError`; so do clustered
+  and HAC updates after `store_data=False`, which drops the cluster and time
+  variables. `"iid"`, `"hetero"`, `"HC1"`–`"HC3"` and `"nid"` work after
+  `store_data=False`. Otherwise choose `vcov=` when fitting.
 - `fit.vcov(..., data=df)` raises `ValueError`; there is no `data` argument.
 - There is no `summary(vcov=...)`; call `fit.vcov(...).summary()`.
 

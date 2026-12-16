@@ -12,6 +12,7 @@ from pyfixest.estimation.api.utils import (
     estimation_config,
 )
 from pyfixest.estimation.FixestMulti_ import FixestMulti
+from pyfixest.estimation.formula.utils import capture_context
 from pyfixest.estimation.internals.demeaner_options import (
     _resolve_demeaner,
     _warn_if_experimental_torch_demeaner,
@@ -30,7 +31,7 @@ from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
 from pyfixest.estimation.runner import run_estimation
 from pyfixest.utils.dev_utils import DataFrameType, _find_stack_level
-from pyfixest.utils.utils import Ssc, capture_context
+from pyfixest.utils.utils import Ssc
 
 _GLM_METHODS: dict[FamilyOptions, EstimationMethod] = {
     "poisson": "fepois",

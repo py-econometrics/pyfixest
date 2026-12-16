@@ -15,8 +15,8 @@ from pyfixest.estimation.internals.model_state import (
     SampleSplit,
     VcovSpec,
 )
+from pyfixest.estimation.internals.vcov_quantile_ import get_hall_sheather_bandwidth
 from pyfixest.estimation.quantreg.quantreg_ import Quantreg
-from pyfixest.estimation.quantreg.utils import get_hall_sheather_bandwidth
 
 
 class QuantregMulti:
@@ -164,17 +164,6 @@ class QuantregMulti:
         self.all_quantregs = dict(
             sorted(self.all_quantregs.items(), key=lambda item: item[0])
         )
-        return self.all_quantregs
-
-    def vcov(
-        self,
-        vcov: str | dict[str, str],
-        vcov_kwargs: dict[str, str | int] | None = None,
-    ) -> dict[float, Quantreg]:
-        "Compute variance-covariance matrices for all models in the quantile regression process."
-        for quantreg in self.all_quantregs.values():
-            quantreg.vcov(vcov=vcov, vcov_kwargs=vcov_kwargs)
-
         return self.all_quantregs
 
     def _publish_fit_statistics(self) -> None:
