@@ -10,6 +10,7 @@ from pyfixest.estimation.api.utils import (
     estimation_config,
 )
 from pyfixest.estimation.FixestMulti_ import FixestMulti
+from pyfixest.estimation.formula.utils import capture_context
 from pyfixest.estimation.internals.demeaner_options import (
     _resolve_demeaner,
     _warn_if_experimental_torch_demeaner,
@@ -24,7 +25,7 @@ from pyfixest.estimation.internals.model_state import EstimationOptions
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.runner import run_estimation
 from pyfixest.utils.dev_utils import DataFrameType
-from pyfixest.utils.utils import Ssc, capture_context
+from pyfixest.utils.utils import Ssc
 
 
 def feols(
@@ -77,11 +78,11 @@ def feols(
         `"DK"` (Driscoll-Kraay HAC), or a dict for cluster-robust inference,
         e.g. `{"CRV1": "f1"}` or `{"CRV3": "f1"}`. For multiway clustering,
         join cluster variables with `+`, e.g. `{"CRV1": "f1 + f2"}`.
-        `"HC2"` and `"HC3"` require no fixed effects and no instruments;
-        `"CRV3"` is unavailable for IV fits and varying slopes; `"NW"` and
-        `"DK"` reject `weights_type="fweights"` and require `vcov_kwargs`
-        (`"time_id"`, plus `"panel_id"` for panel HAC). `"nid"` is supported
-        only by `quantreg()`.
+        `"HC2"` and `"HC3"` require no fixed effects, no instruments, and no
+        observation with leverage one; `"CRV3"` is unavailable for IV fits and
+        varying slopes; `"NW"` and `"DK"` reject `weights_type="fweights"` and
+        require `vcov_kwargs` (`"time_id"`, plus `"panel_id"` for panel HAC).
+        `"nid"` is supported only by `quantreg()`.
 
     vcov_kwargs : dict[str, str | int] | None, optional
         Additional keyword arguments for HAC variance estimators (`"NW"` and
