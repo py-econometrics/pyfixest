@@ -12,6 +12,7 @@ from pyfixest.estimation.api.utils import (
     estimation_config,
 )
 from pyfixest.estimation.config import QuantileProcess
+from pyfixest.estimation.formula.utils import capture_context
 from pyfixest.estimation.internals.literals import (
     QuantregMethodOptions,
     QuantregMultiOptions,
@@ -22,7 +23,7 @@ from pyfixest.estimation.internals.literals import (
 from pyfixest.estimation.internals.model_state import QuantregEstimationOptions
 from pyfixest.estimation.runner import run_estimation
 from pyfixest.utils.dev_utils import DataFrameType
-from pyfixest.utils.utils import Ssc, capture_context
+from pyfixest.utils.utils import Ssc
 
 
 def _quantreg_input_checks(
