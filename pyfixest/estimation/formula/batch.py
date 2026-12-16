@@ -220,4 +220,6 @@ def _batches_by_dropped_rows(
                     dropped_row_index
                 )
             batch_by_dropped_rows[dropped_row_index]._add(model_position, model_matrix)
+        # The batch has stored it; free it before the next one is built.
+        del model_matrix
     return batch_by_dropped_rows.values()
