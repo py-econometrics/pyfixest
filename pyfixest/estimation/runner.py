@@ -198,16 +198,22 @@ def _expand_specs(
 
 
 @contextmanager
-def _naming_model(spec: ModelSpec) -> Iterator[None]:
+def _naming_model(
+    formula: Formula, *, sample_split: SampleSplit | None
+) -> Iterator[None]:
     """Add the model and its sample split to an error raised for one split model."""
     try:
         yield
     except Exception as exc:
-        split = spec.sample_split
-        if split is not None:
-            sample = "all nonmissing rows" if split.value is None else repr(split.value)
+        if sample_split is not None:
+            sample = (
+                "all nonmissing rows"
+                if sample_split.value is None
+                else repr(sample_split.value)
+            )
             exc.add_note(
-                f"While fitting {spec.formula.render()!r} for {split.var!r} = {sample}."
+                f"While fitting {formula.render()!r} for "
+                f"{sample_split.var!r} = {sample}."
             )
         raise
 
@@ -230,7 +236,7 @@ def _fit_by_batch(
     first = specs[0]
     options = first.options
     if len(first.data) == 0:
-        with _naming_model(first):
+        with _naming_model(first.formula, sample_split=first.sample_split):
             raise_empty_input(first)
 
     batcher = ModelMatrixBatcher(
@@ -243,7 +249,7 @@ def _fit_by_batch(
     )
     model_positions_by_spec: list[list[int]] = []
     for spec in specs:
-        with _naming_model(spec):
+        with _naming_model(spec.formula, sample_split=spec.sample_split):
             model_positions_by_spec.append(
                 [batcher.add(spec.formula) for _ in range(spec.n_models)]
             )
@@ -264,7 +270,7 @@ def _fit_by_batch(
                 continue
             spec_index = spec_index_by_first_model_position[model_position]
             spec = specs[spec_index]
-            with _naming_model(spec):
+            with _naming_model(spec.formula, sample_split=spec.sample_split):
                 model_matrices = [
                     batcher.model_matrix(model_position)
                     for model_position in model_positions_by_spec[spec_index]
