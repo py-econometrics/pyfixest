@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from copy import copy
 from dataclasses import replace
-from typing import Any, ClassVar
+from typing import Any, ClassVar, NoReturn
 
 import numpy as np
 import pandas as pd
@@ -10,7 +10,7 @@ from numpy.typing import NDArray
 
 from pyfixest.core.collinear import find_collinear_variables
 from pyfixest.core.demean import Preconditioner
-from pyfixest.errors import IVIdentificationError
+from pyfixest.errors import FeatureDeprecationError, IVIdentificationError
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
 from pyfixest.estimation.internals.demean_ import DemeanedData
@@ -79,9 +79,8 @@ class Feiv(Feols):
     fit.first_stage.diagnostics.f_stat
     ```
 
-    Inspect the first-stage fit with `fit.first_stage.model.tidy()`, or call
-    `fit.IV_Diag()` to compute weak-instrument diagnostics such as the
-    effective F-statistic.
+    Inspect the first-stage fit with `fit.first_stage.model.tidy()`, and call
+    `fit.eff_F()` for the effective F statistic.
 
     Notes
     -----
@@ -99,7 +98,6 @@ class Feiv(Feols):
     collinearity_instruments: CollinearityCheck
     # Two-stage fit: no single least-squares solve to shortcut.
     _closed_form_ols = False
-    _runs_joint_wald_test = False
 
     _declared_capabilities: ClassVar[Capabilities] = Capabilities(
         covariance_update=True,
@@ -388,110 +386,13 @@ class Feiv(Feols):
             first_stage.model._clear_attributes()
         super()._clear_attributes()
 
-    def IV_Diag(self, statistics: list[str] | None = None) -> FirstStageDiagnostics:
-        """Compute weak-instrument diagnostics for the first stage.
+    def IV_Diag(self, *args: Any, **kwargs: Any) -> NoReturn:
+        """Raise `FeatureDeprecationError`; removed in pyfixest 0.80.0."""
+        _raise_removed_iv_method("IV_Diag")
 
-        Returns the first-stage F-statistic and its p-value, which
-        `fit.first_stage.diagnostics` also holds. The fit is not changed. For
-        the effective F-statistic (Olea and Pflueger, 2013), call `eff_F()`.
-
-        Parameters
-        ----------
-        statistics : list[str], optional
-            Diagnostic statistics to compute, out of `"f_stat"` and
-            `"effective_f"`; other values raise a `ValueError`. The selection
-            has no effect: the F-statistic and its p-value are returned.
-
-        Returns
-        -------
-        FirstStageDiagnostics
-            The F-statistic and its p-value. See
-            [FirstStageDiagnostics](/reference/estimation.state.FirstStageDiagnostics.qmd).
-
-        Notes
-        -----
-        The F-statistic uses the first-stage model's current variance
-        estimator, which `fit.vcov()` changes together with the second
-        stage's.
-
-        Examples
-        --------
-        ```{python}
-        import numpy as np
-        import pandas as pd
-        import pyfixest as pf
-
-        rng = np.random.default_rng(1)
-        n = 1000
-
-        z = rng.binomial(1, 0.5, size=n)
-        d = 0.5 * z + rng.normal(size=n)
-        c1 = rng.normal(size=n)
-        y = 1.0 + 1.5 * d + 0.8 * c1 + rng.normal(size=n)
-        data = pd.DataFrame({"y": y, "d": d, "z": z, "c1": c1})
-
-        fit_iv = pf.feols("y ~ c1 + [d ~ z]", data=data, vcov="hetero")
-        fit_iv.IV_Diag()
-        ```
-
-        ```{python}
-        fit_iv.eff_F()
-        ```
-        """
-        iv_diag_stat = ["f_stat", "effective_f"]
-
-        iv_diag_stat_allowed = ["f_stat", "effective_f"]
-
-        if statistics:
-            invalid_stats = [
-                stat for stat in statistics if stat not in iv_diag_stat_allowed
-            ]
-
-            if invalid_stats:
-                raise ValueError(
-                    f"IV_Diag() received unsupported statistics {invalid_stats!r}. "
-                    f"Pass statistics from {iv_diag_stat_allowed!r}."
-                )
-
-            iv_diag_stat += statistics
-
-        return self.IV_weakness_test(iv_diag_stat)
-
-    def IV_weakness_test(
-        self, iv_diag_statistics: list[str] | None = None
-    ) -> FirstStageDiagnostics:
-        """Implement IV weakness test (F-test).
-
-        This method covers hetero-robust and clustered-robust F statistics.
-        It returns the F statistic of the first stage and its p-value and
-        changes nothing on the fit. For the effective F statistic, call
-        `eff_F()`.
-
-        Notes
-        -----
-        `f_stat` is adjusted to the specification of vcov.
-
-        Parameters
-        ----------
-        iv_diag_statistics : list, optional
-            ``"f_stat"`` recomputes the F statistic from the first-stage
-            model. Other names are ignored, and the default ``None`` returns
-            `fit.first_stage.diagnostics`.
-
-        Returns
-        -------
-        FirstStageDiagnostics
-            The F statistic and its p-value.
-        """
-        published = self.first_stage
-        if "f_stat" not in (iv_diag_statistics or []):
-            return published.diagnostics
-        return first_stage_f_test(
-            model=published.model,
-            instrument_positions=_instrument_positions(
-                model=published.model, instruments=published.instruments
-            ),
-        )
+    def IV_weakness_test(self, *args: Any, **kwargs: Any) -> NoReturn:
+        """Raise `FeatureDeprecationError`; removed in pyfixest 0.80.0."""
+        _raise_removed_iv_method("IV_weakness_test")
 
     def eff_F(self) -> float:
         """Compute the effective first-stage F statistic.
@@ -511,6 +412,26 @@ class Feiv(Feols):
         -----
         Requires retained first-stage demeaned data, observation weights, and
         sandwich components. Refit with `lean=False` when needed.
+
+        Examples
+        --------
+        ```{python}
+        import numpy as np
+        import pandas as pd
+        import pyfixest as pf
+
+        rng = np.random.default_rng(1)
+        n = 1000
+
+        z = rng.binomial(1, 0.5, size=n)
+        d = 0.5 * z + rng.normal(size=n)
+        c1 = rng.normal(size=n)
+        y = 1.0 + 1.5 * d + 0.8 * c1 + rng.normal(size=n)
+        data = pd.DataFrame({"y": y, "d": d, "z": z, "c1": c1})
+
+        fit_iv = pf.feols("y ~ c1 + [d ~ z]", data=data, vcov="hetero")
+        fit_iv.eff_F()
+        ```
         """
         published = self.first_stage
         model = published.model
@@ -550,6 +471,15 @@ class Feiv(Feols):
             instrument_vcov=vcv[np.ix_(instrument_positions, instrument_positions)],
             weights=model.observation_weights.values,
         )
+
+
+def _raise_removed_iv_method(name: str) -> NoReturn:
+    raise FeatureDeprecationError(
+        f"`fit.{name}()` was removed in pyfixest 0.80.0. Use "
+        "`fit.first_stage.diagnostics` for the first-stage F statistic and its "
+        "p-value, which `fit.vcov()` keeps up to date, and `fit.eff_F()` for the "
+        "effective F statistic."
+    )
 
 
 def _instrument_positions(*, model: Feols, instruments: tuple[str, ...]) -> list[int]:

@@ -26,5 +26,10 @@ Then settle four things before writing code:
 
 For a small fix, these can be a brief note in the ongoing work. Write a
 separate plan only when it helps coordinate substantial work or the user asks
-for one. Verify through `change-verification` and review the final diff
-through `pr-review`, without restarting the workflow at handoff.
+for one.
+
+Apply the [naming rules](../../../CODING_STANDARDS.md#names) as you write,
+including to local variables.
+
+Verify through `change-verification` and review the final diff through
+`pr-review`, without restarting the workflow at handoff.

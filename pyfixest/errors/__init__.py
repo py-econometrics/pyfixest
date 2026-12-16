@@ -161,7 +161,7 @@ class EmptyDesignMatrixError(Exception):
 
 
 class FeatureDeprecationError(Exception):
-    """Not raised by current pyfixest; kept so that existing imports work."""
+    """A removed method was called; the message names its replacement."""
 
     pass
 

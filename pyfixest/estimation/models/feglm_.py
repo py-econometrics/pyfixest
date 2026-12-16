@@ -86,7 +86,6 @@ class Feglm(Feols):
     options: GlmEstimationOptions
     # Iterative IRLS fit: no single least-squares solve to shortcut.
     _closed_form_ols = False
-    _runs_joint_wald_test = False
     # Link, variance, deviance, and method name; each subclass declares one.
     _family: ClassVar[GlmFamily]
 
@@ -274,6 +273,9 @@ class Feglm(Feols):
         "Pass the final IWLS iteration to the sandwich variance estimators."
         # The IWLS design is unpremultiplied, so the HC2/HC3 leverage takes the
         # final IWLS weights, which already contain the observation weights.
+        require_retained(
+            self, "vcov", "working_state", "sandwich", "observation_weights"
+        )
         working_state = self.working_state
         return self._sandwich_inputs(
             design=working_state.design_within,

@@ -53,6 +53,7 @@ from pyfixest.estimation.internals.inference import (
     RefitCRV3,
     ResidualVariance,
     SandwichVcovInputs,
+    VcovColumns,
     VcovInputs,
     compute_variance_covariance,
     derive_inference,
@@ -89,6 +90,7 @@ from pyfixest.estimation.internals.retention import (
     require_retained,
 )
 from pyfixest.estimation.internals.solvers import solve_lsqr
+from pyfixest.estimation.internals.wald import _normalize_q
 from pyfixest.estimation.models._deprecated_attributes import DeprecatedAttributes
 from pyfixest.estimation.models._result_accessor_mixin import ResultAccessorMixin
 from pyfixest.estimation.post_estimation.decomposition import (
@@ -103,7 +105,6 @@ from pyfixest.estimation.post_estimation.fixed_effects import (
     sum_fixed_effects,
 )
 from pyfixest.estimation.post_estimation.prediction import _compute_prediction_error
-from pyfixest.estimation.post_estimation.wald import _normalize_q
 from pyfixest.estimation.refit import refit
 from pyfixest.utils.dev_utils import (
     DataFrameType,
@@ -194,9 +195,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         on fixed-effects-only fits; removed by `lean=True`.
     wald : WaldTest
         Joint Wald test that every coefficient is zero, under the current
-        variance estimator. Non-IV OLS fits with coefficients run it during
-        estimation and `vcov()` recomputes it; other fits have no `wald`.
-        `wald_test()` returns its result without storing it.
+        variance estimator, as `wald_test()` returns it by default. Estimation
+        runs it and `vcov()` recomputes it. Absent on fits without
+        coefficients. `wald_test()` returns its result without storing it.
     fixef_estimates : FixedEffectEstimates
         Populated by `fixef()`: fixed-effect estimates and their per-row
         contribution `sumFE`.
@@ -248,10 +249,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     # The fit is a single least-squares solve, so the fast CRV3 jackknife and
     # the fast ritest algorithm apply. Subclasses with other fits override it.
     _closed_form_ols: bool = True
-
-    # Estimation runs the joint Wald test that every coefficient is zero, and
-    # `vcov()` recomputes it. Only OLS fits do.
-    _runs_joint_wald_test: bool = True
 
     # Features this model class supports; __init__ copies them to
     # `capabilities`. Each subclass declares its own value in full.
@@ -631,8 +628,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """Update a fitted model's variance-covariance matrix and inference in place.
 
         Returns the same fitted model without refitting coefficients, updating
-        `variance_covariance`, `coeftable`, the joint Wald test `wald` of OLS
-        fits, and the `first_stage` of IV fits.
+        `variance_covariance`, `coeftable`, the joint Wald test `wald`, and
+        the `first_stage` of IV fits.
 
         Parameters
         ----------
@@ -661,11 +658,13 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Notes
         -----
-        All `vcov()` updates—including `"iid"` and `"hetero"`—require the
-        retained estimation sample (`store_data=True, lean=False`). Cluster and
-        time variables are read from that sample, so they need not appear in
-        the formula. When fitting with `store_data=False` or `lean=True`,
-        choose `vcov` at estimation time instead.
+        Variance estimators that read no column of the data (`"iid"`,
+        `"hetero"`, `"HC1"` to `"HC3"`, and `"nid"`) also work on fits made
+        with `store_data=False`. Clustered and HAC variance estimators read
+        their cluster and time variables from the retained estimation sample
+        (`store_data=True, lean=False`), so those variables need not appear in
+        the formula. Fits made with `lean=True` support no update; choose
+        `vcov` at estimation time instead.
 
         Returns
         -------
@@ -807,7 +806,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
     def _compute_inference(self, spec: VcovSpec) -> InferenceUpdate:
         """Compute every inference component for `spec` without changing the fit."""
-        require_retained(self, "vcov", "_data")
+        columns = VcovColumns()
+        if spec.vcov_type in ("CRV", "HAC"):
+            # Only clustered and HAC estimators read the estimation sample.
+            require_retained(self, "vcov", "_data")
+            columns = vcov_columns(spec=spec, data=self._data)
         counts = self._dof_counts()
         return derive_inference(
             coefficients=self._beta_hat,
@@ -815,20 +818,18 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 spec=spec,
                 inputs=self._vcov_inputs(),
                 counts=counts,
-                columns=vcov_columns(spec=spec, data=self._data),
+                columns=columns,
                 ssc_options=self.options.ssc,
             ),
             counts=counts,
             inference_dist=self.model.inference_dist,
-            joint_wald=self._runs_joint_wald_test,
         )
 
     def _publish_inference(self, update: InferenceUpdate) -> None:
         """Replace the fit's inference components with `update`."""
         self.variance_covariance = update.variance_covariance
         self.coeftable = update.coeftable
-        if update.wald is not None:
-            self.wald = update.wald
+        self.wald = update.wald
 
     def _dof_counts(self) -> DegreesOfFreedomCounts:
         """Bundle the model counts that enter get_ssc().
@@ -846,6 +847,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
     def _vcov_inputs(self) -> VcovInputs:
         "Pass the fit's stored values to the variance estimators."
+        require_retained(
+            self, "vcov", "within_data", "_u_hat", "sandwich", "observation_weights"
+        )
         return self._sandwich_inputs(
             design=self.within_data.design,
             iid=ResidualVariance(residuals=self._u_hat),
@@ -977,7 +981,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         the model's current variance-covariance matrix.
 
         The result is returned and not stored. `fit.wald` holds the joint test
-        that OLS fits run during estimation and `fit.vcov()` recomputes.
+        that estimation runs and `fit.vcov()` recomputes.
         """
         _validate_literal_argument(
             distribution, WaldDistributionOptions, name="distribution"
@@ -2097,7 +2101,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 drop=True
             )
             n_observations = newdata.shape[0]
-            context = self.options.context
+            # Snapshot the context once so a custom regressor transform cannot
+            # rebind names used later by the fixed effects or offset.
+            context = dict(self.options.context)
             # Each role is replayed on its own because the dependent variable
             # may not be available in newdata; the row indices are then
             # intersected so a NaN in *any* variable (covariate or FE) marks

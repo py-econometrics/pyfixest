@@ -58,6 +58,14 @@ Rules that ruff or ty enforce are not repeated here.
   a solve, such as `design_sqrt_weighted`).
 - Use econometric names such as `scores`, `meat`, `bread`, `u_hat`, and
   `clustid` where they match the quantity; no aliases for the same quantity.
+- A name, local variables included, says what it holds at the line that uses
+  it, without its definition or a comment. Name a mapping `<value>_by_<key>`
+  (`batch_by_model_position`), an integer locator after what it locates
+  (`spec_index`), and a collection or count after its elements
+  (`new_column_indices`, `n_stored_columns`). A bare `index`, `position`, or
+  `key` is enough only when the function has one kind of it.
+- When a comment explains what a variable holds, move that meaning into the
+  name and delete the comment.
 
 ## Code
 

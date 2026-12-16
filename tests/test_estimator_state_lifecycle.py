@@ -610,10 +610,10 @@ def test_iv_first_stage_follows_parent_retention(
         assert model.sample_info.n_rows == len(lifecycle_data)
         assert model.sample_info.dropped_by_stage == DroppedRowCounts()
 
-    retained_f = fit.first_stage.diagnostics.f_stat
+    reference = pf.feols("y ~ x + [endog ~ z]", lifecycle_data, vcov="hetero")
     np.testing.assert_allclose(
-        fit.IV_weakness_test(["f_stat"]).f_stat,
-        retained_f,
+        fit.first_stage.diagnostics.f_stat,
+        reference.first_stage.diagnostics.f_stat,
         rtol=1e-12,
         atol=1e-12,
         err_msg="IV first-stage F statistic changed after retained-state cleanup",

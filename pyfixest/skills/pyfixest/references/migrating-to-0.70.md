@@ -74,7 +74,7 @@ fit.capabilities  # was _support_* and _supports_*
 | `fit.maxiter`, `fit.tol`, `fit.separation_check` (GLM) | deprecated: `fit.options.maxiter`, ... |
 | `fit._convergence` | `fit.convergence` (GLM, a bool) |
 | `fit._weights` | `fit.observation_weights` |
-| `fit._dfn`, `fit._f_statistic` | return value of `fit.wald_test()`; `fit.wald` is the joint test of an OLS fit |
+| `fit._dfn`, `fit._f_statistic` | return value of `fit.wald_test()`; `fit.wald` is the joint test |
 | `multi.FixestFormulaDict` | deprecated: `fit.model.parsed_formula` on each model |
 
 IV fits:
