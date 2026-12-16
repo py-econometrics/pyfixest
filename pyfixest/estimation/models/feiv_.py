@@ -319,11 +319,22 @@ class Feiv(Feols):
             str(name) for name in self._coefnames_z if name not in exogenous
         )
 
+        # Reuse the instrument columns of the second stage instead of evaluating
+        # the instrument terms again, which a stateful or random transform
+        # would turn into different instruments.
+        instrument_frame = self.model_matrix.instruments
+        assert instrument_frame is not None
+        regressors = self.model_matrix.independent.columns
+        excluded = [name for name in instrument_frame.columns if name not in regressors]
+        data = self._data.assign(
+            **{name: instrument_frame[name].to_numpy() for name in excluded}
+        )
+
         # The first stage uses the second stage's rows and options.
         model1 = refit(
             self,
-            formula=self.model.parsed_formula.as_first_stage(),
-            data=self._data,
+            formula=self.model.parsed_formula.as_first_stage(instruments=excluded),
+            data=data,
             vcov=self.variance_covariance.spec,
             same_sample=True,
         )

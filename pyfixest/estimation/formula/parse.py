@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import ast
 import itertools
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -643,17 +643,29 @@ class Formula:
             ),
         )
 
-    def as_first_stage(self) -> Formula:
-        """Return the parsed OLS specification for an IV first stage."""
+    def as_first_stage(self, instruments: Sequence[str] | None = None) -> Formula:
+        """Return the parsed OLS specification for an IV first stage.
+
+        With `instruments`, the first stage uses these data columns as its
+        excluded instruments instead of the instrument terms of the formula.
+        """
         if not self.is_instrumental_variable:
             raise TypeError(
                 "The formula has no instrument block, so it has no first stage."
             )
+        excluded_instruments = (
+            self.instruments
+            if instruments is None
+            else [
+                Term([Factor(name, eval_method=Factor.EvalMethod.LOOKUP)])
+                for name in instruments
+            ]
+        )
         # Controls must survive collinearity selection before excluded instruments.
         # Preserve this order even when a control is an interaction and a
         # redundant instrument is a degree-one transform of that interaction.
         rhs = formulaic.formula.SimpleFormula(
-            dict.fromkeys(itertools.chain(self.exogenous, self.instruments)),
+            dict.fromkeys(itertools.chain(self.exogenous, excluded_instruments)),
             _ordering="none",
         )
         return Formula(
