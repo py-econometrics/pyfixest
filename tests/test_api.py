@@ -7,6 +7,7 @@ import pytest
 from formulaic.errors import FactorEvaluationError
 
 import pyfixest as pf
+from pyfixest.errors import FeatureDeprecationError
 from pyfixest.estimation.internals.retention import RetentionPolicy
 from pyfixest.utils.utils import get_data
 
@@ -129,13 +130,22 @@ def _run_with_deprecated_kwargs(estimator_name, **kwargs):
 _DEPRECATION_ESTIMATORS = ["feols", "fepois", "feglm"]
 
 
-@pytest.mark.parametrize("removed_backend", ["cupy", "scipy"])
-def test_lsmr_demeaner_rejects_removed_backends(removed_backend):
-    """Removed LSMR backends fail at construction and name the allowed values."""
-    with pytest.raises(
-        ValueError, match=r"`backend` must be one of \('within', 'torch'\)"
-    ):
-        pf.LsmrDemeaner(backend=removed_backend)  # type: ignore[arg-type]
+@pytest.mark.parametrize(
+    ("demeaner_cls", "removed"),
+    [
+        (pf.LsmrDemeaner, {"backend": "cupy"}),
+        (pf.LsmrDemeaner, {"backend": "scipy"}),
+        (pf.LsmrDemeaner, {"backend": "torch"}),
+        (pf.LsmrDemeaner, {"device": "cuda"}),
+        (pf.LsmrDemeaner, {"precision": "float32"}),
+        (pf.LsmrDemeaner, {"warn_on_cpu_fallback": False}),
+        (pf.MapDemeaner, {"backend": "jax"}),
+    ],
+)
+def test_demeaners_reject_removed_options(demeaner_cls, removed):
+    """Removed backends and torch options fail at construction, naming `within`."""
+    with pytest.raises(FeatureDeprecationError, match=r"`LsmrDemeaner\(\)`"):
+        demeaner_cls(**removed)
 
 
 @pytest.mark.parametrize(
@@ -285,20 +295,6 @@ def test_within_preconditioner_off_yields_no_cached_preconditioner(data_fn, fit_
     fit = fit_fn(data_fn(), pf.LsmrDemeaner(backend="within", preconditioner="off"))
     assert fit.preconditioner is None
     assert not fit._demean_cache.lookup_preconditioner
-
-
-@pytest.mark.parametrize("backend", ["torch"])
-def test_preconditioner_rejected_on_non_within_backend(backend):
-    """A built ``Preconditioner`` is only valid for ``backend='within'``."""
-    data = pf.get_data()
-    pre = pf.feols(
-        "Y ~ X1 | f1 + f2",
-        data=data,
-        demeaner=pf.LsmrDemeaner(backend="within"),
-    ).preconditioner
-    assert pre is not None
-    with pytest.raises(ValueError, match="Preconditioner"):
-        pf.LsmrDemeaner(backend=backend, preconditioner=pre)
 
 
 def test_feiv_first_stage_reuses_within_preconditioner():

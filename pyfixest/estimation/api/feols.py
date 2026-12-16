@@ -10,10 +10,7 @@ from pyfixest.estimation.api.utils import (
     estimation_config,
 )
 from pyfixest.estimation.FixestMulti_ import FixestMulti
-from pyfixest.estimation.internals.demeaner_options import (
-    _resolve_demeaner,
-    _warn_if_experimental_torch_demeaner,
-)
+from pyfixest.estimation.internals.demeaner_options import _resolve_demeaner
 from pyfixest.estimation.internals.literals import (
     FixedRmOptions,
     SolverOptions,
@@ -145,7 +142,7 @@ def feols(
         `LsmrDemeaner()` with backend `"within"`, `preconditioner="auto"`,
         `fixef_atol=1e-8`, `fixef_btol=1e-8`, and `fixef_maxiter=1_000`.
         See [choosing a demeaner backend](/how-to/demeaner-backends.qmd) for
-        the optional Numba and PyTorch demeaner backends.
+        the optional Numba demeaner backend.
 
     context : int | Mapping[str, Any] | None, optional
         Additional context variables to be used by formulaic during the
@@ -234,7 +231,6 @@ def feols(
     ssc = _resolve_ssc(ssc)
     context = {} if context is None else capture_context(context)
     demeaner = _resolve_demeaner(demeaner)
-    _warn_if_experimental_torch_demeaner(demeaner)
 
     drop_singletons = _resolve_drop_singletons(fixef_rm)
 

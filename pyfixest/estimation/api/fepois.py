@@ -130,7 +130,7 @@ def fepois(
         `LsmrDemeaner()` with backend `"within"`, `preconditioner="auto"`,
         `fixef_atol=1e-8`, `fixef_btol=1e-8`, and `fixef_maxiter=1_000`.
         See [choosing a demeaner backend](/how-to/demeaner-backends.qmd) for
-        the optional Numba and PyTorch demeaner backends.
+        the optional Numba demeaner backend.
 
     drop_intercept : bool, optional
         Whether to drop the intercept column after the model matrix is built, by

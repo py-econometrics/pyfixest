@@ -221,7 +221,7 @@ _Avoid_: backend (alone), demeaning algorithm
 
 **Demeaner backend**:
 The library or kernel that implements a demeaner, such as Rust or numba for
-MAP, and within or PyTorch for LSMR.
+MAP, and within for LSMR.
 _Avoid_: backend (alone), engine
 
 **Preconditioner**:

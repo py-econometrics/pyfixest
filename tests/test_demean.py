@@ -14,48 +14,20 @@ import pyfixest as pf
 import pyfixest.demeaners as demeaners
 from pyfixest.core import demean as demean_rs
 from pyfixest.core.demean import demean_within, within_preconditioner_name
-from pyfixest.demeaners import LsmrDemeaner, MapDemeaner, _resolve_preconditioner
+from pyfixest.demeaners import LsmrDemeaner, MapDemeaner
 from pyfixest.estimation.internals.demean_ import DemeanCache, DemeanedData
 from pyfixest.estimation.numba.demean_nb import demean as demean_numba
-from tests._torch_test_utils import HAS_TORCH, torch_param
 
 GENERIC_DEMEAN_FUNCS = [
     pytest.param(demean_numba, id="demean_numba"),
     pytest.param(demean_rs, id="demean_rs"),
 ]
 
-if HAS_TORCH:
-    from pyfixest.estimation.torch.demean_torch_ import demean_torch
-
-    GENERIC_DEMEAN_FUNCS.append(pytest.param(demean_torch, id="demean_torch"))
-
 
 MODEL_DEMEANERS = [
     pytest.param(MapDemeaner(backend="numba"), id="numba"),
     pytest.param(MapDemeaner(backend="rust"), id="rust"),
     pytest.param(LsmrDemeaner(), id="within"),
-]
-
-if HAS_TORCH:
-    MODEL_DEMEANERS.append(
-        pytest.param(
-            LsmrDemeaner(backend="torch", device="cpu"),
-            id="lsmr_torch_cpu",
-        )
-    )
-
-
-TORCH_DEVICE_DEMEANERS = [
-    torch_param(("demean_torch_cpu", 1e-6, 1e-8), id="demean_torch_cpu"),
-    torch_param(("demean_torch_mps", 1e-3, 1e-3), id="demean_torch_mps", require="mps"),
-    torch_param(
-        ("demean_torch_cuda", 1e-6, 1e-8), id="demean_torch_cuda", require="cuda"
-    ),
-    torch_param(
-        ("demean_torch_cuda32", 1e-3, 1e-3),
-        id="demean_torch_cuda32",
-        require="cuda",
-    ),
 ]
 
 
@@ -90,37 +62,6 @@ def test_demean(benchmark, demean_func, demean_data):
     res_pyhdfe = algorithm.residualize(x, weighted.reshape((x.shape[0], 1)))
     res_pyfixest, _ = benchmark(demean_func, x, flist, weighted, tol=1e-10)
     assert np.allclose(res_pyhdfe[10, 0:], res_pyfixest[10, 0:], rtol=1e-06, atol=1e-08)
-
-
-@pytest.mark.parametrize(("backend_name", "rtol", "atol"), TORCH_DEVICE_DEMEANERS)
-def test_torch_device_backends_match_pyhdfe(backend_name, rtol, atol, demean_data):
-    from pyfixest.estimation.torch.demean_torch_ import (
-        demean_torch_cpu,
-        demean_torch_cuda,
-        demean_torch_cuda32,
-        demean_torch_mps,
-    )
-
-    backend_map = {
-        "demean_torch_cpu": demean_torch_cpu,
-        "demean_torch_mps": demean_torch_mps,
-        "demean_torch_cuda": demean_torch_cuda,
-        "demean_torch_cuda32": demean_torch_cuda32,
-    }
-
-    x, flist, weights = demean_data
-    demean_func = backend_map[backend_name]
-
-    algorithm = pyhdfe.create(flist)
-    res_pyhdfe = algorithm.residualize(x)
-    res_torch, success = demean_func(x, flist, np.ones(x.shape[0]), tol=1e-10)
-    assert success, f"{backend_name} did not converge on unweighted demeaning"
-    np.testing.assert_allclose(res_torch, res_pyhdfe, rtol=rtol, atol=atol)
-
-    res_pyhdfe = algorithm.residualize(x, weights.reshape((x.shape[0], 1)))
-    res_torch, success = demean_func(x, flist, weights, tol=1e-10)
-    assert success, f"{backend_name} did not converge on weighted demeaning"
-    np.testing.assert_allclose(res_torch, res_pyhdfe, rtol=rtol, atol=atol)
 
 
 @pytest.mark.parametrize(
@@ -306,10 +247,32 @@ def test_demean_within_preconditioner_pickle_roundtrip(demean_data):
 
 
 @pytest.mark.parametrize(
-    "demeaner,backend",
-    [(MapDemeaner(), "MAP"), (LsmrDemeaner(backend="torch"), "torch LSMR")],
+    ("requested", "expected"),
+    [
+        ("auto", "adaptive"),
+        ("adaptive", "adaptive"),
+        ("additive", "additive"),
+        ("diagonal", "diagonal"),
+        ("off", "off"),
+    ],
 )
-def test_demeaner_rejects_explicit_effects(demean_data, demeaner, backend):
+def test_lsmr_demeaner_passes_resolved_preconditioner_to_within(
+    demean_data, monkeypatch, requested, expected
+):
+    x, flist, weights = demean_data
+    received = {}
+
+    def fake_demean_within(**kwargs):
+        received.update(kwargs)
+        return kwargs["x"], True, None
+
+    monkeypatch.setattr(demeaners, "demean_within", fake_demean_within)
+    LsmrDemeaner(preconditioner=requested).demean(x, flist, weights)
+
+    assert received["preconditioner"] == expected
+
+
+def test_map_demeaner_rejects_explicit_effects(demean_data):
     x, flist, weights = demean_data
     effects = [
         Effect(
@@ -320,10 +283,8 @@ def test_demeaner_rejects_explicit_effects(demean_data, demeaner, backend):
         for column in range(flist.shape[1])
     ]
 
-    with pytest.raises(
-        TypeError, match=rf"not supported by the {backend}.*LsmrDemeaner"
-    ):
-        demeaner.demean(x=x, flist=effects, weights=weights)
+    with pytest.raises(TypeError, match=r"not supported by the MAP.*LsmrDemeaner"):
+        MapDemeaner().demean(x=x, flist=effects, weights=weights)
 
 
 def test_demean_within_rejects_invalid_preconditioner():
@@ -694,88 +655,6 @@ def test_lsmr_within_reports_no_preconditioner_when_unused(demean_data):
     assert used is None, "unused explicit preconditioner must not be reported as used"
 
 
-@pytest.mark.parametrize(
-    ("backend", "requested", "expected"),
-    [
-        # within: supports adaptive, additive, off, diagonal; auto -> adaptive
-        ("within", "auto", "adaptive"),
-        ("within", "adaptive", "adaptive"),
-        ("within", "additive", "additive"),
-        ("within", "off", "off"),
-        ("within", "diagonal", "diagonal"),
-        # torch: supports diagonal; auto -> diagonal
-        ("torch", "auto", "diagonal"),
-        ("torch", "diagonal", "diagonal"),
-    ],
-)
-def test_resolve_preconditioner_compatible_silent(backend, requested, expected):
-    """Compatible (and ``auto``) requests resolve without warning."""
-    import warnings
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")  # any warning fails the test
-        assert _resolve_preconditioner(backend, requested) == expected
-
-
-@pytest.mark.parametrize(
-    ("backend", "requested", "fallback"),
-    [
-        ("torch", "adaptive", "diagonal"),
-        ("torch", "additive", "diagonal"),
-        ("torch", "off", "diagonal"),
-    ],
-)
-def test_resolve_preconditioner_incompatible_warns(backend, requested, fallback):
-    """Unsupported requests warn and fall back to the backend's natural default."""
-    with pytest.warns(
-        UserWarning,
-        match=rf"{requested!r}.*{backend!r}.*{fallback!r}",
-    ):
-        assert _resolve_preconditioner(backend, requested) == fallback
-
-
-@pytest.mark.skipif(not HAS_TORCH, reason="torch not available")
-def test_sparse_dummy_reencodes_non_contiguous_groups():
-    from pyfixest.estimation.torch._sparse_dummy import _build_sparse_dummy
-    from tests._torch_test_utils import torch
-
-    flist = np.array([[2], [9], [2], [5]], dtype=np.uint64)
-
-    D = _build_sparse_dummy(flist, torch.device("cpu"), torch.float64).to_dense()
-    expected = torch.tensor(
-        [
-            [1.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0],
-            [1.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0],
-        ],
-        dtype=torch.float64,
-    )
-
-    assert torch.equal(D, expected)
-
-
-@pytest.mark.skipif(not HAS_TORCH, reason="torch not available")
-def test_feols_warns_for_experimental_torch_demeaner():
-    data = pd.DataFrame(
-        {
-            "y": [1.0, 2.0, 3.0, 4.0],
-            "x": [0.0, 1.0, 0.0, 1.0],
-            "fe": [0, 0, 1, 1],
-        }
-    )
-
-    with pytest.warns(UserWarning, match="experimental"):
-        pf.feols(
-            "y ~ x | fe",
-            data=data,
-            demeaner=LsmrDemeaner(backend="torch", device="cpu"),
-        )
-
-
-@pytest.mark.filterwarnings(
-    "ignore:The torch LSMR demeaner backend is experimental:UserWarning"
-)
 @pytest.mark.parametrize("demeaner", MODEL_DEMEANERS)
 def test_demean_model_no_fixed_effects(benchmark, demeaner):
     """Test DemeanCache.demean_yx when there are no fixed effects."""
@@ -1039,10 +918,6 @@ def test_demean_model_caching(benchmark, demeaner):
     [
         pytest.param(MapDemeaner(backend="numba", fixef_maxiter=1), id="numba"),
         pytest.param(MapDemeaner(backend="rust", fixef_maxiter=1), id="rust"),
-        torch_param(
-            LsmrDemeaner(backend="torch", device="cpu", fixef_maxiter=1),
-            id="lsmr_torch_cpu",
-        ),
     ],
 )
 def test_demean_model_maxiter_convergence_failure(demeaner):

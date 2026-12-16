@@ -8,19 +8,6 @@ import pytest
 
 import pyfixest as pf
 from tests._feols_test_cases import FEOLS_FORMULA_F3_CASES, build_feols_data_variants
-from tests._torch_test_utils import torch_param
-
-pytestmark = [
-    pytest.mark.filterwarnings(
-        "ignore:The torch LSMR demeaner backend is experimental:UserWarning"
-    ),
-    pytest.mark.filterwarnings(
-        "ignore:No GPU available .* torch demeaning will run on CPU:UserWarning"
-    ),
-    pytest.mark.filterwarnings(
-        "ignore:Sparse CSR tensor support is in beta state:UserWarning"
-    ),
-]
 
 
 @dataclass(frozen=True)
@@ -90,73 +77,6 @@ BACKEND_CASES = [
             tstat_tol=1e-6,
         ),
         id="within_diagonal",
-    ),
-    torch_param(
-        BackendCase(
-            name="torch",
-            demeaner=pf.LsmrDemeaner(backend="torch", device="auto"),
-            coef_tol=1e-8,
-            predict_tol=5e-5,
-            resid_tol=5e-5,
-            inference_tol=1e-6,
-            tstat_tol=1e-5,
-        ),
-        id="torch",
-    ),
-    torch_param(
-        BackendCase(
-            name="torch_cpu",
-            demeaner=pf.LsmrDemeaner(backend="torch", device="cpu"),
-            coef_tol=1e-8,
-            predict_tol=5e-5,
-            resid_tol=5e-5,
-            inference_tol=1e-6,
-            tstat_tol=1e-5,
-        ),
-        id="torch_cpu",
-    ),
-    torch_param(
-        BackendCase(
-            name="torch_mps",
-            demeaner=pf.LsmrDemeaner(
-                backend="torch", precision="float32", device="mps"
-            ),
-            coef_tol=5e-6,
-            predict_tol=2e-4,
-            resid_tol=2e-4,
-            inference_tol=1e-5,
-            tstat_tol=1e-5,
-        ),
-        id="torch_mps",
-        require="mps",
-    ),
-    torch_param(
-        BackendCase(
-            name="torch_cuda",
-            demeaner=pf.LsmrDemeaner(backend="torch", device="cuda"),
-            coef_tol=1e-8,
-            predict_tol=5e-5,
-            resid_tol=5e-5,
-            inference_tol=1e-6,
-            tstat_tol=1e-5,
-        ),
-        id="torch_cuda",
-        require="cuda",
-    ),
-    torch_param(
-        BackendCase(
-            name="torch_cuda32",
-            demeaner=pf.LsmrDemeaner(
-                backend="torch", precision="float32", device="cuda"
-            ),
-            coef_tol=5e-6,
-            predict_tol=2e-4,
-            resid_tol=2e-4,
-            inference_tol=1e-5,
-            tstat_tol=1e-5,
-        ),
-        id="torch_cuda32",
-        require="cuda",
     ),
 ]
 

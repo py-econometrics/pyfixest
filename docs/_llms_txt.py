@@ -39,7 +39,7 @@ SECTIONS = {
         (
             "index",
             "PyFixest overview",
-            "Features, installation (CPU and GPU), a quickstart, benchmarks and citation.",
+            "Features, installation, a quickstart, benchmarks and citation.",
         ),
         (
             "getting-started",
@@ -110,7 +110,7 @@ SECTIONS = {
         (
             "how-to/demeaner-backends",
             "Choose a demeaner backend",
-            "Pick and configure the fixed-effects demeaning algorithm (MAP or LSMR, CPU or GPU).",
+            "Pick and configure the fixed-effects demeaning algorithm (MAP or LSMR).",
         ),
         (
             "how-to/marginaleffects",

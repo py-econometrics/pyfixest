@@ -105,7 +105,7 @@ pf.feols(..., demeaner_backend="rust")  ->  pf.feols(..., demeaner=pf.MapDemeane
 pf.feols(..., fixef_tol=1e-8, fixef_maxiter=100)
                                         ->  demeaner=pf.MapDemeaner(fixef_tol=1e-8, fixef_maxiter=100)
                                             or pf.LsmrDemeaner(fixef_atol=..., fixef_btol=...)
-JAX, SciPy and CuPy demeaner backends   ->  pf.LsmrDemeaner(backend="torch", device="cuda") on GPU
+JAX, SciPy and CuPy demeaner backends   ->  pf.LsmrDemeaner()
 pf.dtable()                             ->  maketables.DTable()
 fit.vcov("hetero", data=df)             ->  fit.vcov("hetero"): data= raises ValueError
 from pyfixest.estimation.feols_ import Feols

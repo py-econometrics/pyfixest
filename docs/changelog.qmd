@@ -59,6 +59,15 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   no longer stored on the fit: replace
   `fit.IV_Diag(); fit.first_stage.diagnostics.eff_f` with `fit.eff_F()`
   ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
+- Removed the PyTorch LSMR demeaner, on CPU and GPU, and the `pyfixest[torch]`
+  extra. `LsmrDemeaner(backend="torch")` and the torch-only arguments
+  `device`, `precision`, and `warn_on_cpu_fallback` now raise a
+  `FeatureDeprecationError`: use the default `LsmrDemeaner()`, which runs the
+  `within` LSMR solver and is faster in most cases. The backends removed in
+  0.70, `LsmrDemeaner(backend="scipy")`, `backend="cupy"`, and
+  `MapDemeaner(backend="jax")`, raise the same error instead of a
+  `ValueError`, also pointing to `LsmrDemeaner()`
+  ([#2326](https://github.com/py-econometrics/pyfixest/pull/2326)).
 
 ### Bug Fixes
 

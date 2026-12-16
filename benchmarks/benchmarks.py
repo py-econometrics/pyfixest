@@ -16,30 +16,10 @@ from pathlib import Path
 
 import pandas as pd
 
-# Optional torch availability detection
-try:
-    import torch
-
-    HAS_TORCH = True
-    HAS_MPS = hasattr(torch.backends, "mps") and torch.backends.mps.is_available()
-    HAS_CUDA = torch.cuda.is_available()
-except ImportError:
-    HAS_TORCH = False
-    HAS_MPS = False
-    HAS_CUDA = False
-
 _PYFIXEST_DEMEANERS = {
     "numba": lambda pf: pf.MapDemeaner(backend="numba"),
     "rust": lambda pf: pf.MapDemeaner(backend="rust"),
     "within": lambda pf: pf.LsmrDemeaner(),
-    "torch_cpu": lambda pf: pf.LsmrDemeaner(backend="torch", device="cpu"),
-    "torch_mps": lambda pf: pf.LsmrDemeaner(
-        backend="torch", device="mps", precision="float32"
-    ),
-    "torch_cuda": lambda pf: pf.LsmrDemeaner(backend="torch", device="cuda"),
-    "torch_cuda32": lambda pf: pf.LsmrDemeaner(
-        backend="torch", device="cuda", precision="float32"
-    ),
 }
 
 _PYFIXEST_BACKENDS = set(_PYFIXEST_DEMEANERS)
@@ -47,22 +27,6 @@ _PYFIXEST_BACKENDS = set(_PYFIXEST_DEMEANERS)
 # =============================================================================
 # Helpers
 # =============================================================================
-
-
-def _append_optional_backends(estimators, label_prefix, runner_func, func_name):
-    """Append optional accelerator backend estimators based on runtime availability."""
-    optional = []
-    if HAS_TORCH:
-        optional.append(("torch_cpu", "torch_cpu"))
-    if HAS_MPS:
-        optional.append(("torch_mps", "torch_mps"))
-    if HAS_CUDA:
-        optional.append(("torch_cuda", "torch_cuda"))
-        optional.append(("torch_cuda32", "torch_cuda32"))
-    for suffix, backend in optional:
-        estimators.append(
-            (f"{label_prefix} ({suffix})", backend, runner_func, False, func_name)
-        )
 
 
 # =============================================================================
@@ -288,9 +252,6 @@ def get_estimators(
                 "pyfixest_feols",
             ),
         ]
-        _append_optional_backends(
-            estimators, "pyfixest.feols", run_pyfixest_feols, "pyfixest_feols"
-        )
         estimators += [
             (
                 "linearmodels.AbsorbingLS",
@@ -335,9 +296,6 @@ def get_estimators(
                 "pyfixest_fepois",
             ),
         ]
-        _append_optional_backends(
-            estimators, "pyfixest.fepois", run_pyfixest_fepois, "pyfixest_fepois"
-        )
         formulas = {
             2: "negbin_y ~ x1 | indiv_id + year",
             3: "negbin_y ~ x1 | indiv_id + year + firm_id",
@@ -366,12 +324,6 @@ def get_estimators(
                 "pyfixest_feglm_logit",
             ),
         ]
-        _append_optional_backends(
-            estimators,
-            "pyfixest.feglm_logit",
-            run_pyfixest_feglm_logit,
-            "pyfixest_feglm_logit",
-        )
         formulas = {
             2: "binary_y ~ x1 | indiv_id + year",
             3: "binary_y ~ x1 | indiv_id + year + firm_id",
@@ -631,7 +583,7 @@ def main():
         "--backends",
         type=str,
         default=None,
-        help="Comma-separated list of backends to run (e.g., 'torch_cuda,torch_cuda32')",
+        help="Comma-separated list of backends to run (e.g., 'within,rust')",
     )
     args = parser.parse_args()
 

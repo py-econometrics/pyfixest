@@ -1,11 +1,8 @@
 from __future__ import annotations
 
-import warnings
 from collections.abc import Callable
-from dataclasses import dataclass, replace
-from importlib import import_module
+from dataclasses import InitVar, dataclass, replace
 from numbers import Integral, Real
-from types import ModuleType
 from typing import ClassVar, Literal, cast, get_args
 
 import numpy as np
@@ -17,40 +14,15 @@ from pyfixest.core.demean import (
     demean_within,
     within_preconditioner_name,
 )
-from pyfixest.utils.dev_utils import _find_stack_level
+from pyfixest.errors import FeatureDeprecationError
 
 MapBackend = Literal["numba", "rust"]
-LsmrBackend = Literal["within", "torch"]
-LsmrPrecision = Literal["float32", "float64"]
-TorchDevice = Literal["auto", "cpu", "mps", "cuda"]
+LsmrBackend = Literal["within"]
 LsmrPreconditioner = Literal["auto", "off", "adaptive", "additive", "diagonal"]
 
-_PRECONDITIONER_SUPPORT: dict[LsmrBackend, tuple[set[str], str]] = {
-    "within": (set(get_args(WithinPreconditionerName)), "adaptive"),
-    "torch": ({"diagonal"}, "diagonal"),
-}
-
-
-def _resolve_preconditioner(backend: LsmrBackend, requested: LsmrPreconditioner) -> str:
-    """Resolve `preconditioner` against the supported set of Preconditioners for the
-    specified backend.
-
-    `"auto"` always resolves silently to the backend's default.
-    An explicit but unsupported value emits a `UserWarning` and is replaced
-    with the natural default.
-    """
-    supported, default = _PRECONDITIONER_SUPPORT[backend]
-    if requested == "auto" or requested in supported:
-        return default if requested == "auto" else requested
-    warnings.warn(
-        (
-            f"preconditioner={requested!r} is not supported by the {backend!r} "
-            f"LSMR backend; falling back to {default!r}."
-        ),
-        UserWarning,
-        stacklevel=_find_stack_level(),
-    )
-    return default
+_USE_WITHIN = "Use the default `LsmrDemeaner()`, which runs the `within` LSMR solver."
+_REMOVED_LSMR_BACKENDS = frozenset({"cupy", "scipy", "torch"})
+_REMOVED_MAP_BACKENDS = frozenset({"jax"})
 
 
 def _require_fixed_effect_codes(
@@ -94,17 +66,6 @@ def _get_numba_demean() -> Callable[..., tuple[np.ndarray, bool]]:
         ) from exc
 
     return cast(Callable[..., tuple[np.ndarray, bool]], demean_nb)
-
-
-def _import_torch() -> ModuleType:
-    try:
-        return import_module("torch")
-    except ImportError as exc:
-        raise ImportError(
-            "The torch LSMR backend requires the optional `torch` extra. "
-            "Install it with `pip install pyfixest[torch]`, or use the default "
-            "`LsmrDemeaner(backend='within')` backend."
-        ) from exc
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,7 +128,8 @@ class MapDemeaner(BaseDemeaner):
         Convergence tolerance, strictly between 0 and 1. Defaults to `1e-6`.
     backend : {"rust", "numba"}, optional
         Demeaner backend for alternating projections. Defaults to `"rust"`.
-        `"numba"` requires `pip install pyfixest[numba]`.
+        `"numba"` requires `pip install pyfixest[numba]`. The removed `"jax"`
+        backend raises `FeatureDeprecationError`.
 
     Examples
     --------
@@ -197,6 +159,11 @@ class MapDemeaner(BaseDemeaner):
         if not isinstance(self.backend, str):
             raise TypeError(
                 f"MapDemeaner backend must be a string; got {self.backend!r}."
+            )
+        if self.backend in _REMOVED_MAP_BACKENDS:
+            raise FeatureDeprecationError(
+                f"The {self.backend!r} MAP backend has been removed. {_USE_WITHIN} "
+                "For MAP, use `MapDemeaner()`, which runs the Rust backend."
             )
         if self.backend not in get_args(MapBackend):
             raise ValueError(
@@ -262,58 +229,45 @@ class LsmrDemeaner(BaseDemeaner):
     ----------
     fixef_maxiter : int, optional
         Positive maximum number of iterations. Defaults to `1_000`.
-    backend : {"within", "torch"}, optional
-        Demeaner backend. Defaults to `"within"`. `"torch"` requires
-        `pip install pyfixest[torch]`. Varying slopes such as `f1[z]` and
-        `f1[[z]]` require `"within"`.
-    precision : {"float32", "float64"}, optional
-        Floating-point precision for `"torch"` (default `"float64"`). Ignored
-        by `"within"`, which always uses `float64`. An explicit `"mps"` device
-        requires `"float32"`.
-    device : {"auto", "cpu", "mps", "cuda"}, optional
-        Device for `"torch"` (default `"auto"`, preferring CUDA, then MPS when
-        `precision="float32"`, otherwise CPU). Ignored by `"within"`, which
-        runs on CPU.
+    backend : {"within"}, optional
+        Demeaner backend. Defaults to `"within"`, the only backend. The
+        removed `"torch"`, `"scipy"`, and `"cupy"` backends raise
+        `FeatureDeprecationError`.
     fixef_atol : float, optional
         Absolute tolerance, strictly between 0 and 1 (default `1e-8`). See
         Notes.
     fixef_btol : float, optional
         Relative tolerance, strictly between 0 and 1 (default `1e-8`). See
         Notes.
-    warn_on_cpu_fallback : bool, optional
-        Validated and stored for backwards compatibility, but currently
-        ignored by the `"torch"` demeaner backend: setting this to `False` does
-        not suppress CPU-fallback warnings. Defaults to `True`.
     preconditioner : {"auto", "adaptive", "off", "additive", "diagonal"} or Preconditioner, optional
         Preconditioner for the LSMR solve (default `"auto"`, which chooses
-        `"adaptive"` for `"within"` and `"diagonal"` for `"torch"`). See Notes
-        for the supported options and prebuilt
+        `"adaptive"`). See Notes for the supported options and prebuilt
         [Preconditioner](/reference/core.demean.Preconditioner.qmd) reuse.
     local_size : int or None, optional
-        Reorthogonalization window for `"within"` (default `None` uses the
-        solver default). A positive integer can help on ill-conditioned designs
-        at the cost of extra memory. Ignored by `"torch"`.
+        Reorthogonalization window (default `None` uses the solver default).
+        A positive integer can help on ill-conditioned designs at the cost of
+        extra memory.
+    precision, device, warn_on_cpu_fallback
+        Removed with the torch backend. Passing any of them raises
+        `FeatureDeprecationError`.
 
     Notes
     -----
-    Both demeaner backends receive `max(fixef_atol, fixef_btol)` as a single
-    stopping tolerance. It controls solver convergence rather than the error in
+    The solver receives `max(fixef_atol, fixef_btol)` as a single stopping
+    tolerance. It controls solver convergence rather than the error in
     each demeaned value or derived statistic.
 
     Preconditioner choices:
 
-    - `"auto"`: `"adaptive"` on `"within"`, `"diagonal"` on `"torch"`.
-    - `"adaptive"` (`"within"` only): starts with `"diagonal"` and escalates to
-      `"additive"` (additive Schwarz) if convergence stalls.
-    - `"additive"` / `"off"` (`"within"` only): additive Schwarz or no
-      preconditioning.
-    - `"diagonal"` (`"within"` and `"torch"`): Jacobi diagonal scaling.
-    - `Preconditioner` (`"within"` only): reuse `fit.preconditioner` from a
-      previous fit with the same fixed-effect design and observation weights
-      (raises `ValueError` on `"torch"`).
+    - `"auto"`: `"adaptive"`.
+    - `"adaptive"`: starts with `"diagonal"` and escalates to `"additive"`
+      (additive Schwarz) if convergence stalls.
+    - `"additive"` / `"off"`: additive Schwarz or no preconditioning.
+    - `"diagonal"`: Jacobi diagonal scaling.
+    - `Preconditioner`: reuse `fit.preconditioner` from a previous fit with
+      the same fixed-effect design and observation weights.
 
-    An incompatible preconditioner string warns at solve time and falls back to
-    the backend default. Single fixed-effect fits use MAP and build no
+    Single fixed-effect fits use MAP and build no
     preconditioner. In `fepois()` and `feglm()`, IWLS reuses the initial
     preconditioner across iterations with updated working weights (and reuses
     the additive replacement if `"adaptive"` escalates).
@@ -344,61 +298,52 @@ class LsmrDemeaner(BaseDemeaner):
 
     fixef_maxiter: int = 1_000
     backend: LsmrBackend = "within"
-    precision: LsmrPrecision = "float64"
-    device: TorchDevice = "auto"
+    # Removed with the torch backend; kept in place so that passing one raises
+    # FeatureDeprecationError instead of a TypeError, and positions are stable.
+    precision: InitVar[object] = None
+    device: InitVar[object] = None
     fixef_atol: float = 1e-8
     fixef_btol: float = 1e-8
-    warn_on_cpu_fallback: bool = True
+    warn_on_cpu_fallback: InitVar[object] = None
     preconditioner: LsmrPreconditioner | Preconditioner = "auto"
     local_size: int | None = None
     kind: ClassVar[str] = "lsmr"
 
-    def __post_init__(self) -> None:
+    def __post_init__(
+        self, precision: object, device: object, warn_on_cpu_fallback: object
+    ) -> None:
         BaseDemeaner.__post_init__(self)
         if not isinstance(self.backend, str):
             raise TypeError(
                 f"LsmrDemeaner backend must be a string; got {self.backend!r}."
             )
-        if self.backend not in get_args(LsmrBackend):
-            raise ValueError(
-                f"`backend` must be one of {get_args(LsmrBackend)}; got {self.backend!r}."
+        if self.backend in _REMOVED_LSMR_BACKENDS:
+            raise FeatureDeprecationError(
+                f"The {self.backend!r} LSMR backend has been removed. {_USE_WITHIN}"
             )
+        if self.backend != "within":
+            raise ValueError(f"`backend` must be 'within'; got {self.backend!r}.")
+        for name, value in (
+            ("precision", precision),
+            ("device", device),
+            ("warn_on_cpu_fallback", warn_on_cpu_fallback),
+        ):
+            if value is not None:
+                raise FeatureDeprecationError(
+                    f"`{name}` was removed with the torch LSMR backend. "
+                    f"{_USE_WITHIN} Remove the `{name}` argument."
+                )
 
-        if not isinstance(self.precision, str):
-            raise TypeError(
-                f"LsmrDemeaner precision must be a string; got {self.precision!r}."
-            )
-        if self.precision not in get_args(LsmrPrecision):
-            raise ValueError(
-                f"`precision` must be one of {get_args(LsmrPrecision)}; got {self.precision!r}."
-            )
-
-        if not isinstance(self.device, str):
-            raise TypeError(
-                f"LsmrDemeaner device must be a string; got {self.device!r}."
-            )
-        if self.device not in get_args(TorchDevice):
-            raise ValueError(
-                f"`device` must be one of {get_args(TorchDevice)}; got {self.device!r}."
-            )
         _validate_unit_interval_float(self.fixef_atol, "fixef_atol")
         _validate_unit_interval_float(self.fixef_btol, "fixef_btol")
 
-        if not isinstance(self.warn_on_cpu_fallback, bool):
-            raise TypeError(
-                "`warn_on_cpu_fallback` must be a bool; "
-                f"got {self.warn_on_cpu_fallback!r}."
-            )
-        if isinstance(self.preconditioner, Preconditioner):
-            if self.backend != "within":
-                raise ValueError(
-                    "A Preconditioner can only be reused with `backend='within'`."
-                )
-        elif not isinstance(self.preconditioner, str):
+        if not isinstance(self.preconditioner, (str, Preconditioner)):
             raise TypeError(
                 f"preconditioner must be a string or a Preconditioner; got {type(self.preconditioner).__name__}."
             )
-        elif self.preconditioner not in get_args(LsmrPreconditioner):
+        if isinstance(self.preconditioner, str) and self.preconditioner not in get_args(
+            LsmrPreconditioner
+        ):
             raise ValueError(
                 f"`preconditioner` must be one of {get_args(LsmrPreconditioner)} "
                 f"or a Preconditioner; got {self.preconditioner!r}."
@@ -406,13 +351,6 @@ class LsmrDemeaner(BaseDemeaner):
 
         if self.local_size is not None:
             _validate_positive_int(self.local_size, "local_size")
-
-        if (
-            self.backend == "torch"
-            and self.device == "mps"
-            and self.precision != "float32"
-        ):
-            raise ValueError("The MPS torch backend requires `precision='float32'`.")
 
     def with_tol(self, tol: float | None) -> LsmrDemeaner:
         """Overwrite LSMR tolerances (used for IWLS acceleration)."""
@@ -433,8 +371,7 @@ class LsmrDemeaner(BaseDemeaner):
         ----------
         flist : np.ndarray or list[within.Effect]
             Encoded group identifiers, or complete effects containing group
-            codes, intercept flags, and varying-slope variables. Only the ``within``
-            backend accepts explicit effects; ``torch`` raises ``TypeError``.
+            codes, intercept flags, and varying-slope variables.
         cached_preconditioner : Preconditioner or None, optional
             A preconditioner saved by the caller from an earlier within solve
             on the same fixed-effect design. This is separate from
@@ -453,41 +390,19 @@ class LsmrDemeaner(BaseDemeaner):
         tuple[np.ndarray, bool, Preconditioner | None]
             The demeaned array, a convergence flag, and the within
             preconditioner actually used during the solve. The third element
-            is ``None`` for non-within backends, when
-            ``preconditioner='off'`` was requested, or when the single-FE MAP
+            is ``None`` when ``preconditioner='off'`` was requested, or when the single-FE MAP
             fallback path was taken inside ``demean_within`` — in those cases
             no preconditioner participated in the solve. Callers (e.g. the
             ``DemeanCache``) can cache the returned instance to amortise
             setup across subsequent solves on the same design.
         """
-        if self.backend == "within":
-            return self._demean_within(
-                x=x,
-                flist=flist,
-                weights=weights,
-                cached_preconditioner=cached_preconditioner,
-            )
-        if self.backend == "torch":
-            flist = _require_fixed_effect_codes(flist=flist, backend="torch LSMR")
-            return self._demean_torch(x=x, flist=flist, weights=weights)
-        raise ValueError(f"Unknown LsmrDemeaner backend: {self.backend!r}")
-
-    def _demean_within(
-        self,
-        x: np.ndarray,
-        flist: np.ndarray | list[Effect],
-        weights: np.ndarray | None,
-        cached_preconditioner: Preconditioner | None,
-    ) -> tuple[np.ndarray, bool, Preconditioner | None]:
-        """Demean via `within`, reusing a matching cached preconditioner."""
         preconditioner: WithinPreconditionerName | Preconditioner
         if isinstance(self.preconditioner, Preconditioner):
             preconditioner = self.preconditioner
+        elif self.preconditioner == "auto":
+            preconditioner = "adaptive"
         else:
-            preconditioner = cast(
-                WithinPreconditionerName,
-                _resolve_preconditioner("within", self.preconditioner),
-            )
+            preconditioner = self.preconditioner
 
         if cached_preconditioner is not None and isinstance(preconditioner, str):
             cached_name = within_preconditioner_name(cached_preconditioner)
@@ -510,62 +425,6 @@ class LsmrDemeaner(BaseDemeaner):
             preconditioner=preconditioner,
         )
 
-    def _demean_torch(
-        self,
-        x: np.ndarray,
-        flist: np.ndarray,
-        weights: np.ndarray | None,
-    ) -> tuple[np.ndarray, bool, Preconditioner | None]:
-        """Demean via PyTorch LSMR with its built-in diagonal preconditioner.
-
-        The third return value is always `None`: no within preconditioner
-        participates in the solve.
-        """
-        # Call the resolver for its UserWarning side effect on incompatible
-        # requests; torch LSMR always uses its diagonal preconditioner.
-        _ = _resolve_preconditioner(
-            "torch", cast(LsmrPreconditioner, self.preconditioner)
-        )
-        torch = _import_torch()
-        torch_demean_module = import_module("pyfixest.estimation.torch.demean_torch_")
-
-        if weights is None:
-            weights = np.ones(x.shape[0], dtype=np.float64)
-
-        dtype = torch.float32 if self.precision == "float32" else torch.float64
-        tol = max(self.fixef_atol, self.fixef_btol)
-        flist_uint64 = flist.astype(np.uint64, copy=False)
-
-        if self.device == "auto":
-            demean_torch = cast(
-                Callable[..., tuple[np.ndarray, bool]],
-                torch_demean_module.demean_torch,
-            )
-            result, success = demean_torch(
-                x=x,
-                flist=flist_uint64,
-                weights=weights,
-                tol=tol,
-                maxiter=self.fixef_maxiter,
-                dtype=dtype,
-            )
-            return result, success, None
-
-        demean_torch_on_device = cast(
-            Callable[..., tuple[np.ndarray, bool]],
-            torch_demean_module._demean_torch_on_device_impl,
-        )
-        result, success = demean_torch_on_device(
-            x=x,
-            flist=flist_uint64,
-            weights=weights,
-            tol=tol,
-            maxiter=self.fixef_maxiter,
-            device=torch.device(self.device),
-            dtype=dtype,
-        )
-        return result, success, None
-
 
 AnyDemeaner = MapDemeaner | LsmrDemeaner
 
@@ -574,9 +433,7 @@ __all__ = [
     "BaseDemeaner",
     "LsmrBackend",
     "LsmrDemeaner",
-    "LsmrPrecision",
     "LsmrPreconditioner",
     "MapBackend",
     "MapDemeaner",
-    "TorchDevice",
 ]
