@@ -52,7 +52,7 @@ def test_event_study_twfe_dynamic(data):
     kwargs = dict(
         data=data,
         yname="dep_var",
-        idname="state",
+        idname="unit",
         tname="year",
         gname="g",
         estimator="twfe",
@@ -79,9 +79,9 @@ def test_event_study_twfe_dynamic(data):
         explicit_data[name] = (event_time == k).astype(float)
         names.append(name)
     explicit = pf.feols(
-        f"dep_var ~ {' + '.join(names)} | state + year",
+        f"dep_var ~ {' + '.join(names)} | unit + year",
         data=explicit_data,
-        vcov={"CRV1": "state"},
+        vcov={"CRV1": "unit"},
     )
 
     order = np.argsort(dynamic_times)
