@@ -62,6 +62,9 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `feols()` models without coefficients, such as `Y ~ 1 | f1`, report
+  `fit.fitstat.r2`, `adj_r2`, and `rmse` as fixest does, instead of `NaN`. The
+  within R² stays `NaN`, also as in fixest.
 - `quantreg()` now raises a `ValueError` when the residuals have no spread to
   estimate a density from, as with a constant outcome. Before, the `"iid"`,
   `"hetero"` and `"CRV1"` standard errors were NaN.
