@@ -1,5 +1,6 @@
 from typing import cast
 
+import numpy as np
 import pandas as pd
 
 from pyfixest.did.did import DID
@@ -9,7 +10,12 @@ from pyfixest.estimation.models.feols_ import Feols
 
 class TWFE(DID):
     r"""
-    Internal wrapper for a static two-way fixed-effects treatment model.
+    Internal wrapper for a two-way fixed-effects treatment model.
+
+    With `att=True`, fits a static model with a single `is_treated`
+    coefficient. With `att=False`, fits a dynamic event study with one
+    coefficient per event time, using the period before treatment as the
+    reference.
 
     Use [pf.event_study()](/reference/did.estimation.event_study.qmd) to fit a model.
     """
@@ -38,10 +44,21 @@ class TWFE(DID):
 
         self._estimator = "twfe"
 
-        if self._xfml is not None:
-            self._fml = f"{yname} ~ is_treated + {xfml} | {idname} + {tname}"
+        if self._att:
+            treatment = "is_treated"
         else:
-            self._fml = f"{yname} ~ is_treated | {idname} + {tname}"
+            # Dynamic TWFE: one indicator per event time, relative to the period
+            # before treatment. Never-treated units have an infinite `rel_time`;
+            # placing them in the reference period gives them zeros on every
+            # indicator, so they stay in the sample as controls.
+            rel_time = self._data["rel_time"].astype(float)
+            self._data["rel_time"] = rel_time.where(np.isfinite(rel_time), -1.0)
+            treatment = "i(rel_time, ref=-1.0)"
+
+        if self._xfml is not None:
+            self._fml = f"{yname} ~ {treatment} + {xfml} | {idname} + {tname}"
+        else:
+            self._fml = f"{yname} ~ {treatment} | {idname} + {tname}"
 
     def estimate(self):
         """Estimate the TWFE model."""

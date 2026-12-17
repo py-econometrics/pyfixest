@@ -47,6 +47,52 @@ def test_event_study_twfe(data):
     # ), "TWFE confidence intervals are not the same."
 
 
+def test_event_study_twfe_dynamic(data):
+    """att=False fits dynamic TWFE with event-time leads and lags."""
+    kwargs = dict(
+        data=data,
+        yname="dep_var",
+        idname="state",
+        tname="year",
+        gname="g",
+        estimator="twfe",
+    )
+    static = event_study(**kwargs, att=True)
+    dynamic = event_study(**kwargs, att=False)
+
+    assert static.coef().index.tolist() == ["is_treated"]
+
+    # One coefficient per observed event time except the reference period -1.
+    event_time = (data["year"] - data["g"]).where(data["g"] > 0)
+    levels = sorted(k for k in event_time.dropna().unique() if k != -1)
+    dynamic_coef = dynamic.coef()
+    dynamic_times = [float(name.split("::")[1]) for name in dynamic_coef.index]
+    assert sorted(dynamic_times) == [float(k) for k in levels]
+    assert dynamic.model.method == "twfe"
+
+    # Equivalent explicit regression: never-treated units are controls with
+    # every event-time indicator equal to zero.
+    explicit_data = data.copy()
+    names = []
+    for i, k in enumerate(levels):
+        name = f"event_time_{i}"
+        explicit_data[name] = (event_time == k).astype(float)
+        names.append(name)
+    explicit = pf.feols(
+        f"dep_var ~ {' + '.join(names)} | state + year",
+        data=explicit_data,
+        vcov={"CRV1": "state"},
+    )
+
+    order = np.argsort(dynamic_times)
+    np.testing.assert_allclose(
+        dynamic_coef.to_numpy()[order], explicit.coef().to_numpy(), rtol=1e-8
+    )
+    np.testing.assert_allclose(
+        dynamic.se().to_numpy()[order], explicit.se().to_numpy(), rtol=1e-8
+    )
+
+
 @pytest.mark.parametrize("xfml", [None, "C(band)"])
 def test_event_study_did2s(data, xfml):
     if xfml is not None:
