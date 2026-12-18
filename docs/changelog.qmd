@@ -62,6 +62,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `fit.objective_value` of `quantreg()` now returns the check loss that the fit
+  minimizes, as `rho` in R `quantreg`. Before, it used the absolute residuals,
+  understated the loss, and could be negative
+  ([#2197](https://github.com/py-econometrics/pyfixest/issues/2197)).
 - `quantreg()` now raises a `ValueError` when the residuals have no spread to
   estimate a density from, as with a constant outcome. Before, the `"iid"`,
   `"hetero"` and `"CRV1"` standard errors were NaN.

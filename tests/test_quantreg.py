@@ -117,27 +117,22 @@ def test_quantreg_vs_r(data, fml, vcov, quantile, method):
         np.testing.assert_allclose(py_resid[:5], r_resid[:5], rtol=1e-03, atol=1e-08)
 
         # compare objective function
-        def total_loss(resid, quantile):
-            # check loss rho_q(u) = u * (q - 1(u < 0)) with signed residuals
-            return np.sum(resid * (quantile - (resid < 0)))
-
-        # py_loss = total_loss(py_resid, quantile)
-        py_loss = fit_py.objective_value
-        r_loss = total_loss(r_resid, quantile)
-        np.testing.assert_allclose(py_loss, r_loss, rtol=1e-06, atol=1e-08)
+        r_loss = float(fit_r.rx2("rho")[0])
+        np.testing.assert_allclose(
+            fit_py.objective_value, r_loss, rtol=1e-06, atol=1e-08
+        )
 
 
-def test_objective_value_is_check_loss():
-    # Regression test for #2197: `objective_value` must return the check loss
-    # sum(rho_q(u)) = sum(u * (q - 1(u < 0))) computed with the signed
-    # residuals, which is always non-negative.
-    data = pf.get_data(N=500, seed=1234)
-    for quantile in [0.25, 0.5, 0.75]:
-        fit = pf.quantreg("Y ~ X1 + X2", data=data, quantile=quantile, method="fn")
-        u = fit.resid()
-        expected = np.sum(u * (quantile - (u < 0)))
-        assert fit.objective_value == pytest.approx(expected, rel=1e-10)
-        assert fit.objective_value >= 0
+@pytest.mark.parametrize("quantile", [0.25, 0.5, 0.75])
+def test_objective_value_of_intercept_only_fit(quantile):
+    # The intercept-only solution is the sample quantile of Y, so the objective
+    # can be computed without the residuals of the fit.
+    data = pf.get_data(N=500, seed=1234).dropna(subset=["Y"])
+    fit = pf.quantreg("Y ~ 1", data=data, quantile=quantile)
+    u = data["Y"].to_numpy() - np.quantile(data["Y"], quantile)
+    expected = np.sum(np.maximum(quantile * u, (quantile - 1) * u))
+    np.testing.assert_allclose(fit.objective_value, expected, rtol=1e-4)
+    assert fit.objective_value >= 0
 
 
 @pytest.mark.against_r_core

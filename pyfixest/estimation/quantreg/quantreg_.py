@@ -402,12 +402,10 @@ class Quantreg(Feols):
 
     @property
     def objective_value(self):
-        """Return the current objective value of the quantile regression model.
+        """Return the total check loss `sum(u * (tau - I(u < 0)))` of the fit.
 
-        Currently evaluates `sum(|u| * (tau - I(u < 0)))` rather than the
-        standard quantile check loss `sum(u * (tau - I(u < 0)))`, so negative
-        residuals subtract from the total and the value can be negative.
-        Unavailable after `lean=True`.
+        This is the objective that quantile regression minimizes, as reported
+        by `rho` in R `quantreg`. Unavailable after `lean=True`.
         """
         require_retained(self, "objective_value", "_u_hat")
-        return np.sum(np.abs(self._u_hat) * (self.options.quantile - (self._u_hat < 0)))
+        return np.sum(self._u_hat * (self.options.quantile - (self._u_hat < 0)))
