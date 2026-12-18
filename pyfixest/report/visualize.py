@@ -14,8 +14,8 @@ from pyfixest.estimation.models.fepois_ import Fepois
 from pyfixest.estimation.quantreg.quantreg_ import Quantreg
 from pyfixest.report.utils import (
     _check_label_keys_in_covars,
+    _format_categorical_coefficient,
     _post_processing_input_checks,
-    _relabel_expvar,
 )
 from pyfixest.utils.dev_utils import _select_order_coefs
 
@@ -516,18 +516,35 @@ def qplot(
     )
 
 
-def _coefplot(plot_backend, *, figsize, **plot_kwargs):
+def _coefplot(
+    plot_backend,
+    *,
+    df: pd.DataFrame,
+    figsize,
+    labels: dict | None = None,
+    cat_template: str | None = None,
+    **plot_kwargs,
+):
     """Coefplot function that dispatches to the correct plotting backend."""
     figsize = set_figsize(figsize, plot_backend)
+    if not labels and cat_template:
+        df["Coefficient"] = df["Coefficient"].apply(
+            _format_categorical_coefficient, template=cat_template
+        )
+    elif labels and cat_template is not None:
+        df["Coefficient"] = df["Coefficient"].map(
+            lambda coefficient: labels.get(coefficient, coefficient)
+        )
+
     if plot_backend == "lets_plot":
         if not _HAS_LETS_PLOT:
             raise ImportError(
                 "The 'lets_plot' package is required for the 'lets_plot' backend. "
                 "Please install it with 'pip install lets-plot' or use the 'matplotlib' backend."
             )
-        return _coefplot_lets_plot(figsize=figsize, **plot_kwargs)
+        return _coefplot_lets_plot(df=df, figsize=figsize, **plot_kwargs)
     elif plot_backend == "matplotlib":
-        return _coefplot_matplotlib(figsize=figsize, **plot_kwargs)
+        return _coefplot_matplotlib(df=df, figsize=figsize, **plot_kwargs)
     else:
         raise ValueError(
             "plot_backend must be either 'lets_plot' or 'matplotlib'; "
@@ -544,8 +561,6 @@ def _coefplot_lets_plot(
     rotate_xticks: float = 0,
     title: str | None = None,
     flip_coord: bool | None = True,
-    labels: dict | None = None,
-    cat_template: str | None = None,
     ax=None,  # for compatibility with matplotlib backend
 ):
     """
@@ -569,12 +584,6 @@ def _coefplot_lets_plot(
         The title of the plot.
     flip_coord : bool, optional
         Whether to flip the coordinates of the plot. Default is True.
-    labels : dict, optional
-        A dictionary to relabel the variables. The keys are the original variable names and the values the new names.
-    cat_template : str, optional
-        Template to relabel categorical variables. None by default, which applies no relabeling.
-        Other options include combinations of "{variable}" and "{value}", e.g. "{variable}::{value}",
-        "{variable}--{value}", "{variable}{value}" or just "{value}".
     ax : None, optional
         Not used. Only for compatibility with the matplotlib backend.
 
@@ -604,19 +613,6 @@ def _coefplot_lets_plot(
 
     df = df.reset_index().rename(columns={"fml": "Model"})
     ub, lb = 1 - alpha / 2, alpha / 2
-
-    labels_dict = {} if labels is None else labels
-
-    if not labels_dict or cat_template is not None:
-        interactionSymbol = ":"
-        df["Coefficient"] = df["Coefficient"].apply(
-            lambda x: _relabel_expvar(
-                x,
-                labels_dict,
-                interactionSymbol,
-                cat_template if cat_template is not None else "",
-            )
-        )
 
     plot = (
         ggplot(df, aes(x="Coefficient", y="Estimate", color="Model"))
@@ -654,8 +650,6 @@ def _coefplot_matplotlib(
     rotate_xticks: float = 0,
     title: str | None = None,
     flip_coord: bool | None = True,
-    labels: dict | None = None,
-    cat_template: str | None = None,
     ax: plt.Axes | None = None,
     dodge: float = 0.5,
     **fig_kwargs,
@@ -682,12 +676,6 @@ def _coefplot_matplotlib(
         The title of the plot.
     flip_coord : bool, optional
         Whether to flip the coordinates of the plot. Default is True.
-    labels : dict, optional
-        A dictionary to relabel the variables. The keys are the original variable names and the values the new names.
-    cat_template : str, optional
-        Template to relabel categorical variables. None by default, which applies no relabeling.
-        Other options include combinations of "{variable}" and "{value}", e.g. "{variable}::{value}",
-        "{variable}--{value}", "{variable}{value}" or just "{value}".
     dodge : float, optional
         The amount to dodge each model's points by. Default is 0.1.
     fig_kwargs : dict
@@ -699,19 +687,6 @@ def _coefplot_matplotlib(
         A matplotlib Figure object.
     """
     import matplotlib.pyplot as plt
-
-    labels_dict = {} if labels is None else labels
-
-    if not labels_dict or cat_template is not None:
-        interactionSymbol = ":"
-        df["Coefficient"] = df["Coefficient"].apply(
-            lambda x: _relabel_expvar(
-                x,
-                labels_dict,
-                interactionSymbol,
-                cat_template if cat_template is not None else "",
-            )
-        )
 
     ub, lb = (f"{round(x * 100, 1)}%" for x in [1 - alpha / 2, alpha / 2])
 
