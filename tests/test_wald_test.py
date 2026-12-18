@@ -1,17 +1,17 @@
+import re
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
 
 # rpy2 imports
 import rpy2.robjects as ro
-from rpy2.robjects import pandas2ri
 from rpy2.robjects.packages import importr
 
 import pyfixest as pf
 from pyfixest.estimation import feols
 from pyfixest.utils.utils import ssc
-
-pandas2ri.activate()
 
 # Core R packages
 fixest = importr("fixest")
@@ -44,8 +44,8 @@ def test_F_test_single_equation_no_clustering_with_auto_computed_wald_test():
     fit = feols(fml, data, vcov=None, ssc=ssc(k_adj=False))
 
     # Wald test (is called with R = Identity_2 and distribution = "F" by default)
-    f_stat = fit._f_statistic
-    p_stat = fit._p_value
+    f_stat = fit.wald.f_statistic
+    p_stat = fit.wald.pvalue
 
     # Compare with R
 
@@ -78,9 +78,9 @@ def test_F_test_single_equation(R):
     fit = feols(fml, data, vcov={"CRV1": "year"}, ssc=ssc(k_adj=False))
 
     # Wald test
-    fit.wald_test(R=R)
-    f_stat = fit._f_statistic
-    p_value = fit._p_value
+    wald = fit.wald_test(R=R)
+    f_stat = wald.f_statistic
+    p_value = wald.pvalue
 
     # Compare with R
     r_fit = fixest.feols(
@@ -132,9 +132,9 @@ def test_F_test_multiple_equation(seedn):
     fit = feols(fml, data, vcov={"CRV1": "year"}, ssc=ssc(k_adj=False))
 
     # Wald test
-    fit.wald_test(R=R)
-    f_stat = fit._f_statistic
-    p_value = fit._p_value
+    wald = fit.wald_test(R=R)
+    f_stat = wald.f_statistic
+    p_value = wald.pvalue
 
     r_fit = fixest.feols(
         ro.Formula(fml),
@@ -198,8 +198,7 @@ def test_F_test_multiple_equations_pvalue(R, fml):
     fit = feols(fml, data, vcov={"CRV1": "year"}, ssc=ssc(k_adj=False))
 
     # Wald test
-    fit.wald_test(R=R)
-    f_stat = fit._f_statistic
+    f_stat = fit.wald_test(R=R).f_statistic
 
     r_fit = fixest.feols(
         ro.Formula(fml),
@@ -247,16 +246,123 @@ def test_wald_test_multiple_equations(R, q, fml):
     # Define the hypothesis values q (both zero)
 
     # Perform the Wald test
-    fit2.wald_test(R=Rpf, q=q, distribution="chi2")
+    wald = fit2.wald_test(R=Rpf, q=q, distribution="chi2")
 
     r_result = car.linearHypothesis(fit_r, R_r, rhs=ro.FloatVector(q), test="Chisq")
 
     # Extracting p-value from the result
-    wald_stat = fit2._wald_statistic
-    p_value = fit2._p_value
+    wald_stat = wald.wald_statistic
+    p_value = wald.pvalue
 
     r_wald_stat = r_result[4][1]
     r_p_value = r_result[5][1]
 
     np.testing.assert_allclose(wald_stat, r_wald_stat, rtol=1e-03, atol=1e-05)
     np.testing.assert_allclose(p_value, r_p_value, rtol=1e-03, atol=1e-05)
+
+
+@pytest.mark.parametrize(
+    "R, q, expected_message",
+    [
+        pytest.param(
+            [[0, 1, -1]],
+            [0],
+            "Distribution changed to chi2, as R is not an identity matrix.",
+            id="non-identity-R",
+        ),
+        pytest.param(
+            np.eye(3),
+            [1.0, 0.0, 0.0],
+            "Distribution changed to chi2, as q is not a zero vector.",
+            id="nonzero-q",
+        ),
+        pytest.param(
+            [[0, 1, -1], [1, 0, 0]],
+            [0, 1.0],
+            "Distribution changed to chi2, as R is not an identity matrix and q is not a zero vector.",
+            id="non-identity-R-nonzero-q",
+        ),
+    ],
+)
+def test_wald_test_chi2_warning_names_the_triggered_reason(R, q, expected_message):
+    # The F fallback warning must only claim the restrictions that actually
+    # forced the switch to chi2.
+    data = pf.get_data()
+    fit = pf.feols("Y ~ X1 + X2", data)
+
+    with pytest.warns(UserWarning, match=re.escape(expected_message)) as record:
+        wald = fit.wald_test(R=R, q=q)
+
+    assert len(record) == 1
+    assert str(record[0].message) == expected_message
+    assert wald.distribution == "chi2"
+
+
+def test_wald_test_joint_null_keeps_F_without_warning():
+    data = pf.get_data()
+    fit = pf.feols("Y ~ X1 + X2", data)
+
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        wald = fit.wald_test(R=np.eye(3), q=[0, 0, 0])
+
+    assert not [w for w in record if "Distribution changed to chi2" in str(w.message)]
+    assert wald.distribution == "F"
+
+
+def test_wald_test_with_restrictions_leaves_fit_wald_unchanged():
+    fit = pf.feols("Y ~ X1 + X2", pf.get_data())
+    joint = fit.wald
+
+    custom = fit.wald_test(R=np.array([[0.0, 1.0, -1.0]]), distribution="chi2")
+
+    assert custom.df1 == 1
+    assert fit.wald is joint
+
+
+def test_wald_test_on_an_iv_fit_stores_nothing():
+    fit = pf.feols("Y ~ X1 + [X2 ~ Z1]", pf.get_data())
+    joint = fit.wald
+    first_stage = fit.first_stage.model
+
+    fit.wald_test(R=np.array([[0.0, 1.0, -1.0]]), distribution="chi2")
+
+    assert fit.wald is joint
+    # The first-stage F test of the instruments is not stored either: the
+    # first-stage model keeps its own joint test.
+    assert first_stage.wald.df1 == len(first_stage.coef())
+
+
+@pytest.mark.against_r_core
+@pytest.mark.parametrize(
+    "vcov, vcov_r", [("hetero", "hetero"), ({"CRV1": "f1"}, ro.Formula("~f1"))]
+)
+@pytest.mark.parametrize("estimator", ["IV", "Poisson", "logit"])
+def test_stored_joint_wald_test_matches_fixest(estimator, vcov, vcov_r):
+    # With fixed effects and no intercept, fixest's wald() tests every
+    # coefficient, as the stored joint test does.
+    data = pf.get_data(model="Fepois" if estimator == "Poisson" else "Feols")
+    data = data.dropna().assign(Yb=lambda d: (d["Y2"] > 0).astype(float))
+    r_kwargs = {
+        "data": data,
+        "vcov": vcov_r,
+        "ssc": fixest.ssc(True, "nonnested", False, True, "min", "min"),
+    }
+    if estimator == "IV":
+        fml = "Y2 ~ X2 | f2 | X1 ~ Z1"
+        fit = pf.feols(fml, data, vcov=vcov)
+        fit_r = fixest.feols(ro.Formula(fml), **r_kwargs)
+    else:
+        fml, family = {
+            "Poisson": ("Y ~ X1 + X2 | f2", "poisson"),
+            "logit": ("Yb ~ X1 + X2 | f2", "logit"),
+        }[estimator]
+        fit = pf.feglm(fml, data, family=family, vcov=vcov, iwls_tol=1e-12)
+        fit_r = fixest.feglm(ro.Formula(fml), family=family, glm_tol=1e-12, **r_kwargs)
+
+    wald_r = fixest.wald(fit_r, print=False)
+
+    assert fit.wald.df1 == wald_r.rx2("df1")[0]
+    assert fit.wald.df2 == wald_r.rx2("df2")[0]
+    np.testing.assert_allclose(fit.wald.stat, wald_r.rx2("stat")[0], rtol=1e-6)
+    np.testing.assert_allclose(fit.wald.pvalue, wald_r.rx2("p")[0], rtol=1e-6)

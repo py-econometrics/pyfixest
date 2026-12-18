@@ -1,5 +1,6 @@
 ---
 title: Causal Inference for the Brave and True
+description: "Replicating the panel data and fixed effects chapter of Causal Inference for the Brave and True with PyFixest."
 aliases:
   - /brave_true.html
 jupyter: python3
@@ -33,7 +34,7 @@ panel_fit = pf.feols(
     fml="lwage ~ married + expersq + union + hours | nr + year",
     data=data_df,
     vcov={"CRV1": "nr + year"},
-    demeaner_backend="rust",
+    demeaner=pf.MapDemeaner(backend="rust"),
 )
 ```
 

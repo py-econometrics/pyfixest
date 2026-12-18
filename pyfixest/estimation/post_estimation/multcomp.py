@@ -9,42 +9,57 @@ from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
 from pyfixest.report.utils import _post_processing_input_checks
+from pyfixest.utils.dev_utils import _find_stack_level
 
 ModelInputType = FixestMulti | list[Feols | Fepois | Feiv]
 
 
 def bonferroni(models: ModelInputType, param: str) -> pd.DataFrame:
     """
-    Compute Bonferroni adjusted p-values for multiple hypothesis testing.
+    Compute Bonferroni adjusted p-values for multiple testing.
 
-    For each model, it is assumed that tests to adjust are of the form
-    "param = 0".
+    Tests `param = 0` across all supplied models without resampling.
 
     Parameters
     ----------
-    models : A supported model object (Feols, Fepois, Feiv, FixestMulti) or a list of
-            Feols, Fepois & Feiv models.
+    models : Feols or FixestMulti or list
+        A fitted model with ordinary coefficient p-values, a list of such
+        models, or a `FixestMulti` container. Supports OLS, IV, Poisson, other
+        GLM, and quantile fits.
+
     param : str
-        The parameter for which the p-values should be adjusted.
+        Coefficient name present in every model. Each hypothesis tests that
+        coefficient against zero; the family contains one test per model.
 
     Returns
     -------
     pd.DataFrame
-        A DataFrame containing estimation statistics, including the Bonferroni
-        adjusted p-values.
+        Statistics as rows and models as columns `est0`, `est1`, ... in input
+        order. Includes the ordinary coefficient-table rows and an additional
+        `Bonferroni Pr(>|t|)` row containing Bonferroni adjusted p-values.
 
     Examples
     --------
     ```{python}
     import pyfixest as pf
-    from pyfixest.utils import get_data
 
-    data = get_data().dropna()
+    data = pf.get_data().dropna()
     fit1 = pf.feols("Y ~ X1", data=data)
     fit2 = pf.feols("Y ~ X1 + X2", data=data)
-    bonf_df = pf.bonferroni([fit1, fit2], param="X1")
-    bonf_df
+    pf.bonferroni([fit1, fit2], param="X1")
     ```
+
+    Notes
+    -----
+    Adjusted p-values equal `min(1, number_of_models * pvalue)`. Controls the
+    family-wise error rate under arbitrary dependence between tests, provided
+    each model's underlying p-value is valid.
+
+    See Also
+    --------
+    [pf.rwolf()](/reference/estimation.post_estimation.multcomp.rwolf.qmd) and
+    [pf.wyoung()](/reference/estimation.post_estimation.multcomp.wyoung.qmd)
+    provide resampling-based multiple-testing adjustments.
     """
     models = _post_processing_input_checks(models)
     all_model_stats = pd.DataFrame()
@@ -53,7 +68,8 @@ def bonferroni(models: ModelInputType, param: str) -> pd.DataFrame:
     for i, model in enumerate(models):
         if param not in model._coefnames:
             raise ValueError(
-                f"Parameter '{param}' not found in the model {model._fml}."
+                f"Parameter '{param}' not found in the model {model.model.formula}. "
+                "Choose a coefficient that appears in fit.coef().index for every fit."
             )
         pvalues[i] = model.pvalue().xs(param)
         all_model_stats = pd.concat([all_model_stats, model.tidy().xs(param)], axis=1)
@@ -74,54 +90,76 @@ def rwolf(
     sampling_method: str = "wild-bootstrap",
 ) -> pd.DataFrame:
     """
-    Compute Romano-Wolf adjusted p-values for multiple hypothesis testing.
+    Compute Romano-Wolf adjusted p-values for multiple testing.
 
-    For each model, it is assumed that tests to adjust are of the form
-    "param = 0". This function uses the `wildboottest()` method for running the
-    bootstrap, hence models of type `Feiv` or `Fepois` are not supported.
+    Tests `param = 0` across all supplied models using resampled statistics
+    from `wildboottest()` (`sampling_method="wild-bootstrap"`, default) or
+    `ritest()` (`sampling_method="ri"`). Each model must support the chosen
+    resampling procedure:
+
+    - `"wild-bootstrap"`: unweighted `Feols` fits without varying slopes or
+      DiD wrappers (`Feiv`, `Fepois`, `Feglm`, `Quantreg`, varying-slope,
+      `did2s()`, and weighted fits raise `NotImplementedError`).
+    - `"ri"`: unweighted `Feols` fits (without IV, varying slopes, or DiD
+      wrappers) and unweighted `Fepois` fits (`Feiv`, other `Feglm` fits,
+      `Quantreg`, and weighted fits raise `NotImplementedError`).
 
     Parameters
     ----------
-    models : list[Feols] or FixestMulti
-        A list of models for which the p-values should be computed, or a
-        FixestMulti object.
-        Models of type `Feiv` or `Fepois` are not supported.
+    models : Feols, Fepois, list or FixestMulti
+        A fitted model, a list of fitted models, or a `FixestMulti` container.
     param : str
-        The parameter for which the p-values should be computed.
+        Coefficient name present in every model. Each hypothesis tests that
+        coefficient against zero; the family contains one test per model.
     reps : int
-        The number of bootstrap replications.
+        Number of bootstrap replications (`"wild-bootstrap"`) or random
+        permutations (`"ri"`). If `reps` exceeds `2 ** n_clusters`, the wild
+        bootstrap enumerates all `2 ** n_clusters` sign vectors and warns.
     seed : int
-        The seed for the random number generator.
-    sampling_method : str
-        Sampling method for computing resampled statistics.
-        Users can choose either bootstrap('wild-bootstrap')
-        or randomization inference('ri')
+        Random seed shared across models to preserve dependence between tests.
+    sampling_method : str, optional
+        Resampling procedure: `"wild-bootstrap"` (default) or `"ri"`
+        (randomization inference).
 
     Returns
     -------
     pd.DataFrame
-        A DataFrame containing estimation statistics, including the Romano-Wolf
-        adjusted p-values.
+        Statistics as rows and models as columns `est0`, `est1`, ... in input
+        order. Includes the ordinary coefficient-table rows and an additional
+        `RW Pr(>|t|)` row containing Romano-Wolf adjusted p-values.
 
     Examples
     --------
     ```{python}
     import pyfixest as pf
-    from pyfixest.utils import get_data
 
-    data = get_data().dropna()
-    fit = pf.feols("Y ~ Y2 + X1 + X2", data=data)
-    pf.rwolf(fit, "X1", reps=9999, seed=123)
-
+    data = pf.get_data().dropna()
     fit1 = pf.feols("Y ~ X1", data=data)
     fit2 = pf.feols("Y ~ X1 + X2", data=data)
-    rwolf_df = pf.rwolf([fit1, fit2], "X1", reps=9999, seed=123)
-
-    # use randomization inference - dontrun as too slow
-    # rwolf_df = pf.rwolf([fit1, fit2], "X1", reps=9999, seed=123, sampling_method = "ri")
-
-    rwolf_df
+    pf.rwolf([fit1, fit2], param="X1", reps=999, seed=123)
     ```
+
+    Notes
+    -----
+    Use compatible observations, row order, and one-way cluster variables
+    across models; `rwolf()` does not align samples automatically. Wild
+    bootstrap requires the optional `wildboottest` package and supports at most
+    one cluster variable. With `sampling_method="ri"`, `param` is the variable
+    permuted by `fit.ritest()`, so that assignment mechanism must match the
+    study design.
+
+    Both resampling procedures require retained model data (see
+    [data retention](/reference-guide/model-retention.qmd)). With
+    `sampling_method="ri"`, permutation draws are stored on each fit's
+    `ritest_statistics` attribute. Only p-values are adjusted; coefficient
+    estimates and confidence intervals are left unchanged.
+
+    See Also
+    --------
+    [pf.bonferroni()](/reference/estimation.post_estimation.multcomp.bonferroni.qmd) and
+    [pf.wyoung()](/reference/estimation.post_estimation.multcomp.wyoung.qmd).
+    [fit.wildboottest()](/reference/estimation.models.feols_.Feols.wildboottest.qmd)
+    and [fit.ritest()](/reference/estimation.models.feols_.Feols.ritest.qmd) document the underlying resampling procedures.
     """
     return _multcomp_resample("rwolf", models, param, reps, seed, sampling_method)
 
@@ -173,7 +211,6 @@ def _get_rwolf_pval(t_stats, boot_t_stats):
         else:
             corr_padj[j] = max(pinit[j], corr_padj[j - 1])
 
-    # Collect the results
     pval = corr_padj[ro]
 
     return pval
@@ -187,51 +224,76 @@ def wyoung(
     sampling_method: str = "wild-bootstrap",
 ) -> pd.DataFrame:
     """
-    Compute the Westfall-Young adjusted p-values for multiple hypothesis testing.
+    Compute Westfall-Young adjusted p-values for multiple testing.
 
-    For each model, it is assumed that tests to adjust are of the form
-    "param = 0". This function uses the `wildboottest()` method for running the
-    bootstrap, hence models of type `Feiv` or `Fepois` are not supported.
+    Tests `param = 0` across all supplied models using resampled statistics
+    from `wildboottest()` (`sampling_method="wild-bootstrap"`, default) or
+    `ritest()` (`sampling_method="ri"`). Each model must support the chosen
+    resampling procedure:
+
+    - `"wild-bootstrap"`: unweighted `Feols` fits without varying slopes or
+      DiD wrappers (`Feiv`, `Fepois`, `Feglm`, `Quantreg`, varying-slope,
+      `did2s()`, and weighted fits raise `NotImplementedError`).
+    - `"ri"`: unweighted `Feols` fits (without IV, varying slopes, or DiD
+      wrappers) and unweighted `Fepois` fits (`Feiv`, other `Feglm` fits,
+      `Quantreg`, and weighted fits raise `NotImplementedError`).
 
     Parameters
     ----------
-    models : list[Feols] or FixestMulti
-        A list of models for which the p-values should be computed, or a
-        FixestMulti object.
-        Models of type `Feiv` or `Fepois` are not supported.
+    models : Feols, Fepois, list or FixestMulti
+        A fitted model, a list of fitted models, or a `FixestMulti` container.
     param : str
-        The parameter for which the p-values should be computed.
+        Coefficient name present in every model. Each hypothesis tests that
+        coefficient against zero; the family contains one test per model.
     reps : int
-        The number of bootstrap replications.
+        Number of bootstrap replications (`"wild-bootstrap"`) or random
+        permutations (`"ri"`). If `reps` exceeds `2 ** n_clusters`, the wild
+        bootstrap enumerates all `2 ** n_clusters` sign vectors and warns.
     seed : int
-        The seed for the random number generator.
-    sampling_method: str
-        Sampling method for computing resampled statistics.
-        Users can choose either bootstrap('wild-bootstrap')
-        or randomization inference('ri')
+        Random seed shared across models to preserve dependence between tests.
+    sampling_method : str, optional
+        Resampling procedure: `"wild-bootstrap"` (default) or `"ri"`
+        (randomization inference).
 
     Returns
     -------
     pd.DataFrame
-        A DataFrame containing estimation statistics, including the Westfall-Young
-        adjusted p-values.
+        Statistics as rows and models as columns `est0`, `est1`, ... in input
+        order. Includes the ordinary coefficient-table rows and an additional
+        `WY Pr(>|t|)` row containing Westfall-Young adjusted p-values.
 
     Examples
     --------
     ```{python}
-    from pyfixest.estimation import feols
-    from pyfixest.utils import get_data
-    from pyfixest.multcomp import wyoung
+    import pyfixest as pf
 
-    data = get_data().dropna()
-    fit = feols("Y ~ Y2 + X1 + X2", data=data)
-    wyoung(fit, "X1", reps=9999, seed=123)
-
-    fit1 = feols("Y ~ X1", data=data)
-    fit2 = feols("Y ~ X1 + X2", data=data)
-    wyoung_df = wyoung([fit1, fit2], "X1", reps=9999, seed=123)
-    wyoung_df
+    data = pf.get_data().dropna()
+    fit1 = pf.feols("Y ~ X1", data=data)
+    fit2 = pf.feols("Y ~ X1 + X2", data=data)
+    pf.wyoung([fit1, fit2], param="X1", reps=999, seed=123)
     ```
+
+    Notes
+    -----
+    Use compatible observations, row order, and one-way cluster variables
+    across models; `wyoung()` does not align samples automatically. Wild
+    bootstrap requires the optional `wildboottest` package and supports at most
+    one cluster variable. With `sampling_method="ri"`, `param` is the variable
+    permuted by `fit.ritest()`, so that assignment mechanism must match the
+    study design.
+
+    Both resampling procedures require retained model data (see
+    [data retention](/reference-guide/model-retention.qmd)). With
+    `sampling_method="ri"`, permutation draws are stored on each fit's
+    `ritest_statistics` attribute. Only p-values are adjusted; coefficient
+    estimates and confidence intervals are left unchanged.
+
+    See Also
+    --------
+    [pf.bonferroni()](/reference/estimation.post_estimation.multcomp.bonferroni.qmd) and
+    [pf.rwolf()](/reference/estimation.post_estimation.multcomp.rwolf.qmd).
+    [fit.wildboottest()](/reference/estimation.models.feols_.Feols.wildboottest.qmd)
+    and [fit.ritest()](/reference/estimation.models.feols_.Feols.ritest.qmd) document the underlying resampling procedures.
     """
     return _multcomp_resample("wyoung", models, param, reps, seed, sampling_method)
 
@@ -288,10 +350,10 @@ def _multcomp_resample(
 
     models = _post_processing_input_checks(models)
     if type not in ["rwolf", "wyoung"]:
-        raise ValueError("Type should be one of 'rwolf' and 'wyoung'")
+        raise ValueError(f"type must be 'rwolf' or 'wyoung'; got {type!r}.")
     if sampling_method not in ["wild-bootstrap", "ri"]:
         raise ValueError(
-            "Adjustment procedure should be one of 'wild-bootstrap' and 'ri'"
+            f"sampling_method must be 'wild-bootstrap' or 'ri'; got {sampling_method!r}."
         )
 
     all_model_stats = pd.DataFrame()
@@ -301,19 +363,21 @@ def _multcomp_resample(
     for model in models:
         if param not in model._coefnames:
             raise ValueError(
-                f"Parameter '{param}' not found in the model {model._fml}."
+                f"Parameter '{param}' not found in the model {model.model.formula}. "
+                "Choose a coefficient that appears in fit.coef().index for every fit."
             )
 
-        if model._is_clustered:
-            # model._G a list of length 3
-            # for oneway clusering: repeated three times
-            G = min(model._G)
+        if model.variance_covariance.spec.is_clustered:
+            # covariance.G has one entry per cluster dimension
+            G = min(model.variance_covariance.G)
             if reps > 2**G:
                 warnings.warn(
                     f"""
                               2^(the number of clusters) < the number of boot iterations for at least one model,
                               setting full_enumeration to True and reps = {2**G}.
-                              """
+                              """,
+                    UserWarning,
+                    stacklevel=_find_stack_level(),
                 )
                 full_enumeration = True
 
@@ -351,28 +415,25 @@ def _multcomp_resample(
                 store_ritest_statistics=True,
             )
 
-            t_stats[i] = model._ritest_sample_stat
-            boot_t_stats[:, i] = model._ritest_statistics
+            stored = model.ritest_statistics
+            t_stats[i] = stored.sample_stat
+            boot_t_stats[:, i] = stored.statistics
 
         if type == "wyoung":
             _df[i] = (
-                model._N - model._k
-                if model._vcov_type in ["iid", "hetero"]
-                else min(model._G) - 1
+                model.sample_info.n_obs - model._k
+                if model.variance_covariance.spec.vcov_type in ["iid", "hetero"]
+                else min(model.variance_covariance.G) - 1
             )
             p_vals[i] = 2 * (1 - t.cdf(np.abs(t_stats[i]), _df[i]))
             boot_p_vals[:, i] = 2 * (1 - t.cdf(np.abs(boot_t_stats[:, i]), _df[i]))
-        elif type == "rwolf":
-            pass
 
     if type == "rwolf":
         pval = _get_rwolf_pval(t_stats, boot_t_stats)
         all_model_stats.loc["RW Pr(>|t|)"] = pval
-    elif type == "wyoung":
+    else:
         pval = _get_wyoung_pval(p_vals, boot_p_vals)
         all_model_stats.loc["WY Pr(>|t|)"] = pval
-    else:
-        raise ValueError("Invalid adjustment procedure specified")
 
     all_model_stats.columns = pd.Index([f"est{i}" for i, _ in enumerate(models)])
     return all_model_stats

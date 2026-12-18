@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 import pyfixest as pf
+from pyfixest.errors import PyfixestDeprecationWarning
 
 
 @pytest.fixture(scope="module")
@@ -28,7 +29,7 @@ def data():
 def test_ssc_backward_compatibility_feols(data, k_adj, k_fixef, G_adj, G_df):
     ssc_new = pf.ssc(k_adj=k_adj, k_fixef=k_fixef, G_adj=G_adj, G_df=G_df)
 
-    with pytest.warns(DeprecationWarning) as rec:
+    with pytest.warns(PyfixestDeprecationWarning) as rec:
         ssc_old = pf.ssc(adj=k_adj, fixef_k=k_fixef, cluster_adj=G_adj, cluster_df=G_df)
 
     assert len(rec) == 4
@@ -57,10 +58,14 @@ def test_ssc_backward_compatibility_feols(data, k_adj, k_fixef, G_adj, G_df):
     ci_old = fit_old.confint().values
     np.testing.assert_allclose(ci_new, ci_old, rtol=0, atol=0, err_msg="confint differ")
 
-    assert fit_new._df_t == fit_old._df_t
-    assert fit_new._df_k == fit_old._df_k
+    assert fit_new.variance_covariance.df_t == fit_old.variance_covariance.df_t
+    assert fit_new.variance_covariance.df_k == fit_old.variance_covariance.df_k
     np.testing.assert_allclose(
-        fit_new._vcov, fit_old._vcov, rtol=0, atol=0, err_msg="vcov differ"
+        fit_new.variance_covariance.vcov,
+        fit_old.variance_covariance.vcov,
+        rtol=0,
+        atol=0,
+        err_msg="vcov differ",
     )
 
-    assert fit_new._ssc == fit_old._ssc
+    assert fit_new.variance_covariance.ssc == fit_old.variance_covariance.ssc

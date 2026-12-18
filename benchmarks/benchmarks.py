@@ -16,27 +16,6 @@ from pathlib import Path
 
 import pandas as pd
 
-
-def _detect_jax_gpu_availability() -> bool:
-    """Detect whether jax is installed and a GPU backend is usable."""
-    try:
-        import jax
-    except ImportError:
-        return False
-
-    try:
-        gpu_platforms = {"gpu", "cuda", "rocm", "metal"}
-        return any(
-            getattr(device, "platform", "").lower() in gpu_platforms
-            for device in jax.devices()
-        )
-    except Exception:
-        return False
-
-
-# Optional JAX GPU availability detection
-HAS_JAX = _detect_jax_gpu_availability()
-
 # Optional torch availability detection
 try:
     import torch
@@ -49,28 +28,21 @@ except ImportError:
     HAS_MPS = False
     HAS_CUDA = False
 
-# Optional CuPy availability detection
-try:
-    import cupy
-
-    HAS_CUPY = cupy.cuda.runtime.getDeviceCount() > 0
-except (ImportError, Exception):
-    HAS_CUPY = False
-
-# Backends that accept a backend= argument when called through pyfixest runners
-_PYFIXEST_BACKENDS = {
-    "scipy",
-    "numba",
-    "rust",
-    "jax",
-    "torch_cpu",
-    "torch_mps",
-    "torch_cuda",
-    "torch_cuda32",
-    "cupy",
-    "cupy32",
-    "cupy64",
+_PYFIXEST_DEMEANERS = {
+    "numba": lambda pf: pf.MapDemeaner(backend="numba"),
+    "rust": lambda pf: pf.MapDemeaner(backend="rust"),
+    "within": lambda pf: pf.LsmrDemeaner(),
+    "torch_cpu": lambda pf: pf.LsmrDemeaner(backend="torch", device="cpu"),
+    "torch_mps": lambda pf: pf.LsmrDemeaner(
+        backend="torch", device="mps", precision="float32"
+    ),
+    "torch_cuda": lambda pf: pf.LsmrDemeaner(backend="torch", device="cuda"),
+    "torch_cuda32": lambda pf: pf.LsmrDemeaner(
+        backend="torch", device="cuda", precision="float32"
+    ),
 }
+
+_PYFIXEST_BACKENDS = set(_PYFIXEST_DEMEANERS)
 
 # =============================================================================
 # Helpers
@@ -80,8 +52,6 @@ _PYFIXEST_BACKENDS = {
 def _append_optional_backends(estimators, label_prefix, runner_func, func_name):
     """Append optional accelerator backend estimators based on runtime availability."""
     optional = []
-    if HAS_JAX:
-        optional.append(("jax", "jax"))
     if HAS_TORCH:
         optional.append(("torch_cpu", "torch_cpu"))
     if HAS_MPS:
@@ -89,9 +59,6 @@ def _append_optional_backends(estimators, label_prefix, runner_func, func_name):
     if HAS_CUDA:
         optional.append(("torch_cuda", "torch_cuda"))
         optional.append(("torch_cuda32", "torch_cuda32"))
-    if HAS_CUPY:
-        optional.append(("cupy64", "cupy64"))
-        optional.append(("cupy32", "cupy32"))
     for suffix, backend in optional:
         estimators.append(
             (f"{label_prefix} ({suffix})", backend, runner_func, False, func_name)
@@ -103,12 +70,24 @@ def _append_optional_backends(estimators, label_prefix, runner_func, func_name):
 # =============================================================================
 
 
+def _make_demeaner(backend: str):
+    """Create a typed demeaner from a backend name string."""
+    import pyfixest as pf
+
+    if backend not in _PYFIXEST_DEMEANERS:
+        raise ValueError(
+            f"benchmarks.py has no demeaner for backend {backend!r}; "
+            f"mapped backends are {sorted(_PYFIXEST_DEMEANERS)}."
+        )
+    return _PYFIXEST_DEMEANERS[backend](pf)
+
+
 def run_pyfixest_feols(data: pd.DataFrame, formula: str, backend: str) -> float:
     """Run pyfixest feols and return timing."""
     import pyfixest as pf
 
     start = time.perf_counter()
-    _ = pf.feols(formula, data, demeaner_backend=backend)
+    _ = pf.feols(formula, data, demeaner=_make_demeaner(backend))
     return time.perf_counter() - start
 
 
@@ -117,7 +96,7 @@ def run_pyfixest_fepois(data: pd.DataFrame, formula: str, backend: str) -> float
     import pyfixest as pf
 
     start = time.perf_counter()
-    _ = pf.fepois(formula, data, demeaner_backend=backend)
+    _ = pf.fepois(formula, data, demeaner=_make_demeaner(backend))
     return time.perf_counter() - start
 
 
@@ -126,7 +105,7 @@ def run_pyfixest_feglm_logit(data: pd.DataFrame, formula: str, backend: str) -> 
     import pyfixest as pf
 
     start = time.perf_counter()
-    _ = pf.feglm(formula, data, family="logit", demeaner_backend=backend)
+    _ = pf.feglm(formula, data, family="logit", demeaner=_make_demeaner(backend))
     return time.perf_counter() - start
 
 
@@ -204,7 +183,9 @@ def _run_in_subprocess(
     except MemoryError:
         result_queue.put(("oom", None))
     except Exception as e:
-        result_queue.put(("error", str(e)))
+        result_queue.put(
+            ("error", f"{func_name} on {data_path}: {type(e).__name__}: {e}")
+        )
 
 
 def run_with_timeout(
@@ -213,8 +194,8 @@ def run_with_timeout(
     formula: str,
     timeout: int,
     backend: str | None = None,
-) -> tuple[str, float | None]:
-    """Run a function in subprocess with timeout. Returns (status, elapsed_time)."""
+) -> tuple[str, float | str | None]:
+    """Run a subprocess, returning its status and elapsed time or error message."""
     result_queue = mp.Queue()
     proc = mp.Process(
         target=_run_in_subprocess,
@@ -232,7 +213,11 @@ def run_with_timeout(
         return ("timeout", None)
 
     if result_queue.empty():
-        return ("error", None)
+        return (
+            "error",
+            f"{func_name} on {data_path} exited with code {proc.exitcode} without a result. "
+            "Check the worker logs and data path.",
+        )
 
     return result_queue.get()
 
@@ -282,13 +267,6 @@ def get_estimators(
     if benchmark_type == "ols":
         estimators = [
             (
-                "pyfixest.feols (scipy)",
-                "scipy",
-                run_pyfixest_feols,
-                False,
-                "pyfixest_feols",
-            ),
-            (
                 "pyfixest.feols (numba)",
                 "numba",
                 run_pyfixest_feols,
@@ -298,6 +276,13 @@ def get_estimators(
             (
                 "pyfixest.feols (rust)",
                 "rust",
+                run_pyfixest_feols,
+                False,
+                "pyfixest_feols",
+            ),
+            (
+                "pyfixest.feols (within)",
+                "within",
                 run_pyfixest_feols,
                 False,
                 "pyfixest_feols",
@@ -329,13 +314,6 @@ def get_estimators(
     elif benchmark_type == "poisson":
         estimators = [
             (
-                "pyfixest.fepois (scipy)",
-                "scipy",
-                run_pyfixest_fepois,
-                False,
-                "pyfixest_fepois",
-            ),
-            (
                 "pyfixest.fepois (numba)",
                 "numba",
                 run_pyfixest_fepois,
@@ -345,6 +323,13 @@ def get_estimators(
             (
                 "pyfixest.fepois (rust)",
                 "rust",
+                run_pyfixest_fepois,
+                False,
+                "pyfixest_fepois",
+            ),
+            (
+                "pyfixest.fepois (within)",
+                "within",
                 run_pyfixest_fepois,
                 False,
                 "pyfixest_fepois",
@@ -360,13 +345,6 @@ def get_estimators(
     elif benchmark_type == "logit":
         estimators = [
             (
-                "pyfixest.feglm_logit (scipy)",
-                "scipy",
-                run_pyfixest_feglm_logit,
-                False,
-                "pyfixest_feglm_logit",
-            ),
-            (
                 "pyfixest.feglm_logit (numba)",
                 "numba",
                 run_pyfixest_feglm_logit,
@@ -376,6 +354,13 @@ def get_estimators(
             (
                 "pyfixest.feglm_logit (rust)",
                 "rust",
+                run_pyfixest_feglm_logit,
+                False,
+                "pyfixest_feglm_logit",
+            ),
+            (
+                "pyfixest.feglm_logit (within)",
+                "within",
                 run_pyfixest_feglm_logit,
                 False,
                 "pyfixest_feglm_logit",
@@ -447,7 +432,11 @@ def run_benchmark(
     # Get all parquet files
     parquet_files = sorted(data_dir.glob("*.parquet"))
     if not parquet_files:
-        print(f"No parquet files found in {data_dir}", file=sys.stderr)
+        print(
+            f"No parquet files matched {data_dir / '*.parquet'}. "
+            "Pass --data-dir with the directory that holds the benchmark data.",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     # Group files by dataset (excluding iteration suffix)
@@ -517,7 +506,10 @@ def run_benchmark(
                                 print("OOM")
                                 elapsed = None
                             elif status == "error":
-                                print(f"ERROR: {elapsed}")
+                                print(
+                                    f"{est_name} failed for {filepath}: {elapsed}",
+                                    file=sys.stderr,
+                                )
                                 elapsed = None
                             else:
                                 print(f"{elapsed:.3f}s")
@@ -639,7 +631,7 @@ def main():
         "--backends",
         type=str,
         default=None,
-        help="Comma-separated list of backends to run (e.g., 'torch_cuda,torch_cuda32,cupy64,cupy32')",
+        help="Comma-separated list of backends to run (e.g., 'torch_cuda,torch_cuda32')",
     )
     args = parser.parse_args()
 

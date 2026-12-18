@@ -1,6 +1,8 @@
 import pandas as pd
 import pytest
-import statsmodels.formula.api as smf
+from docx import Document as open_document
+from docx.document import Document
+from great_tables import GT
 
 import pyfixest as pf
 from pyfixest.estimation import feols, fepois
@@ -56,8 +58,8 @@ def test_summary():
     etable(
         models=[fit1, fit2],
         custom_stats={
-            "conf_int_lb": [fit1._conf_int[0], fit2._conf_int[0]],
-            "conf_int_ub": [fit1._conf_int[1], fit2._conf_int[1]],
+            "conf_int_lb": [fit1.coeftable.conf_int[0], fit2.coeftable.conf_int[0]],
+            "conf_int_ub": [fit1.coeftable.conf_int[1], fit2.coeftable.conf_int[1]],
         },
         coef_fmt="b [conf_int_lb, conf_int_ub]",
     )
@@ -141,17 +143,89 @@ def test_etable_significance_stars_follow_coef_fmt():
     fit2 = feols("Y ~ X1 + X2 | f1", data=data)
 
     default_table = etable([fit1, fit2], type="df")
-    assert not any("*" in str(value) for value in default_table.to_numpy().ravel())
+    assert any("*" in str(value) for value in default_table.to_numpy().ravel())
 
-    custom_fmt_table = etable([fit1, fit2], type="df", coef_fmt="b* (se)\nt [p]")
-    assert any("*" in str(value) for value in custom_fmt_table.to_numpy().ravel())
+    custom_fmt_table = etable([fit1, fit2], type="df", coef_fmt="b (se)\nt [p]")
+    assert not any("*" in str(value) for value in custom_fmt_table.to_numpy().ravel())
 
 
-@pytest.mark.skip("Pyfixest PR is not yet merged into stargazer.")
-def test_stargazer():
-    data = pf.get_data()
+def test_etable_correct_output_type():
+    data = get_data()
+    fit = feols("Y ~ X1", data=data)
 
-    fit = pf.feols("Y ~ X1", data=data)
-    fit_smf = smf.ols("Y ~ X1", data=data).fit()
+    df_table = pf.etable(fit, type="df")
+    assert isinstance(df_table, pd.DataFrame)
 
-    pf.Stargazer([fit, fit_smf])
+    md_table = pf.etable(fit, type="md")
+    assert md_table is None
+
+    gt_table = pf.etable(fit, type="gt")
+    assert isinstance(gt_table, GT)
+
+    tex_table = pf.etable(fit, type="tex")
+    assert isinstance(tex_table, str)
+
+    typst_table = pf.etable(fit, type="typst")
+    assert isinstance(typst_table, str)
+
+    docx_table = pf.etable(fit, type="docx")
+    assert isinstance(docx_table, Document)
+
+
+def test_etable_docx_file_name(tmp_path):
+    """The saved Word table shows etable's displayed cells and notes."""
+    fit = feols("Y ~ X1 + X2 | f1", data=get_data(N=150, seed=42))
+    options = dict(
+        coef_fmt="b:.3f*\n(se:.3f)",
+        labels={"X1": "政策暴露", "X2": "Control"},
+        notes="注: 模拟数据。",
+    )
+    expected = etable(fit, type="df", **options)
+    path = tmp_path / "regression.docx"
+    etable(fit, type="docx", file_name=str(path), **options)
+    reopened = open_document(str(path))
+    assert len(reopened.tables) == 1
+    rows = {row.cells[0].text: row for row in reopened.tables[0].rows}
+    for label in ("政策暴露", "Control"):
+        values = expected.xs(label, level=-1).iloc[0].tolist()
+        assert [cell.text for cell in rows[label].cells[1:]] == values
+    assert reopened.tables[0].rows[-1].cells[0].text == options["notes"]
+
+
+def test_etable_docx_style():
+    """docx_style overrides reach the Word table and its notes."""
+    fit = feols("Y ~ X1 | f1", data=get_data(N=150, seed=42))
+    style = {"font_name": "Arial", "font_size_pt": 12, "notes_font_size_pt": 8}
+    document = etable(fit, type="docx", docx_style=style, notes="Clustered by firm.")
+    table = document.tables[0]
+    run = table.rows[1].cells[1].paragraphs[0].runs[0]
+    assert run.font.name == "Arial"
+    assert run.font.size.pt == 12
+    notes_run = table.rows[-1].cells[0].paragraphs[0].runs[0]
+    assert notes_run.font.size.pt == 8
+
+
+def test_etable_invalid_output_type():
+    """The invalid-format message includes both Word and Typst output."""
+    with pytest.raises(ValueError, match=r"type must be one of .*'typst', 'docx'"):
+        etable([], type="invalid")
+
+
+def test_dtable_is_not_public():
+    assert "dtable" not in pf.__all__
+    assert not hasattr(pf, "dtable")
+    assert "dtable" not in pf.report.__all__
+    assert not hasattr(pf.report, "dtable")
+
+
+def test_summary_inference_type_regular(capsys):
+    """summary(inference_type='regular') matches the default summary output."""
+    fit = feols("Y ~ X1 + X2 | f1", data=get_data())
+
+    summary(fit)
+    default_out = capsys.readouterr().out
+    summary(fit, inference_type="regular")
+    regular_out = capsys.readouterr().out
+
+    assert regular_out
+    assert regular_out == default_out

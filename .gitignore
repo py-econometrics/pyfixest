@@ -19,6 +19,7 @@ dist/
 # Unit test / coverage reports
 .coverage*
 coverage.xml
+coverage-nojit.xml
 htmlcov/
 .pytest_cache/
 
@@ -56,9 +57,19 @@ readme.ipynb
 
 # Benchmarks (generated data and results)
 benchmarks/data/
+.benchmarks/
 
 # Local dev files
-.claude/
+.claude/*
+!.claude/skills/
 .serena/
-CLAUDE.md
-SKILL.md
+# A stray root SKILL.md (e.g. copied from docs/skills.md). Repository skills
+# live in .agents/skills/ and are tracked.
+/SKILL.md
+
+# Platform-local pyfixest release baseline (see docs/developer/testing.md)
+tests/snapshots/release/.cache/
+tests/snapshots/release/.pixi/
+
+# Reference of the bitwise proof harness (scripts/proof_harness.py)
+.proof/

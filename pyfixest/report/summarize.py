@@ -1,14 +1,22 @@
-import warnings
+from __future__ import annotations
+
+from numbers import Real
+from typing import TYPE_CHECKING
 
 import maketables
 import numpy as np
 import pandas as pd
 
 from pyfixest.estimation.FixestMulti_ import FixestMulti
+from pyfixest.estimation.internals.literals import InferenceType
 from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
 from pyfixest.report.utils import _post_processing_input_checks
+
+if TYPE_CHECKING:
+    from docx.document import Document
+    from great_tables import GT
 
 ModelInputType = FixestMulti | Feols | Fepois | Feiv | list[Feols | Fepois | Feiv]
 
@@ -24,20 +32,24 @@ _METHOD_DISPLAY_NAMES: dict[str, str] = {
 
 def _get_estimation_method_name(fxst: Feols) -> str:
     """Get the display name for an estimation method."""
-    if fxst._method == "feols":
-        return "IV" if fxst._is_iv else "OLS"
-    if "quantreg" in fxst._method:
-        return f"quantreg: q = {fxst._quantile}"  # type: ignore
-    if fxst._method in _METHOD_DISPLAY_NAMES:
-        return _METHOD_DISPLAY_NAMES[fxst._method]
-    raise ValueError(f"Unknown estimation method: {fxst._method}")
+    method = fxst.model.method
+    if method == "feols":
+        return "IV" if fxst.model.is_iv else "OLS"
+    if "quantreg" in method:
+        return f"quantreg: q = {fxst.options.quantile}"  # type: ignore
+    if method in _METHOD_DISPLAY_NAMES:
+        return _METHOD_DISPLAY_NAMES[method]
+    raise ValueError(
+        f"summary() does not support {method!r} fits yet; please report this "
+        "pyfixest bug."
+    )
 
 
 def etable(
     models: ModelInputType,
     type: str = "gt",
     signif_code: list | None = None,
-    coef_fmt: str = "b \n (se)",
+    coef_fmt: str | None = None,
     custom_stats: dict | None = None,
     custom_model_stats: dict | None = None,
     keep: list | str | None = None,
@@ -53,118 +65,139 @@ def etable(
     model_heads: list | None = None,
     head_order: str | None = "dh",
     file_name: str | None = None,
+    docx_style: dict[str, object] | None = None,
     **kwargs,
-) -> pd.DataFrame | str | None:
+) -> pd.DataFrame | GT | Document | str | None:
     r"""
     Generate a table summarizing the results of multiple regression models.
 
     This function uses the maketables package internally to create publication-ready
     regression tables. It supports various output formats including HTML (via Great Tables),
-    markdown, and LaTeX.
+    markdown, LaTeX, Typst, and Word.
 
     Parameters
     ----------
-    models : A supported model object (Feols, Fepois, Feiv, FixestMulti) or a list of
-            Feols, Fepois & Feiv models.
+    models : Feols, Fepois, Feiv, Feglm, Quantreg, FixestMulti, or list
+        A fitted model, a list of fitted models, or the `FixestMulti`
+        result of multiple estimation.
         The models to be summarized in the table.
     type : str, optional
-        Type of output. Either "df" for pandas DataFrame, "md" for markdown,
-        "gt" for great_tables, or "tex" for LaTeX table. Default is "gt".
+        Output format: `"df"` (pandas `DataFrame`), `"md"` (printed Markdown),
+        `"html"` (HTML string), `"gt"` (Great Tables, default), `"tex"`
+        (LaTeX), `"typst"` (Typst), or `"docx"` (editable Word document).
     signif_code : list, optional
-        Significance levels for the stars. Default is None, which sets
-        [0.001, 0.01, 0.05]. Note that stars are only rendered if `coef_fmt`
-        includes `*` on a statistic token, for example `b*` or `b:.3f*`.
+        Significance levels for the stars. Default is `None`, which sets
+        `[0.001, 0.01, 0.05]`. Must be a list of three increasing values between
+        0 and 1; an empty list is not accepted. Note that stars are only
+        rendered if `coef_fmt` includes `*` on a statistic token, for example
+        `b*` or `b:.3f*`.
     coef_fmt : str, optional
         The format of the coefficient (b), standard error (se), t-stats (t), and
-        p-value (p). Default is `"b \n (se)"`.
+        p-value (p). Default is inherited from maketables.
         To render significance stars, include `*` on the relevant token, following
-        maketables syntax, for example `"b* \n (se)"` or `"b:.3f* \n (se:.3f)"`.
+        maketables syntax, for example `"b:.3f* \n (se:.3f)"` with 3 decimal places.
         Spaces ` `, parentheses `()`, brackets `[]`, newlines `\n` are supported.
+        For further available formatting rules, see `maketables.ETable`.
     custom_stats: dict, optional
-        A dictionary of custom statistics that can be used in the coef_fmt string to be displayed
-        in the coefficuent cells analogously to "b", "se" etc. The keys are the names of the custom
+        A dictionary of custom statistics that can be used in the `coef_fmt` string to be displayed
+        in the coefficient cells analogously to `b`, `se` etc. The keys are the names of the custom
         statistics, and the values are lists of lists, where each inner list contains the custom
         statistic values for all coefficients each model.
-        Note that "b", "se", "t", or "p" are reserved and cannot be used as keys.
+        Note that `b`, `se`, `t`, or `p` are reserved and cannot be used as keys.
     custom_model_stats: dict, optional
         A dictionary of custom model statistics or model information displayed in a new line in the
         bottom panel of the table. The keys are the names of the statistics (i.e. entry in the first column)
-        and the values are a lists of the same length as the number of models. Default is None.
-    keep: str or list of str, optional
-        The pattern for retaining coefficient names. You can pass a string (one
-        pattern) or a list (multiple patterns). Default is keeping all coefficients.
-        You should use regular expressions to select coefficients.
-            "age",            # would keep all coefficients containing age
-            r"^tr",           # would keep all coefficients starting with tr
-            r"\\d$",          # would keep all coefficients ending with number
-        Output will be in the order of the patterns.
+        and the values are lists of the same length as the number of models. Default is `None`.
+    keep : str or list of str, optional
+        Coefficient names or regular-expression patterns to retain, in the
+        requested pattern order. For example, "X1" matches names containing
+        X1 and "^X" matches names starting with X. `None` retains all coefficients.
+        Use `exact_match=True` to match complete coefficient names.
     drop: str or list of str, optional
         The pattern for excluding coefficient names. You can pass a string (one
         pattern) or a list (multiple patterns). Syntax is the same as for `keep`.
         Default is keeping all coefficients. Parameter `keep` and `drop` can be
         used simultaneously.
     exact_match: bool, optional
-        Whether to use exact match for `keep` and `drop`. Default is False.
-        If True, the pattern will be matched exactly to the coefficient name
+        Whether to use exact match for `keep` and `drop`. Default is `False`.
+        If `True`, the pattern will be matched exactly to the coefficient name
         instead of using regular expressions.
     labels: dict, optional
         A dictionary to relabel the variables. The keys in this dictionary are the
-        original variable names, which correspond to the names stored in the `_coefnames`
-        attribute of the model. The values in the dictionary are the new names you want
-        to assign to these variables.
+        original coefficient names, available from `fit.coef().index`;
+        values are the names to display.
         Note that interaction terms will also be relabeled using the labels of the individual variables.
         The command is applied after the `keep` and `drop` commands.
     cat_template: str, optional
-        Template to relabel categorical variables. None by default, which applies no relabeling.
-        Other options include combinations of "{variable}" and "{value}", e.g. "{variable}::{value}"
-        to mimic fixest encoding. But "{variable}--{value}" or "{variable}{value}" or just "{value}"
-        are also possible.
+        Template to relabel categorical variables. `None` by default, which uses
+        the maketables default "{variable}={value}" (e.g. `job[T.Admin]` is
+        shown as `job=Admin`). Other options include combinations of
+        `{variable}` and `{value}`, e.g. `{variable}::{value}`,
+        `{variable}--{value}`, `{variable}{value}` or just `{value}`.
     show_fe: bool, optional
-        Whether to show the rows with fixed effects markers. Default is True.
+        Whether to show the rows with fixed effects markers. Default is `True`.
     felabels: dict, optional
         A dictionary to relabel the fixed effects. Only needed if you want to relabel
-        the FE lines with a different label than the one specied for the respective
+        the FE lines with a different label than the one specified for the respective
         variable in the labels dictionary.
         The command is applied after the `keep` and `drop` commands.
     fe_present: str, optional
-        Symbol to use when a fixed effect is present in a model. Default is "x".
-        Common alternatives include "Y", "YES", "✓", "✅", or any custom string.
+        Symbol shown when a fixed effect is present in a model (default `"x"`).
+        Common alternatives include `"Y"`, `"YES"`, `"✓"`, or any custom string.
     fe_absent: str, optional
-        Symbol to use when a fixed effect is absent from a model. Default is "-".
-        Common alternatives include "N", "NO", "✗", "", or any custom string.
-    digits: int
-        The number of digits to round to.
-    thousands_sep: bool, optional
-        The thousands separator. Default is False.
-    scientific_notation: bool, optional
-        Whether to use scientific notation. Default is True.
-    scientific_notation_threshold: int, optional
-        The threshold for using scientific notation. Default is 10_000.
+        Symbol shown when a fixed effect is absent from a model (default `"-"`).
+        Common alternatives include `"N"`, `"NO"`, `"✗"`, `""`, or any custom string.
     notes: str, optional
         Custom table notes. Default shows the significance levels and the format of
         the coefficient cell.
     model_heads: list, optional
-        Add custom headlines to models when output as df or latex. Length of list
-        must correspond to number of models. Default is None.
+        Add custom headlines to models. Length of list must correspond to
+        number of models. Default is `None`.
     head_order: str, optional
-        String to determine the display of the table header when output as df or latex.
-        Allowed values are "dh", "hd", "d", "h", or "". When head_order is "dh",
-        the dependent variable is displayed first, followed by the custom model_heads
-        (provided the user has specified them). With "hd" it is the other way around.
-        When head_order is "d", only the dependent variable and model numbers are displayed
-        and with "" only the model numbers. Default is "dh".
+        Table header layout: `"dh"` (default), `"hd"`, `"d"`, `"h"`, or `""`.
+        `"dh"` shows the dependent variable above `model_heads`; `"hd"` swaps
+        them; `"d"` shows only the dependent variable and model numbers; `"h"`
+        shows only `model_heads` and model numbers; `""` shows only model
+        numbers.
     file_name: str, optional
-        The name/path of the file to save the LaTeX table to. Default is None.
+        Path to save the output when `type` is `"gt"`, `"tex"`, `"typst"`, or
+        `"docx"`. Default is `None` (return without saving).
+    docx_style: dict, optional
+        Word style overrides, used only when `type="docx"`. Passed to
+        `maketables.MTable.make` as `docx_style`, e.g.
+        `{"font_name": "Arial", "font_size_pt": 12, "notes_font_size_pt": 9}`.
+        See `maketables.MTable.DEFAULT_DOCX_STYLE` for supported options.
+        Default is `None` (uses `maketables` Word defaults).
+    **kwargs
+        Further keyword arguments forwarded to `maketables.ETable`. Common
+        options include:
+
+        - `caption`: table caption.
+        - `tab_label`: label or anchor for LaTeX and HTML output.
+        - `model_stats`: list of bottom-panel statistics in display order, e.g.
+          `["N", "r2", "se_type"]` (include `"se_type"` to show the variance
+          estimator).
+        - `model_stats_labels`: dict of display labels for `model_stats` keys,
+          e.g. `{"N": "Observations"}`.
+        - `order`: explicit coefficient order, applied after `keep` and `drop`.
+        - `digits`: decimal places, applied only when `coef_fmt` contains no
+          format specifiers like `b:.3f`. Because the default `coef_fmt`
+          includes specifiers, `digits` is ignored with a warning unless you
+          also pass a `coef_fmt` without specifiers (e.g. `"b \n (se)"`).
+
+        Unknown keyword arguments are silently ignored by `maketables`.
 
     Returns
     -------
-    pandas.DataFrame
-        A styled DataFrame with the coefficients and standard errors of the models.
-        When output is "tex", the LaTeX code is returned as a string.
+    pandas.DataFrame, great_tables.GT, docx.document.Document, str, or None
+        A `DataFrame` for `"df"`, a `GT` object for `"gt"`, a string for
+        `"html"`, `"tex"`, or `"typst"`, or a Word `Document` for `"docx"`.
+        Markdown (`"md"`) prints and returns `None`. Word output is returned
+        even when saved via `file_name` so it can be edited with `python-docx`.
 
     Examples
     --------
-    For more examples, take a look at the [regression tables and summary statistics vignette](https://pyfixest.org/table-layout.html).
+    For more examples, see the [regression tables tutorial](/tutorials/regression-tables.qmd).
 
     ```{python}
     import pyfixest as pf
@@ -176,54 +209,87 @@ def etable(
 
     pf.etable([fit1, fit2])
     ```
+
+    ```{python}
+    document = pf.etable(
+        [fit1, fit2],
+        type="docx",
+        docx_style={"font_name": "Arial", "font_size_pt": 12},
+    )
+    # Save directly with file_name="results.docx", or edit the document first.
+    document.add_paragraph("Additional discussion of the estimates.")
+    ```
+
+    See Also
+    --------
+    [summary()](/reference/report.summary.qmd) : Print model summaries.
+    [coefplot()](/reference/report.coefplot.qmd) : Compare estimates graphically.
+    [Regression tables tutorial](/tutorials/regression-tables.qmd) : Formatting and export examples.
     """
     # Apply pyfixest default for signif_code (different from maketables default)
     if signif_code is None:
         signif_code = [0.001, 0.01, 0.05]
 
-    assert isinstance(signif_code, list) and len(signif_code) == 3, (
-        "signif_code must be a list of length 3"
-    )
-    if signif_code:
-        assert all([0 < i < 1 for i in signif_code]), (
-            "All values of signif_code must be between 0 and 1"
+    if not isinstance(signif_code, list):
+        raise TypeError(
+            f"signif_code must be a list of length 3; got {signif_code!r}. "
+            "For example, pass [0.001, 0.01, 0.05]."
         )
-    if signif_code:
-        assert signif_code[0] < signif_code[1] < signif_code[2], (
-            "signif_code must be in increasing order"
+    if len(signif_code) != 3:
+        raise ValueError(
+            f"signif_code must be a list of length 3; got {len(signif_code)} entries. "
+            "For example, pass [0.001, 0.01, 0.05]."
+        )
+    for index, threshold in enumerate(signif_code):
+        if not isinstance(threshold, Real):
+            raise TypeError(f"signif_code[{index}] must be numeric; got {threshold!r}.")
+        if not 0 < threshold < 1:
+            raise ValueError(
+                f"All values of signif_code must be between 0 and 1, exclusive; "
+                f"got signif_code[{index}]={threshold!r}."
+            )
+    if not signif_code[0] < signif_code[1] < signif_code[2]:
+        raise ValueError(
+            f"signif_code must be in increasing order; got {signif_code!r}. "
+            "For example, pass [0.001, 0.01, 0.05]."
         )
 
-    assert type in [
-        "df",
-        "tex",
-        "md",
-        "html",
-        "gt",
-    ], "type must be either 'df', 'md', 'html', 'gt' or 'tex'"
+    formats = ("df", "md", "html", "gt", "tex", "typst", "docx")
+    if type not in formats:
+        raise ValueError(f"etable() type must be one of {formats!r}; got {type!r}.")
 
     models_list = _post_processing_input_checks(models)
+    n_models = len(models_list)
 
-    if model_heads is not None:
-        assert len(model_heads) == len(models_list), (
-            "model_heads must have the same length as models"
+    if model_heads is not None and len(model_heads) != n_models:
+        raise ValueError(
+            f"model_heads must have the same length as models. Got {len(model_heads)} "
+            f"headings for {n_models} fitted models. Pass one heading per fitted model."
         )
 
-    assert head_order in [
-        "dh",
-        "hd",
-        "d",
-        "h",
-        "",
-    ], "head_order must be one of 'd', 'h', 'dh', 'hd', ''"
+    if head_order not in ("dh", "hd", "d", "h", ""):
+        raise ValueError(
+            f"head_order must be one of 'd', 'h', 'dh', 'hd', ''; got {head_order!r}. "
+            "See https://pyfixest.org/tutorials/regression-tables.html#custom-model-headlines"
+        )
 
     if custom_model_stats is not None:
-        assert isinstance(custom_model_stats, dict), "custom_model_stats must be a dict"
+        if not isinstance(custom_model_stats, dict):
+            raise TypeError("custom_model_stats must map statistic names to lists.")
         for stat, values in custom_model_stats.items():
-            assert isinstance(stat, str), "custom_model_stats keys must be strings"
-            assert isinstance(values, list), "custom_model_stats values must lists"
-            assert len(values) == len(models_list), (
-                "lists in custom_model_stats values must have the same length as models"
-            )
+            if not isinstance(stat, str):
+                raise TypeError(
+                    f"custom_model_stats keys must be strings; got {stat!r}."
+                )
+            if not isinstance(values, list):
+                raise TypeError(
+                    f"custom_model_stats[{stat!r}] must be a list with one value per model."
+                )
+            if len(values) != n_models:
+                raise ValueError(
+                    f"custom_model_stats[{stat!r}] has {len(values)} values for "
+                    f"{n_models} fitted models. Pass one value per fitted model."
+                )
 
     table = maketables.ETable(
         models=models_list,
@@ -266,13 +332,28 @@ def etable(
             with open(file_name, "w") as f:
                 f.write(result.as_raw_html())
         return result
+    elif type == "docx":
+        document = table.make(type="docx", docx_style=docx_style)
+        if file_name is not None:
+            document.save(file_name)
+        return document
+    elif type == "typst":
+        result = table.make(type="typst")
+        if file_name is not None:
+            with open(file_name, "w") as f:
+                f.write(result)
+        return result
 
     return None
 
 
-def summary(models: ModelInputType, digits: int = 3) -> None:
-    """
-    Print a summary of estimation results for each estimated model.
+def summary(
+    models: ModelInputType,
+    digits: int = 3,
+    inference_type: InferenceType = "regular",
+) -> None:
+    r"""
+    Print a summary for each fitted model.
 
     For each model, this method prints a header indicating the fixed-effects and the
     dependent variable, followed by a table of coefficient estimates with standard
@@ -280,14 +361,19 @@ def summary(models: ModelInputType, digits: int = 3) -> None:
 
     Parameters
     ----------
-    models : A supported model object (Feols, Fepois, Feiv, FixestMulti) or a list of
-            Feols, Fepois & Feiv models.
+    models : Feols, Fepois, Feiv, Feglm, Quantreg, FixestMulti, or list
+        A fitted model, a list of fitted models, or the `FixestMulti`
+        result of multiple estimation.
     digits : int, optional
         The number of decimal places to round the summary statistics to. Default is 3.
+    inference_type : {"regular"}, optional
+        Type of coefficient-wise inference to report, handled the same way as in
+        `tidy()`. Only `"regular"` is currently available. Defaults to `"regular"`.
 
     Returns
     -------
     None
+        Prints each model summary; use `fit.tidy()` to obtain a `DataFrame`.
 
     Examples
     --------
@@ -302,157 +388,51 @@ def summary(models: ModelInputType, digits: int = 3) -> None:
 
     pf.summary([fit1, fit2, fit3])
     ```
+
+    See Also
+    --------
+    [etable()](/reference/report.etable.qmd) : Return or export a formatted regression table.
+    [fit.tidy()](/reference/estimation.models.feols_.Feols.tidy.qmd) : Return the coefficient table as a `DataFrame`.
+    [Fitted models](/reference-guide/fitted-models.qmd) : Find the next operation on a fit.
     """
     models = _post_processing_input_checks(models)
 
     for fxst in list(models):
-        depvar = fxst._depvar
+        depvar = fxst.model.depvar
 
-        df = fxst.tidy().round(digits)
+        df = fxst.tidy(inference_type=inference_type).round(digits)
 
         estimation_method = _get_estimation_method_name(fxst)
         print("###")
         print("")
         print("Estimation: ", estimation_method)
         depvar_fixef = f"Dep. var.: {depvar}"
-        if fxst._fixef is not None:
-            if not fxst._use_mundlak:
-                depvar_fixef += f", Fixed effects: {fxst._fixef}"
-            else:
-                depvar_fixef += f", Mundlak: by {fxst._fixef}"
+        if fxst.model.has_fixef:
+            depvar_fixef += f", Fixed effects: {fxst.model.fixef}"
         print(depvar_fixef)
-        if fxst._sample_split_value != "all":
-            split = f"sample: {fxst._sample_split_var} = {fxst._sample_split_value}"
-            print(split)
-        print("Inference: ", fxst._vcov_type_detail)
-        print("Observations: ", fxst._N)
+        sample_split = fxst.model.sample_split
+        if sample_split is None:
+            # An unsplit fit reports the full sample, with no split variable.
+            print("sample: None = all")
+        else:
+            sample = "all" if sample_split.value is None else sample_split.value
+            print(f"sample: {sample_split.var} = {sample}")
+        print("Inference: ", fxst.variance_covariance.spec.vcov_type_detail)
+        print("Observations: ", fxst.sample_info.n_obs)
         print("")
         print(df.to_markdown(floatfmt=f".{digits}f"))
         print("---")
 
         to_print = ""
 
-        if not np.isnan(fxst._rmse):
-            to_print += f"RMSE: {np.round(fxst._rmse, digits)} "
-        if not np.isnan(fxst._r2):
-            to_print += f"R2: {np.round(fxst._r2, digits)} "
-        if not np.isnan(fxst._r2_within):
-            to_print += f"R2 Within: {np.round(fxst._r2_within, digits)} "
-        if fxst.deviance is not None:
-            deviance_value = np.asarray(fxst.deviance).squeeze()
-            to_print += f"Deviance: {np.round(deviance_value, digits)} "
+        fitstat = fxst.fitstat
+        if not np.isnan(fitstat.rmse):
+            to_print += f"RMSE: {np.round(fitstat.rmse, digits)} "
+        if not np.isnan(fitstat.r2):
+            to_print += f"R2: {np.round(fitstat.r2, digits)} "
+        if not np.isnan(fitstat.r2_within):
+            to_print += f"R2 Within: {np.round(fitstat.r2_within, digits)} "
+        if not np.isnan(fitstat.deviance):
+            to_print += f"Deviance: {np.round(fitstat.deviance, digits)} "
 
         print(to_print)
-
-
-def dtable(
-    df: pd.DataFrame,
-    vars: list,
-    stats: list | None = None,
-    bycol: list[str] | None = None,
-    byrow: str | None = None,
-    type: str = "gt",
-    labels: dict | None = None,
-    stats_labels: dict | None = None,
-    digits: int = 2,
-    notes: str = "",
-    counts_row_below: bool = False,
-    hide_stats: bool = False,
-    **kwargs,
-):
-    r"""
-    Generate descriptive statistics tables and create a booktab style table in
-    the desired format (gt or tex).
-
-    .. deprecated:: 0.41.0
-        This function is deprecated and will be removed in a future version.
-        Please use `maketables.DTable()` directly instead.
-        See https://py-econometrics.github.io/maketables/ for documentation.
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        DataFrame containing the table to be displayed.
-    vars : list
-        List of variables to be included in the table.
-    stats : list, optional
-        List of statistics to be calculated. The default is None, that sets ['count','mean', 'std'].
-        All pandas aggregation functions are supported.
-    bycol : list, optional
-        List of variables to be used to group the data by columns. The default is None.
-    byrow : str, optional
-        Variable to be used to group the data by rows. The default is None.
-    type : str, optional
-        Type of table to be created. The default is 'gt'.
-        Type can be 'gt' for great_tables, 'tex' for LaTeX or 'df' for dataframe.
-    labels : dict, optional
-        Dictionary containing the labels for the variables. The default is None.
-    stats_labels : dict, optional
-        Dictionary containing the labels for the statistics. The default is None.
-        The function uses a default labeling which will be replaced by the labels
-        in the dictionary.
-    digits : int, optional
-        Number of decimal places to round the statistics to. The default is 2.
-    notes : str
-        Table notes to be displayed at the bottom of the table.
-    counts_row_below : bool
-        Whether to display the number of observations at the bottom of the table.
-        Will only be carried out when each var has the same number of obs and when
-        byrow is None. The default is False
-    hide_stats : bool
-        Whether to hide the names of the statistics in the table header. When stats
-        are hidden and the user provides no notes string the labels of the stats are
-        listed in the table notes. The default is False.
-    kwargs : dict
-        Additional arguments to be passed to maketables.DTable.
-
-    Returns
-    -------
-    A table in the specified format.
-
-    Examples
-    --------
-    For more examples, take a look at the [regression tables and summary statistics vignette](https://pyfixest.org/table-layout.html).
-
-    ```{python}
-    import pyfixest as pf
-
-    # load data
-    df = pf.get_data()
-    pf.dtable(df, vars = ["Y", "X1", "X2", "f1"])
-    ```
-    """
-    warnings.warn(
-        "pf.dtable() is deprecated and will be removed in a future version. "
-        "Please use maketables.DTable() directly. "
-        "See https://py-econometrics.github.io/maketables/ for documentation.",
-        FutureWarning,
-        stacklevel=2,
-    )
-
-    table = maketables.DTable(
-        df=df,
-        vars=vars,
-        stats=stats,
-        bycol=bycol,
-        byrow=byrow,
-        labels=labels,
-        stats_labels=stats_labels,
-        digits=digits,
-        notes=notes,
-        counts_row_below=counts_row_below,
-        hide_stats=hide_stats,
-        **kwargs,
-    )
-
-    # Handle output based on type parameter
-    if type == "df":
-        return table.df
-    elif type == "gt":
-        return table.make(type="gt")
-    elif type == "tex":
-        return table.make(type="tex")
-    elif type == "html":
-        return table.make(type="html")
-
-    return table.make(type="gt")

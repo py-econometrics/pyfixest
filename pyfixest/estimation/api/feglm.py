@@ -1,39 +1,63 @@
 from __future__ import annotations
 
+import warnings
 from collections.abc import Mapping
 from typing import Any
 
-from pyfixest.estimation.api.utils import _estimation_input_checks
+from pyfixest.demeaners import AnyDemeaner
+from pyfixest.estimation.api.utils import (
+    _resolve_drop_singletons,
+    _resolve_ssc,
+    _validate_separation_check,
+    estimation_config,
+)
 from pyfixest.estimation.FixestMulti_ import FixestMulti
+from pyfixest.estimation.formula.utils import capture_context
+from pyfixest.estimation.internals.demeaner_options import (
+    _resolve_demeaner,
+    _warn_if_experimental_torch_demeaner,
+)
 from pyfixest.estimation.internals.literals import (
-    DemeanerBackendOptions,
+    EstimationMethod,
+    FamilyOptions,
     FixedRmOptions,
     SolverOptions,
     VcovTypeOptions,
+    WeightsTypeOptions,
+    _validate_literal_argument,
 )
+from pyfixest.estimation.internals.model_state import GlmEstimationOptions
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
-from pyfixest.utils.dev_utils import DataFrameType
-from pyfixest.utils.utils import capture_context
-from pyfixest.utils.utils import ssc as ssc_func
+from pyfixest.estimation.runner import run_estimation
+from pyfixest.utils.dev_utils import DataFrameType, _find_stack_level
+from pyfixest.utils.utils import Ssc
+
+_GLM_METHODS: dict[FamilyOptions, EstimationMethod] = {
+    "poisson": "fepois",
+    "logit": "feglm-logit",
+    "probit": "feglm-probit",
+    "gaussian": "feglm-gaussian",
+}
 
 
 def feglm(
     fml: str,
-    data: DataFrameType,  # type: ignore
-    family: str,
+    data: DataFrameType,
+    family: FamilyOptions,
     vcov: VcovTypeOptions | dict[str, str] | None = None,
     vcov_kwargs: dict[str, str | int] | None = None,
-    ssc: dict[str, str | bool] | None = None,
+    weights: str | None = None,
+    weights_type: WeightsTypeOptions = "aweights",
+    offset: str | None = None,
+    ssc: Ssc | Mapping[str, Any] | None = None,
     fixef_rm: FixedRmOptions = "singleton",
-    fixef_tol: float = 1e-06,
-    fixef_maxiter: int = 100_000,
     iwls_tol: float = 1e-08,
     iwls_maxiter: int = 25,
     collin_tol: float = 1e-09,
     separation_check: list[str] | None = None,
     solver: SolverOptions = "scipy.linalg.solve",
-    demeaner_backend: DemeanerBackendOptions = "numba",
+    demeaner: AnyDemeaner | None = None,
     drop_intercept: bool = False,
     copy_data: bool = True,
     store_data: bool = True,
@@ -44,11 +68,215 @@ def feglm(
     accelerate: bool = True,
 ) -> Feols | Fepois | FixestMulti:
     """
-    Estimate GLM regression models with fixed effects.
+    Estimate generalized linear models with fixed effects.
 
-    Supported families: [logit](/reference/estimation.models.felogit_.Felogit.qmd),
-    [probit](/reference/estimation.models.feprobit_.Feprobit.qmd),
-    [gaussian](/reference/estimation.models.fegaussian_.Fegaussian.qmd).
+    Supports `"logit"`, `"probit"`, and `"gaussian"` (returning
+    [Feglm](/reference/estimation.models.feglm_.Feglm.qmd) subclasses) as well
+    as `"poisson"` (returning
+    [Fepois](/reference/estimation.models.fepois_.Fepois.qmd)).
+
+    Parameters
+    ----------
+    fml : str
+        A two-sided formula, e.g. `"Y ~ X1 + X2 | FE1 + FE2"`. The optional
+        part after `|` lists the fixed effects. Special syntax includes
+        stepwise operators (`sw()`, `sw0()`, `csw()`, `csw0()`, `mvsw()`),
+        multiple dependent variables (`sw(Y1, Y2) ~ X`), categorical interactions
+        (`i(X1, X2)`), interacted fixed effects (`fe1:fe2`), and varying slopes
+        (`fe1[x]`, `fe1[[x]]`). See the
+        [formula syntax tutorial](/tutorials/formula-syntax.qmd).
+
+    data : DataFrameType
+        A pandas or polars DataFrame containing the variables in the formula.
+
+    family : FamilyOptions
+        GLM family: `"gaussian"`, `"logit"`, `"probit"`, or `"poisson"`.
+        Passing `"poisson"` matches `pf.fepois()` and returns a `Fepois` fit.
+
+    vcov : VcovTypeOptions | dict[str, str] | None, optional
+        Variance estimator for inference. Options include `"iid"` (default when
+        `None`), `"hetero"`, `"HC1"`, `"HC2"`, `"HC3"`, `"NW"` (Newey-West HAC),
+        `"DK"` (Driscoll-Kraay HAC), or a dict for cluster-robust inference,
+        e.g. `{"CRV1": "f1"}`. `"HC2"` and `"HC3"` require no fixed effects;
+        `"CRV3"` is available only for `family="poisson"`; `"NW"` and `"DK"`
+        reject `weights_type="fweights"` and require `vcov_kwargs`
+        (`"time_id"`, plus `"panel_id"` for panel HAC).
+
+    vcov_kwargs : dict[str, str | int] | None, optional
+        Additional keyword arguments for HAC variance estimators (`"NW"` and
+        `"DK"`): `"lag"` (number of lags), `"time_id"` (period column), and
+        `"panel_id"` (panel unit column). Consecutive periods are currently
+        assumed to be one unit apart.
+
+    weights : str | None, optional
+        Name of the column in `data` containing observation weights. Defaults
+        to `None` (equal weights). When supplied, IWLS minimizes the weighted
+        deviance.
+
+    weights_type : WeightsTypeOptions, optional
+        How to interpret `weights`: `"aweights"` (default) for analytic weights
+        or `"fweights"` for frequency weights (aggregated identical
+        observations). See [this blog post](https://notstatschat.rbind.io/2020/08/04/weights-in-statistics/).
+
+    offset : str | None, optional
+        Default is `None`. Formulaic expression that evaluates to one numeric
+        column in `data`. The offset is added to the linear predictor with its
+        coefficient fixed at 1. Only Poisson models support an offset. This is
+        useful for modeling rates when exposure differs across observations, e.g.
+        `offset="log(population)"`.
+
+    ssc : Ssc | Mapping[str, Any] | None, optional
+        Small-sample correction for inference, created with
+        [pf.ssc()](/reference/utils.utils.ssc.qmd). If `None`, uses the
+        defaults of `pf.ssc()`.
+
+    fixef_rm : FixedRmOptions, optional
+        Use `"singleton"` (default) to drop rows in singleton levels or `"none"`
+        to retain them. This can affect standard errors.
+
+    iwls_tol : float, optional
+        Tolerance for IWLS convergence, by default `1e-08`.
+
+    iwls_maxiter : int, optional
+        Maximum number of iterations for IWLS convergence, by default `25`.
+
+    collin_tol : float, optional
+        Tolerance for collinearity check, by default `1e-09`.
+
+    separation_check : list[str] | None, optional
+        Separation checks run when fixed effects are present: `"fe"` and/or
+        `"ir"`. Runs `["fe"]` by default (when `None`); pass an empty list to
+        skip the check. `"fe"` drops fixed-effect levels where the dependent
+        variable is always 0 (and, for logit and probit, always 1). `"ir"`
+        (iterative rectifier) detects separation by the regressors at zero and
+        applies only to Poisson; logit and probit fits warn and skip it.
+        Gaussian fits and models without fixed effects skip both checks.
+
+    solver : SolverOptions, optional
+        Linear solver used inside IWLS: `"np.linalg.lstsq"`,
+        `"np.linalg.solve"`, `"scipy.linalg.solve"` (default), or
+        `"scipy.sparse.linalg.lsqr"`.
+
+    demeaner : AnyDemeaner | None, optional
+        Demeaner configuration (`MapDemeaner` or `LsmrDemeaner`) controlling
+        the demeaner backend, tolerance, and iteration limits. Defaults to
+        `LsmrDemeaner()` with backend `"within"`, `preconditioner="auto"`,
+        `fixef_atol=1e-8`, `fixef_btol=1e-8`, and `fixef_maxiter=1_000`.
+        See [choosing a demeaner backend](/how-to/demeaner-backends.qmd) for
+        the optional Numba and PyTorch demeaner backends.
+
+    drop_intercept : bool, optional
+        Whether to drop the intercept column after the model matrix is built, by
+        default `False`. Categorical regressors such as `C(f)` still omit their
+        reference level. To fit a model without an intercept, write `0 +` or
+        `- 1` in the formula. This option is mainly used by `did2s()`.
+
+    copy_data : bool, optional
+        Whether to copy the data before estimation, by default `True`. If `False`,
+        the data is not copied, which can save memory but may lead to unintended
+        changes in the input data.
+
+    store_data : bool, optional
+        Keep the estimation sample and model matrix on the fitted model
+        (default `True`). When `False`, operations that need them raise
+        `MissingModelDataError`, though point predictions on `newdata` still
+        work when no fixed effects need to be recovered. See
+        [data retention](/reference-guide/model-retention.qmd).
+
+    lean : bool, optional
+        Drop the estimation sample, large arrays, residuals, fitted values,
+        and solver state after fitting (default `False`). Coefficients and
+        inference remain available; operations that need dropped state raise
+        `MissingModelDataError`. See
+        [data retention](/reference-guide/model-retention.qmd).
+
+    context : int | Mapping[str, Any] | None, optional
+        Additional context variables to be used by formulaic during the
+        creation of the model matrix. This can include custom factorization
+        functions, transformations, or any other variables that need to be
+        available in the formula environment. An int is a frame offset
+        relative to the caller (`0` = the frame that calls `feglm()`); a
+        mapping supplies the names directly.
+
+    split : str | None, optional
+        Column name for a sample split, e.g. `split="var"`: fits one model per
+        distinct value of that column. Use `fsplit` to include the full sample
+        as well.
+
+    fsplit : str | None, optional
+        Like `split`, but also includes the full sample as the first model.
+
+    accelerate : bool, optional
+        Whether to use `ppmlhdfe` acceleration (warm starts and adaptive
+        fixed-effect tolerances) for models with fixed effects. Results agree
+        with the unaccelerated fit up to convergence tolerance and converge
+        faster, so we recommend keeping it set to `True`.
+
+    Returns
+    -------
+    `Feglm` | `Fepois` | `FixestMulti`
+        A family-specific [Feglm](/reference/estimation.models.feglm_.Feglm.qmd)
+        fitted model for `"logit"`, `"probit"`, or `"gaussian"`, or
+        [Fepois](/reference/estimation.models.fepois_.Fepois.qmd) for `"poisson"`.
+        Multiple models or sample splits (`split`/`fsplit`) return a
+        [FixestMulti](/reference/estimation.FixestMulti_.FixestMulti.qmd)
+        container; use `fits.to_list()` to extract individual fits.
+
+    Notes
+    -----
+    For the Poisson family, see
+    [pf.fepois()](/reference/estimation.api.fepois.fepois.qmd).
+
+    Coefficients and predictions default to the link scale. Pass
+    `fit.predict(type="response")` for predictions on the response scale.
+    Prediction standard errors and intervals are unsupported (`se_fit=True`
+    and `interval="prediction"` raise `NotImplementedError`). See the
+    [marginal effects guide](/how-to/marginaleffects.qmd) for response-scale
+    effects.
+
+    For post-estimation operations, estimator capabilities, and
+    `store_data`/`lean` trade-offs, see
+    [working with fitted models](/reference-guide/fitted-models.qmd),
+    [model support](/reference-guide/model-support.qmd), and
+    [data retention](/reference-guide/model-retention.qmd).
+
+    Varying slopes such as `f1[X2]` and `f1[[X2]]` carry the restrictions
+    listed under
+    [let slopes vary by fixed-effect level](/how-to/estimation-examples.qmd#let-slopes-vary-by-fixed-effect-level).
+
+    Examples
+    --------
+    Fit a logit model with fixed effects:
+
+    ```{python}
+    import numpy as np
+    import pyfixest as pf
+
+    data = pf.get_data()
+    data["Y_bin"] = np.where(data["Y"] > 0, 1, 0)
+    fit = pf.feglm("Y_bin ~ X1 + X2 | f1", data=data, family="logit")
+    fit.tidy()
+    ```
+
+    Predict probabilities on the response scale:
+
+    ```{python}
+    fit.predict(type="response")[:5]
+    ```
+
+    Compare logit and probit models:
+
+    ```{python}
+    fit_probit = pf.feglm(
+        "Y_bin ~ X1 + X2 | f1", data=data, family="probit"
+    )
+    pf.etable([fit, fit_probit])
+    ```
+
+    See Also
+    --------
+    [pf.fepois()](/reference/estimation.api.fepois.fepois.qmd) is the Poisson convenience function;
+    [pf.feols()](/reference/estimation.api.feols.feols.qmd) fits linear OLS and IV models.
 
     References
     ----------
@@ -61,278 +289,63 @@ def feglm(
     - Stammann, A. (2018). Fast and Feasible Estimation of Generalized Linear
       Models with High-Dimensional k-way Fixed Effects.
       [arXiv:1707.01815](https://arxiv.org/pdf/1707.01815).
-
-    Parameters
-    ----------
-    fml : str
-        A two-sided formula string using fixest formula syntax.
-        Syntax: "Y ~ X1 + X2 | FE1 + FE2". "|" separates left-hand side and fixed
-        effects.
-        Special syntax includes:
-        - Stepwise regressions (sw, sw0)
-        - Cumulative stepwise regression (csw, csw0)
-        - Multiple dependent variables (Y1 + Y2 ~ X)
-        - Interaction of variables (i(X1,X2))
-        - Interacted fixed effects (fe1^fe2)
-        Compatible with formula parsing via the formulaic module.
-
-    data : DataFrameType
-        A pandas or polars dataframe containing the variables in the formula.
-
-    family : str
-        The family of the GLM model. Options include "gaussian", "logit" and "probit".
-
-    vcov : Union[VcovTypeOptions, dict[str, str]]
-        Type of variance-covariance matrix for inference. Options include "iid",
-          "hetero", "HC1", "HC2", "HC3", "NW" for Newey-West HAC standard errors,
-        "DK" for Driscoll-Kraay HAC standard errors, or a dictionary for CRV1/CRV3 inference.
-        Note that NW and DK require to pass additional keyword arguments via the `vcov_kwargs` argument.
-        For time-series HAC, you need to pass the 'time_id' column. For panel-HAC, you need to add
-        pass both 'time_id' and 'panel_id'. See `vcov_kwargs` for details.
-
-    vcov_kwargs : Optional[dict[str, any]]
-         Additional keyword arguments to pass to the vcov function. These keywoards include
-        "lag" for the number of lag to use in the Newey-West (NW) and Driscoll-Kraay (DK) HAC standard errors.
-        "time_id" for the time ID used for NW and DK standard errors, and "panel_id" for the panel
-         identifier used for NW and DK standard errors. Currently, the the time difference between consecutive time
-         periods is always treated as 1. More flexible time-step selection is work in progress.
-
-    ssc : str
-        A ssc object specifying the small sample correction for inference.
-
-    fixef_rm : FixedRmOptions
-        Specifies whether to drop singleton fixed effects.
-        Can be equal to "singleton" (default),
-        or "none".
-        "singletons" will drop singleton fixed effects. This will not impact point
-        estimates but it will impact standard errors.
-
-    fixef_tol: float, optional
-        Tolerance for the fixed effects demeaning algorithm. Defaults to 1e-06.
-        Currently does not do anything, as fixed effects are not supported for GLMs.
-
-    fixef_maxiter: int, optional
-         Maximum iterations for the demeaning algorithm.
-        Currently does not do anything, as fixed effects are not supported for GLMs.
-
-    iwls_tol : Optional[float], optional
-        Tolerance for IWLS convergence, by default 1e-08.
-
-    iwls_maxiter : Optional[float], optional
-        Maximum number of iterations for IWLS convergence, by default 25.
-
-    collin_tol : float, optional
-        Tolerance for collinearity check, by default 1e-10.
-
-    separation_check: list[str], optional
-        Methods to identify and drop separated observations.
-        Either "fe" or "ir". Executes "fe" by default (when None).
-
-    solver : SolverOptions, optional.
-        The solver to use for the regression. Can be "np.linalg.lstsq",
-        "np.linalg.solve", "scipy.linalg.solve", "scipy.sparse.linalg.lsqr" and "jax".
-        Defaults to "scipy.linalg.solve".
-
-    demeaner_backend: DemeanerBackendOptions, optional
-        The backend to use for demeaning. Options include:
-        - "numba" (default): CPU-based demeaning using Numba JIT via the Alternating Projections Algorithm.
-        - "rust-cg": Implements the conjugate-gradient-schwarz algorithm from the
-          [`within`](https://github.com/py-econometrics/within) rust package.
-          Particularly effective for sparse fixed effects structures. See the
-          [difficult fixed effects vignette](https://pyfixest.org/explanation/difficult-fixed-effects.html)
-          for benchmarks.
-        - "rust": CPU-based demeaning implemented in Rust via the Alternating Projections Algorithm.
-        - "jax": CPU or GPU-accelerated using JAX (requires jax/jaxlib) via the Alternating Projections Algorithm.
-        - "cupy" or "cupy64": GPU-accelerated using CuPy with float64 precision via direct application of the Frisch-Waugh-Lovell Theorem on sparse
-          matrices (requires cupy & GPU, defaults to scipy/CPU if no GPU available)
-        - "cupy32": GPU-accelerated using CuPy with float32 precision via direct application of the Frisch-Waugh-Lovell Theorem on sparse
-          matrices (requires cupy & GPU, defaults to scipy/CPU and float64 if no GPU available)
-        - "scipy": Direct application of the Frisch-Waugh-Lovell Theorem on sparse matrice.
-          Forces to use a scipy-sparse backend even when cupy is installed and GPU is available.
-        Defaults to "numba".
-
-    drop_intercept : bool, optional
-        Whether to drop the intercept from the model, by default False.
-
-    copy_data : bool, optional
-        Whether to copy the data before estimation, by default True.
-        If set to False, the data is not copied, which can save memory but
-        may lead to unintended changes in the input data outside of `fepois`.
-        For example, the input data set is re-index within the function.
-        As far as I know, the only other relevant case is
-        when using interacted fixed effects, in which case you'll find
-        a column with interacted fixed effects in the data set.
-
-    store_data : bool, optional
-        Whether to store the data in the model object, by default True.
-        If set to False, the data is not stored in the model object, which can
-        improve performance and save memory. However, it will no longer be possible
-        to access the data via the `data` attribute of the model object. This has
-        impact on post-estimation capabilities that rely on the data, e.g. `predict()`
-        or `vcov()`.
-
-    lean: bool, optional
-        False by default. If True, then all large objects are removed from the
-        returned result: this will save memory but will block the possibility
-        to use many methods. It is recommended to use the argument vcov
-        to obtain the appropriate standard-errors at estimation time,
-        since obtaining different SEs won't be possible afterwards.
-
-    context : int or Mapping[str, Any]
-        A dictionary containing additional context variables to be used by
-        formulaic during the creation of the model matrix. This can include
-        custom factorization functions, transformations, or any other
-        variables that need to be available in the formula environment.
-
-    split: Optional[str]
-        A character string, i.e. 'split = var'. If provided, the sample is split according to the
-        variable and one estimation is performed for each value of that variable. If you also want
-        to include the estimation for the full sample, use the argument fsplit instead.
-
-    fsplit: Optional[str]
-        This argument is the same as split but also includes the full sample as the first estimation.
-
-    accelerate: Optional[bool]
-        Whether to use acceleration tricks developed in the ppmlhdfe paper (warm start and adaptive fixed effects
-        tolerance) for models with fixed effects. Produces numerically identical results faster, so we
-        recommend to always set it to True.
-
-
-    Returns
-    -------
-    object
-        An instance of the [Feglm](/reference/estimation.models.feglm_.Feglm.qmd) class
-        (or one of its subclasses: [Felogit](/reference/estimation.models.felogit_.Felogit.qmd),
-        [Feprobit](/reference/estimation.models.feprobit_.Feprobit.qmd),
-        [Fegaussian](/reference/estimation.models.fegaussian_.Fegaussian.qmd)) or an instance of
-        class [FixestMulti](/reference/estimation.FixestMulti_.FixestMulti.qmd) for multiple models specified via `fml`.
-
-    Examples
-    --------
-    The following example regresses `Y` on `X1` and `X2` with fixed effects for
-    `f1` and `f2`: fixed effects are specified after the `|` symbol.
-
-    ```{python}
-    import pyfixest as pf
-    import numpy as np
-
-    data = pf.get_data()
-    data["Y"] = np.where(data["Y"] > 0, 1, 0)
-    data["f1"] = np.where(data["f1"] > data["f1"].median(), "group1", "group2")
-
-    fit_probit = pf.feglm("Y ~ X1*f1", data, family = "probit")
-    fit_logit = pf.feglm("Y ~ X1*f1", data, family = "logit")
-    fit_gaussian = pf.feglm("Y ~ X1*f1", data, family = "gaussian")
-
-    pf.etable([fit_probit, fit_logit, fit_gaussian])
-    ```
-
-    `PyFixest` integrates with the [marginaleffects](https://marginaleffects.com/bonus/python.html) package. For example, to compute average marginal effects
-    for the probit model above, you can use the following code:
-
-    ```{python}
-    # we load polars as marginaleffects outputs pl.DataFrame's
-    import polars as pl
-    from marginaleffects import avg_slopes
-    results = [avg_slopes(model, variables  = "X1") for model in [fit_probit, fit_logit, fit_gaussian]]
-    pl.concat([r.to_polars() for r in results])
-    ```
-
-    We can also compute marginal effects by group (group average marginal effects):
-
-    ```{python}
-    avg_slopes(fit_probit, variables  = "X1", by = "f1")
-    ```
-
-    We find homogeneous effects by "f1" in the probit model.
-
-    For more examples of other function arguments, please take a look at the documentation of the [feols()](https://pyfixest.org/reference/estimation.api.feols.html#pyfixest.estimation.api.feols)
-    function.
-
     """
-    if family not in ["logit", "probit", "gaussian"]:
+    _validate_literal_argument(family, FamilyOptions, name="family")
+    if offset is not None and family != "poisson":
         raise ValueError(
-            f"Only families 'gaussian', 'logit' and 'probit'are supported but you asked for {family}."
+            f"The `offset` argument is only supported with `family='poisson'`. "
+            f"Got family={family!r}. Omit offset for this family."
         )
 
     if separation_check is None:
         separation_check = ["fe"]
-    if ssc is None:
-        ssc = ssc_func()
-    # WLS currently not supported for GLM regression
-    weights = None
-    weights_type = "aweights"
+    ssc = _resolve_ssc(ssc)
 
     context = {} if context is None else capture_context(context)
+    demeaner = _resolve_demeaner(demeaner)
+    _warn_if_experimental_torch_demeaner(demeaner)
 
-    _estimation_input_checks(
-        fml=fml,
-        data=data,
-        vcov=vcov,
-        vcov_kwargs=vcov_kwargs,
-        weights=weights,
+    drop_singletons = _resolve_drop_singletons(fixef_rm)
+    _validate_separation_check(separation_check)
+    ignores_ir = family in ("logit", "probit") and "ir" in separation_check
+    if ignores_ir:
+        separation_check = [method for method in separation_check if method != "ir"]
+
+    options = GlmEstimationOptions(
         ssc=ssc,
-        fixef_rm=fixef_rm,
-        collin_tol=collin_tol,
-        copy_data=copy_data,
-        store_data=store_data,
-        lean=lean,
-        fixef_tol=fixef_tol,
-        fixef_maxiter=fixef_maxiter,
-        weights_type=weights_type,
-        use_compression=False,
-        reps=None,
-        seed=None,
-        split=split,
-        fsplit=fsplit,
-        separation_check=separation_check,
-    )
-
-    fixest = FixestMulti(
-        data=data,
-        copy_data=copy_data,
-        store_data=store_data,
-        lean=lean,
-        fixef_tol=fixef_tol,
-        fixef_maxiter=fixef_maxiter,
-        weights_type=weights_type,
-        use_compression=False,
-        reps=None,
-        seed=None,
-        split=split,
-        fsplit=fsplit,
-        context=context,
-    )
-
-    # same checks as for Poisson regression
-    fixest._prepare_estimation(
-        estimation=f"feglm-{family}",
-        fml=fml,
-        vcov=vcov,
-        vcov_kwargs=vcov_kwargs,
-        weights=weights,
-        ssc=ssc,
-        fixef_rm=fixef_rm,
+        drop_singletons=drop_singletons,
         drop_intercept=drop_intercept,
-    )
-    if fixest._is_iv:
-        raise NotImplementedError(
-            "IV Estimation is not supported for Poisson Regression"
-        )
-
-    fixest._estimate_all_models(
-        vcov=vcov,
-        solver=solver,
-        vcov_kwargs=vcov_kwargs,
-        iwls_tol=iwls_tol,
-        iwls_maxiter=iwls_maxiter,
+        weights=weights,
+        weights_type=weights_type,
+        offset=offset,
         collin_tol=collin_tol,
+        solver=solver,
+        demeaner=demeaner,
+        store_data=store_data,
+        copy_data=copy_data,
+        lean=lean,
+        context=context,
+        maxiter=iwls_maxiter,
+        tol=iwls_tol,
         separation_check=separation_check,
-        demeaner_backend=demeaner_backend,
         accelerate=accelerate,
     )
+    config = estimation_config(
+        method=_GLM_METHODS[family],
+        fml=fml,
+        data=data,
+        vcov=vcov,
+        vcov_kwargs=vcov_kwargs,
+        options=options,
+        split=split,
+        fsplit=fsplit,
+    )
+    if ignores_ir:
+        warnings.warn(
+            "separation_check='ir' is not applied to logit and probit models "
+            "and is ignored.",
+            UserWarning,
+            stacklevel=_find_stack_level(),
+        )
 
-    if fixest._is_multiple_estimation:
-        return fixest
-    else:
-        return fixest.fetch_model(0, print_fml=False)
+    return run_estimation(config)

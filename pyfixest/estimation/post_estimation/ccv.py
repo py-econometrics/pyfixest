@@ -1,12 +1,15 @@
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
 import numpy as np
 import pandas as pd
 from numpy.random import Generator
 
-from pyfixest.estimation import feols
-
 
 def _compute_CCV(
-    fml: str,
+    fit_fn: Callable[..., Any],
     Y: np.ndarray,
     X: np.ndarray,
     W: np.ndarray,
@@ -22,8 +25,10 @@ def _compute_CCV(
 
     Parameters
     ----------
-    fml : str
-        Formula of the regression model.
+    fit_fn : Callable[..., Any]
+        Refits the model on a subsample with the fitted model's formula and
+        estimation options, such as `refit` with the model and `vcov` bound.
+        It is called with the keyword argument `data` only.
     Y : np.array
         Array with the dependent variable.
     X : np.array
@@ -49,13 +54,10 @@ def _compute_CCV(
     G = len(unique_clusters)
 
     Z = rng.choice([False, True], size=N)
-    # compute alpha, tau using Z == 0
-    fit_split1 = feols(fml, data[Z])
+    fit_split1 = fit_fn(data=data[Z])
     coefs_split = fit_split1.coef().to_numpy()
     tau = fit_split1.coef().xs(treatment)
 
-    # estimate treatment effect for each cluster
-    # for both the full sample and the subsample
     pk_term = 0.0
     tau_ms = np.zeros(G)
     N = 0
@@ -73,18 +75,16 @@ def _compute_CCV(
         if treatment_nested_in_cluster:
             aux_tau_full = tau_full
         else:
-            fit_m_full = feols(fml, data[ind_m])
-            aux_tau_full = float(fit_m_full.coef().xs(treatment))
+            fit_m_full = fit_fn(data=data[ind_m])
+            aux_tau_full = float(fit_m_full.coef().xs(treatment))  # type: ignore[arg-type]
 
-        # treatment effect in cluster for subsample
         if treatment_nested_in_cluster_split:
             aux_tau = tau
         else:
-            fit_m = feols(fml, data[ind_m_and_split])
+            fit_m = fit_fn(data=data[ind_m_and_split])
             aux_tau = fit_m.coef().xs(treatment)
         tau_ms[i] = aux_tau
 
-        # compute the pk term in Z0
         aux_pk = Nm * ((aux_tau_full - tau) ** 2)
         pk_term += aux_pk
 

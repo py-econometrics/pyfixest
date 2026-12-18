@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ctypes
+import gc
 import json
 import statistics
 import subprocess
@@ -7,7 +9,9 @@ import sys
 import tempfile
 import time
 import warnings
+from collections import deque
 from collections.abc import Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,6 +25,25 @@ except ImportError:
 _MIN_DGP_WIDTH = 16
 
 
+def _trim_process_memory(demeaner_backend: str) -> None:
+    """Return unused Python and native allocator memory after large benchmark cases."""
+    gc.collect()
+
+    if demeaner_backend.startswith("torch"):
+        try:
+            import torch
+        except ImportError:
+            pass
+        else:
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+                torch.cuda.ipc_collect()
+
+    if sys.platform.startswith("linux"):
+        with suppress(Exception):
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+
+
 @dataclass(frozen=True)
 class TorchRuntimeAvailability:
     """Runtime availability of optional torch benchmark targets."""
@@ -28,22 +51,6 @@ class TorchRuntimeAvailability:
     has_torch: bool
     has_mps: bool
     has_cuda: bool
-
-
-@dataclass(frozen=True)
-class CupyRuntimeAvailability:
-    """Runtime availability of optional cupy benchmark targets."""
-
-    has_cupy: bool
-    has_cuda: bool
-
-
-@dataclass(frozen=True)
-class JaxRuntimeAvailability:
-    """Runtime availability of optional jax benchmark targets."""
-
-    has_jax: bool
-    has_gpu: bool
 
 
 def detect_torch_runtime_availability() -> TorchRuntimeAvailability:
@@ -62,52 +69,6 @@ def detect_torch_runtime_availability() -> TorchRuntimeAvailability:
     return TorchRuntimeAvailability(
         has_torch=True,
         has_mps=has_mps,
-        has_cuda=has_cuda,
-    )
-
-
-def detect_jax_runtime_availability() -> JaxRuntimeAvailability:
-    """Detect whether jax and a GPU runtime are available."""
-    try:
-        import jax
-    except ImportError:
-        return JaxRuntimeAvailability(
-            has_jax=False,
-            has_gpu=False,
-        )
-
-    try:
-        gpu_platforms = {"gpu", "cuda", "rocm", "metal"}
-        has_gpu = any(
-            getattr(device, "platform", "").lower() in gpu_platforms
-            for device in jax.devices()
-        )
-    except Exception:
-        has_gpu = False
-
-    return JaxRuntimeAvailability(
-        has_jax=True,
-        has_gpu=has_gpu,
-    )
-
-
-def detect_cupy_runtime_availability() -> CupyRuntimeAvailability:
-    """Detect whether cupy and a CUDA runtime are available."""
-    try:
-        import cupy
-    except ImportError:
-        return CupyRuntimeAvailability(
-            has_cupy=False,
-            has_cuda=False,
-        )
-
-    try:
-        has_cuda = bool(cupy.cuda.runtime.getDeviceCount() > 0)
-    except Exception:
-        has_cuda = False
-
-    return CupyRuntimeAvailability(
-        has_cupy=True,
         has_cuda=has_cuda,
     )
 
@@ -212,6 +173,26 @@ def _normalize_vcov(vcov: str | dict[str, str]) -> str:
     return vcov
 
 
+def _demeaner_from_backend(backend: str, fixef_maxiter: int | None = None):
+    """Map a benchmark backend name to a typed demeaner configuration."""
+    import pyfixest as pf
+
+    kwargs = {} if fixef_maxiter is None else {"fixef_maxiter": fixef_maxiter}
+    if backend == "rust":
+        return pf.MapDemeaner(**kwargs)
+    if backend == "within":
+        return pf.LsmrDemeaner(**kwargs)
+    if backend == "torch_cpu":
+        return pf.LsmrDemeaner(backend="torch", device="cpu", **kwargs)
+    if backend == "torch_mps":
+        return pf.LsmrDemeaner(
+            backend="torch", device="mps", precision="float32", **kwargs
+        )
+    if backend == "torch_cuda":
+        return pf.LsmrDemeaner(backend="torch", device="cuda", **kwargs)
+    raise ValueError(f"Unknown demeaner backend: {backend!r}")
+
+
 class PyFeolsBenchmarkerFullApi:
     """Benchmark pf.feols() end-to-end using one configured demeaner backend."""
 
@@ -229,6 +210,11 @@ class PyFeolsBenchmarkerFullApi:
     ) -> list[FeolsResult]:
         import pyfixest as pf
 
+        feols_kwargs = dict(self._feols_kwargs)
+        demeaner = _demeaner_from_backend(
+            self._demeaner_backend, feols_kwargs.pop("fixef_maxiter", None)
+        )
+
         results: list[FeolsResult] = []
 
         all_cols = [spec.depvar, *spec.covariates, *spec.fe_cols]
@@ -245,6 +231,7 @@ class PyFeolsBenchmarkerFullApi:
 
         for dataset in datasets:
             n_obs_for_result = dataset.n_obs
+            df = None
             try:
                 df = pd.read_parquet(dataset.data_path, columns=all_cols)
                 n_obs_for_result = len(df)
@@ -262,8 +249,8 @@ class PyFeolsBenchmarkerFullApi:
                         vcov=spec.vcov,
                         copy_data=False,
                         store_data=False,
-                        demeaner_backend=self._demeaner_backend,
-                        **self._feols_kwargs,
+                        demeaner=demeaner,
+                        **feols_kwargs,
                     )
                 elapsed = time.perf_counter() - t0
 
@@ -282,9 +269,12 @@ class PyFeolsBenchmarkerFullApi:
                     backend=self.name,
                     elapsed=None,
                     success=False,
-                    error=str(exc),
+                    error=f"{self.name} on {dataset.dataset_id}: {type(exc).__name__}: {exc}",
                     n_obs_override=n_obs_for_result,
                 )
+            finally:
+                del df
+                _trim_process_memory(self._demeaner_backend)
 
             results.append(result)
 
@@ -324,20 +314,25 @@ def _parse_subprocess_output(
             entry = json.loads(payload)
         except json.JSONDecodeError:
             continue
+        if not isinstance(entry, dict):
+            continue
         dataset_id = entry.get("dataset_id")
         if isinstance(dataset_id, str):
             parsed_by_id[dataset_id] = entry
 
-    # A4: partial-result warning
-    n_missing = len(datasets) - len(parsed_by_id)
-    if n_missing > 0 and completed_process.returncode == 0:
+    missing = [d.dataset_id for d in datasets if d.dataset_id not in parsed_by_id]
+    if missing and completed_process.returncode == 0:
         warnings.warn(
-            f"Subprocess emitted results for {len(parsed_by_id)}/{len(datasets)} datasets"
+            f"Subprocess backend {backend!r} emitted no results for {len(missing)} "
+            f"datasets, including {missing[:5]!r}. Check its output and logs."
         )
 
     stderr_text = (completed_process.stderr or "").strip()
     if completed_process.returncode != 0:
-        default_error = f"Subprocess exited with code {completed_process.returncode}"
+        default_error = (
+            f"Subprocess exited with code {completed_process.returncode} "
+            f"for backend {backend!r}"
+        )
         if stderr_text:
             default_error = f"{default_error}: {stderr_text}"
     else:
@@ -347,7 +342,10 @@ def _parse_subprocess_output(
     for dataset in datasets:
         entry = parsed_by_id.get(dataset.dataset_id)
         if entry is None:
-            missing_error = default_error or "No result emitted by subprocess backend."
+            missing_error = default_error or (
+                f"No result emitted by subprocess backend {backend!r} for "
+                f"dataset {dataset.dataset_id!r}. Check the backend logs."
+            )
             results.append(
                 _result_from_dataset(
                     dataset,
@@ -441,12 +439,13 @@ class SubprocessFeolsBenchmarker:
                     stderr=subprocess.PIPE,
                     text=True,
                 )
-                stdout_lines: list[str] = []
+                stderr_lines: deque[str] = deque(maxlen=20)
                 # Stream stderr line-by-line for real-time console output
                 # while collecting stdout for JSON parsing.
                 assert proc.stderr is not None
                 assert proc.stdout is not None
                 for line in proc.stderr:
+                    stderr_lines.append(line)
                     sys.stderr.write(line)
                     sys.stderr.flush()
                 stdout_lines = proc.stdout.readlines()
@@ -459,7 +458,7 @@ class SubprocessFeolsBenchmarker:
                         backend=self.name,
                         elapsed=None,
                         success=False,
-                        error=str(exc),
+                        error=f"{self.name} on {dataset.dataset_id}: {type(exc).__name__}: {exc}",
                     )
                     for dataset in datasets
                 ]
@@ -468,7 +467,7 @@ class SubprocessFeolsBenchmarker:
             args=command,
             returncode=proc.returncode,
             stdout="".join(stdout_lines),
-            stderr=None,
+            stderr="".join(stderr_lines),
         )
         return _parse_subprocess_output(
             datasets=datasets,

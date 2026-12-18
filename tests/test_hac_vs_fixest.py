@@ -12,15 +12,12 @@ import numpy as np
 import pandas as pd
 import pytest
 import rpy2.robjects as ro
-from rpy2.robjects import pandas2ri
 
 # rpy2 imports
 from rpy2.robjects.packages import importr
 
 import pyfixest as pf
 from pyfixest.utils.utils import ssc
-
-pandas2ri.activate()
 
 fixest = importr("fixest")
 stats = importr("stats")
@@ -249,7 +246,7 @@ ALL_F3 = ["str", "object", "int", "categorical", "float"]
 SINGLE_F3 = ALL_F3[0]
 BACKEND_F3 = [
     *[("numba", t) for t in ALL_F3],
-    # *[(b, SINGLE_F3) for b in ("jax", "rust")],
+    # *[(b, SINGLE_F3) for b in ("rust",)],
 ]
 
 
@@ -258,9 +255,11 @@ BACKEND_F3 = [
 @pytest.mark.parametrize(
     "vcov_kwargs",
     [
+        {"lag": 1, "time_id": "year"},
         {"lag": 2, "time_id": "year"},
         {"lag": 8, "time_id": "year"},
         # now add panel id
+        {"lag": 1, "time_id": "year", "panel_id": "unit"},
         {"lag": 2, "time_id": "year", "panel_id": "unit"},
         {"lag": 8, "time_id": "year", "panel_id": "unit"},
         # lag not required when panel_id is provided
@@ -338,7 +337,7 @@ def test_single_fit_feols_hac_panel(
     # operations as in dof.K
     ro.globalenv["r_fixest"] = r_fixest
 
-    py_vcov = mod._vcov[0, 0]
+    py_vcov = mod.variance_covariance.vcov[0, 0]
     r_vcov = stats.vcov(r_fixest)[0, 0]
 
     check_absolute_diff(py_vcov, r_vcov, 1e-05, "py_vcov != r_vcov")
@@ -392,7 +391,7 @@ def test_feols_hac_ssc_adjustments(
 
     ro.globalenv["r_fixest"] = r_fixest
 
-    py_vcov = mod._vcov[0, 0]
+    py_vcov = mod.variance_covariance.vcov[0, 0]
     r_vcov = stats.vcov(r_fixest)[0, 0]
 
     check_absolute_diff(py_vcov, r_vcov, 1e-05, "py_vcov != r_vcov")
@@ -471,7 +470,7 @@ def test_single_fit_fepois_hac_panel(
     # operations as in dof.K
     ro.globalenv["r_fixest"] = r_fixest
 
-    py_vcov = mod._vcov[0, 0]
+    py_vcov = mod.variance_covariance.vcov[0, 0]
     r_vcov = stats.vcov(r_fixest)[0, 0]
 
     check_absolute_diff(py_vcov, r_vcov, 1e-04, "py_vcov != r_vcov")
@@ -583,7 +582,7 @@ def test_single_fit_feglm_hac_panel(
     r_coef = stats.coef(r_fixest)[1]
     check_absolute_diff(py_coef, r_coef, 1e-06, "py_coef != r_coef")
 
-    py_vcov = mod._vcov[1, 1]
+    py_vcov = mod.variance_covariance.vcov[1, 1]
     r_vcov = stats.vcov(r_fixest)[1, 1]
 
     check_absolute_diff(py_vcov, r_vcov, 1e-04, "py_vcov != r_vcov")
@@ -603,6 +602,11 @@ def test_vcov_updating(data_panel):
         vcov="NW", vcov_kwargs={"lag": 7, "time_id": "year", "panel_id": "unit"}
     )
 
-    assert fit_hetero._vcov_type == "HAC"
-    assert fit_hetero._vcov_type_detail == "NW"
-    check_absolute_diff(fit_hetero._vcov, fit_nw._vcov, 1e-08, "py_vcov != r_vcov")
+    assert fit_hetero.variance_covariance.spec.vcov_type == "HAC"
+    assert fit_hetero.variance_covariance.spec.vcov_type_detail == "NW"
+    check_absolute_diff(
+        fit_hetero.variance_covariance.vcov,
+        fit_nw.variance_covariance.vcov,
+        1e-08,
+        "py_vcov != r_vcov",
+    )

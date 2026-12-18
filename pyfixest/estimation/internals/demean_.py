@@ -1,351 +1,277 @@
-from collections.abc import Callable
-from typing import Any
+from __future__ import annotations
 
-import numba as nb
+from collections.abc import Hashable, Sequence
+from dataclasses import dataclass, replace
+
 import numpy as np
-import pandas as pd
+from numpy.typing import NDArray
+from within import Effect
 
-from pyfixest.estimation.internals.literals import DemeanerBackendOptions
+from pyfixest.core.demean import (
+    Preconditioner,
+    within_preconditioner_name,
+)
+from pyfixest.demeaners import AnyDemeaner, LsmrDemeaner, MapDemeaner
 
 
-def demean_model(
-    Y: pd.DataFrame,
-    X: pd.DataFrame,
-    fe: pd.DataFrame | None,
-    weights: np.ndarray | None,
-    lookup_demeaned_data: dict[frozenset[int], Any],
-    na_index: frozenset[int],
-    fixef_tol: float,
-    fixef_maxiter: int,
-    demean_func: Callable,
-    # demeaner_backend: Literal["numba", "jax", "rust"] = "numba",
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """
-    Demean a regression model.
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DemeanedData:
+    """Cache entry for demeaned columns and their keys.
 
-    Demeans a single regression model via the alternating projections algorithm
-    (see `demean` function). Prior to demeaning, the function checks if some of
-    the variables have already been demeaned and uses values from the cache
-    `lookup_demeaned_data` if possible. If the model has no fixed effects, the
-    function does not demean the data.
-
-    Parameters
+    Attributes
     ----------
-    Y : pandas.DataFrame
-        A DataFrame of the dependent variable.
-    X : pandas.DataFrame
-        A DataFrame of the covariates.
-    fe : pandas.DataFrame or None
-        A DataFrame of the fixed effects. None if no fixed effects specified.
-    weights : numpy.ndarray or None
-        A numpy array of weights. None if no weights.
-    lookup_demeaned_data : dict[str, Any]
-        A dictionary with keys for each fixed effects combination and potentially
-        values of demeaned data frames. The function checks this dictionary to
-        see if some of the variables have already been demeaned.
-    na_index : frozenset[int]
-        A frozenset of indices of dropped rows. Used as a hashable cache key
-        for demeaned variables.
-    fixef_tol: float
-        The tolerance for the demeaning algorithm.
-    fixef_maxiter: int
-         The maximum number of iterations for the demeaning algorithm.
-    demeaner_backend: DemeanerBackendOptions, optional
-        The backend to use for demeaning. Can be either "numba", "jax", or "rust".
-        Defaults to "numba".
+    values : NDArray[np.float64]
+        Demeaned columns, shape ``(n_rows, len(column_keys))``.
+    column_keys : tuple[Hashable, ...]
+        Column keys, in the insertion order of the columns in ``values``.
 
-
-    Returns
-    -------
-    tuple[pd.DataFrame, pd.DataFrame, Optional[pd.DataFrame]]
-        A tuple of the following elements:
-        - Yd : pd.DataFrame
-            A DataFrame of the demeaned dependent variable.
-        - Xd : pd.DataFrame
-            A DataFrame of the demeaned covariates.
-        - Id : pd.DataFrame or None
-            A DataFrame of the demeaned Instruments. None if no IV.
+    Notes
+    -----
+    One entry is shared by every model fitted on the same ``na_index``, and
+    callers receive slices of ``values`` rather than copies, so the entry must
+    not change after publication. The frozen dataclass prevents field
+    rebinding, and ``values`` is flagged read-only before it is stored, so a
+    model writing into a returned slice fails loudly instead of silently
+    corrupting the demeaned data of the models it shares the cache with.
     """
-    YX = pd.concat([Y, X], axis=1)
 
-    yx_names = YX.columns
-    YX_array = YX.to_numpy()
+    values: NDArray[np.float64]
+    column_keys: tuple[Hashable, ...]
 
-    if YX_array.dtype != np.dtype("float64"):
-        YX_array = YX_array.astype(np.float64)
 
-    if weights is not None and weights.ndim > 1:
-        weights = weights.flatten()
+class DemeanCache:
+    """Model-side helper around the demeaner strategies, with two caches.
 
-    if fe is not None:
-        fe_array = fe.to_numpy()
-        # check if looked dict has data for na_index
-        if lookup_demeaned_data.get(na_index) is not None:
-            # get data out of lookup table: list of [algo, data]
-            value = lookup_demeaned_data.get(na_index)
-            if value is not None:
-                try:
-                    _, YX_demeaned_old = value
-                except ValueError:
-                    print("Error: Expected the value to be iterable with two elements.")
+    `Compute once, never forget`:
+
+    - `lookup_demeaned_data`: already-demeaned columns from previous fits.
+    - `lookup_preconditioner`: the preconditioner from the first fit on a
+       data set / na index combination.
+
+    The index for both caches is the frozen set of `na_index` - as all fits
+    operate on the same fixed effects / data structure. One cache serves the
+    models of one estimation call that share a sample split and fixed effects,
+    and so the same observation weights; never share it across those blocks.
+
+    OLS/IV models call :meth:`demean_yx`. GLMs call :meth:`demean_array` to
+    recompute each weighted projection while reusing the preconditioner.
+    """
+
+    def __init__(
+        self,
+        lookup_demeaned_data: dict[frozenset[int], DemeanedData] | None = None,
+        lookup_preconditioner: dict[frozenset[int], Preconditioner] | None = None,
+    ) -> None:
+        self.lookup_demeaned_data = (
+            {} if lookup_demeaned_data is None else lookup_demeaned_data
+        )
+        self.lookup_preconditioner = (
+            {} if lookup_preconditioner is None else lookup_preconditioner
+        )
+
+    def seed_preconditioner(
+        self, na_index: frozenset[int], used_preconditioner: Preconditioner | None
+    ) -> None:
+        """Store the preconditioner to reuse for ``na_index``.
+
+        The first preconditioner observed is kept, unless a later solve
+        escalates an adaptive preconditioner. Retain that additive Schwarz
+        replacement for subsequent IWLS iterations and sibling models.
+        """
+        if used_preconditioner is None:
+            return
+        cached = self.lookup_preconditioner.get(na_index)
+        if cached is None or (
+            within_preconditioner_name(cached) == "adaptive"
+            and within_preconditioner_name(used_preconditioner) == "additive"
+        ):
+            self.lookup_preconditioner[na_index] = used_preconditioner
+
+    def demean_array(
+        self,
+        x: np.ndarray,
+        flist: np.ndarray | list[Effect],
+        weights: np.ndarray | None,
+        na_index: frozenset[int],
+        demeaner: AnyDemeaner,
+    ) -> np.ndarray:
+        """Recompute a projection with current weights and a cached preconditioner.
+
+        Unlike :meth:`demean_yx`, this does not cache demeaned columns. Within
+        a cache block, keep using the first handle or its additive replacement
+        after adaptive escalation, including for an explicitly supplied handle.
+        """
+        cached = self.lookup_preconditioner.get(na_index)
+        if (
+            cached is not None
+            and isinstance(demeaner, LsmrDemeaner)
+            and isinstance(demeaner.preconditioner, Preconditioner)
+        ):
+            # An explicit adaptive handle must not restart the ladder after
+            # an earlier solve has already built the additive preconditioner.
+            demeaner = replace(demeaner, preconditioner=cached)
+        result, _ = self._run_or_raise(
+            x=x,
+            flist=flist,
+            weights=weights,
+            na_index=na_index,
+            demeaner=demeaner,
+        )
+        return result
+
+    def _run_or_raise(
+        self,
+        x: np.ndarray,
+        flist: np.ndarray | list[Effect],
+        weights: np.ndarray | None,
+        na_index: frozenset[int],
+        demeaner: AnyDemeaner,
+    ) -> tuple[np.ndarray, Preconditioner | None]:
+        cached_preconditioner = self.lookup_preconditioner.get(na_index)
+        result, success, used_preconditioner = demeaner.demean(
+            x=x,
+            flist=flist,
+            weights=weights,
+            cached_preconditioner=cached_preconditioner,
+        )
+        self.seed_preconditioner(na_index, used_preconditioner)
+        if not success:
+            if isinstance(demeaner, MapDemeaner):
+                tolerances = f"fixef_tol={demeaner.fixef_tol:g}"
             else:
-                pass
-
-            # get not yet demeaned covariates
-            var_diff_names = list(set(yx_names) - set(YX_demeaned_old.columns))
-
-            # if some variables still need to be demeaned
-            if var_diff_names:
-                # var_diff_names = var_diff_names
-
-                yx_names_list = list(yx_names)
-                var_diff_index = [yx_names_list.index(item) for item in var_diff_names]
-                # var_diff_index = list(yx_names).index(var_diff_names)
-                var_diff = YX_array[:, var_diff_index]
-                if var_diff.ndim == 1:
-                    var_diff = var_diff.reshape(len(var_diff), 1)
-
-                YX_demean_new, success = demean_func(
-                    x=var_diff,
-                    flist=fe_array.astype(np.uintp),
-                    weights=weights,
-                    tol=fixef_tol,
-                    maxiter=fixef_maxiter,
-                )
-                if success is False:
-                    raise ValueError(
-                        f"Demeaning failed after {fixef_maxiter} iterations."
-                    )
-
-                YX_demeaned = pd.DataFrame(
-                    np.concatenate([YX_demeaned_old, YX_demean_new], axis=1)
-                )
-
-                # check if var_diff_names is a list
-                if isinstance(var_diff_names, str):
-                    var_diff_names = [var_diff_names]
-
-                YX_demeaned.columns = pd.Index(
-                    list(YX_demeaned_old.columns) + var_diff_names
-                )
-
-            else:
-                # all variables already demeaned
-                YX_demeaned = YX_demeaned_old[yx_names]
-
-        else:
-            YX_demeaned, success = demean_func(
-                x=YX_array,
-                flist=fe_array.astype(np.uintp),
-                weights=weights,
-                tol=fixef_tol,
-                maxiter=fixef_maxiter,
+                tolerances = f"fixef_atol={demeaner.fixef_atol:g}, fixef_btol={demeaner.fixef_btol:g}"
+            raise ValueError(
+                f"Demeaning with {type(demeaner).__name__}(backend={demeaner.backend!r}) "
+                f"failed to converge with {tolerances} and "
+                f"fixef_maxiter={demeaner.fixef_maxiter}. Check regressor scales and "
+                "fixed-effect structure, raise fixef_maxiter if the solver needs "
+                "more iterations, or select a different demeaner backend, for "
+                'example demeaner=LsmrDemeaner(backend="within") or '
+                'demeaner=MapDemeaner(backend="rust"). See '
+                "https://pyfixest.org/how-to/demeaner-backends.html for the "
+                "available backends."
             )
-            if success is False:
-                raise ValueError(f"Demeaning failed after {fixef_maxiter} iterations.")
+        return result, used_preconditioner
 
-            YX_demeaned = pd.DataFrame(YX_demeaned)
-            YX_demeaned.columns = yx_names
+    def demean_yx(
+        self,
+        Y: NDArray[np.float64],
+        X: NDArray[np.float64],
+        *,
+        y_keys: Sequence[Hashable],
+        x_keys: Sequence[Hashable],
+        fe: np.ndarray | list[Effect] | None,
+        weights: NDArray[np.float64] | None,
+        na_index: frozenset[int],
+        demeaner: AnyDemeaner,
+    ) -> tuple[
+        NDArray[np.float64],
+        NDArray[np.float64],
+        Preconditioner | None,
+    ]:
+        """Demean response and design arrays and cache missing columns.
 
-        lookup_demeaned_data[na_index] = [None, YX_demeaned]
+        New columns are appended to the cache in their requested order. Returned
+        arrays always follow ``y_keys`` and ``x_keys``, independently of the
+        cache's insertion order.
 
-    else:
-        # nothing to demean here
-        pass
+        Parameters
+        ----------
+        Y : NDArray[np.float64]
+            Response array, shape ``(n_rows, n_responses)``.
+        X : NDArray[np.float64]
+            Design array, shape ``(n_rows, n_regressors)``.
+        y_keys : Sequence[Hashable]
+            Ordered response keys corresponding to the columns of ``Y``.
+        x_keys : Sequence[Hashable]
+            Ordered regressor keys corresponding to the columns of ``X``.
+        fe : np.ndarray, list[within.Effect], or None
+            Encoded fixed-effect identifiers, complete effects, or ``None`` for
+            no fixed effects. A cache block shares the same effect design.
+        weights : NDArray[np.float64] or None
+            Observation weights passed to the demeaning.
+        na_index : frozenset[int]
+            Row-removal identity used to share cached data between model fits.
+        demeaner : AnyDemeaner
+            Configured within-transformation strategy.
 
-        YX_demeaned = pd.DataFrame(YX_array)
-        YX_demeaned.columns = yx_names
+        Returns
+        -------
+        tuple[NDArray[np.float64], NDArray[np.float64], Preconditioner or None]
+            Demeaned response and design arrays, in their requested column order,
+            plus the preconditioner used when new columns were transformed.
+            Cached arrays and their selections are read-only. Without fixed
+            effects, inputs pass through without changing their writeability.
+        """
+        Y_array = np.asarray(Y, dtype=np.float64)
+        X_array = np.asarray(X, dtype=np.float64)
+        if fe is None:
+            return Y_array, X_array, None
 
-    # get demeaned Y, X (if no fixef, equal to Y, X, I)
-    Yd = YX_demeaned[Y.columns]
-    Xd = YX_demeaned[X.columns]
+        y_keys_tuple = tuple(y_keys)
+        x_keys_tuple = tuple(x_keys)
+        yx_keys = y_keys_tuple + x_keys_tuple
 
-    return Yd, Xd
-
-
-@nb.njit
-def _sad_converged(a: np.ndarray, b: np.ndarray, tol: float) -> bool:
-    for i in range(a.size):
-        if np.abs(a[i] - b[i]) >= tol:
-            return False
-    return True
-
-
-@nb.njit(locals=dict(id=nb.uint32))
-def _subtract_weighted_group_mean(
-    x: np.ndarray,
-    sample_weights: np.ndarray,
-    group_ids: np.ndarray,
-    group_weights: np.ndarray,
-    _group_weighted_sums: np.ndarray,
-) -> None:
-    _group_weighted_sums[:] = 0
-
-    for i in range(x.size):
-        id = group_ids[i]
-        _group_weighted_sums[id] += sample_weights[i] * x[i]
-
-    for i in range(x.size):
-        id = group_ids[i]
-        x[i] -= _group_weighted_sums[id] / group_weights[id]
-
-
-@nb.njit
-def _calc_group_weights(
-    sample_weights: np.ndarray, group_ids: np.ndarray, n_groups: np.ndarray
-):
-    n_samples, n_factors = group_ids.shape
-    dtype = sample_weights.dtype
-    group_weights = np.zeros((n_factors, n_groups), dtype=dtype).T
-
-    for j in range(n_factors):
-        for i in range(n_samples):
-            id = group_ids[i, j]
-            group_weights[id, j] += sample_weights[i]
-
-    return group_weights
-
-
-@nb.njit(parallel=True)
-def demean(
-    x: np.ndarray,
-    flist: np.ndarray,
-    weights: np.ndarray,
-    tol: float = 1e-08,
-    maxiter: int = 100_000,
-) -> tuple[np.ndarray, bool]:
-    """
-    Demean an array.
-
-    Workhorse for demeaning an input array `x` based on the specified fixed
-    effects and weights via the alternating projections algorithm.
-
-    Parameters
-    ----------
-    x : numpy.ndarray
-        Input array of shape (n_samples, n_features). Needs to be of type float.
-    flist : numpy.ndarray
-        Array of shape (n_samples, n_factors) specifying the fixed effects.
-        Needs to already be converted to integers.
-    weights : numpy.ndarray
-        Array of shape (n_samples,) specifying the weights.
-    tol : float, optional
-        Tolerance criterion for convergence. Defaults to 1e-08.
-    maxiter : int, optional
-        Maximum number of iterations. Defaults to 100_000.
-
-    Returns
-    -------
-    tuple[numpy.ndarray, bool]
-        A tuple containing the demeaned array of shape (n_samples, n_features)
-        and a boolean indicating whether the algorithm converged successfully.
-
-    Examples
-    --------
-    ```{python}
-    import numpy as np
-    import pyfixest as pf
-    from pyfixest.utils.dgps import get_blw
-    from pyfixest.estimation.internals.demean_ import demean
-    from formulaic import model_matrix
-
-    fml = "y ~ treat | state + year"
-
-    data = get_blw()
-    data.head()
-
-    Y, rhs = model_matrix(fml, data)
-    X = rhs[0].drop(columns="Intercept")
-    fe = rhs[1].drop(columns="Intercept")
-    YX = np.concatenate([Y, X], axis=1)
-
-    # to numpy
-    Y = Y.to_numpy()
-    X = X.to_numpy()
-    YX = np.concatenate([Y, X], axis=1)
-    fe = fe.to_numpy().astype(int)  # demean requires fixed effects as ints!
-
-    YX_demeaned, success = demean(YX, fe, weights = np.ones(YX.shape[0]))
-    Y_demeaned = YX_demeaned[:, 0]
-    X_demeaned = YX_demeaned[:, 1:]
-
-    print(np.linalg.lstsq(X_demeaned, Y_demeaned, rcond=None)[0])
-    print(pf.feols(fml, data).coef())
-    ```
-    """
-    n_samples, n_features = x.shape
-    n_factors = flist.shape[1]
-
-    if x.flags.f_contiguous:
-        res = np.empty((n_features, n_samples), dtype=x.dtype).T
-    else:
-        res = np.empty((n_samples, n_features), dtype=x.dtype)
-
-    n_threads = nb.get_num_threads()
-
-    n_groups = flist.max() + 1
-    group_weights = _calc_group_weights(weights, flist, n_groups)
-    _group_weighted_sums = np.empty((n_threads, n_groups), dtype=x.dtype)
-
-    x_curr = np.empty((n_threads, n_samples), dtype=x.dtype)
-    x_prev = np.empty((n_threads, n_samples), dtype=x.dtype)
-
-    not_converged = 0
-    for k in nb.prange(n_features):
-        tid = nb.get_thread_id()
-
-        xk_curr = x_curr[tid, :]
-        xk_prev = x_prev[tid, :]
-        for i in range(n_samples):
-            xk_curr[i] = x[i, k]
-            xk_prev[i] = x[i, k] - 1.0
-
-        for _ in range(maxiter):
-            for j in range(n_factors):
-                _subtract_weighted_group_mean(
-                    xk_curr,
-                    weights,
-                    flist[:, j],
-                    group_weights[:, j],
-                    _group_weighted_sums[tid, :],
-                )
-            if _sad_converged(xk_curr, xk_prev, tol):
-                break
-
-            xk_prev[:] = xk_curr[:]
+        cached = self.lookup_demeaned_data.get(na_index)
+        used_preconditioner: Preconditioner | None = None
+        if cached is None:
+            YX = np.concatenate((Y_array, X_array), axis=1)
+            YX_demeaned, used_preconditioner = self._run_or_raise(
+                x=YX, flist=fe, weights=weights, na_index=na_index, demeaner=demeaner
+            )
+            # Callers get slices of this array; see DemeanedData.
+            YX_demeaned.setflags(write=False)
+            cached = DemeanedData(values=YX_demeaned, column_keys=yx_keys)
+            self.lookup_demeaned_data[na_index] = cached
         else:
-            not_converged += 1
+            cached_keys = cached.column_keys
+            cached_key_set = frozenset(cached_keys)
+            uncached_positions = tuple(
+                index for index, key in enumerate(yx_keys) if key not in cached_key_set
+            )
+            if uncached_positions:
+                YX = np.concatenate((Y_array, X_array), axis=1)
+                uncached_demeaned, used_preconditioner = self._run_or_raise(
+                    x=YX[:, uncached_positions],
+                    flist=fe,
+                    weights=weights,
+                    na_index=na_index,
+                    demeaner=demeaner,
+                )
+                uncached_keys = tuple(yx_keys[index] for index in uncached_positions)
+                cached_demeaned = np.concatenate(
+                    (cached.values, uncached_demeaned), axis=1
+                )
+                cached_demeaned.setflags(write=False)
+                cached = DemeanedData(
+                    values=cached_demeaned,
+                    column_keys=cached_keys + uncached_keys,
+                )
+                self.lookup_demeaned_data[na_index] = cached
+            YX_demeaned = self._select_columns(cached, yx_keys)
 
-        res[:, k] = xk_curr[:]
+        # ``yx_keys`` lists the responses first, so they lead the columns.
+        n_response_columns = len(y_keys_tuple)
+        response_demeaned = YX_demeaned[:, :n_response_columns]
+        design_demeaned = YX_demeaned[:, n_response_columns:]
+        return response_demeaned, design_demeaned, used_preconditioner
 
-    success = not not_converged
-    return (res, success)
-
-
-def _set_demeaner_backend(
-    demeaner_backend: DemeanerBackendOptions,
-) -> Callable:
-    """Set the demeaning backend.
-
-    Currently, we allow for a numba backend, rust backend, jax backend, and cupy backend.
-    JAX and CuPy are expected to be faster on GPU for larger problems, but not necessarily
-    faster than the numba and rust algos.
-
-    Parameters
-    ----------
-    demeaner_backend : Literal["numba", "jax", "rust", "cupy", "cupy32", "cupy64"]
-        The demeaning backend to use.
-
-    Returns
-    -------
-    Callable
-        The demeaning function.
-
-    Raises
-    ------
-    ValueError
-        If the demeaning backend is not supported.
-    """
-    from pyfixest.estimation.internals.backends import get_backend
-
-    return get_backend(demeaner_backend)["demean"]
+    @staticmethod
+    def _select_columns(
+        cached: DemeanedData,
+        yx_keys: tuple[Hashable, ...],
+    ) -> NDArray[np.float64]:
+        cached_position_by_key = {
+            key: position for position, key in enumerate(cached.column_keys)
+        }
+        positions = tuple(cached_position_by_key[key] for key in yx_keys)
+        selects_cached_prefix = positions == tuple(range(len(positions)))
+        if selects_cached_prefix:
+            # Basic slicing gives a view, which inherits the read-only flag.
+            return cached.values[:, : len(positions)]
+        # Fancy indexing gives a fresh, writable copy. Flag it too, so that
+        # whether a caller may write into its demeaned data never depends on
+        # the order the cache happened to fill up in.
+        reordered = cached.values[:, positions]
+        reordered.setflags(write=False)
+        return reordered

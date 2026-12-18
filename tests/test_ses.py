@@ -32,7 +32,7 @@ def test_HC1_vs_CRV1(N, seed, beta_type, error_type, weights):
     )
     res_crv1 = fit2.tidy()
 
-    _N = fit1._N
+    _N = fit1.sample_info.n_obs
     _k = fit1._k
 
     k_adj = False
@@ -53,7 +53,9 @@ def test_HC1_vs_CRV1(N, seed, beta_type, error_type, weights):
     if not np.allclose(res_hc1["t value"] * np.sqrt(adj_factor), res_crv1["t value"]):
         raise ValueError("HC1 and CRV1 t values are not the same.")
 
-    if not np.allclose(fit1._vcov / adj_factor, fit2._vcov):
+    if not np.allclose(
+        fit1.variance_covariance.vcov / adj_factor, fit2.variance_covariance.vcov
+    ):
         raise ValueError("HC1 and CRV1 vcov are not the same.")
 
 
@@ -85,7 +87,7 @@ def test_HC3_vs_CRV3(N, seed, beta_type, error_type, weights):
 
     res_crv3 = fit1.tidy()
 
-    _N = fit1._N
+    _N = fit1.sample_info.n_obs
     _k = fit1._k
 
     k_adj = False
@@ -106,7 +108,9 @@ def test_HC3_vs_CRV3(N, seed, beta_type, error_type, weights):
     if not np.allclose(res_hc3["t value"] * np.sqrt(adj_factor), res_crv3["t value"]):
         raise ValueError("HC3 and CRV3 t values are not the same.")
 
-    if not np.allclose(fit1._vcov / adj_factor, fit2._vcov):
+    if not np.allclose(
+        fit1.variance_covariance.vcov / adj_factor, fit2.variance_covariance.vcov
+    ):
         raise ValueError("HC1 and CRV1 vcov are not the same.")
 
 
@@ -217,4 +221,35 @@ def run_crv3_poisson():
         data=data,
         vcov={"CRV3": "f1"},
         ssc=ssc(k_adj=False, G_adj=False),
+    )
+
+
+@pytest.mark.parametrize("vcov", ["NW", "DK"])
+def test_hac_rejects_fweights(vcov):
+    """HAC does not support frequency weights."""
+    data = get_data().dropna().reset_index(drop=True)
+    data["t"] = np.arange(len(data))
+    data["unit"] = np.repeat(np.arange(len(data) // 10 + 1), 10)[: len(data)]
+    kwargs = {"time_id": "t", "lag": 2}
+    if vcov == "DK":
+        kwargs["panel_id"] = "unit"
+
+    with pytest.raises(NotImplementedError, match="fweights"):
+        feols(
+            "Y ~ X1",
+            data=data,
+            vcov=vcov,
+            vcov_kwargs=kwargs,
+            weights="weights",
+            weights_type="fweights",
+        )
+
+    # aweights remain supported
+    feols(
+        "Y ~ X1",
+        data=data,
+        vcov=vcov,
+        vcov_kwargs=kwargs,
+        weights="weights",
+        weights_type="aweights",
     )

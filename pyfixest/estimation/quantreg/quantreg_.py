@@ -1,76 +1,122 @@
 import warnings
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
+from dataclasses import replace
 from functools import partial
-from typing import Any, Literal, cast
+from typing import Any, ClassVar, cast
 
 import numpy as np
 import pandas as pd
 from scipy.linalg import cho_factor, solve_triangular
-from scipy.stats import norm
 
-from pyfixest.core.crv1 import crv1_vcov_qreg_loop
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
-from pyfixest.estimation.internals.literals import (
-    QuantregMethodOptions,
-    SolverOptions,
+from pyfixest.estimation.internals.demean_ import DemeanedData
+from pyfixest.estimation.internals.fit_statistics import FitStatistics
+from pyfixest.estimation.internals.inference import QuantileVcovInputs
+from pyfixest.estimation.internals.literals import QuantregMethodOptions
+from pyfixest.estimation.internals.model_state import (
+    Capabilities,
+    FittedValues,
+    ModelDescription,
+    QuantregEstimationOptions,
+    SampleSplit,
+    VcovSpec,
+    WithinLinearData,
 )
+from pyfixest.estimation.internals.retention import require_retained
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.quantreg.frisch_newton_ip import (
+    QuantregSolution,
     frisch_newton_solver,
 )
-from pyfixest.estimation.quantreg.utils import get_hall_sheather_bandwidth
+from pyfixest.utils.dev_utils import _find_stack_level
 
 
 class Quantreg(Feols):
-    "Quantile regression model."
+    """Fitted quantile regression model returned by `pf.quantreg()`.
+
+    Passing multiple quantiles returns a `FixestMulti` container instead.
+
+    Attributes
+    ----------
+    options : QuantregEstimationOptions
+        Fitted quantile, solver variant, tolerance, iteration limit, seed, and
+        shared estimation options.
+    solution : QuantregSolution
+        Solver coefficients, convergence flag, iteration index, and primal/dual
+        iterates. With `multi_method="cfm2"`, only the central quantile retains
+        a solver solution. Removed by `lean=True`.
+    fitted_values : FittedValues
+        Fitted conditional quantiles in estimation-sample order (`link` and
+        `response` are identical). Removed by `lean=True`.
+
+    Examples
+    --------
+    ```{python}
+    import pyfixest as pf
+
+    fit = pf.quantreg("Y ~ X1 + X2", pf.get_data(), quantile=0.5)
+    fit.tidy()
+    ```
+
+    ```{python}
+    fits = pf.quantreg("Y ~ X1 + X2", pf.get_data(), quantile=[0.25, 0.5, 0.75])
+    pf.etable(fits)
+    ```
+
+    Notes
+    -----
+    Fixed effects and observation weights are unsupported. Supported variance
+    estimators are `"nid"`, `"iid"`, `"hetero"` (and its HC aliases), and
+    one-way `"CRV1"`. See [model support](/reference-guide/model-support.qmd)
+    for other operations.
+
+    The interior-point solver follows Portnoy and Koenker (1997),
+    [Statistical Science](https://doi.org/10.1214/ss/1030037960).
+
+    See Also
+    --------
+    [pf.quantreg()](/reference/estimation.api.quantreg.quantreg.qmd),
+    [pf.qplot()](/reference/report.qplot.qmd),
+    [quantile regression tutorial](/tutorials/quantile-regression.qmd).
+    """
+
+    options: QuantregEstimationOptions
+    # Quantile loss fit: no single least-squares solve to shortcut.
+    _closed_form_ols = False
+
+    _declared_capabilities: ClassVar[Capabilities] = Capabilities(
+        covariance_update=True,
+        crv3_inference=False,
+        hac_inference=False,
+        multiway_clustering=False,
+        wildboottest=False,
+        cluster_causal_variance=False,
+        decomposition=False,
+        prediction=True,
+        prediction_inference=False,
+        fixed_effect_recovery=False,
+        randomization_inference=False,
+        sherman_morrison_update=False,
+        anytime_valid_inference=False,
+    )
+
+    solution: QuantregSolution
 
     def __init__(
         self,
         FixestFormula: FixestFormula,
         data: pd.DataFrame,
-        ssc_dict: dict[str, str | bool],
-        drop_singletons: bool,
-        drop_intercept: bool,
-        weights: str | None,
-        weights_type: str | None,
-        collin_tol: float,
-        fixef_tol: float,
-        fixef_maxiter: int,
-        lookup_demeaned_data: dict[frozenset[int], pd.DataFrame],
-        solver: SolverOptions = "np.linalg.solve",
-        demeaner_backend: Literal["numba", "jax"] = "numba",
-        store_data: bool = True,
-        copy_data: bool = True,
-        lean: bool = False,
-        context: int | Mapping[str, Any] = 0,
-        sample_split_var: str | None = None,
-        sample_split_value: str | int | None = None,
-        quantile: float = 0.5,
-        method: QuantregMethodOptions = "fn",
-        quantile_tol: float = 1e-06,
-        quantile_maxiter: int | None = None,
-        seed: int | None = None,
+        *,
+        options: QuantregEstimationOptions,
+        lookup_demeaned_data: dict[frozenset[int], DemeanedData],
+        sample_split: SampleSplit | None = None,
     ) -> None:
         super().__init__(
             FixestFormula=FixestFormula,
             data=data,
-            ssc_dict=ssc_dict,
-            drop_singletons=drop_singletons,
-            drop_intercept=drop_intercept,
-            weights=weights,
-            weights_type=weights_type,
-            collin_tol=collin_tol,
-            fixef_tol=fixef_tol,
-            fixef_maxiter=fixef_maxiter,
+            options=options,
             lookup_demeaned_data=lookup_demeaned_data,
-            solver=solver,
-            store_data=store_data,
-            copy_data=copy_data,
-            lean=lean,
-            sample_split_var=sample_split_var,
-            sample_split_value=sample_split_value,
-            context=context,
-            demeaner_backend=demeaner_backend,
+            sample_split=sample_split,
         )
 
         warnings.warn(
@@ -79,62 +125,26 @@ class Quantreg(Feols):
            But mostly, we expect the API to remain unchanged.
            """,
             FutureWarning,
+            stacklevel=_find_stack_level(),
         )
 
-        self._supports_wildboottest = False
-        self._support_crv3_inference = False
-        self._supports_cluster_causal_variance = False
-        self._support_hac_inference = False
+        quantile = options.quantile
+        method = options.method
 
-        self._quantile = quantile
-        self._method = f"quantreg_{method}"
-        self._quantile_tol = quantile_tol
-        self._quantile_maxiter = quantile_maxiter
-
-        self._model_name = (
-            FixestFormula.formula
-            if self._sample_split_var is None
-            else f"{FixestFormula.formula} (Sample: {self._sample_split_var} = {self._sample_split_value})"
-        )
-        # update with quantile name
-        self._model_name = f"{self._model_name} (q = {quantile})"
-        self._model_name_plot = self._model_name
-
-        self._seed = seed
-
-        # later set in fit method, consant for different quantiles q -> can be reused
-        self._chol = None
-        self._P = None
-
-        self._method_map: dict[
-            str,
-            Callable[
-                ...,
-                tuple[
-                    np.ndarray,
-                    bool,
-                    int,
-                    np.ndarray,
-                    np.ndarray,
-                    np.ndarray,
-                    np.ndarray,
-                    np.ndarray,
-                ],
-            ],
-        ] = {
+        self._method_map: dict[str, Callable[..., QuantregSolution]] = {
             "fn": partial(
                 self.fit_qreg_fn,
-                q=self._quantile,
-                tol=self._quantile_tol,
-                maxiter=self._quantile_maxiter,
+                q=quantile,
+                tol=options.quantile_tol,
+                maxiter=options.quantile_maxiter,
                 beta_init=None,
             ),
             "pfn": partial(
                 self.fit_qreg_pfn,
-                q=self._quantile,
-                rng=np.random.default_rng(self._seed),
-                tol=self._quantile_tol,
-                maxiter=self._quantile_maxiter,
+                q=quantile,
+                rng=np.random.default_rng(options.seed),
+                tol=options.quantile_tol,
+                maxiter=options.quantile_maxiter,
                 beta_init=None,
             ),
         }
@@ -143,23 +153,45 @@ class Quantreg(Feols):
             self._fit = self._method_map[method]
         except KeyError as exc:
             valid = ", ".join(self._method_map)
-            raise ValueError(f"`method` must be one of {{{valid}}}") from exc
+            raise ValueError(
+                f"`method` must be one of {{{valid}}}; got {method!r}."
+            ) from exc
+
+    def _describe_model(self, **kwargs: Any) -> ModelDescription:
+        """Name the quantile solver and append the quantile to the model name."""
+        description = super()._describe_model(**kwargs)
+        return replace(
+            description,
+            method=f"quantreg_{self.options.method}",
+            model_name=f"{description.model_name} (q = {self.options.quantile})",
+        )
 
     def to_array(self):
-        "Turn estimation DataFrames to np arrays."
-        self._Y, self._X, self._Z = (
-            self._Y.to_numpy(),
-            self._X.to_numpy(),
-            self._X.to_numpy(),
-        )
+        "Publish quantile-regression arrays from the formula state."
+        response = self.model_matrix.dependent.to_numpy(dtype=np.float64)
+        design = self.model_matrix.independent.to_numpy(dtype=np.float64)
+        self.within_data = WithinLinearData(response=response, design=design)
+
+    def drop_multicol_vars(self):
+        """Remove collinear regressors using the same rank check as OLS.
+
+        Quantile models do not support fixed effects, so `within_data` holds
+        the original response and regressor arrays without demeaning.
+        """
+        self._set_within_data(self._drop_multicollinear_within_data(self.within_data))
+
+    def _check_varying_slopes_support(self) -> None:
+        """Defer to the rejection of every fixed effect in `prepare_model_matrix`."""
 
     def prepare_model_matrix(self):
         "Prepare model inputs for estimation."
         super().prepare_model_matrix()
 
-        if self._fe is not None:
+        if self.model_matrix.fixed_effects is not None:
             raise NotImplementedError(
-                "Fixed effects are not yet supported for Quantile Regression."
+                "Fixed effects are not yet supported for Quantile Regression. "
+                "Remove the fixed-effects part after '|' from the quantreg() "
+                "formula. See https://pyfixest.org/tutorials/quantile-regression.html"
             )
 
     def get_fit(self) -> None:
@@ -167,23 +199,22 @@ class Quantreg(Feols):
         self.to_array()
         self.drop_multicol_vars()
 
-        res = self._fit(X=self._X, Y=self._Y)
+        self.solution = self._fit(
+            X=self.within_data.design, Y=self.within_data.response
+        )
+        self._beta_hat = self.solution.beta
 
-        self._beta_hat = res[0]
-        self._has_converged = res[1]
-        self._it = res[2]
-        self._x_final = res[3]
-        self._s_final = res[4]
-        self._z_final = res[5]
-        self._w_final = res[6]
-        self._y_final = res[7]
+        fitted = self.within_data.design @ self._beta_hat
+        self.fitted_values = FittedValues(link=fitted, response=fitted)
 
-        self._Y_hat_link = self._X @ self._beta_hat
-        self._Y_hat_response = self._Y_hat_link
+        self._u_hat = (
+            self.within_data.response.flatten()
+            - self.within_data.design @ self._beta_hat
+        )
 
-        self._u_hat = self._Y.flatten() - self._X @ self._beta_hat
-        self._hessian = self._X.T @ self._X
-        self._bread = np.linalg.inv(self._hessian)
+    def _fit_statistics(self) -> FitStatistics:
+        """Leave the goodness-of-fit measures of a quantile fit undefined."""
+        return FitStatistics()
 
     def fit_qreg_fn(
         self,
@@ -193,16 +224,7 @@ class Quantreg(Feols):
         tol: float | None = None,
         maxiter: int | None = None,
         beta_init: np.ndarray | None = None,
-    ) -> tuple[
-        np.ndarray,
-        bool,
-        int,
-        np.ndarray,
-        np.ndarray,
-        np.ndarray,
-        np.ndarray,
-        np.ndarray,
-    ]:
+    ) -> QuantregSolution:
         """Fit a quantile regression model using the Frisch-Newton Interior Point Solver."""
         N, _ = X.shape
         if tol is None:
@@ -210,15 +232,11 @@ class Quantreg(Feols):
         if maxiter is None:
             maxiter = N
 
-        # compute cholesky once outside of FN loop
-        # if self._chol is None or self._P is None:
         _chol, _ = cho_factor(X.T @ X, lower=True, check_finite=False)
         _chol = np.atleast_2d(_chol)
         _P = solve_triangular(_chol, X.T, lower=True, check_finite=False)
-        # if self._chol is None or self._P is None:
-        #    raise ValueError("...")
 
-        fn_res = frisch_newton_solver(
+        solution = frisch_newton_solver(
             A=X.T,
             b=(1 - q) * X.T @ np.ones(N),
             c=-Y,
@@ -232,15 +250,19 @@ class Quantreg(Feols):
             P=cast(np.ndarray, _P),
         )
 
-        has_converged = fn_res[1]
-        it = fn_res[2]
-
-        if not has_converged:
+        if not solution.has_converged:
             warnings.warn(
-                f"The Frisch-Newton Interior Point solver has not converged after {it} iterations."
+                f"The Frisch-Newton solver for quantile={self.options.quantile:g} "
+                "has not converged "
+                f"after {solution.iterations} iterations (tol={tol:g}, maxiter={maxiter}). "
+                "Check regressor scales. With method='fn', increase maxiter if the "
+                "solver needs more iterations. "
+                "See https://pyfixest.org/tutorials/quantile-regression.html#solvers",
+                RuntimeWarning,
+                stacklevel=_find_stack_level(),
             )
 
-        return fn_res
+        return solution
 
     def fit_qreg_pfn(
         self,
@@ -253,16 +275,7 @@ class Quantreg(Feols):
         beta_init: np.ndarray | None = None,
         rng: np.random.Generator | None = None,
         eta: float | None = None,
-    ) -> tuple[
-        np.ndarray,
-        bool,
-        int,
-        np.ndarray,
-        np.ndarray,
-        np.ndarray,
-        np.ndarray,
-        np.ndarray,
-    ]:
+    ) -> QuantregSolution:
         """Fit a quantile regression model using the Frisch-Newton Interior Point Solver with pre-processing."""
         N, k = X.shape
         if tol is None:
@@ -284,18 +297,16 @@ class Quantreg(Feols):
         has_converged = False
         compute_beta_init = beta_init is None
 
-        # m constant should be set by user
         m = 0.8
         n_init = int(np.ceil((k * N) ** (eta)))
         M = int(np.maximum(N, np.ceil(m * n_init)))
 
         while not has_converged:
             if compute_beta_init:
-                # get initial sample
                 idx_init = rng.choice(N, size=n_init, replace=False)
                 beta_hat_init = self.fit_qreg_fn(
                     X[idx_init, :], Y[idx_init], q=q, tol=tol, maxiter=maxiter
-                )[0]
+                ).beta
 
             else:
                 beta_hat_init = beta_init
@@ -327,13 +338,11 @@ class Quantreg(Feols):
                     X_sub = np.concatenate([X_sub, X_pos.reshape(1, self._k)], axis=0)
                     Y_sub = np.concatenate([Y_sub, Y_pos.reshape((1, 1))], axis=0)
 
-                # solve the modified problem
-                fn_res = self.fit_qreg_fn(X=X_sub, Y=Y_sub, q=q)
-                beta_hat = fn_res[0]
+                solution = self.fit_qreg_fn(X=X_sub, Y=Y_sub, q=q)
+                beta_hat = solution.beta
 
                 r = Y.flatten() - X @ beta_hat
 
-                # count wrong predictions and get their indices
                 mis_L = JL & (r > 0)
                 mis_H = JH & (r < 0)
                 n_bad = np.sum(mis_L) + np.sum(mis_H)
@@ -342,7 +351,13 @@ class Quantreg(Feols):
                     has_converged = True
                     break
                 elif n_bad > 0.1 * M:
-                    warnings.warn("Too many bad fixups. Doubling m.")
+                    warnings.warn(
+                        f"Quantile {self.options.quantile:g} preprocessing "
+                        f"misclassified {n_bad} observations. "
+                        "Retrying with a larger initialization sample.",
+                        RuntimeWarning,
+                        stacklevel=_find_stack_level(),
+                    )
                     n_init = min(N, 2 * n_init)
                     M = int(np.ceil(m * n_init))
                     n_bad_fixups += 1
@@ -355,135 +370,44 @@ class Quantreg(Feols):
 
         if not has_converged:
             warnings.warn(
-                "The Frisch-Newton Interior Point solver with preprocessing has not converged after 3 bad fixups."
+                f"Quantile {self.options.quantile:g} preprocessing failed after "
+                f"{n_bad_fixups} retries. "
+                "The returned coefficients did not pass the preprocessing checks. "
+                "Check regressor scales or use method='fn' to fit without preprocessing. "
+                "See https://pyfixest.org/tutorials/quantile-regression.html#solvers",
+                RuntimeWarning,
+                stacklevel=_find_stack_level(),
             )
 
-        return fn_res
+        return solution
 
-    def _vcov_iid(self):
-        "Implement the kernel-based sandwich estimator from Powell (1991)."
-        q = self._quantile
-        N = self._N
-        X = self._X
-        Y = self._Y
-        u_hat = self._u_hat
-
-        h = get_hall_sheather_bandwidth(q=q, N=N)
-        # interquartile range of u_hat - this is what both quantreg and statsmodels use
-        # (all three logical lines below in fact)
-        rq = np.quantile(np.abs(u_hat), 0.75) - np.quantile(np.abs(u_hat), 0.25)
-        sigma = np.std(Y)
-        hk = np.minimum(sigma, rq / 1.34) * (norm.ppf(q + h) - norm.ppf(q - h))
-
-        # uniform kernel
-        f = 1 / (2 * N * hk) * np.sum(np.abs(u_hat) < hk)
-
-        D = X.T @ X
-        Dinv = np.linalg.inv(D)
-
-        return 1 / (f**2) * q * (1 - q) * Dinv
-
-    def _vcov_hetero(self):
-        "Implement the kernel-based sandwich estimator from Powell (1991) for heteroskedasticity robust inference."
-        q = self._quantile
-        N = self._N
-        X = self._X
-        Y = self._Y
-        u_hat = self._u_hat
-
-        h = get_hall_sheather_bandwidth(q=q, N=N)
-        # interquartile range of u_hat
-        rq = np.quantile(np.abs(u_hat), 0.75) - np.quantile(np.abs(u_hat), 0.25)
-        sigma = np.std(Y)
-        hk = np.minimum(sigma, rq / 1.34) * (norm.ppf(q + h) - norm.ppf(q - h))
-
-        # uniform kernel
-        f = 1 / (2 * N * hk) * np.sum(np.abs(u_hat) < hk)
-
-        D = X.T @ X
-        C = f * D
-        Cinv = np.linalg.inv(C)
-
-        return q * (1 - q) * Cinv @ D @ Cinv
-
-    def _vcov_nid(self) -> np.ndarray:
-        """
-        Compute nonparametric IID (NID) vcov matrix using the Hall-Sheather bandwidth
-        as developed in Hendricks and Koenker (1991).
-        Note: the estimator is actually heteroskedasticity robust, despite its name.
-        'nid' stands for 'non-iid'.
-        For details, see page 80 in Koenker's "Quantile Regression" (2005) book.
-        """
-        q = self._quantile
-        N = self._N
-        X = self._X
-
-        h = get_hall_sheather_bandwidth(q=q, N=N)
-
-        beta_hat_plus = self._fit(
-            X=self._X,
-            Y=self._Y,
-            q=self._quantile + h,
-            beta_init=self._beta_hat if self._method == "pfn" else None,
-        )[0]
-        beta_hat_minus = self._fit(
-            X=self._X,
-            Y=self._Y,
-            q=self._quantile - h,
-            beta_init=self._beta_hat if self._method == "pfn" else None,
-        )[0]
-
-        # eps: small tolerance parameter to avoid division by zero
-        # when di = 0; set to sqrt of machine epsilon in quantreg
-        eps = np.finfo(float).eps ** 0.5
-        # equation (2)
-        di = X @ (beta_hat_plus - beta_hat_minus)
-        # equation (3)
-        Fplus = np.maximum(0, (2 * h) / (di - eps))
-
-        # general Huber structure, see page 74 in Koenker.
-        J = X.T @ X
-        XFplus = X * np.sqrt(Fplus[:, np.newaxis])
-        H = XFplus.T @ XFplus
-        Hinv = np.linalg.inv(H)
-
-        return q * (1 - q) * Hinv @ J @ Hinv
-
-    def _vcov_crv1(self, clustid: np.ndarray, cluster_col: np.ndarray):
-        """
-        Implement cluster robust variance estimator for quantile regression following
-        Parente and Santos Silva, 2016.
-        """
-        if len(self._clustervar) > 1:
-            raise NotImplementedError(
-                "Multiway clustering is not (yet) supported for quantile regression."
-            )
-
-        X = self._X
-        N, _ = X.shape
-        q = self._quantile
-        u_hat = self._u_hat
-
-        # kappa: median absolute deviation of the a-th quantile regression residuals
-        kappa = np.median(np.abs(u_hat - np.median(u_hat)))
-        h_G = get_hall_sheather_bandwidth(q=q, N=N)
-        delta = kappa * (norm.ppf(q + h_G) - norm.ppf(q - h_G))
-
-        A, B = crv1_vcov_qreg_loop(
-            X, clustid.astype(np.uintp), cluster_col.astype(np.uintp), q, u_hat, delta
+    def _vcov_inputs(self) -> QuantileVcovInputs:
+        "Pass the fit's stored values to the quantile variance estimators."
+        require_retained(self, "vcov", "within_data", "_u_hat")
+        return QuantileVcovInputs(
+            design=self.within_data.design,
+            response=self.within_data.response,
+            residuals=self._u_hat,
+            coefficients=self._beta_hat,
+            quantile=self.options.quantile,
+            n_rows=self.sample_info.n_rows,
+            method=cast(QuantregMethodOptions, self.model.method),
+            fit=self._fit,
         )
-        B_inv = np.linalg.inv(B)
-        vcov = B_inv @ A @ B_inv
 
-        return vcov
+    def _check_vcov_support(self, spec: VcovSpec) -> None:
+        """Accept ``"nid"``, which only quantile regression supports."""
+        if spec.vcov_type != "nid":
+            super()._check_vcov_support(spec)
 
     @property
     def objective_value(self):
-        "Compute the total loss of the quantile regression model."
-        return np.sum(np.abs(self._u_hat) * (self._quantile - (self._u_hat < 0)))
+        """Return the current objective value of the quantile regression model.
 
-    def get_performance(self):
-        "Compute performance metrics for the quantile regression model."
-        # self._pseudo_r2 = 1 -
-        pass
-        # self.objective_value
+        Currently evaluates `sum(|u| * (tau - I(u < 0)))` rather than the
+        standard quantile check loss `sum(u * (tau - I(u < 0)))`, so negative
+        residuals subtract from the total and the value can be negative.
+        Unavailable after `lean=True`.
+        """
+        require_retained(self, "objective_value", "_u_hat")
+        return np.sum(np.abs(self._u_hat) * (self.options.quantile - (self._u_hat < 0)))
