@@ -1085,6 +1085,35 @@ def test_first_stage_f_conditions_on_controls(fml):
     )
 
 
+def test_first_stage_reuses_second_stage_instruments():
+    """A transform that changes between calls must not split the two stages."""
+    data = get_data(seed=123).dropna()
+    calls = []
+
+    def changing_instrument(x):
+        calls.append(1)
+        return x if len(calls) == 1 else x**3
+
+    fit = feols(
+        "Y ~ X2 + [X1 ~ changing_instrument(Z1)]",
+        data=data,
+        context={"changing_instrument": changing_instrument},
+    )
+    reference = feols("Y ~ X2 + [X1 ~ Z1]", data=data)
+
+    first_stage_instrument = fit.first_stage.model.model_matrix.independent[
+        "changing_instrument(Z1)"
+    ]
+    assert first_stage_instrument.equals(
+        fit.model_matrix.instruments["changing_instrument(Z1)"]
+    )
+    np.testing.assert_allclose(
+        fit.first_stage.diagnostics.f_stat,
+        reference.first_stage.diagnostics.f_stat,
+        rtol=1e-10,
+    )
+
+
 @pytest.mark.parametrize("seed", [293, 912])
 @pytest.mark.parametrize("sd", [0.1, 0.2, 0.3])
 @pytest.mark.parametrize("has_weight", [0.0, 1.0])

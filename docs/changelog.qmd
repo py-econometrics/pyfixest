@@ -62,6 +62,12 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- The IV first stage now reuses the instruments the second stage was fitted
+  with, instead of evaluating the instrument terms again. Before, a transform
+  whose output changes between calls (stateful or random) gave the first stage
+  a different instrument, so the first-stage F statistic described a model
+  that was not estimated
+  ([#2329](https://github.com/py-econometrics/pyfixest/issues/2329)).
 - `quantreg()` now raises a `ValueError` when the residuals have no spread to
   estimate a density from, as with a constant outcome. Before, the `"iid"`,
   `"hetero"` and `"CRV1"` standard errors were NaN.
