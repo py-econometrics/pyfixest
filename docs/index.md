@@ -304,6 +304,7 @@ Thanks goes to these wonderful people:
       <td align="center" valign="top" width="12.5%"><a href="https://github.com/mamoun123121314"><img src="https://avatars.githubusercontent.com/u/208660173?v=4&size=40" width="40px" height="40px" alt="Alima"/><br /><sub><b>Alima</b></sub></a><br /><a href="https://github.com/py-econometrics/pyfixest/commits?author=mamoun123121314" title="Documentation">📖</a></td>
       <td align="center" valign="top" width="12.5%"><a href="https://github.com/openagents-bot"><img src="https://avatars.githubusercontent.com/u/362862393?v=4&size=40" width="40px" height="40px" alt="openagents-bot"/><br /><sub><b>openagents-bot</b></sub></a><br /><a href="https://github.com/py-econometrics/pyfixest/commits?author=openagents-bot" title="Code">💻</a></td>
       <td align="center" valign="top" width="12.5%"><a href="https://github.com/Fireguy1"><img src="https://avatars.githubusercontent.com/u/189514027?v=4&size=40" width="40px" height="40px" alt="Rehan "/><br /><sub><b>Rehan </b></sub></a><br /><a href="https://github.com/py-econometrics/pyfixest/commits?author=Fireguy1" title="Code">💻</a></td>
+      <td align="center" valign="top" width="12.5%"><a href="https://github.com/Jefferyjia"><img src="https://avatars.githubusercontent.com/u/90028666?v=4&size=40" width="40px" height="40px" alt="Jefferyjia"/><br /><sub><b>Jefferyjia</b></sub></a><br /><a href="https://github.com/py-econometrics/pyfixest/commits?author=Jefferyjia" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>
