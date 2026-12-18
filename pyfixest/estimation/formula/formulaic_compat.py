@@ -110,7 +110,7 @@ def _iv_block(
     """Preserve multistage formula terms without generating `_hat` placeholders."""
     if isinstance(lhs, Structured) or isinstance(rhs, Structured):
         raise FormulaSyntaxError(
-            "Nested instrumental-variable specifications are not supported. "
+            "Nested instrument blocks are not supported. "
             "Use a single `[endogenous ~ instruments]` block."
         )
     return Structured(lhs, deps=(Structured(lhs=lhs, rhs=rhs),))
@@ -292,6 +292,13 @@ def flatten_model_matrix(model_matrix: formulaic.ModelMatrix) -> list[pd.DataFra
     # formulaic internal: `_flatten()` is private and its iteration order is
     # documented as unstable. Callers must not rely on the returned order.
     return list(model_matrix._flatten())
+
+
+def unwrap_model_matrix(model_matrix: formulaic.ModelMatrix) -> Any:
+    """Return the frame or array that a Formulaic model matrix wraps."""
+    # formulaic internal: `ModelMatrix` is a `wrapt.ObjectProxy` around the
+    # materialized frame or array.
+    return model_matrix.__wrapped__
 
 
 def materialize_model_spec_with_unseen_mask(

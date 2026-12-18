@@ -255,9 +255,11 @@ BACKEND_F3 = [
 @pytest.mark.parametrize(
     "vcov_kwargs",
     [
+        {"lag": 1, "time_id": "year"},
         {"lag": 2, "time_id": "year"},
         {"lag": 8, "time_id": "year"},
         # now add panel id
+        {"lag": 1, "time_id": "year", "panel_id": "unit"},
         {"lag": 2, "time_id": "year", "panel_id": "unit"},
         {"lag": 8, "time_id": "year", "panel_id": "unit"},
         # lag not required when panel_id is provided

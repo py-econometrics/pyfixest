@@ -1,6 +1,6 @@
 ---
-title: "OLS with Fixed Effects"
-description: "Twin studies and 'AKM' regressions in worker-firm panels: two case studies in controlling for unobserved heterogeneity with fixed effects."
+title: "Fixed Effects Regression in Python"
+description: "Runnable one-way and two-way fixed effects examples in Python with PyFixest, covering panel data, clustered standard errors, twin studies, and AKM."
 categories: [Core Estimation]
 format:
   html:
@@ -13,6 +13,46 @@ toc-title: "On this page"
 ## Prerequisites
 You should have read the [Getting Started](../getting-started.qmd) page and have `pyfixest` installed.
 :::
+
+## Quick Example: One-Way and Two-Way Fixed Effects
+
+In `PyFixest`, we fit linear fixed effects regressions with `pf.feols()`. Fixed effects go after a `|` in the formula, separated by `+`: `y ~ x1 + x2 | fe1 + fe2`.
+
+To see this in action, let's load a small simulated worker-year panel via `pf.get_worker_panel()` (we'll come back to a larger version of this dataset in Application 2) and fit three models: one-way worker fixed effects, two-way worker and year fixed effects, and the same two-way model with standard errors clustered by worker.
+
+```{python}
+import pyfixest as pf
+
+workers = pf.get_worker_panel(N_workers=100, N_firms=20, N_years=6, seed=42)
+
+# One-way unit fixed effects
+fit_oneway = pf.feols("log_wage ~ experience + tenure | worker_id", data=workers)
+
+# Two-way unit and time fixed effects (default iid standard errors)
+fit_twoway_iid = pf.feols(
+    "log_wage ~ experience + tenure | worker_id + year",
+    data=workers,
+)
+
+# Same two-way model with standard errors clustered by unit
+fit_twoway_crv = pf.feols(
+    "log_wage ~ experience + tenure | worker_id + year",
+    data=workers,
+    vcov={"CRV1": "worker_id"},
+)
+
+pf.etable(
+    [fit_oneway, fit_twoway_iid, fit_twoway_crv],
+    model_heads=["One-Way FE", "Two-Way FE (iid)", "Two-Way FE (Clustered)"],
+    labels={"log_wage": "Log Wage", "experience": "Experience", "tenure": "Tenure"},
+    felabels={"worker_id": "Worker FE", "year": "Year FE"},
+    caption="Panel Fixed Effects: One-Way, Two-Way, and Clustered Standard Errors",
+)
+```
+
+Everything before `|` is the main regression equation (`log_wage ~ experience + tenure`), and everything after `|` is absorbed as fixed effects. Including `| worker_id` gives each worker their own intercept, controlling for unobserved, time-invariant worker traits. Adding `+ year` absorbs common year-specific shocks shared across all workers.
+
+Compare columns (2) and (3). By default, `pf.feols()` reports `"iid"` standard errors. Passing `vcov={"CRV1": "worker_id"}` clusters standard errors at the worker level to account for serial correlation across years. Notice that the point estimates are identical in both columns - clustering only affects the standard errors and inference.
 
 ## What Are Fixed Effects?
 

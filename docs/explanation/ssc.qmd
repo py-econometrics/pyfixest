@@ -1,5 +1,6 @@
 ---
 title: Small-sample corrections
+description: "How fixest and PyFixest adjust standard errors and degrees of freedom in finite samples."
 aliases:
   - /ssc.html
   - /explanation/ssc.html
@@ -140,8 +141,4 @@ For multi-way clustering:
 - **Two-way**: `df_t = min(G_1 - 1, G_2 - 1)`
 - **Three-way**: `df_t = min(G_1 - 1, G_2 - 1, G_3 - 1)` *(not currently supported)*
 
-See [this implementation](https://github.com/py-econometrics/pyfixest/blob/master/pyfixest/estimation/internals/vcov_utils.py) for details.
-
-# In Code
-
-All of the above logic is implemented in [`get_ssc()`](/reference/utils.utils.get_ssc.qmd).
+See [this implementation](https://github.com/py-econometrics/pyfixest/blob/master/pyfixest/estimation/internals/inference.py) for details.

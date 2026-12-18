@@ -152,6 +152,21 @@ def test_typed_demeaners_reject_tolerances_ge_one(builder, invalid_name):
 
 
 @pytest.mark.parametrize(
+    "builder, invalid_name",
+    [
+        (lambda: pf.MapDemeaner(fixef_tol=float("nan")), "fixef_tol"),
+        (lambda: pf.LsmrDemeaner(fixef_atol=float("nan")), "fixef_atol"),
+        (lambda: pf.LsmrDemeaner(fixef_btol=float("nan")), "fixef_btol"),
+    ],
+)
+def test_typed_demeaners_reject_nan_tolerances(builder, invalid_name):
+    with pytest.raises(
+        ValueError, match=f"`{invalid_name}` must be strictly positive; got nan"
+    ):
+        builder()
+
+
+@pytest.mark.parametrize(
     "requested", ["auto", "off", "adaptive", "additive", "diagonal"]
 )
 def test_lsmr_demeaner_accepts_within_preconditioner_strings(requested):

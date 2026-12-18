@@ -10,49 +10,26 @@ from scipy.sparse.linalg import spsolve
 from pyfixest.did.did import DID
 from pyfixest.errors import NanInClusterVarError
 from pyfixest.estimation import feols
-from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
+from pyfixest.estimation.formula.model_spec import (
+    replay_design_matrix,
+    replay_fixed_effect_codes,
+)
 from pyfixest.estimation.formula.parse import Formula
+from pyfixest.estimation.internals.inference import derive_inference
 from pyfixest.estimation.internals.model_state import VarianceCovariance, VcovSpec
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.post_estimation.fixed_effects import build_fixed_effect_dummies
 
 
 class DID2S(DID):
-    """
-    Difference-in-Differences estimation using Gardner(2021) two-step DID2S estimator.
+    r"""
+    Internal wrapper for a static two-stage difference-in-differences model.
 
-    Multiple parts of this code are direct translations of Kyle Butt's R code
-    `did2s`, published under MIT license: https://github.com/kylebutts/did2s/tree/main.
+    Parts of the implementation translate Kyle Butts' MIT-licensed R
+    `did2s` code: https://github.com/kylebutts/did2s/tree/main.
 
-    Attributes
-    ----------
-    data : pandas.DataFrame
-        The DataFrame containing all variables.
-    yname : str
-        The name of the dependent variable.
-    idname : str
-        The name of the identifier variable.
-    tname : str
-        Variable name for calendar period. Must be an integer in the format
-        YYYYMMDDHHMMSS, i.e. it must be possible to compare two dates via '>'.
-        Datetime variables are currently not accepted.
-    gname : str
-        unit-specific time of initial treatment. Must be an integer in the format
-        YYYYMMDDHHMMSS, i.e. it must be possible to compare two dates via '>'.
-        Datetime variables are currently not accepted. Never treated units
-        must have a value of 0.
-    xfml : str
-        The formula for the regressors.
-    att : str
-        Whether to estimate the pooled average treatment effect on the treated
-        (ATT) or the canonical event study design with all leads and lags / the
-        ATT for each period. Default is True.
-    cluster : str
-        The name of the cluster variable.
-    weights : Optional[str].
-        Default is None. Weights for WLS estimation. If None, all observations
-        are weighted equally. If a string, the name of the column in `data` that
-        contains the weights.
+    Use [pf.event_study()](/reference/did.estimation.event_study.qmd) or
+    [pf.did2s()](/reference/did.estimation.did2s.qmd) to fit a model.
     """
 
     def __init__(
@@ -187,7 +164,7 @@ def _did2s_estimate(
     if cluster not in data.columns:
         raise ValueError(
             f"The cluster variable {cluster} is not in the data. "
-            "Pass the name of an existing cluster column to did2s()."
+            "Pass the name of an existing cluster variable to did2s()."
         )
     if data[cluster].isna().any():
         raise NanInClusterVarError(
@@ -222,7 +199,7 @@ def _did2s_estimate(
         ("first_stage", first_formulas),
         ("second_stage", second_formulas),
     ):
-        if len(formulas) != 1 or len(formulas[0].dependent) != 1:
+        if len(formulas) != 1 or formulas[0].n_dependent_terms != 1:
             raise ValueError(
                 f"{name} must specify a single model. Pass one formula without "
                 "stepwise operators."
@@ -248,7 +225,7 @@ def _did2s_estimate(
             "Second stage formula must not contain fixed effects. Put fixed effects "
             "in first_stage and use second_stage for the treatment terms."
         )
-    if not any(term == "1" for term in second_formulas[0].exogenous):
+    if not second_formulas[0].has_intercept:
         raise ValueError(
             "The second stage formula must not remove the intercept with '0' or '-1'. "
             "The intercept is dropped automatically after categorical encoding."
@@ -322,8 +299,16 @@ def _did2s_estimate(
         treatment=treatment,
         cluster=cluster,
     )
-    fit2.variance_covariance = _did2s_covariance(
-        fit=fit2, vcov=vcov, G=G, cluster=cluster
+    # The second stage was fitted with iid inference; replace all of it.
+    fit2._publish_inference(
+        derive_inference(
+            coefficients=fit2._beta_hat,
+            variance_covariance=_did2s_covariance(
+                fit=fit2, vcov=vcov, G=G, cluster=cluster
+            ),
+            counts=fit2._dof_counts(),
+            inference_dist=fit2.model.inference_dist,
+        )
     )
     return fit2
 
@@ -381,14 +366,12 @@ def _did2s_vcov(
     # be evaluated as Python (in particular, `a^b` is not a bitwise XOR).
     model_spec = first_stage.model.model_spec
     assert model_spec is not None
-    context = FORMULAIC_TRANSFORMS | dict(first_stage.options.context)
-    fe_codes = model_spec["fe"].get_model_matrix(
-        data, context=context, na_action="ignore"
-    )
+    context = first_stage.options.context
+    fe_codes = replay_fixed_effect_codes(model_spec, data, context=context)
     dummies = build_fixed_effect_dummies(
-        codes=fe_codes, formulaic_columns=fe_codes.columns
+        codes=fe_codes, formulaic_columns=fe_codes.columns.tolist()
     )
-    covariates = model_spec["second_stage"].rhs.get_model_matrix(data, context=context)[
+    covariates = replay_design_matrix(model_spec, data, context=context)[
         first_stage._coefnames
     ]
     X1 = (

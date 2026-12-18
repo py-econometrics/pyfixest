@@ -1,5 +1,6 @@
 ---
 title: Does `PyFixest` match `fixest`?
+description: "Comparing OLS and Poisson estimates from R's fixest and PyFixest, plus intentional formula differences."
 aliases:
   - /compare-fixest-pyfixest.html
 toc: true

@@ -1,5 +1,6 @@
 ---
 title: Marginal Effects and Hypothesis Tests via `marginaleffects`
+description: "Use marginaleffects with PyFixest to compute marginal effects and run linear or non-linear hypothesis tests."
 aliases:
   - /marginaleffects.html
 format:

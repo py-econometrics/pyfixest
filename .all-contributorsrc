@@ -1,7 +1,7 @@
 {
   "files": [
     "README.md",
-    "docs/pyfixest.md"
+    "docs/index.md"
   ],
   "imageSize": 40,
   "commit": false,
@@ -634,6 +634,24 @@
       "profile": "https://github.com/mamoun123121314",
       "contributions": [
         "doc"
+      ]
+    },
+    {
+      "login": "openagents-bot",
+      "name": "openagents-bot",
+      "avatar_url": "https://avatars.githubusercontent.com/u/362862393?v=4",
+      "profile": "https://github.com/openagents-bot",
+      "contributions": [
+        "code"
+      ]
+    },
+    {
+      "login": "Fireguy1",
+      "name": "Rehan ",
+      "avatar_url": "https://avatars.githubusercontent.com/u/189514027?v=4",
+      "profile": "https://github.com/Fireguy1",
+      "contributions": [
+        "code"
       ]
     }
   ],

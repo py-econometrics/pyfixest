@@ -1,0 +1,32 @@
+---
+title: "Choose an example dataset"
+description: "Simulated datasets for fixed effects, instrumental variables, panels, and event studies."
+sidebar: reference
+---
+
+These helpers generate simulated datasets modeled on classic empirical settings.
+Pass `seed=` for reproducible draws, and see each generator's reference page for
+its columns and data-generating process.
+
+| Setting | Generator | Key variables and next step |
+| --- | --- | --- |
+| OLS, fixed effects, IV, and Poisson | [`pf.get_data()`](/reference/utils.utils.get_data.qmd) | `Y`, regressors `X1` and `X2`, fixed effects `f1` and `f2`, instruments, and observation weights; `model="Fepois"` generates a count dependent variable. Start with [fixed effects regression](/tutorials/ols-fixed-effects.qmd). |
+| IVF instrument and motherhood penalty | [`pf.get_ivf_data()`](/reference/utils.dgps.get_ivf_data.qmd) | `earnings`, endogenous `num_children`, and instrument `ivf_success`; see the [IV tutorial](/tutorials/instrumental-variables.qmd). |
+| Bartik / shift-share IV | [`pf.get_bartik_data()`](/reference/utils.dgps.get_bartik_data.qmd) | Stylized shift-share instrument, local outcomes, and regressors for IV examples. |
+| Encouragement design and take-up | [`pf.get_encouragement_data()`](/reference/utils.dgps.get_encouragement_data.qmd) | Treatment assignment, received treatment, outcome, and regressors. |
+| Twin fixed effects and schooling | [`pf.get_twin_data()`](/reference/utils.dgps.get_twin_data.qmd) | Twin-pair identifiers, schooling, experience, and earnings. |
+| Worker–firm panel (AKM) | [`pf.get_worker_panel()`](/reference/utils.dgps.get_worker_panel.qmd) | Worker, firm, and year identifiers with regressors and true simulated fixed effects. |
+| Motherhood event study | [`pf.get_motherhood_event_study_data()`](/reference/utils.dgps.get_motherhood_event_study_data.qmd) | Unit, period, cohort (`g=0` for never-treated), and event time (`rel_year=-999` for never-treated); see [difference-in-differences](/tutorials/difference-in-differences.qmd). |
+
+```{python}
+import pyfixest as pf
+
+data = pf.get_data(N=100, seed=1234)
+data.head()
+```
+
+Missing values and singletons can drop rows from the estimation sample; inspect
+`fit.sample_info` to see how many rows were kept and why others were dropped.
+
+See also [working with fitted models](/reference-guide/fitted-models.qmd) and the
+[function reference](/reference/index.qmd).

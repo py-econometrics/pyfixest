@@ -236,7 +236,8 @@ you can rename categorical variables via a specified template *{variable}={value
 ```{python}
 
 # Add a categorical variable
-data['job'] = np.random.choice(["Managerial", "Admin", "Blue collar"], size=len(data), p=[1/3, 1/3, 1/3])
+rng = np.random.default_rng(123)
+data['job'] = rng.choice(["Managerial", "Admin", "Blue collar"], size=len(data), p=[1/3, 1/3, 1/3])
 # Add a label for this variable to the dictionary
 labels['job']="Job Family"
 
@@ -414,8 +415,9 @@ You can summarize by characteristics using the `bycol` argument when groups are 
 
 ```{python}
 # Generate some categorical data
-data["country"] = np.random.choice(["US", "EU"], data.shape[0])
-data["occupation"] = np.random.choice(["Blue collar", "White collar"], data.shape[0])
+rng = np.random.default_rng(123)
+data["country"] = rng.choice(["US", "EU"], data.shape[0])
+data["occupation"] = rng.choice(["Blue collar", "White collar"], data.shape[0])
 
 # Drop nan values to have balanced data
 data.dropna(inplace=True)

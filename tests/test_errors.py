@@ -14,6 +14,7 @@ from formulaic.errors import FactorEvaluationError
 import pyfixest as pf
 from pyfixest.errors import (
     EmptyEstimationSampleError,
+    FeatureDeprecationError,
     FixedEffectEvaluationError,
     FormulaSyntaxError,
     IVIdentificationError,
@@ -212,7 +213,7 @@ def test_missing_unrelated_to_retention_remains_attribute_error():
     fit = feols("Y ~ X1", data=get_data())
     del fit._data
     with pytest.raises(AttributeError, match="_data"):
-        fit.vcov("iid")
+        fit.vcov({"CRV1": "f1"})
 
 
 def test_vcov_rejects_data():
@@ -571,6 +572,13 @@ def test_feols_errors():
 
     with pytest.raises(ValueError):
         pf.feols(fml="Y ~ X1", data=data, fixef_rm="f1")
+
+    # fixest's fixef.rm = "perfect" is rejected; GLMs drop separated observations
+    # through separation_check instead.
+    with pytest.raises(
+        ValueError, match="fixef_rm must be either 'none' or 'singleton'"
+    ):
+        pf.feols(fml="Y ~ X1", data=data, fixef_rm="perfect")
 
     with pytest.raises(TypeError):
         pf.feols(fml="Y ~ X1", data=data, collin_tol=2)
@@ -1369,49 +1377,37 @@ def setup_feiv_instance():
     return pf.feols("Y ~ 1 | X1 ~ Z1", data=data)
 
 
-def test_IV_Diag_unsupported_statistics():
-    feiv_instance = setup_feiv_instance()
+@pytest.mark.parametrize(
+    ("method", "kwargs"),
+    [
+        ("IV_Diag", {}),
+        ("IV_Diag", {"statistics": ["effective_f"]}),
+        ("IV_weakness_test", {"iv_diag_statistics": ["f_stat"]}),
+    ],
+)
+def test_removed_iv_diagnostic_methods_name_the_replacement(method, kwargs):
+    fit = setup_feiv_instance()
 
-    unsupported_statistics = ["unsupported_stat"]
-
-    with pytest.raises(ValueError):
-        feiv_instance.IV_Diag(statistics=unsupported_statistics)
+    with pytest.raises(FeatureDeprecationError, match=r"first_stage\.diagnostics"):
+        getattr(fit, method)(**kwargs)
 
 
-def test_errors_compressed():
-    data = pf.get_data()
-
-    with pytest.raises(
-        NotImplementedError,
-        match="`use_compression` argument is deprecated and no longer supported",
-    ):
-        pf.feols("Y ~ X1", data=data, use_compression=True)
-
-    with pytest.raises(
-        NotImplementedError,
-        match="`use_compression` argument is deprecated and no longer supported",
-    ):
-        pf.feols("Y ~ X1", data=data, weights="weights", use_compression=True)
-
-    # argument errors
-    with pytest.raises(TypeError):
-        pf.feols("Y ~ X1", data=data, use_compression=1)  # type: ignore[arg-type]
-
-    with pytest.raises(TypeError):
-        pf.feols("Y ~ X1", data=data, use_compression=True, vcov="iid", reps=1.2)
-
-    with pytest.raises(ValueError):
-        pf.feols("Y ~ X1", data=data, use_compression=True, vcov="iid", reps=-1)
-
-    with pytest.raises(TypeError):
-        pf.feols("Y ~ X1", data=data, use_compression=True, vcov="iid", seed=1.2)
+@pytest.mark.parametrize(
+    ("fixef_rm", "error", "message"),
+    [
+        (1, TypeError, "fixef_rm must be a string; got 1."),
+        ("f1", ValueError, "fixef_rm must be either 'none' or 'singleton'; got 'f1'."),
+    ],
+)
+def test_feglm_rejects_invalid_fixef_rm(fixef_rm, error, message):
+    data = pf.get_data(model="Fepois")
+    with pytest.raises(error, match=re.escape(message)):
+        pf.feglm("Y ~ X1 | f1", data=data, family="poisson", fixef_rm=fixef_rm)
 
 
 @pytest.mark.parametrize(
     ("function", "argument", "value"),
     [
-        ("feols", "reps", 200),
-        ("feols", "seed", 1),
         ("quantreg", "separation_check", ["fe"]),
     ],
 )
@@ -1555,6 +1551,20 @@ def test_separation_check_validations():
         match=r"separation_check must be a list of strings containing 'fe' and/or 'ir'; got \['fe', 'invalid'\]\.",
     ):
         pf.fepois("Y ~ X1", data=data, separation_check=["fe", "invalid"])
+
+
+@pytest.mark.parametrize(
+    ("function", "kwargs"),
+    [
+        (pf.feglm, {"family": "logit", "separation_check": ("fe", "ir")}),
+        (pf.quantreg, {"separation_check": "fe"}),
+    ],
+)
+def test_separation_check_must_be_a_list(function, kwargs):
+    data = pf.get_data()
+    data["Y"] = (data["Y"] > 0).astype(int)
+    with pytest.raises(TypeError, match="separation_check must be a list"):
+        function("Y ~ X1", data=data, **kwargs)
 
 
 @pytest.mark.parametrize("family", ["logit", "probit"])
@@ -1714,7 +1724,7 @@ def test_glm_errors():
     with pytest.raises(
         ValueError,
         match=(
-            r"found only \[1\.0\].*`subset`.*"
+            r"found only \[1\.0\].*`split` or `fsplit`.*"
             r"the dependent variable contains both 0 and 1 after filtering"
         ),
     ):
@@ -2507,10 +2517,36 @@ def test_invalid_solver_reports_available_choices():
         pf.feols("Y ~ X1", data=pf.get_data(N=20), solver="missing")
 
 
-def test_quantreg_nid_reports_bandwidth_outside_unit_interval():
+@pytest.mark.parametrize("vcov", ["HC2", "HC3"])
+@pytest.mark.parametrize("estimate", [feols, fepois])
+def test_leverage_one_is_rejected(estimate, vcov):
+    data = pd.DataFrame(
+        {"y": [1, 2, 4, 3, 5, 2, 6, 4], "x": [1, 3, 2, 5, 4, 7, 6, 8]}
+    ).assign(single=lambda d: (d.index == 2) * 1, fw=3)
+
+    with pytest.raises(ValueError, match=r"leverage one.*position\(s\) 2 "):
+        estimate("y ~ x + single", data=data, vcov=vcov)
+
+    # as a frequency weight of three, the row stands for three observations,
+    # each with leverage one third
+    estimate(
+        "y ~ x + single", data=data, vcov=vcov, weights="fw", weights_type="fweights"
+    )
+
+
+@pytest.mark.parametrize("vcov", ["nid", "iid", "hetero", {"CRV1": "f1"}])
+def test_quantreg_reports_bandwidth_outside_unit_interval(vcov):
     data = pf.get_data(N=30).dropna()
-    with pytest.raises(ValueError, match=r"vcov='nid'.*Hall-Sheather bandwidth"):
-        pf.quantreg("Y ~ X1", data=data, quantile=0.99)
+    with pytest.raises(ValueError, match=r"Hall-Sheather bandwidth inside"):
+        pf.quantreg("Y ~ X1", data=data, quantile=0.99, vcov=vcov)
+
+
+@pytest.mark.parametrize("vcov", ["iid", "hetero", {"CRV1": "g"}])
+def test_quantreg_reports_residuals_without_spread(vcov):
+    data = pd.DataFrame({"y": 0.1, "x": np.arange(40.0), "g": np.arange(40) % 4})
+
+    with pytest.raises(ValueError, match=r"residuals near the fitted quantile"):
+        pf.quantreg("y ~ x", data=data, vcov=vcov)
 
 
 def test_quantreg_nid_reports_singular_covariance():
