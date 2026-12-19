@@ -5,11 +5,12 @@ import pytest
 
 from pyfixest.errors import PyfixestDeprecationWarning
 from pyfixest.estimation import feols, fepois
+from pyfixest.estimation.formula.utils import capture_context
 from pyfixest.report.utils import (
     rename_categoricals,
     rename_event_study_coefs,
 )
-from pyfixest.utils.utils import capture_context, get_data, ssc
+from pyfixest.utils.utils import get_data, ssc
 
 
 def test_multicol_overdetermined_iv():
