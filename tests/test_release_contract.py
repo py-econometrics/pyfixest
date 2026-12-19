@@ -62,6 +62,11 @@ QUANTREG_T_REFERENCE = (
     "quantreg confidence intervals now use the t reference distribution "
     "instead of the normal"
 )
+QUANTREG_FN_NO_LONGER_STALLS = (
+    "the Frisch-Newton solver no longer stalls at the quantile minus its "
+    "Hall-Sheather bandwidth, where 0.60 returned a non-optimal fit and nid "
+    "standard errors about five times those of R's quantreg"
+)
 WEIGHTED_RMSE_MATCHES_FIXEST = (
     "the RMSE of weighted fits divides the weighted sum of squared residuals by "
     "the sum of the weights instead of the number of observations, as fixest"
@@ -508,7 +513,13 @@ def test_quantreg(data_quantreg, fml, quantile, method, vcov, baseline):
         seed=83838,
     )
 
-    _check_fit(baseline, mod, confint=False)
+    if (vcov, method, quantile, fml) == ("nid", "fn", 0.02, "Y ~ X1"):
+        _check_structure(baseline, mod)
+        baseline.check("coef", mod.coef())
+        for name in ("se", "tstat", "pvalue", "vcov_offdiag"):
+            baseline.skip(name, reason=QUANTREG_FN_NO_LONGER_STALLS)
+    else:
+        _check_fit(baseline, mod, confint=False)
     baseline.skip("confint", reason=QUANTREG_T_REFERENCE)
     baseline.check("resid", mod.resid()[0:5])
 
