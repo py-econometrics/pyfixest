@@ -7,6 +7,7 @@ import pytest
 import rpy2.robjects as ro
 from rpy2.robjects import pandas2ri
 from rpy2.robjects.packages import importr
+from scipy.stats import f as f_dist
 
 from pyfixest.estimation import feols
 from pyfixest.utils.check_r_install import check_r_install
@@ -1082,6 +1083,21 @@ def test_first_stage_f_conditions_on_controls(fml):
         statistic,
         rtol=1e-8,
         err_msg="first-stage F statistic != NumPy partial F test",
+    )
+
+
+def test_first_stage_p_value_uses_f_distribution_with_few_clusters():
+    """An instrument-only first stage takes its p-value from F(1, G - 1)."""
+    data = get_data().iloc[:60].copy()
+    data["cluster"] = np.arange(len(data)) % 6
+    fit = feols("Y ~ [X1 ~ Z1] | f1", data=data, vcov={"CRV1": "cluster"})
+    sample = data.drop(index=list(fit.sample_info.dropped_row_index))
+    diagnostics = fit.first_stage.diagnostics
+
+    np.testing.assert_allclose(
+        diagnostics.p_value,
+        f_dist.sf(diagnostics.f_stat, 1, sample["cluster"].nunique() - 1),
+        rtol=1e-10,
     )
 
 

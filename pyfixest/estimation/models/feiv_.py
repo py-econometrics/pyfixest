@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import warnings
 from copy import copy
 from dataclasses import replace
 from typing import Any, ClassVar, NoReturn
@@ -19,7 +20,6 @@ from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
     InferenceUpdate,
     get_ssc,
-    wald_test_from_covariance,
 )
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
@@ -520,14 +520,13 @@ def first_stage_f_test(
     R = np.zeros((p_iv, model._k))
     R[:, instrument_positions] = np.eye(p_iv)
 
-    wald = wald_test_from_covariance(
-        coefficients=model._beta_hat,
-        variance_covariance=model.variance_covariance,
-        counts=model._dof_counts(),
-        R=R,
-        q=None,
-        distribution="chi2",
-    )
+    # wald_test() uses F when the instruments are all the first stage's
+    # coefficients and falls back to chi2, with a warning, otherwise.
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore", message="Distribution changed to chi2", category=UserWarning
+        )
+        wald = model.wald_test(R=R)
     return FirstStageDiagnostics(f_stat=wald.f_statistic, p_value=wald.pvalue)
 
 
