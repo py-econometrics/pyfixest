@@ -596,10 +596,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Subclasses override this hook to compute their own measures; an
         override returns ``FitStatistics()`` where the estimator defines none.
         """
-        # Empty designs are used only for demeaning and may have no residual
-        # degrees of freedom. Leave their fit statistics undefined.
         if self._X_is_empty:
-            return FitStatistics()
+            return self._fixef_only_fit_statistics()
         return linear_fit_statistics(
             Y=self.model_matrix.dependent.to_numpy(),
             Y_within=self.within_data.response,
@@ -610,6 +608,32 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             k_fe=self.fixef_counts.fixef_dof,
             has_intercept=not self.options.drop_intercept,
             has_fixef=self.model.has_fixef,
+        )
+
+    def _fixef_only_fit_statistics(self) -> FitStatistics:
+        """Compute the fit statistics of a model without coefficients.
+
+        Like fixest, a fixed-effects-only model such as ``Y ~ 1 | f1`` reports
+        the RMSE, R² and adjusted R², counting the fixed effects as its
+        parameters, but no within R², since no regressor is left to explain
+        the demeaned response. Empty designs without fixed effects, or with no
+        residual degrees of freedom, keep every statistic undefined.
+        """
+        k_fe = self.fixef_counts.fixef_dof
+        if not self.model.has_fixef or self._u_hat.shape[0] - k_fe <= 0:
+            return FitStatistics()
+        # Without within measures to compute, the fixed effects enter the
+        # degrees-of-freedom adjustment as ordinary parameters.
+        return linear_fit_statistics(
+            Y=self.model_matrix.dependent.to_numpy(),
+            Y_within=self.within_data.response,
+            residuals=self._u_hat,
+            weights=self.observation_weights.values,
+            N=self.sample_info.n_obs,
+            k=k_fe,
+            k_fe=0,
+            has_intercept=not self.options.drop_intercept,
+            has_fixef=False,
         )
 
     def _finalize_fit(self) -> None:

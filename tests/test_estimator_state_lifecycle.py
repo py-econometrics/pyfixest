@@ -425,7 +425,6 @@ def test_gaussian_glm_performance_uses_explicit_response_domains(
     [
         (pf.feols, "y ~ x + [endog ~ z] | fe", {}),
         (pf.quantreg, "y ~ x", {"quantile": 0.5}),
-        (pf.feols, "y ~ 1 | fe", {}),
         (pf.feols, "y ~ 1 | row_id", {"fixef_rm": "none"}),
         (
             pf.feols,
@@ -449,6 +448,34 @@ def test_undefined_fit_statistics_are_nan(
 ) -> None:
     fit = estimator(formula, lifecycle_data, **kwargs)
     assert all(np.isnan(value) for value in astuple(fit.fitstat))
+
+
+@pytest.mark.parametrize("weights", [None, "weight"])
+def test_fixed_effects_only_fit_statistics(
+    lifecycle_data: pd.DataFrame, weights: str | None
+) -> None:
+    """Models without coefficients report R², adjusted R² and RMSE (#2002).
+
+    As in fixest, the R² compares the residuals with the demeaned response, the
+    adjusted R² counts the fixed effects as parameters, and the within
+    measures stay undefined.
+    """
+    fit = pf.feols("y ~ 1 | fe", lifecycle_data, weights=weights)
+    y = fit.model_matrix.dependent.to_numpy().flatten()
+    resid = fit.resid()
+    w = np.ones_like(y) if weights is None else fit.observation_weights.values.flatten()
+    n_obs = fit.sample_info.n_obs
+    ssu = np.sum(w * resid**2)
+    ssy = np.sum(w * (y - np.average(y, weights=w)) ** 2)
+    k_fe = fit.fixef_counts.fixef_dof
+
+    np.testing.assert_allclose(fit.fitstat.rmse, np.sqrt(ssu / np.sum(w)))
+    np.testing.assert_allclose(fit.fitstat.r2, 1 - ssu / ssy)
+    np.testing.assert_allclose(
+        fit.fitstat.adj_r2, 1 - ssu / ssy * (n_obs - 1) / (n_obs - k_fe)
+    )
+    assert np.isnan(fit.fitstat.r2_within)
+    assert np.isnan(fit.fitstat.adj_r2_within)
 
 
 @pytest.mark.parametrize("copy_data", [False, True])
