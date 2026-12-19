@@ -8,7 +8,7 @@ python = "~=3.12.0"
 pytest = ">=8"
 
 [pypi-dependencies]
-pyfixest = "==0.60.0"
+pyfixest = "==0.70.1"
 
 [activation.env]
 PYTHONHASHSEED = "0"

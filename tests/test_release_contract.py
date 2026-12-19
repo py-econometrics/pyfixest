@@ -20,6 +20,10 @@ import numpy as np
 import pytest
 
 import pyfixest as pf
+from pyfixest.estimation.models._deprecated_attributes import (
+    DEPRECATED_ATTRIBUTES,
+    REMOVED_PRIVATE_ATTRIBUTES,
+)
 from pyfixest.utils.utils import ssc
 from tests._feols_test_cases import (
     FEOLS_FORMULA_F3_CASES,
@@ -42,42 +46,6 @@ from tests._release_baseline import (
 )
 
 INFERENCE = ["iid", "hetero", {"CRV1": "group_id"}]
-
-# Behaviour that changed after the pinned release. Each entry names its source
-# so a widened tolerance or a skipped quantity stays reviewable; everything not
-# listed here is compared at the shared default in _release_baseline.py.
-GLM_GAUSSIAN_MATCHES_FEOLS = (
-    "feglm(family='gaussian') now matches feols exactly, which changed both its "
-    "small-sample correction and its confidence-interval reference distribution "
-    "(changelog: GLM API and Behavior)"
-)
-GLM_BINOMIAL_START_VALUES = (
-    "logit and probit IRLS initialise at new values (changelog: GLM API and Behavior)"
-)
-FEPOIS_IRLS_ACCELERATION = (
-    "fepois gained step-halving, inner-tolerance tightening and warm starts, "
-    "which move the intermediate IRLS weights (changelog: GLM API and Behavior)"
-)
-QUANTREG_T_REFERENCE = (
-    "quantreg confidence intervals now use the t reference distribution "
-    "instead of the normal"
-)
-WEIGHTED_RMSE_MATCHES_FIXEST = (
-    "the RMSE of weighted fits divides the weighted sum of squared residuals by "
-    "the sum of the weights instead of the number of observations, as fixest"
-)
-
-# The IRLS rewrite moves fepois' converged point slightly; the measured drift
-# across this matrix stays below 2e-6.
-FEPOIS_TOLERANCE = {"rtol": 1e-5, "reason": FEPOIS_IRLS_ACCELERATION}
-# New logit/probit start values, plus an absolute floor: a confidence-interval
-# bound can land near zero while the coefficient it belongs to does not, and a
-# purely relative bound is meaningless there.
-GLM_BINOMIAL_TOLERANCE = {
-    "rtol": 1e-4,
-    "atol": 1e-6,
-    "reason": GLM_BINOMIAL_START_VALUES,
-}
 
 # f3 dtype handling is an input-parsing concern, so it is crossed once rather
 # than against every inference and weighting combination.
@@ -145,49 +113,28 @@ def data_quantreg():
     return data
 
 
-def _covariance_field(mod, name: str):
-    """Read a `VarianceCovariance` field, or its private legacy attribute.
-
-    The pinned release predates `fit.variance_covariance` and stores `_vcov`, `_df_k`,
-    and `_df_t` on the model.
-    """
-    if hasattr(mod, "variance_covariance"):
-        return getattr(mod.variance_covariance, name)
-    return getattr(mod, f"_{name}")
-
-
 def _check_structure(baseline: Baseline, mod) -> None:
     baseline.check_exact("coefnames", list(mod._coefnames))
-    # The pinned release predates `EstimationSample`; `_N` was its `n_obs`.
-    nobs = mod.sample_info.n_obs if hasattr(mod, "sample_info") else mod._N
-    baseline.check_exact("nobs", int(nobs))
-    baseline.check_exact("df_k", int(_covariance_field(mod, "df_k")))
-    baseline.check_exact("df_t", int(_covariance_field(mod, "df_t")))
+    baseline.check_exact("nobs", int(mod.sample_info.n_obs))
+    baseline.check_exact("df_k", int(mod.variance_covariance.df_k))
+    baseline.check_exact("df_t", int(mod.variance_covariance.df_t))
 
 
-def _fit_statistic(mod, name: str, legacy: str) -> float:
-    """Read a fit statistic; the pinned release predates `FitStatistics`."""
-    if hasattr(mod, "fitstat"):
-        return getattr(mod.fitstat, name)
-    return getattr(mod, legacy)
-
-
-def _check_fit(baseline: Baseline, mod, *, confint: bool = True) -> None:
+def _check_fit(baseline: Baseline, mod) -> None:
     """Check the full estimate and inference vectors."""
     _check_structure(baseline, mod)
     baseline.check("coef", mod.coef())
     baseline.check("se", mod.se())
     baseline.check("tstat", mod.tstat())
     baseline.check("pvalue", mod.pvalue())
-    if confint:
-        baseline.check("confint", mod.confint())
+    baseline.check("confint", mod.confint())
     # se covers the vcov diagonal; one norm keeps the off-diagonal block in
     # scope without recording an O(k^2) matrix per case.
-    vcov = np.asarray(_covariance_field(mod, "vcov"))
+    vcov = np.asarray(mod.variance_covariance.vcov)
     baseline.check("vcov_offdiag", np.linalg.norm(vcov - np.diag(np.diag(vcov))))
 
 
-def _check_fit_at_x1(baseline: Baseline, mod, **tolerance) -> None:
+def _check_fit_at_x1(baseline: Baseline, mod) -> None:
     """Check the IRLS estimators at `X1`, as test_vs_fixest.py does.
 
     Some `ols_fmls` entries are near-singular under a Poisson likelihood and
@@ -196,18 +143,17 @@ def _check_fit_at_x1(baseline: Baseline, mod, **tolerance) -> None:
     The structural check still covers every coefficient name.
     """
     _check_structure(baseline, mod)
-    baseline.check("coef", mod.coef().xs("X1"), **tolerance)
-    baseline.check("se", mod.se().xs("X1"), **tolerance)
-    baseline.check("tstat", mod.tstat().xs("X1"), **tolerance)
-    baseline.check("pvalue", mod.pvalue().xs("X1"), **tolerance)
-    baseline.check("confint", mod.confint().xs("X1"), **tolerance)
+    baseline.check("coef", mod.coef().xs("X1"))
+    baseline.check("se", mod.se().xs("X1"))
+    baseline.check("tstat", mod.tstat().xs("X1"))
+    baseline.check("pvalue", mod.pvalue().xs("X1"))
+    baseline.check("confint", mod.confint().xs("X1"))
 
 
 def test_release_pin_is_current():
     """Nudge when a newer release exists than the one the baseline is pinned to.
 
-    Rolling the pin is what brings back the comparisons that the documented
-    differences above currently skip, so this warns rather than failing.
+    Rolling the pin restores comparisons for changes included in the new release.
     """
     newest = newest_release_tag()
     pinned = release_number(RELEASE_VERSION)
@@ -218,7 +164,7 @@ def test_release_pin_is_current():
             f"The release contract is pinned to pyfixest {RELEASE_VERSION}, but "
             f"{newest} has been released. Roll it with "
             "`pixi run roll-release-baseline`, then re-audit the documented "
-            "differences at the top of this file.",
+            "differences in this file.",
             UserWarning,
             stacklevel=1,
         )
@@ -275,13 +221,7 @@ def test_legacy_table_metadata(case, data_feols, data_fepois, baseline):
         )
         mod = pf.feols(formula, data_feols, vcov=vcov, **options)
 
-    if case in ("iv", "implicit_intercept"):
-        baseline.skip(
-            "_fml",
-            reason="formula rendering now makes intercepts and IV syntax explicit",
-        )
-    else:
-        baseline.check_exact("_fml", mod._fml)
+    baseline.check_exact("_fml", mod._fml)
     for name in (
         "_method",
         "_fixef",
@@ -308,9 +248,9 @@ def test_legacy_table_metadata(case, data_feols, data_fepois, baseline):
     ):
         value = getattr(mod, name)
         baseline.check_exact(f"{name}_shape", list(np.shape(value)))
-        baseline.check(name, value, **(FEPOIS_TOLERANCE if case == "poisson" else {}))
+        baseline.check(name, value)
     if case == "poisson":
-        baseline.check("deviance", mod.deviance, **FEPOIS_TOLERANCE)
+        baseline.check("deviance", mod.deviance)
     else:
         baseline.check_exact("deviance", mod.deviance)
     if case == "iv":
@@ -327,7 +267,7 @@ def test_single_fit_feols(
     data = data_feols_variants[(dropna, "str")]
 
     mod = pf.feols(
-        fml=baseline.fml(fml),
+        fml=fml,
         data=data,
         vcov=inference,
         weights=weights,
@@ -337,19 +277,15 @@ def test_single_fit_feols(
     _check_fit(baseline, mod)
     baseline.check("resid", mod.resid()[0:5])
     baseline.check("predict", mod.predict()[0:5])
-    if weights is None:
-        baseline.check("rmse", _fit_statistic(mod, "rmse", "_rmse"))
-    else:
-        baseline.skip("rmse", reason=WEIGHTED_RMSE_MATCHES_FIXEST)
-    for name in ("r2", "adj_r2", "r2_within", "adj_r2_within"):
-        baseline.check(name, _fit_statistic(mod, name, f"_{name}"))
+    for name in ("rmse", "r2", "adj_r2", "r2_within", "adj_r2_within"):
+        baseline.check(name, getattr(mod.fitstat, name))
 
 
 @pytest.mark.parametrize("fml,f3_type", FEOLS_F3_DTYPE_CASES)
 def test_single_fit_feols_f3_dtypes(data_feols_variants, fml, f3_type, baseline):
     """Cross the fixed-effect dtype axis once, at a single inference setting."""
     mod = pf.feols(
-        fml=baseline.fml(fml),
+        fml=fml,
         data=data_feols_variants[(False, f3_type)],
         vcov="iid",
         ssc=ssc(k_adj=True, G_adj=True),
@@ -364,7 +300,7 @@ def test_single_fit_feols_f3_dtypes(data_feols_variants, fml, f3_type, baseline)
 @pytest.mark.parametrize("offset", [False, True])
 def test_single_fit_fepois(data_fepois, inference, fml, weights, offset, baseline):
     mod = pf.fepois(
-        fml=baseline.fml(fml),
+        fml=fml,
         data=data_fepois,
         vcov=inference,
         ssc=ssc(k_adj=True, G_adj=True),
@@ -374,20 +310,12 @@ def test_single_fit_fepois(data_fepois, inference, fml, weights, offset, baselin
         offset="offset_var" if offset else None,
     )
 
-    _check_fit_at_x1(baseline, mod, **FEPOIS_TOLERANCE)
-    baseline.check("deviance", _fit_statistic(mod, "deviance", "deviance"))
-    baseline.check("loglik", _fit_statistic(mod, "loglik", "_loglik"))
-    baseline.check("pearson_chi2", _fit_statistic(mod, "pearson_chi2", "_pearson_chi2"))
-    baseline.check("resid", mod.resid()[0:5], **FEPOIS_TOLERANCE)
-    baseline.check(
-        "irls_weights",
-        (
-            mod.working_state.working_weights
-            if hasattr(mod, "working_state")
-            else mod._irls_weights
-        ).flatten()[0:5],
-        **FEPOIS_TOLERANCE,
-    )
+    _check_fit_at_x1(baseline, mod)
+    baseline.check("deviance", mod.fitstat.deviance)
+    baseline.check("loglik", mod.fitstat.loglik)
+    baseline.check("pearson_chi2", mod.fitstat.pearson_chi2)
+    baseline.check("resid", mod.resid()[0:5])
+    baseline.check("irls_weights", mod.working_state.working_weights.flatten()[0:5])
 
 
 # fweights are only exercised here; test_vs_fixest.py crosses IV with
@@ -402,7 +330,7 @@ def test_single_fit_iv(
     data_feols_variants, weights, weights_type, inference, fml, baseline
 ):
     mod = pf.feols(
-        fml=baseline.fml(fml),
+        fml=fml,
         data=data_feols_variants[(False, "str")],
         vcov=inference,
         weights=weights,
@@ -414,9 +342,6 @@ def test_single_fit_iv(
     baseline.check("resid", mod.resid()[0:5])
 
 
-# The pinned release predates weighted GLM and the poisson family on feglm, so
-# those fits have no counterpart to record. test_vs_fixest.py covers both
-# against R, and test_single_fit_fepois covers the Poisson numerics here.
 @pytest.mark.parametrize("family", ["logit", "probit", "gaussian"])
 @pytest.mark.parametrize("inference", INFERENCE)
 @pytest.mark.parametrize("fml", glm_fmls)
@@ -424,7 +349,7 @@ def test_single_fit_feglm(data_fepois, family, inference, fml, baseline):
     fml = fml.replace("Y", "Y_bin", 1) if family in ("logit", "probit") else fml
 
     mod = pf.feglm(
-        fml=baseline.fml(fml),
+        fml=fml,
         data=data_fepois,
         family=family,
         vcov=inference,
@@ -433,40 +358,10 @@ def test_single_fit_feglm(data_fepois, family, inference, fml, baseline):
         iwls_maxiter=100,
     )
 
-    baseline.check("deviance", _fit_statistic(mod, "deviance", "deviance"))
-
-    # `resid()` returned the IRLS working residual in the pinned release and
-    # returns the response residual now, so both are compared through the
-    # attributes that mean the same thing in either version.
-    tolerance = {} if family == "gaussian" else GLM_BINOMIAL_TOLERANCE
-    baseline.check(
-        "resid_response",
-        (
-            mod.working_state.response_residuals
-            if hasattr(mod, "working_state")
-            else mod._u_hat_response
-        )[0:5],
-        **tolerance,
-    )
-    baseline.check(
-        "resid_working",
-        (
-            mod.working_state.working_residuals
-            if hasattr(mod, "working_state")
-            else mod._u_hat_working
-        )[0:5],
-        **tolerance,
-    )
-
-    if family == "gaussian":
-        # Coefficients and residuals still agree to machine precision; only the
-        # variance-derived quantities moved.
-        _check_structure(baseline, mod)
-        baseline.check("coef", mod.coef().xs("X1"))
-        for name in ("se", "tstat", "pvalue", "confint"):
-            baseline.skip(name, reason=GLM_GAUSSIAN_MATCHES_FEOLS)
-    else:
-        _check_fit_at_x1(baseline, mod, **GLM_BINOMIAL_TOLERANCE)
+    baseline.check("deviance", mod.fitstat.deviance)
+    baseline.check("resid_response", mod.working_state.response_residuals[0:5])
+    baseline.check("resid_working", mod.working_state.working_residuals[0:5])
+    _check_fit_at_x1(baseline, mod)
 
 
 @pytest.mark.parametrize("fml,dropna,vcov", SSC_CASES)
@@ -481,7 +376,7 @@ def test_ssc(
     kwargs = {"iwls_tol": 1e-10, "iwls_maxiter": 100} if model == "fepois" else {}
 
     mod = getattr(pf, model)(
-        fml=baseline.fml(fml),
+        fml=fml,
         data=ssc_data[(model, dropna)],
         vcov=vcov if vcov in ("iid", "hetero") else {"CRV1": vcov},
         weights=weights,
@@ -508,13 +403,11 @@ def test_quantreg(data_quantreg, fml, quantile, method, vcov, baseline):
         seed=83838,
     )
 
-    _check_fit(baseline, mod, confint=False)
-    baseline.skip("confint", reason=QUANTREG_T_REFERENCE)
+    _check_fit(baseline, mod)
     baseline.check("resid", mod.resid()[0:5])
 
 
-# Explicit inventory: this module must also run with the 0.60 wheel, which does
-# not have the current alias registry. The registry test checks for omissions.
+# The registry test checks that this inventory covers every retained alias.
 ALIAS_EXACT = {
     "Feols": (
         "_fml",
@@ -540,20 +433,17 @@ ALIAS_NUMERIC = {
         "_r2",
         "_r2_within",
         "_adj_r2",
+        "_r2_adj",
         "_adj_r2_within",
     ),
     "Feiv": ("_f_stat_1st_stage", "_eff_F"),
     "Feglm": ("deviance",),
 }
 ALIAS_SPECIAL = {
-    "_sample_split_value": "Compare the split value separately; the unsplit sentinel changed.",
+    "_sample_split_value": "Compare the group label on a split fit.",
     "_model_1st_stage": "Compare the first-stage model's coefficients, not its identity.",
     "get_performance": "Compare the callable's result and resulting fit statistics.",
 }
-ALIAS_EXCEPTIONS = {
-    "_r2_adj": "This compatibility name was added for table integrations after 0.60.",
-}
-
 
 # Most general class first; an alias listed for a class applies to its subclasses.
 # "OLS" lists aliases that only plain feols fits carry.
@@ -586,7 +476,6 @@ def _with_iv_diag(fit):
     return fit
 
 
-# Each case names its class explicitly: the release's class hierarchy differs.
 LEGACY_ALIAS_CASES = {
     "feols": ("Feols", lambda d: pf.feols("Y ~ X1 + X2 | f1", d, vcov={"CRV1": "f1"})),
     "feols_collinear_no_fe": (
@@ -629,38 +518,6 @@ LEGACY_ALIAS_CASES = {
     ),
 }
 
-FORMULA_SPELLING = (
-    "fit.model.formula spells out the intercept and the IV stage "
-    "(changelog: fit.model.formula)"
-)
-# Differences from the release for retained aliases.
-ALIAS_CHANGES = {
-    **{
-        (case, "_fml"): FORMULA_SPELLING
-        for case in (
-            "feols_collinear_no_fe",
-            "feiv",
-            "feiv_weighted_collinear_z",
-            "quantreg",
-        )
-    },
-    ("feols_i_twoway", "_fixef"): "fit.model.fixef joins terms with '+' and no spaces.",
-    ("feols_weighted", "_rmse"): "Weighted RMSE divides by the sum of weights (#1883).",
-    **dict.fromkeys(
-        [("feglm_separated", name) for name in ("_vcov", "_pvalue")],
-        "The degrees of freedom now count fixed-effect levels after separation.",
-    ),
-}
-
-# Saturated event studies bind these methods on the fit in the release.
-UNREGISTERED_RELEASE_ATTRIBUTES = frozenset(
-    {
-        "aggregate",
-        "iplot_aggregate",
-        "test_treatment_heterogeneity",
-    }
-)
-
 
 def legacy_aliases(kind):
     """Map each inventory alias that applies to `kind` to whether it is exact."""
@@ -671,44 +528,27 @@ def legacy_aliases(kind):
     return aliases
 
 
-def _registered_names():
-    try:
-        from pyfixest.estimation.models._deprecated_attributes import (
-            DEPRECATED_ATTRIBUTES,
-            REMOVED_PRIVATE_ATTRIBUTES,
-        )
-    except ImportError:  # The release has no registry.
-        return set()
-    return {
-        attribute.name for attribute in DEPRECATED_ATTRIBUTES
-    } | REMOVED_PRIVATE_ATTRIBUTES
-
-
 @pytest.mark.parametrize("case", LEGACY_ALIAS_CASES)
 def test_legacy_aliases(data_feols, case, baseline):
-    """Compare each applicable alias with the release, except documented changes."""
+    """Compare each applicable alias with the release."""
     kind, build = LEGACY_ALIAS_CASES[case]
     fit = build(_legacy_alias_data(data_feols))
-    tolerance = {"Feglm": GLM_BINOMIAL_TOLERANCE, "Fepois": FEPOIS_TOLERANCE}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", FutureWarning)
         for name, exact in legacy_aliases(kind).items():
-            if (reason := ALIAS_CHANGES.get((case, name))) is not None:
-                baseline.skip(name, reason=reason)
-            elif exact:
+            if exact:
                 baseline.check_exact(name, getattr(fit, name))
             else:
-                baseline.check(name, getattr(fit, name), **tolerance.get(kind, {}))
+                baseline.check(name, getattr(fit, name))
 
     released = baseline.record_or_read_release_value("vars", sorted(vars(fit)))
+    registered = {
+        attribute.name for attribute in DEPRECATED_ATTRIBUTES
+    } | REMOVED_PRIVATE_ATTRIBUTES
     unhandled = {
-        name
-        for name in released
-        if not hasattr(fit, name) and name not in _registered_names()
+        name for name in released if not hasattr(fit, name) and name not in registered
     }
-    assert unhandled <= UNREGISTERED_RELEASE_ATTRIBUTES, sorted(
-        unhandled - UNREGISTERED_RELEASE_ATTRIBUTES
-    )
+    assert not unhandled, sorted(unhandled)
 
 
 def test_legacy_alias_special_cases(data_feols, baseline):
@@ -722,5 +562,3 @@ def test_legacy_alias_special_cases(data_feols, baseline):
         baseline.check_exact("get_performance.result", fit.get_performance())
         split = pf.feols("Y ~ X1", data, split="f2").to_list()[0]
         baseline.check_exact("_sample_split_value", split._sample_split_value)
-        for name, reason in ALIAS_EXCEPTIONS.items():
-            baseline.skip(name, reason=reason)
