@@ -406,10 +406,9 @@ def test_quantreg_fast_against_r_quantreg(quantile_data, fml, quantile, method):
             atol=1e-8,
             quantity="first five quantile-regression residuals",
         )
-        r_objective = np.sum(np.abs(r_residuals) * (quantile - (r_residuals < 0)))
         _assert_close(
             py_fit.objective_value,
-            r_objective,
+            float(r_fit.rx2("rho")[0]),
             rtol=1e-6,
             atol=1e-8,
             quantity="quantile-regression objective",

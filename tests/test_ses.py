@@ -206,18 +206,52 @@ def test_CRV3_fixef(N, seed, beta_type, error_type):
         raise ValueError("HC3 and CRV3 t values with fweights are not the same.")
 
 
-@pytest.mark.extended
-def run_crv3_poisson():
-    data = get_data(N=1000, seed=1234, beta_type="1", error_type="1", model="Fepois")
-    fit = fepois(
-        fml="Y~X1 + C(f2)",
-        data=data,
-        vcov={"CRV3": "f1"},
-        ssc=ssc(k_adj=False, G_adj=False),
+@pytest.mark.parametrize("weights", [None, "weights"])
+def test_crv3_poisson_fixef(weights):
+    """CRV3 for `fepois` agrees between dummy-coded and absorbed fixed effects."""
+    data = get_data(
+        N=1000, seed=1234, beta_type="1", error_type="1", model="Fepois"
+    ).dropna()
+    # Keep f2 levels observed in more than one f1 cluster, so every
+    # leave-one-cluster-out refit estimates the same dummy coefficients.
+    clusters_per_level = data.groupby("f2")["f1"].nunique()
+    data = data[data["f2"].isin(clusters_per_level[clusters_per_level > 1].index)]
+    fit_kwargs = {
+        "data": data,
+        "vcov": {"CRV3": "f1"},
+        "ssc": ssc(k_adj=False, G_adj=False),
+        "weights": weights,
+    }
+
+    dummies = fepois("Y ~ X1 + C(f2)", **fit_kwargs).tidy().loc["X1"]
+    absorbed = fepois("Y ~ X1 | f2", **fit_kwargs).tidy().loc["X1"]
+
+    np.testing.assert_allclose(
+        dummies[["Estimate", "Std. Error", "t value"]].to_numpy(dtype=float),
+        absorbed[["Estimate", "Std. Error", "t value"]].to_numpy(dtype=float),
+        rtol=1e-8,
     )
 
-    fit = fepois(  # noqa: F841
-        fml="Y~X1 |f1 + f2",
+
+@pytest.mark.xfail(
+    raises=ValueError,
+    strict=True,
+    reason=(
+        "Known bug: the refit-based CRV3 jackknife assumes every "
+        "leave-one-cluster-out fit has the full coefficient vector; a dummy "
+        "level observed in only one cluster drops out and the shapes differ."
+    ),
+)
+def test_crv3_poisson_cluster_exclusive_dummy():
+    """CRV3 for `fepois` handles a dummy level confined to one cluster."""
+    data = get_data(
+        N=1000, seed=1234, beta_type="1", error_type="1", model="Fepois"
+    ).dropna()
+    clusters_per_level = data.groupby("f2")["f1"].nunique()
+    assert (clusters_per_level == 1).any()
+
+    fepois(
+        "Y ~ X1 + C(f2)",
         data=data,
         vcov={"CRV3": "f1"},
         ssc=ssc(k_adj=False, G_adj=False),

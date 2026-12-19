@@ -201,8 +201,6 @@ def event_study(
         fit.aggregate = saturated.aggregate.__get__(fit, type(fit))  # type: ignore
         fit.iplot_aggregate = saturated.iplot_aggregate.__get__(fit, type(fit))  # type: ignore
 
-    fit.get_inference()
-
     return fit
 
 
@@ -293,7 +291,6 @@ def did2s(
         cluster=cluster,
         weights=weights,
     )
-    fit.get_inference()
     _mark_as_did2s(fit)
 
     return fit
