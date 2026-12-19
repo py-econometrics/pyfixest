@@ -1,15 +1,16 @@
 ---
 title: Acknowledgements
 description: "The open-source packages and papers PyFixest builds on, especially R's fixest."
+toc-depth: 4
 ---
 
 Like many open-source software projects, PyFixest builds on work and ideas first developed in other packages. In this section, we want to acknowledge and express our appreciation for the authors of these packages and their creativity and hard work.
 
-# Software
+## Software
 
 > Unless explicitly stated otherwise, all PyFixest code is written independently from scratch. The packages listed below have influenced PyFixest's API design or algorithmic choices, or are used for testing PyFixest as reference implementations, but no source code has been copied except where explicitly stated (with license and permission details provided inline).
 
-## fixest (R)
+### fixest (R)
 
 If open source software is made by "standing on the shoulders of giants", in case of `PyFixest`, there is mostly one very big giant - [Laurent Bergé's](https://sites.google.com/site/laurentrberge/) formidable [fixest](https://github.com/lrberge/fixest/) R package. `fixest` is so good we decided to stick to its API and conventions as closely as Python allows when starting to work on a fixed effects regression package in Python. Without `fixest`, PyFixest likely wouldn't exist - or at the very least, it would look very different. Most importantly, `fixest` has shaped our understanding of how a user-friendly regression package should look like and what functionality it should offer.
 
@@ -34,28 +35,28 @@ standard errors, t-statistics, p-values, confidence intervals, etc for OLS, IV, 
 
 ---
 
-## By functionality
+### By functionality
 
-### Poisson regression
+#### Poisson regression
 
 | Package | Language | Role |
 |---|---|---|
 | [**ppmlhdfe**](https://github.com/sergiocorreia/ppmlhdfe) | Stata |  PyFixest's Poisson estimator (`fepois`) implements the ppmlhdfe algorithm as described in Correia, Guimaraes & Zylkin (2020), including its separation detection and acceleration strategies. Test datasets for separation examples are taken from the ppmlhdfe repository (MIT license) |
 
-### Instrumental variables
+#### Instrumental variables
 
 | Package | Language | Role |
 |---|---|---|
 | [**ivDiag**](https://yiqingxu.org/packages/ivDiag/) | R | The IV diagnostics implementations are validated against ivDiag by Lal et al. |
 
-### Quantile regression
+#### Quantile regression
 
 | Package | Language | Role |
 |---|---|---|
 | [**quantreg**](https://cran.r-project.org/package=quantreg) | R | PyFixest's `quantreg()` implementation is tested against R's quantreg package (by Roger Koenker) for coefficient and NID standard error equivalence. |
 | [**qreg2**](https://ideas.repec.org/c/boc/bocode/s457369.html) | Stata | PyFixest's cluster-robust standard errors for quantile regression are tested against Stata's qreg2 output, which is based on work by Parente & Santos Silva (2016). |
 
-### Difference-in-Differences
+#### Difference-in-Differences
 
 | Package | Language | Role |
 |---|---|---|
@@ -63,20 +64,20 @@ standard errors, t-statistics, p-values, confidence intervals, etc for OLS, IV, 
 | [**lpdid**](https://github.com/alexCardazzi/lpdid) | R | PyFixest's local-projections DID estimator is highly influenced by Alex Cardazzi's R code (published under MIT) for the lpdid package. We also test against Alex' package. |
 | [**lpdid**](https://github.com/danielegirardi/lpdid) | Stata | We also test our implementation against Daniel Busch and Daniele Girardi's Stata implementation of the local-projections estimator. |
 
-### Panel data visualization
+#### Panel data visualization
 
 | Package | Language | Role |
 |---|---|---|
 | [**panelView**](https://yiqingxu.org/packages/panelView/) | R | PyFixest's `panelview()` function for visualizing treatment patterns and outcomes in panel data is inspired by the panelView R package by Mou, Liu and Xu.|
 
-### Randomization inference
+#### Randomization inference
 
 | Package | Language | Role |
 |---|---|---|
 | [**ritest**](https://github.com/grantmcdermott/ritest) | R | PyFixest's `ritest()` method's API heavily borrows from Grant McDermott's R package and is tested against it. |
 | [**ritest**](https://github.com/simonheb/ritest) | Stata | Grant's `ritest` is itself inspired by Simon Heß `ritest` Stata package.|
 
-### Wild cluster bootstrap
+#### Wild cluster bootstrap
 
 | Package | Language | Role |
 |---|---|---|
@@ -84,7 +85,7 @@ standard errors, t-statistics, p-values, confidence intervals, etc for OLS, IV, 
 | [**fwildclusterboot**](https://github.com/s3alfisc/fwildclusterboot) | R | An R implementation of the "fast and wild" algorithm by Roodman et al.  |
 | [**boottest**](https://github.com/droodman/boottest) | Stata | Roodman et al. (2019). The fast wild cluster bootstrap methodology traces back to Roodman's Stata boottest package |
 
-### Multiple hypothesis testing (Romano-Wolf)
+#### Multiple hypothesis testing (Romano-Wolf)
 
 | Package | Language | Role |
 |---|---|---|
@@ -93,20 +94,20 @@ standard errors, t-statistics, p-values, confidence intervals, etc for OLS, IV, 
 | [**rwolf**](https://github.com/damiancclarke/rwolf) | Stata | A Stata implementation of the Romano-Wolf stepdown procedure that inspired development of `rwolf`. |
 | [**wyoung**](https://github.com/reifjulian/wyoung) | Stata | A Stata implementation of the Westfall-Young stepdown procedure by Jones, Molitor & Reif.|
 
-### Causal cluster variance
+#### Causal cluster variance
 
 | Package | Language | Role |
 |---|---|---|
 | [**TSCB-CCV**](https://github.com/Daniel-Pailanir/TSCB-CCV) | Stata | Pailanir & Clarke. PyFixest's CCV implementation (Abadie et al., QJE 2023) is tested against Daniel Pailanir and Damian Clarke's Stata implementation.|
 
-### Gelbach decomposition
+#### Gelbach decomposition
 
 | Package / Author | Language | Role |
 |---|---|---|
 | [**b1x2**](https://ideas.repec.org/c/boc/bocode/s457814.html)| Stata |PyFixest's `decompose()` method is tested against hardcoded results from Gelbach's `b1x2` Stata package.|
 | [Apoorva's Linear Mediation Gist](https://gist.github.com/apoorvalal/e7dc9f3e52dcd9d51854b28b3e8a7ba4) | Python | The initial implementation of Gelbach's decomposition in `PyFixest` was based on Apoorva's gist |
 
-### Demeaning and fixed effects recovery
+#### Demeaning and fixed effects recovery
 
 | Package | Language | Role |
 |---|---|---|
@@ -115,7 +116,7 @@ standard errors, t-statistics, p-values, confidence intervals, etc for OLS, IV, 
 
 ---
 
-## Test infrastructure
+### Test infrastructure
 
 The following packages are used in PyFixest's test suite to bridge between
 Python and R:
@@ -124,7 +125,7 @@ Python and R:
 |---|---|---|
 | [**rpy2**](https://rpy2.github.io/) | Python | The bridge between Python and R that powers all cross-language test comparisons. |
 
-## Other Software
+### Other Software
 
 Here we list other foundational software without which a project like `PyFixest` would not be possible:
 
@@ -137,7 +138,7 @@ Here we list other foundational software without which a project like `PyFixest`
 - `great-tables` / `maketables`
 - `pyo3`
 
-# Papers and Algorithms
+## Papers and Algorithms
 
 - Bergé, L. R., Butts, K., & McDermott, G. (2026). "Fast and user-friendly econometrics estimations: The R package fixest." [arXiv:2601.21749](https://arxiv.org/abs/2601.21749).
 - Correia, S., Guimarães, P., & Zylkin, T. (2020). "ppmlhdfe: Fast Poisson estimation with high-dimensional fixed effects." *The Stata Journal*, 20(1). [arXiv:1903.01690](https://arxiv.org/abs/1903.01690).
