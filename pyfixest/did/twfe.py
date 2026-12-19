@@ -1,6 +1,5 @@
 from typing import cast
 
-import numpy as np
 import pandas as pd
 
 from pyfixest.did.did import DID
@@ -46,12 +45,14 @@ class TWFE(DID):
             treatment = "is_treated"
         else:
             # Dynamic TWFE: one indicator per event time, relative to the period
-            # before treatment. Never-treated units have an infinite `rel_time`;
-            # placing them in the reference period gives them zeros on every
-            # indicator, so they stay in the sample as controls.
-            rel_time = self._data["rel_time"]
-            self._data["rel_time"] = rel_time.where(np.isfinite(rel_time), -1).astype(
-                int
+            # before treatment. Never-treated units, and cohorts first treated
+            # after the last period, are placed in the reference period: every
+            # indicator is zero for them, so they stay in the sample as controls.
+            period = self._data[tname]
+            cohort = self._data[gname]
+            in_panel_cohort = (cohort > 0) & (cohort <= period.max())
+            self._data["rel_time"] = (
+                (period - cohort).where(in_panel_cohort, -1).astype(int)
             )
             treatment = "i(rel_time, ref=-1)"
 

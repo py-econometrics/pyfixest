@@ -47,8 +47,13 @@ def test_event_study_twfe(data):
     # ), "TWFE confidence intervals are not the same."
 
 
-def test_event_study_twfe_dynamic(data):
+@pytest.mark.parametrize("balanced", [True, False], ids=["balanced", "unbalanced"])
+def test_event_study_twfe_dynamic(data, balanced):
     """att=False fits dynamic TWFE with event-time leads and lags."""
+    if not balanced:
+        # Without their first treated period, event time still counts from 2010.
+        units_without_2010 = data.loc[data["g"] == 2010, "unit"].unique()[:50]
+        data = data[~(data["unit"].isin(units_without_2010) & (data["year"] == 2010))]
     dynamic = event_study(
         data=data,
         yname="dep_var",
