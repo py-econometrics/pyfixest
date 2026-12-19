@@ -59,6 +59,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   no longer stored on the fit: replace
   `fit.IV_Diag(); fit.first_stage.diagnostics.eff_f` with `fit.eff_F()`
   ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
+- `create_model_matrix()` now defaults to an empty `context`, so names defined
+  in the caller's frame are no longer visible inside formulas unless passed via
+  `context`. Pass `context=0` or a mapping to restore the previous behavior
+  ([#1816](https://github.com/py-econometrics/pyfixest/issues/1816)).
 
 ### Bug Fixes
 
