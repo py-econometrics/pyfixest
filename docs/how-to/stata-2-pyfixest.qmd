@@ -1,5 +1,5 @@
 ---
-title: "Translating Stata to PyFixest"
+title: "reghdfe in Python: Translating Stata to PyFixest"
 description: "Side-by-side Stata and PyFixest code for OLS, robust and clustered standard errors, and fixed effects regressions."
 aliases:
   - /stata-2-pyfixest.html

@@ -201,8 +201,8 @@ class FixestMulti(TidyColumnAccessors):
     ):
         """Update the inference of all fitted models in place.
 
-        Calls `vcov()` on every fitted model in the container, replacing its
-        variance-covariance matrix. See
+        Updates every fitted model in the container as its own `vcov()` does,
+        or none of them. See
         [Feols.vcov()](/reference/estimation.models.feols_.Feols.vcov.qmd) for
         options and per-model restrictions.
 
@@ -223,11 +223,15 @@ class FixestMulti(TidyColumnAccessors):
 
         Notes
         -----
-        Updates each child fit in order. If a later fit rejects the requested
-        variance estimator, earlier fits may already have been updated.
+        The inference of every fit is computed before any fit changes. If one
+        fit rejects the requested variance estimator or fails to compute it,
+        the error is raised and all fits keep their inference.
         """
-        for fxst in self.all_fitted_models.values():
-            fxst.vcov(vcov=vcov, vcov_kwargs=vcov_kwargs)
+        models = list(self.all_fitted_models.values())
+        updates = [model._compute_vcov_update(vcov, vcov_kwargs) for model in models]
+        for model, update in zip(models, updates, strict=True):
+            if update is not None:
+                model._publish_inference(update)
         return self
 
     def tidy(self) -> pd.DataFrame:

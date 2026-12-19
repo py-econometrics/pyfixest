@@ -1,5 +1,5 @@
 ---
-title: "Difference-in-Differences Estimation"
+title: "Difference-in-Differences and Event Studies in Python"
 aliases:
   - /difference-in-differences.html
 description: "TWFE, Gardner's two-stage DID2S, local projections, and event study designs with heterogeneous treatment effects."

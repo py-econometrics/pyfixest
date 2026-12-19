@@ -43,6 +43,12 @@ form.
 _Avoid_: model object, fitted result, estimation result, Fixest object, model
 (for the object)
 
+**Component**:
+A typed part of a fitted model's state that is only ever replaced as a whole,
+such as its estimation sample, variance-covariance matrix, or coefficient
+table.
+_Avoid_: attribute (for typed state), result (for a part of a fit)
+
 **Multiple estimation**:
 One call to an estimation function that fits several models, through
 stepwise operators, several dependent variables, a sample split, or several
@@ -406,11 +412,13 @@ _Avoid_: new level
 
 **Residual**:
 The dependent variable minus the fitted mean, in the dependent variable's
-units. Unqualified, it never means the working residual.
+units. Unqualified, it never means a working residual or a residual multiplied
+by weights; those carry the qualifier.
 _Avoid_: response residual, raw residual, u_hat (in prose)
 
 **Working residual**:
-The residual of the weighted regression in the final IWLS iteration.
+The residual of the weighted regression in the final IWLS iteration. With the
+Gaussian family and the identity link it equals the residual.
 
 **Fit statistics**:
 Goodness-of-fit measures of a fitted model, such as R², deviance, or

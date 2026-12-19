@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 
 from pyfixest.errors import EmptyVcovError, PyfixestDeprecationWarning
+from pyfixest.estimation.internals.inference import coefficient_table
 from pyfixest.estimation.internals.model_state import CoefficientTable
 from pyfixest.estimation.internals.retention import require_retained
 
@@ -279,9 +280,14 @@ class ResultAccessorMixin(TidyColumnAccessors):
         _validate_savi_model(model=self, method="pvalue_savi")
         return _pvalue_savi(model=self, mixture_precision=mixture_precision)
 
-    def get_inference(self, alpha: float = 0.05) -> None:
+    def get_inference(self, alpha: float = 0.05) -> CoefficientTable:
         """
-        Publish `coeftable`, the coefficient table under the current variance estimator.
+        Return the coefficient table under the current variance estimator.
+
+        Deprecated; will be removed in a future release. `fit.coeftable` already
+        holds the table at the significance level 0.05 and `fit.vcov()` keeps it
+        up to date; use `fit.tidy(alpha=...)` or `fit.confint(alpha=...)` for
+        other significance levels.
 
         Parameters
         ----------
@@ -291,31 +297,31 @@ class ResultAccessorMixin(TidyColumnAccessors):
 
         Returns
         -------
-        None
-            The table is stored as `coeftable`, a
+        CoefficientTable
+            The table at `alpha`, a
             [CoefficientTable](/reference/estimation.state.CoefficientTable.qmd).
+            It is not stored: `fit.coeftable` stays unchanged.
 
         Details
         -------
         relevant fixest functions:
         - fixest_CI_factor: https://github.com/lrberge/fixest/blob/5523d48ef4a430fa2e82815ca589fc8a47168fe7/R/miscfuns.R#L5614
         """
+        warnings.warn(
+            "`fit.get_inference()` is deprecated and will be removed in a future "
+            "release. It returns the coefficient table and no longer changes "
+            "`fit.coeftable`, which `fit.vcov()` keeps up to date. Use "
+            "`fit.tidy(alpha=...)` or `fit.confint(alpha=...)` for other "
+            "significance levels.",
+            PyfixestDeprecationWarning,
+            stacklevel=_find_stack_level(),
+        )
         if not hasattr(self, "variance_covariance"):
             raise EmptyVcovError()
-        covariance = self.variance_covariance
-        dist = self.model.inference_dist
-
-        beta_hat = self._beta_hat
-        se = np.sqrt(np.diagonal(covariance.vcov))
-        tstat = beta_hat / se
-        pvalue = dist.pvalue(tstat, covariance.df_t)
-        z_se = dist.crit_val(alpha, covariance.df_t) * se
-        self.coeftable = CoefficientTable(
-            estimate=beta_hat,
-            se=se,
-            tstat=tstat,
-            pvalue=pvalue,
-            conf_int=np.array([beta_hat - z_se, beta_hat + z_se]),
+        return coefficient_table(
+            coefficients=self._beta_hat,
+            variance_covariance=self.variance_covariance,
+            inference_dist=self.model.inference_dist,
             alpha=alpha,
         )
 
@@ -365,9 +371,10 @@ class ResultAccessorMixin(TidyColumnAccessors):
 
         Notes
         -----
-        Uses the current variance estimator and refreshes `fit.coeftable`
-        with the requested `alpha`. For simultaneous intervals or SAVI
-        confidence sequences, use `fit.confint(inference_type=...)` instead.
+        Uses the current variance estimator and leaves `fit.coeftable`, which
+        holds the table at the significance level 0.05, unchanged. For
+        simultaneous intervals or SAVI confidence sequences, use
+        `fit.confint(inference_type=...)` instead.
 
         See Also
         --------
@@ -389,12 +396,16 @@ class ResultAccessorMixin(TidyColumnAccessors):
             )
 
         ub, lb = 1 - alpha / 2, alpha / 2
-        try:
-            self.get_inference(alpha=alpha)
-            table = self.coeftable
+        if hasattr(self, "variance_covariance"):
+            table = coefficient_table(
+                coefficients=self._beta_hat,
+                variance_covariance=self.variance_covariance,
+                inference_dist=self.model.inference_dist,
+                alpha=alpha,
+            )
             se, tstat, pvalue = table.se, table.tstat, table.pvalue
             conf_int = table.conf_int
-        except EmptyVcovError:
+        else:
             warnings.warn(
                 "Empty variance-covariance matrix detected. This fit estimated no coefficients, "
                 "so there is no coefficient inference to report.",

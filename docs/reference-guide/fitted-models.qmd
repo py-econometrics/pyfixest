@@ -40,7 +40,7 @@ fit.tidy()
 | Model formula and estimator metadata | [`fit.model`](/reference/estimation.state.ModelDescription.qmd) |
 | Estimation options | [`fit.options`](/reference/estimation.state.EstimationOptions.qmd) |
 | Variance-covariance matrix and variance estimator | [`fit.variance_covariance`](/reference/estimation.state.VarianceCovariance.qmd) |
-| IV first-stage fit and diagnostics | [`fit.first_stage`](/reference/estimation.state.FirstStage.qmd); [`fit.IV_Diag()`](/reference/estimation.models.feiv_.Feiv.IV_Diag.qmd) |
+| IV first-stage fit and diagnostics | [`fit.first_stage`](/reference/estimation.state.FirstStage.qmd); F statistic and p-value in [`fit.first_stage.diagnostics`](/reference/estimation.state.FirstStageDiagnostics.qmd); effective F statistic from [`fit.eff_F()`](/reference/estimation.models.feiv_.Feiv.eff_F.qmd) |
 
 Accessors such as `fit.coef()` are methods, while structured state such as
 `fit.fitstat` (with fields like `rmse` and `r2`) lives on attributes. See the

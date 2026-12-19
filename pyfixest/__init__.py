@@ -56,7 +56,6 @@ __all__ = [
     "get_encouragement_data",
     "get_ivf_data",
     "get_motherhood_event_study_data",
-    "get_ssc",
     "get_twin_data",
     "get_worker_panel",
     "iplot",
@@ -108,7 +107,6 @@ _lazy_imports = {
     "get_twin_data": "pyfixest.utils",
     "get_worker_panel": "pyfixest.utils",
     "ssc": "pyfixest.utils",
-    "get_ssc": "pyfixest.utils",
 }
 
 # Functions that have their own dedicated module (can be imported directly)

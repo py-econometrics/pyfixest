@@ -307,6 +307,20 @@ def test_did2s_wildboottest_ccv_unsupported(data):
         fit.ccv(treatment="treat", cluster="state")
 
 
+def test_did2s_joint_wald_test_uses_the_gmm_covariance(data):
+    fit = did2s_pyfixest(
+        data,
+        yname="dep_var",
+        first_stage="~ 0 | state + year",
+        second_stage="~ treat",
+        treatment="treat",
+        cluster="state",
+    )
+    stored = fit.wald
+
+    assert stored == fit.wald_test()
+
+
 @pytest.mark.parametrize("estimator", ["twfe", "saturated"])
 def test_event_study_crv3_refits_with_feols(data, estimator):
     "CRV3 on an event study must refit the linear model, not the Poisson estimator."

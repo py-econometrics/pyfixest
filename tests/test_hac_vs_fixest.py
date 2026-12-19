@@ -166,11 +166,6 @@ def na_omit(arr):
     return arr[mask]
 
 
-def check_relative_diff(x1, x2, tol, msg=None):
-    msg = "" if msg is None else msg
-    assert np.all(np.abs(x1 - x2) / np.abs(x1) < tol), msg
-
-
 def _prepare_balanced_data(data, panel_id, balanced):
     """Prepare data by applying balancing/non-balancing modifications.
 
@@ -255,9 +250,11 @@ BACKEND_F3 = [
 @pytest.mark.parametrize(
     "vcov_kwargs",
     [
+        {"lag": 1, "time_id": "year"},
         {"lag": 2, "time_id": "year"},
         {"lag": 8, "time_id": "year"},
         # now add panel id
+        {"lag": 1, "time_id": "year", "panel_id": "unit"},
         {"lag": 2, "time_id": "year", "panel_id": "unit"},
         {"lag": 8, "time_id": "year", "panel_id": "unit"},
         # lag not required when panel_id is provided
