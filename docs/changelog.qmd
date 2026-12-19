@@ -78,9 +78,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   with a single level now count that fixed effect in the small-sample
   correction. Their standard errors were slightly too large before
   ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
-- Saturated OLS fits with no residual degrees of freedom now return `NaN`
-  for adjusted R² and adjusted within R² instead of raising
-  `ZeroDivisionError`; the identified coefficients and R² are preserved
+- Saturated `feols()` and `feglm(family="gaussian")` fits with no residual
+  degrees of freedom now return `NaN` for adjusted R² and adjusted within R²
+  instead of raising `ZeroDivisionError`; the identified coefficients and R²
+  are preserved
   ([#1536](https://github.com/py-econometrics/pyfixest/issues/1536)).
 
 ### Deprecations
