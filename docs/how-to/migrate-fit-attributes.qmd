@@ -38,6 +38,7 @@ Use the component that owns the information your code needs:
 | Fit statistics and fitted values | `fit.fitstat`, `fit.fitted_values` |
 | Sandwich components, when available | `fit.sandwich` |
 | IV first stage and diagnostics | `fit.first_stage` |
+| IV effective F statistic (`_eff_F`) | `fit.eff_F()` |
 | Wald test results (`_dfn`, `_dfd`, `_f_statistic`, etc.) | the return value of `fit.wald_test()`; `fit.wald` for the joint test |
 | Randomization inference results (`_ritest_*`) | `fit.ritest_statistics` |
 | Saturated event-study design (`_yname`, `_att`, etc.) | `fit.event_study_design` |
