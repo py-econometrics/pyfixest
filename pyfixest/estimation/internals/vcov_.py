@@ -3,17 +3,20 @@ from __future__ import annotations
 import numpy as np
 
 from pyfixest.core.crv1 import crv1_meat_loop
+from pyfixest.core.nw import (
+    dk_meat_panel as _dk_meat_panel_rs,
+)
+from pyfixest.core.nw import (
+    nw_meat_panel as _nw_meat_panel_rs,
+)
+from pyfixest.core.nw import (
+    nw_meat_time as _nw_meat_time_rs,
+)
 from pyfixest.estimation.internals.literals import (
     HacVcovTypeOptions,
     HeteroVcovTypeOptions,
 )
 from pyfixest.estimation.internals.model_state import SandwichComponents
-from pyfixest.estimation.internals.vcov_utils import (
-    _dk_meat_panel,
-    _get_panel_idx,
-    _nw_meat_panel,
-    _nw_meat_time,
-)
 
 
 def vcov_iid_ols(
@@ -34,9 +37,21 @@ def vcov_iid_ols(
     return bread * sigma2
 
 
-def vcov_iid_glm(bread: np.ndarray) -> np.ndarray:
-    "Compute the iid variance-covariance matrix for GLMs."
-    return bread
+def _check_leverage_below_one(leverage: np.ndarray, vcov_type_detail: str) -> None:
+    """Reject observations with leverage one, where HC2 and HC3 divide zero by zero.
+
+    Rounding leaves both near zero, so the result would be NaN or an arbitrary
+    finite number. The tolerance is the one of R `fixest`.
+    """
+    rows = np.flatnonzero(leverage > 1 - np.sqrt(np.finfo(float).eps))
+    if rows.size:
+        listed = ", ".join(map(str, rows[:5])) + (", ..." if rows.size > 5 else "")
+        raise ValueError(
+            f"vcov={vcov_type_detail!r} is undefined for observations with "
+            f"leverage one, found at position(s) {listed} of the estimation sample, "
+            "counting from 0. A common cause is a dummy variable or category level "
+            "with a single observation. Drop these observations, or use vcov='HC1'."
+        )
 
 
 def meat_hetero(
@@ -55,14 +70,14 @@ def meat_hetero(
         ``(X' W X)^-1`` of the supplied ``X``, so the model layer rejects
         them for IV fits, whose bread belongs to the projected design.
     X : np.ndarray
-        Within-scale design, shape (N, k), used for the HC2/HC3 leverage.
+        Within-scale design, shape (n_rows, k), used for the HC2/HC3 leverage.
     frequency_weights : np.ndarray or None
         User-scale weights when ``weights_type == "fweights"``, else ``None``.
         Each row then stands for ``f_i`` repeated observations.
     normal_equation_weights : np.ndarray or None
-        Row weights ``w_i`` of the normal equations when ``X`` is *not*
-        pre-multiplied by ``sqrt(w)``. ``None`` when the caller passes a
-        square-root-weighted design, as GLMs do in this layer.
+        Observation weights for linear models or final IWLS weights for
+        GLMs. The design has no square-root weight factor. Unweighted
+        linear models pass ``None``.
     """
     # For HC2/HC3, h_i = w_i x_i' (X' W X)^-1 x_i. Frequency-weighted
     # rows represent repeated observations, so their per-observation leverage
@@ -76,6 +91,7 @@ def meat_hetero(
             leverage = normal_equation_weights.flatten() * leverage
         if frequency_weights is not None:
             leverage = leverage / frequency_weights.flatten()
+        _check_leverage_below_one(leverage, vcov_type_detail)
         transformed_scores = (
             scores / np.sqrt(1 - leverage)[:, None]
             if vcov_type_detail == "HC2"
@@ -157,6 +173,98 @@ def meat_hac(
     return hac_meat
 
 
+def _nw_meat_time(scores: np.ndarray, time_arr: np.ndarray, lag: int):
+    """Compute time-series Newey-West HAC meat matrix (Rust backend)."""
+    return np.asarray(
+        _nw_meat_time_rs(
+            np.ascontiguousarray(scores, dtype=np.float64),
+            np.ascontiguousarray(time_arr, dtype=np.float64),
+            lag,
+        )
+    )
+
+
+def _get_panel_idx(
+    panel_arr: np.ndarray,
+    time_arr: np.ndarray,
+    *,
+    identifier_columns: tuple[str | None, str | None] = (None, None),
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """
+    Get indices for each unit. I.e. the first value ("starts") and how many
+    observations ("counts") each unit has.
+
+    Parameters
+    ----------
+    panel_arr : ndarray, shape (N*T,)
+        Panel ID variable.
+    time_arr : ndarray, shape (N*T,)
+        Time ID variable.
+
+    Returns
+    -------
+      order  : indices that sort by (panel, time)
+      units  : unique panel ids in sorted order
+      starts : start index of each unit slice in the sorted arrays
+      counts : length of each unit slice
+      panel_arr_sorted : panel variable in sorted order
+      time_arr_sorted : time variable in sorted order
+    """
+    order = np.lexsort((time_arr, panel_arr))
+    p_sorted = panel_arr[order]
+    units, starts, counts = np.unique(p_sorted, return_index=True, return_counts=True)
+    panel_arr_sorted = panel_arr[order]
+    time_arr_sorted = time_arr[order]
+    duplicate_mask = (np.diff(panel_arr_sorted) == 0) & (np.diff(time_arr_sorted) == 0)
+    if np.any(duplicate_mask):
+        panel_id, time_id = identifier_columns
+        raise ValueError(
+            "Panel HAC inference requires one row per panel and time pair. "
+            f"Found duplicate pairs for panel_id={panel_id!r} and time_id={time_id!r} "
+            "on the estimation sample. Check for duplicate rows or verify the identifiers."
+        )
+    return order, units, starts, counts, panel_arr_sorted, time_arr_sorted
+
+
+def _nw_meat_panel(
+    scores: np.ndarray,
+    time_arr: np.ndarray,
+    panel_arr: np.ndarray,
+    starts: np.ndarray,
+    counts: np.ndarray,
+    lag: int | None = None,
+):
+    """Compute the panel Newey-West (HAC) meat matrix (Rust backend)."""
+    if lag is None:
+        lag = int(np.floor(len(np.unique(time_arr)) ** 0.25))
+    return np.asarray(
+        _nw_meat_panel_rs(
+            np.ascontiguousarray(scores, dtype=np.float64),
+            np.ascontiguousarray(starts, dtype=np.uint64),
+            np.ascontiguousarray(counts, dtype=np.uint64),
+            lag,
+        )
+    )
+
+
+def _dk_meat_panel(
+    scores: np.ndarray,
+    time_arr: np.ndarray,
+    idx: np.ndarray,
+    lag: int | None = None,
+):
+    """Compute Driscoll-Kraay HAC meat matrix (Rust backend)."""
+    if lag is None:
+        lag = int(np.floor(np.unique(time_arr).shape[0] ** 0.25))
+    return np.asarray(
+        _dk_meat_panel_rs(
+            np.ascontiguousarray(scores, dtype=np.float64),
+            np.ascontiguousarray(idx, dtype=np.uint64),
+            lag,
+        )
+    )
+
+
 def meat_crv1(
     scores: np.ndarray,
     clustid: np.ndarray,
@@ -170,7 +278,7 @@ def meat_crv1(
     )
 
 
-def _jackknife_vcov(beta_jack: np.ndarray, beta_center: np.ndarray) -> np.ndarray:
+def jackknife_vcov(beta_jack: np.ndarray, beta_center: np.ndarray) -> np.ndarray:
     "Aggregate leave-one-cluster-out coefficients into a CRV3 vcov."
     vcov_mat = np.zeros((beta_jack.shape[1], beta_jack.shape[1]))
     for ixg in range(beta_jack.shape[0]):
@@ -210,4 +318,4 @@ def vcov_crv3_fast(
         tXgyg = Xg.T @ Yg
         beta_jack[ixg, :] = (np.linalg.pinv(tXX - tXgXg) @ (tXy - tXgyg)).flatten()
 
-    return _jackknife_vcov(beta_jack=beta_jack, beta_center=beta_hat)
+    return jackknife_vcov(beta_jack=beta_jack, beta_center=beta_hat)

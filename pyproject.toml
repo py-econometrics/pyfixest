@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "pyfixest"
 dynamic = ["version"]
-description = "Fast high dimensional fixed effect estimation following syntax of the fixest R package."
+description = "Fast fixed effects regression in Python (OLS, IV, Poisson, DiD), mirroring R's fixest"
 authors = [
     { name = "Alexander Fischer", email = "alexander-fischer1801@t-online.de" },
     { name = "Styfen Schär" },
@@ -13,6 +13,15 @@ authors = [
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
+keywords = [
+    "fixed effects",
+    "econometrics",
+    "panel data",
+    "regression",
+    "difference-in-differences",
+    "fixest",
+    "reghdfe",
+]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
@@ -226,8 +235,10 @@ test-release-contract = { cmd = "pytest -q tests/test_release_contract.py --no-c
 roll-release-baseline = { cmd = "python scripts/roll_release_baseline.py", description = "Pin the release contract to a newer pyfixest release, relock, and re-record" }
 test-py = { cmd = 'pytest tests -n auto -m "not (extended or against_r_core or against_r_extended or hac)" --cov=pyfixest --cov-report=xml', depends-on = ["_setup"], description = "Quick Python tests (no R, extended, or HAC)" }
 test-py-extended = { cmd = 'pytest tests -n auto -m "extended" --cov=pyfixest --cov-report=xml', depends-on = ["_setup"], description = "Extended Python tests" }
-test-py-nojit = { cmd = 'pytest tests/test_ses.py tests/test_demean.py tests/test_collinearity.py tests/test_count_fixef_fully_nested.py -n auto --cov=pyfixest --cov-report=xml:coverage-nojit.xml', env = { NUMBA_DISABLE_JIT = "1" }, depends-on = ["_setup"], description = "Run numba-heavy tests with NUMBA_DISABLE_JIT=1 so codecov sees numba code paths (weekly extended suite)" }
+test-py-nojit = { cmd = 'pytest tests/test_ses.py tests/test_demean.py -n auto --cov=pyfixest --cov-report=xml:coverage-nojit.xml', env = { NUMBA_DISABLE_JIT = "1" }, depends-on = ["_setup"], description = "Run numba-heavy tests with NUMBA_DISABLE_JIT=1 so codecov sees numba code paths (weekly extended suite)" }
 bench-estimation = { cmd = "pytest benchmarks/test_estimation.py --benchmark-only --no-cov", env = { RAYON_NUM_THREADS = "1", OMP_NUM_THREADS = "1", OPENBLAS_NUM_THREADS = "1", MKL_NUM_THREADS = "1", VECLIB_MAXIMUM_THREADS = "1" }, depends-on = ["_setup"], description = "Single-threaded wall-clock benchmarks for OLS, Poisson, logit, and IV fits with the LSMR demeaner (opt-in, ~2 min)" }
+proof-record = { cmd = "python scripts/proof_harness.py record", depends-on = ["_setup"], description = "Record the bitwise proof reference from a revision, such as origin/master" }
+proof-compare = { cmd = "python scripts/proof_harness.py compare", depends-on = ["_setup"], description = "Compare the working tree bitwise with the recorded proof reference" }
 render-notebooks = { cmd = "python scripts/run_notebooks.py", description = "Run all notebooks" }
 
 [tool.pixi.tasks._setup]

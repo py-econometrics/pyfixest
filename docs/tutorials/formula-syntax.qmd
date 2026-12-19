@@ -75,7 +75,7 @@ We can interact two fixed effects via the `:` operator. If you are coming from
 fit7 = pf.feols("Y ~ X1 + X2 | f1:f2", data=data)
 ```
 
-For details on fixed effects regression, take a look at the [OLS with Fixed Effects](ols-fixed-effects.qmd) tutorial.
+For details on fixed effects regression, take a look at the [fixed effects regression](ols-fixed-effects.qmd) tutorial.
 
 Fixed effects must be data columns or interactions of data columns. Their names
 must be valid Python identifiers, cannot be Python keywords, and must use
@@ -438,7 +438,7 @@ for fixed effects.
 
 ## Where to Go Next
 
-- [OLS with Fixed Effects](ols-fixed-effects.qmd): practical fixed effects estimation patterns.
+- [Fixed Effects Regression](ols-fixed-effects.qmd): practical fixed effects estimation patterns.
 - [Difference-in-Differences](difference-in-differences.qmd): event-study applications with `i()`.
 - [Regression Tables](regression-tables.qmd): organize and export many-model workflows.
 - [How-To: Translating Stata to PyFixest](../how-to/stata-2-pyfixest.qmd): syntax mapping and defaults.

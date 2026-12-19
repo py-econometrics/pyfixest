@@ -553,3 +553,17 @@ def test_predict_honors_lsqr_tolerance_after_caching():
     np.testing.assert_allclose(
         downgraded.predict(newdata=df), tight, rtol=0, atol=1e-10
     )
+
+
+def test_prediction_uses_one_context_for_regressors_and_offset():
+    data = pd.DataFrame({"y": [2, 3, 4, 3, 5, 4], "x": range(6), "z": 1.0})
+
+    def record_batch_size(x):
+        context["batch_size"] = len(x)
+        return x
+
+    context = {"record_batch_size": record_batch_size, "batch_size": len(data)}
+    fit = pf.fepois(
+        "y ~ record_batch_size(x)", data, offset="I(z / batch_size)", context=context
+    )
+    np.testing.assert_allclose(fit.predict(data.head(2)), fit.predict()[:2])

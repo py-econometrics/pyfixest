@@ -21,6 +21,7 @@ from pyfixest.estimation.formula import FORMULAIC_FEATURE_FLAG
 from pyfixest.estimation.formula.formulaic_compat import (
     PyfixestOperatorResolver,
     count_multistage_blocks,
+    formula_required_variables,
     get_first_multistage_lhs,
     get_first_multistage_rhs,
     is_python_expression,
@@ -531,6 +532,30 @@ class Formula:
     def dependent(self) -> formulaic.formula.SimpleFormula:
         """The dependent variable."""
         return self._left_hand_side
+
+    @property
+    def n_dependent_terms(self) -> int:
+        """Number of terms on the left-hand side; `0 ~ x` has none."""
+        return len(self.dependent)
+
+    @property
+    def has_intercept(self) -> bool:
+        """Whether the exogenous regressors include the intercept term."""
+        return any(term == "1" for term in self.exogenous)
+
+    def needs_variable_beyond_its_own_term(self, variable: str) -> bool:
+        """Whether `variable` enters other than as the regressor `variable`.
+
+        True when the dependent variable or another exogenous term, such as an
+        interaction or a transform, is evaluated from `variable`.
+        """
+        other_terms = formulaic.formula.SimpleFormula(
+            [term for term in self.exogenous if term != variable]
+        )
+        return variable in (
+            formula_required_variables(other_terms)
+            | formula_required_variables(self.dependent)
+        )
 
     @property
     def exogenous(self) -> formulaic.formula.SimpleFormula:

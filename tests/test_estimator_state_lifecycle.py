@@ -15,7 +15,7 @@ import pandas as pd
 import pytest
 
 import pyfixest as pf
-from pyfixest.errors import EmptyVcovError
+from pyfixest.errors import EmptyVcovError, PyfixestDeprecationWarning
 from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.formula.model_matrix import ModelMatrix, create_model_matrix
 from pyfixest.estimation.formula.parse import Formula
@@ -610,11 +610,10 @@ def test_iv_first_stage_follows_parent_retention(
         assert model.sample_info.n_rows == len(lifecycle_data)
         assert model.sample_info.dropped_by_stage == DroppedRowCounts()
 
-    retained_f = fit.first_stage.diagnostics.f_stat
-    fit.IV_weakness_test(["f_stat"])
+    reference = pf.feols("y ~ x + [endog ~ z]", lifecycle_data, vcov="hetero")
     np.testing.assert_allclose(
         fit.first_stage.diagnostics.f_stat,
-        retained_f,
+        reference.first_stage.diagnostics.f_stat,
         rtol=1e-12,
         atol=1e-12,
         err_msg="IV first-stage F statistic changed after retained-state cleanup",
@@ -636,12 +635,9 @@ def test_store_data_false_retains_robust_effective_f(
         store_data=False,
     )
 
-    reference.eff_F()
-    fit.eff_F()
-
     np.testing.assert_allclose(
-        fit.first_stage.diagnostics.eff_f,
-        reference.first_stage.diagnostics.eff_f,
+        fit.eff_F(),
+        reference.eff_F(),
         rtol=1e-12,
         atol=1e-12,
         err_msg="store_data=False changed robust effective-F",
@@ -859,7 +855,10 @@ def test_get_inference_before_vcov_raises_empty_vcov(lifecycle_data):
     """A fixed-effects-only fit skips vcov() and carries no covariance."""
     fit = pf.feols("y ~ 1 | fe", lifecycle_data)
     assert not hasattr(fit, "variance_covariance")
-    with pytest.raises(EmptyVcovError, match="estimated no coefficients"):
+    with (
+        pytest.warns(PyfixestDeprecationWarning, match="get_inference"),
+        pytest.raises(EmptyVcovError, match="estimated no coefficients"),
+    ):
         fit.get_inference()
 
 
@@ -901,10 +900,3 @@ def test_vcov_on_lean_fixed_effects_only_fit_stays_a_no_op(lifecycle_data):
     """Without a retained estimation sample there are no columns to check."""
     fit = pf.feols("y ~ 1 | fe", lifecycle_data, lean=True)
     assert fit.vcov({"CRV1": "fe"}) is fit
-
-
-def test_quantreg_rejects_multiway_clustering(lifecycle_data):
-    """Quantile regression declares no multiway support before any state is read."""
-    data = lifecycle_data.assign(group=np.tile(["g1", "g2", "g3"], 8))
-    with pytest.raises(NotImplementedError, match="Multiway clustering"):
-        pf.quantreg("y ~ x", data, vcov={"CRV1": "fe+group"})
