@@ -276,9 +276,8 @@ def _plot_model_labels(
     """Compute final plot labels in model order.
 
     Duplicate model names are disambiguated as ``"Model {i}: {name}"`` with a
-    warning. When ``rename_models`` is given, keys are checked against the
-    original ``model.model.model_name`` values (warning on unknown keys) and
-    then applied to the disambiguated labels.
+    warning. ``rename_models`` is then applied to the disambiguated labels, with
+    a warning for keys that are neither a model name nor such a label.
     """
     model_names = [model.model.model_name for model in models]
     count_by_model_name = Counter(model_names)
@@ -304,7 +303,9 @@ def _plot_model_labels(
     if rename_models is None:
         return disambiguated_labels
 
-    unknown_model_names = set(rename_models.keys()) - set(model_names)
+    unknown_model_names = (
+        set(rename_models) - set(model_names) - set(disambiguated_labels)
+    )
     if unknown_model_names:
         warnings.warn(
             f"""

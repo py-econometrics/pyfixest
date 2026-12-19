@@ -117,7 +117,8 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 - `coefplot()`, `iplot()`, and `qplot()` no longer modify fitted models.
   Passing the same fit twice to `coefplot()` or `iplot()` now labels the two
   entries `"Model 0: ..."` and `"Model 1: ..."` instead of overwriting both
-  with the last label
+  with the last label. Renaming those entries through `rename_models` no longer
+  warns that the keys are unknown
   ([#1612](https://github.com/py-econometrics/pyfixest/issues/1612)).
 
 ### Deprecations
