@@ -391,7 +391,7 @@ def multiple_estimation_cases(
     # Row 0 leaves both models of `sw(y_infinite, y_missing)` and is the only
     # row of its level. A contrast is encoded on the rows without missing
     # values, so only the model of `y_missing` encodes it without that level.
-    lone_level = data.assign(
+    data_with_lone_level = data.assign(
         cat=data["cat"].where(data.index != 0, "lone"),
         y_infinite=data["y"].where(data.index != 0, np.inf),
         y_missing=data["y"].where(data.index != 0),
@@ -428,7 +428,7 @@ def multiple_estimation_cases(
         ),
         # both models store a column `C(cat, contr.sum)[S.a]`, with other values
         "sw dependent variables, contrast on other levels": lambda: pf.feols(
-            "sw(y_infinite, y_missing) ~ x1 + C(cat, contr.sum)", lone_level
+            "sw(y_infinite, y_missing) ~ x1 + C(cat, contr.sum)", data_with_lone_level
         ),
         # every model matrix of the four models holds other values of `scaled(x1)`
         "quantile process, a function that changes per call": lambda: pf.quantreg(
