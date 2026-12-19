@@ -761,11 +761,8 @@ def test_create_model_matrix_ignores_caller_locals_by_default():
     formula = Formula.parse("Y ~ I(X * secret_local)")[0]
 
     def internal_caller():
-        secret_local = 10.0
-        matrix = create_model_matrix(formula, frame.copy())
-        # The name stays bound across the call. The formula must not read it.
-        assert secret_local == 10.0
-        return matrix
+        secret_local = 10.0  # noqa: F841
+        return create_model_matrix(formula, frame.copy())
 
     with pytest.raises(
         FactorEvaluationError, match="name 'secret_local' is not defined"
