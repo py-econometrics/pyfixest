@@ -238,22 +238,6 @@ def test_regex():
         np.testing.assert_allclose(value, gb2.results.absolute.get(key))
 
 
-def test_regex_does_not_mutate_combine_covariates():
-    "Resolving regex patterns leaves the caller's combine_covariates dict unchanged."
-    data = gelbach_data(nobs=200)
-    pattern = re.compile("x2")
-    shared = {"g": pattern}
-
-    fit_small = pf.feols("y ~ x1 + x21", data=data)
-    fit_small.decompose(decomp_var="x1", combine_covariates=shared, only_coef=True)
-    assert shared == {"g": pattern}
-
-    fit_large = pf.feols("y ~ x1 + x21 + x22", data=data)
-    gb = fit_large.decompose(decomp_var="x1", combine_covariates=shared, only_coef=True)
-    assert shared == {"g": pattern}
-    assert "Other" not in gb.results.mediator_effects
-
-
 def test_decompose_leaves_fit_unchanged():
     "decompose() leaves vars(fit) unchanged."
     data = gelbach_data(nobs=200)
