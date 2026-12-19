@@ -110,7 +110,7 @@ class QuantregMulti:
                 beta_hat_prev = self.all_quantregs[q[i_prev]]._beta_hat
                 quantreg = self.all_quantregs[q[i]]
                 quantreg.solution = quantreg.fit_qreg_pfn(
-                    X=X, Y=Y, q=q[i], beta_init=beta_hat_prev, eta=0.5
+                    X=X, Y=Y, q=q[i], beta_init=beta_hat_prev, eta=0.5, rng=rng
                 )
                 beta_hat = quantreg.solution.beta
                 quantreg._beta_hat = beta_hat
