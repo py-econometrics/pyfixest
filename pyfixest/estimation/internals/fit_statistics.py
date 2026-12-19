@@ -128,7 +128,7 @@ def linear_fit_statistics(
         sum_weights = np.sum(w)
 
     n_params = k + k_fe if has_fixef else k
-    residual_df = N - n_params if N > n_params else np.nan
+    residual_df = N - n_params if n_params < N else np.nan
     adj_factor = (N - has_intercept) / residual_df
 
     r2_within = adj_r2_within = np.nan
