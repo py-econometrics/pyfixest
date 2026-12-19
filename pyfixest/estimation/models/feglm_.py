@@ -3,7 +3,7 @@ from __future__ import annotations
 import warnings
 from dataclasses import replace
 from numbers import Integral
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 import numpy as np
 import pandas as pd
@@ -17,10 +17,8 @@ from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.families import GlmFamily
 from pyfixest.estimation.internals.fit_glm_ import fit_glm_irls
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
-from pyfixest.estimation.internals.literals import (
-    DropStageOptions,
-    HeteroVcovTypeOptions,
-)
+from pyfixest.estimation.internals.inference import BreadOnly, SandwichVcovInputs
+from pyfixest.estimation.internals.literals import DropStageOptions
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
     FittedValues,
@@ -30,8 +28,6 @@ from pyfixest.estimation.internals.model_state import (
 )
 from pyfixest.estimation.internals.retention import require_retained
 from pyfixest.estimation.internals.separation import check_for_separation
-from pyfixest.estimation.internals.vcov_ import meat_hetero, vcov_iid_glm
-from pyfixest.estimation.internals.vcov_utils import VcovTerm
 from pyfixest.estimation.models.feols_ import (
     Feols,
     PredictionErrorOptions,
@@ -316,27 +312,19 @@ class Feglm(Feols):
             eta = eta - offset.to_numpy().flatten()
         return eta
 
-    def _vcov_iid(self) -> VcovTerm:
-        return VcovTerm(vcov=vcov_iid_glm(bread=self.sandwich.bread), meat=None)
-
-    def _vcov_hetero(self, *, vcov_type_detail: str) -> VcovTerm:
-        # The IRLS design is unpremultiplied, so the HC2/HC3 leverage takes the
-        # final IRLS weights, which already contain the observation weights.
-        observation_weights = self.observation_weights.values
-        meat = meat_hetero(
-            sandwich=self.sandwich,
-            X=self.working_state.design_within,
-            frequency_weights=(
-                observation_weights.reshape((-1, 1))
-                if observation_weights is not None
-                and self.options.weights_type == "fweights"
-                else None
-            ),
-            normal_equation_weights=self.working_state.working_weights,
-            vcov_type_detail=cast(HeteroVcovTypeOptions, vcov_type_detail),
+    def _vcov_inputs(self) -> SandwichVcovInputs:
+        "Pass the final IWLS iteration to the sandwich variance estimators."
+        # The IWLS design is unpremultiplied, so the HC2/HC3 leverage takes the
+        # final IWLS weights, which already contain the observation weights.
+        require_retained(
+            self, "vcov", "working_state", "sandwich", "observation_weights"
         )
-        bread = self.sandwich.bread
-        return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
+        working_state = self.working_state
+        return self._sandwich_inputs(
+            design=working_state.design_within,
+            iid=BreadOnly(),
+            normal_equation_weights=working_state.working_weights,
+        )
 
     def resid(self, type: str = "response") -> np.ndarray:
         """Return residuals from a fitted GLM.
@@ -483,9 +471,6 @@ class Feglm(Feols):
         except ValueError as exc:
             exc.add_note(f"Dependent variable {self.model.depvar!r}.")
             raise
-
-    def _finalize_fit(self) -> None:
-        """Skip the OLS Wald test; GLMs run no Wald test at fit time."""
 
 
 def _glm_input_checks(tol: float, maxiter: int) -> None:
