@@ -114,6 +114,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   instead of raising `ZeroDivisionError`; the identified coefficients and R²
   are preserved
   ([#1536](https://github.com/py-econometrics/pyfixest/issues/1536)).
+- `iplot(cat_template=...)` now relabels coefficients created by `i()`, for
+  example `cat_template="{value_int}"` turns `f1::1.0` into `1` and
+  `f1::1.0:X1` into `1:X1`. Before, the template left them unchanged
+  ([#2202](https://github.com/py-econometrics/pyfixest/issues/2202)).
 
 ### Deprecations
 
