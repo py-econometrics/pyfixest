@@ -1,0 +1,8 @@
+---
+pagetitle: "Migrating code to pyfixest 0.80"
+description: "Changes from PyFixest 0.70 to 0.80 (including two silent behavior changes) and their replacements."
+---
+
+<!-- The agent skill ships this file inside the package; edit it there. -->
+
+{{< include ../../pyfixest/skills/pyfixest/references/migrating-to-0.80.md >}}

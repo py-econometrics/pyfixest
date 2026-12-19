@@ -18,6 +18,7 @@ matches the installed version. Open a file when this page is not enough:
 - `references/inference.md`: each `vcov` option and the models that support it, HAC, `pf.ssc()`, bootstrap, multiple testing.
 - `references/coming-from-fixest.md`: R `fixest` spellings mapped to pyfixest, and behaviour that differs; for porting R code.
 - `references/migrating-to-0.70.md`: deprecated or removed spellings and attributes; for pre-0.70 code or a `PyfixestDeprecationWarning`.
+- `references/migrating-to-0.80.md`: changes since 0.70, including two silent behavior changes; for code written for 0.70.
 
 ## Quick start
 
@@ -195,7 +196,8 @@ Document. `file_name=` saves `"gt"`, `"tex"`, `"typst"` and `"docx"` tables.
 ## Coming from R fixest, Stata or statsmodels
 
 The full R lookup table is `references/coming-from-fixest.md`; old pyfixest
-spellings are in `references/migrating-to-0.70.md`. The most common slips:
+spellings are in `references/migrating-to-0.70.md` and
+`references/migrating-to-0.80.md`. The most common slips:
 
 - `^` is not a power: write `I(X1**2)`, not `X1^2` or `I(X1^2)`.
 - `factor(x)`, Stata `i.x`: write `C(x)` or `i(x)`. `i(f, k)` with a numeric

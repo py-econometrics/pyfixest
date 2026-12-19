@@ -2,7 +2,8 @@
 
 Code written for pyfixest 0.60 or earlier, and much code found online, uses
 spellings that 0.70 deprecates or removes. Deprecated spellings still run and
-warn; removed ones raise. Full notes: https://pyfixest.org/changelog.html and
+warn; removed ones raise. Then apply `migrating-to-0.80.md`. Full notes:
+https://pyfixest.org/changelog.html and
 https://pyfixest.org/how-to/migrate-fit-attributes.html
 
 To find deprecated calls, run your code or tests with warnings as errors:
