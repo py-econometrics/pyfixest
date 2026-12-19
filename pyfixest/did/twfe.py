@@ -42,8 +42,6 @@ class TWFE(DID):
             cluster=cluster,
         )
 
-        self._estimator = "twfe"
-
         if self._att:
             treatment = "is_treated"
         else:
