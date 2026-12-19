@@ -1310,7 +1310,9 @@ def test_optional_dependency_fallbacks(data, monkeypatch):
                 plot_backend="matplotlib",
             ),
             UserWarning,
-            r"The model name 'Y ~ 1 \+ X1' is duplicated in `models`; using 'Model 0: Y ~ 1 \+ X1' as its label in the plot\.",
+            r"The model name 'Y ~ 1 \+ X1' is duplicated in `models`; "
+            r"distinguishing this model as 'Model 0: Y ~ 1 \+ X1'\. "
+            r"Use 'Model 0: Y ~ 1 \+ X1' as the key in `rename_models` to rename it\.",
         ),
     ],
 )

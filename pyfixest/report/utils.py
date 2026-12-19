@@ -292,7 +292,8 @@ def _plot_model_labels(
             disambiguated_label = f"Model {duplicate_index}: {model_name}"
             warnings.warn(
                 f"The model name '{model_name}' is duplicated in `models`; "
-                f"using '{disambiguated_label}' as its label in the plot.",
+                f"distinguishing this model as '{disambiguated_label}'. "
+                f"Use '{disambiguated_label}' as the key in `rename_models` to rename it.",
                 UserWarning,
                 stacklevel=_find_stack_level(),
             )
