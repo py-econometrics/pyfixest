@@ -133,10 +133,9 @@ fixed_effects = fit.fixef()
 fixed_effects.head()
 ```
 
-For the per-observation fixed-effect contribution `sumFE` and dummy-coded
-solution `alpha` at the default tolerances (`1e-6`), read `fit.fixef_estimates`
-(a read-only property recomputed on access; `fit.fixef()` does not modify the
-fit). With two or more fixed effects, individual level intercepts depend on the
+For the fixed-effect contribution `sumFE` (one value per estimation-sample
+row) and the dummy-coded solution `alpha`, read `fit.fixef_estimates`. With
+two or more fixed effects, individual level intercepts depend on the
 normalization described in
 [`fit.fixef()`](/reference/estimation.models.feols_.Feols.fixef.qmd).
 

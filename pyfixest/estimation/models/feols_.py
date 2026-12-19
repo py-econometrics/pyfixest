@@ -200,10 +200,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         runs it and `vcov()` recomputes it. Absent on fits without
         coefficients. `wald_test()` returns its result without storing it.
     fixef_estimates : FixedEffectEstimates
-        Read-only property recovering fixed-effect estimates, the dummy-coded
-        solution `alpha`, and their per-row contribution `sumFE` at the
-        default tolerances (`1e-6`). Recomputed on each access and not stored
-        on the fit.
+        Read-only property returning the recovered fixed-effect estimates,
+        the dummy-coded solution `alpha`, and their per-row contribution
+        `sumFE`.
     ritest_statistics : RitestStatistics
         Populated by `ritest(store_ritest_statistics=True)` for inspection or
         plotting with `plot_ritest()`.
@@ -1956,9 +1955,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """Recover fixed-effect estimates for a fitted model.
 
         Returns the tidy coefficient table without modifying the fitted model.
-        For the dummy-coded solution `alpha` and per-observation contribution
-        `sumFE` at the default tolerances (`1e-6`), read `fit.fixef_estimates`
-        (`FixedEffectEstimates`).
+        For the dummy-coded solution `alpha` and per-row contribution `sumFE`,
+        read `fit.fixef_estimates` (`FixedEffectEstimates`).
 
         For GLM and Poisson fits, fixed-effect estimates are on the link scale.
 
@@ -2036,11 +2034,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             to `None` (fitted values on the estimation sample).
         atol : float, default 1e-6
             Stopping tolerance for `scipy.sparse.linalg.lsqr()` when
-            recovering fixed effects for `newdata`.
+            recovering the fixed-effect estimates used to predict on `newdata`.
             See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
         btol : float, default 1e-6
             Second stopping tolerance for `scipy.sparse.linalg.lsqr()` when
-            recovering fixed effects for `newdata`.
+            recovering the fixed-effect estimates used to predict on `newdata`.
             See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
         type : str, optional
             Prediction scale: `"link"` (default) or `"response"`. Both are
@@ -2087,9 +2085,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Notes
         -----
-        IV, varying-slope, and DID2S fits do not support prediction. Retention
-        options limit which predictions remain available; see
-        [data retention](/reference-guide/model-retention.qmd).
+        Each call with `newdata` on a model with absorbed fixed effects solves
+        for the fixed-effect estimates again, so predict all rows in one call
+        when possible. IV, varying-slope, and DID2S fits do not support
+        prediction. Retention options limit which predictions remain available;
+        see [data retention](/reference-guide/model-retention.qmd).
         """
         self._require_capability(capability="prediction", method="predict")
 

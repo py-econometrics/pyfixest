@@ -65,9 +65,7 @@ class FixedEffect:
 class FixedEffectEstimates:
     """Fixed-effect estimates recovered from a fitted model.
 
-    Returned by the read-only `fit.fixef_estimates` property, which recomputes
-    the estimates at the default tolerances (`1e-6`) on each access without
-    storing them on the fit.
+    Returned by the read-only `fit.fixef_estimates` property.
 
     Fixed-effect recovery solves the least-squares problem in `alpha` under
     treatment coding, which drops a reference level of the second and every
