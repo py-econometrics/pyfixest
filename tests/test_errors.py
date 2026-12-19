@@ -1304,6 +1304,14 @@ def test_optional_dependency_fallbacks(data, monkeypatch):
             UserWarning,
             "model names specified in rename_models are not found",
         ),
+        (
+            lambda d: pf.coefplot(
+                [feols("Y ~ X1", data=d), feols("Y ~ X1", data=d.iloc[:500])],
+                plot_backend="matplotlib",
+            ),
+            UserWarning,
+            r"The model name 'Y ~ 1 \+ X1' is duplicated in `models`; using 'Model 0: Y ~ 1 \+ X1' as its label in the plot\.",
+        ),
     ],
 )
 def test_warnings_category_and_call_site(data, trigger, category, match):
