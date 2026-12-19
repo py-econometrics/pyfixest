@@ -613,11 +613,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def _fixef_only_fit_statistics(self) -> FitStatistics:
         """Compute the fit statistics of a model without coefficients.
 
-        Like fixest, a fixed-effects-only model such as ``Y ~ 1 | f1`` reports
-        the RMSE, R² and adjusted R², counting the fixed effects as its
-        parameters, but no within R², since no regressor is left to explain
-        the demeaned response. Empty designs without fixed effects keep every
-        statistic undefined.
+        A fixed-effects-only model such as ``Y ~ 1 | f1`` reports the RMSE, R²
+        and adjusted R², counting the fixed effects as its parameters, but no
+        within R², since no regressor is left to explain the demeaned response.
+        Empty designs without fixed effects keep every statistic undefined.
         """
         if not self.model.has_fixef:
             return FitStatistics()
