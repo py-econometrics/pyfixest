@@ -430,7 +430,7 @@ def multiple_estimation_cases(
         "sw dependent variables, contrast on other levels": lambda: pf.feols(
             "sw(y_infinite, y_missing) ~ x1 + C(cat, contr.sum)", data_with_lone_level
         ),
-        # every model matrix of the four models holds other values of `scaled(x1)`
+        # four models, each with other values of `scaled(x1)`
         "quantile process, a function that changes per call": lambda: pf.quantreg(
             "sw(y, y2) ~ scaled(x1)",
             data,
