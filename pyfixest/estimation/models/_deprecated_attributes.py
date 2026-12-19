@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from pyfixest.errors import PyfixestDeprecationWarning
+from pyfixest.errors import MissingModelDataError, PyfixestDeprecationWarning
 from pyfixest.estimation.api.utils import _ALL_SAMPLE, _AllSampleSentinel
 
 if TYPE_CHECKING:
@@ -27,8 +27,9 @@ class Alias:
         ``"fit.coeftable.se"``.
     read : Callable[[Any], Any]
         Rebuild the former representation from the current fitted model. It raises
-        `AttributeError` while the typed state it reads is not published or
-        was dropped by the storage options.
+        `AttributeError` while the typed state it reads is not published, and
+        `AttributeError` or `MissingModelDataError` when the storage options
+        dropped it.
     """
 
     replacement: str
@@ -38,7 +39,7 @@ class Alias:
         """Return the compatibility value of `fit.<name>`."""
         try:
             return self.read(fit)
-        except AttributeError as exc:
+        except (AttributeError, MissingModelDataError) as exc:
             # Keep `hasattr` and `require_retained` working: state that is not
             # published yet, or was dropped by `lean=True`, stays missing.
             raise AttributeError(
