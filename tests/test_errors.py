@@ -739,10 +739,11 @@ def test_rwolf_error():
         pf.rwolf(fit.to_list(), "X1", reps=9999, seed=123)
 
 
-@pytest.mark.parametrize("multcomp", [pf.rwolf, pf.wyoung])
-def test_multcomp_ri_does_not_enumerate(multcomp):
-    # Only the wild bootstrap switches to full enumeration when reps > 2**G;
-    # randomization inference still uses `reps` permutations.
+@pytest.mark.parametrize(
+    ("multcomp", "pval_row"),
+    [(pf.rwolf, "RW Pr(>|t|)"), (pf.wyoung, "WY Pr(>|t|)")],
+)
+def test_multcomp_ri_does_not_enumerate(multcomp, pval_row):
     data = get_data().dropna()
     data["g"] = data["f1"] % 4
     fit1 = feols("Y ~ X1", data=data, vcov={"CRV1": "g"})
@@ -752,7 +753,9 @@ def test_multcomp_ri_does_not_enumerate(multcomp):
         warnings.filterwarnings("error", message="(?s).*full_enumeration")
         res = multcomp([fit1, fit2], "X1", reps=100, seed=1, sampling_method="ri")
 
-    pvals = res.iloc[-1].to_numpy(dtype=float)
+    assert len(fit1.ritest_statistics.statistics) == 100
+    assert len(fit2.ritest_statistics.statistics) == 100
+    pvals = res.loc[pval_row].to_numpy(dtype=float)
     assert pvals.shape == (2,)
     assert np.all((pvals >= 0) & (pvals <= 1))
 
