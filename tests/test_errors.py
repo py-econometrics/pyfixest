@@ -749,7 +749,7 @@ def test_multcomp_ri_does_not_enumerate(multcomp):
     fit2 = feols("Y ~ X1 + X2", data=data, vcov={"CRV1": "g"})
 
     with warnings.catch_warnings():
-        warnings.filterwarnings("error", message=".*full_enumeration")
+        warnings.filterwarnings("error", message="(?s).*full_enumeration")
         res = multcomp([fit1, fit2], "X1", reps=100, seed=1, sampling_method="ri")
 
     pvals = res.iloc[-1].to_numpy(dtype=float)
