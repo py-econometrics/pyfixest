@@ -389,8 +389,10 @@ def multiple_estimation_cases(
 ) -> None:
     """Multiple estimations: their models, the order and the names."""
     # Row 0 leaves both models of `sw(y_infinite, y_missing)` and is the only
-    # row of its level. A contrast is encoded on the rows without missing
-    # values, so only the model of `y_missing` encodes it without that level.
+    # row of its level. pyfixest today drops rows with missing values before it
+    # encodes categoricals but drops infinite rows afterwards, so only the
+    # model of `y_missing` encodes the contrast without that level. The case
+    # pins today's numbers, not a decided behavior.
     data_with_lone_level = data.assign(
         cat=data["cat"].where(data.index != 0, "lone"),
         y_infinite=data["y"].where(data.index != 0, np.inf),
