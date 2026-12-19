@@ -67,6 +67,13 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   in the caller's frame are no longer visible inside formulas unless passed via
   `context`. Pass `context=0` or a mapping to restore the previous behavior
   ([#1816](https://github.com/py-econometrics/pyfixest/issues/1816)).
+- `pf.rwolf()` and `pf.wyoung()` with `sampling_method="ri"` no longer write or
+  overwrite `fit.ritest_statistics` on the supplied fits. Code that read
+  `fit.ritest_statistics` after `rwolf()` or `wyoung()` now fails; to reproduce
+  those draws on a fit, call
+  `fit.ritest(param, reps=reps, type="randomization-t", rng=np.random.default_rng(seed), return_ritest_statistics=True)`
+  with the same `reps` and `seed`
+  ([#1665](https://github.com/py-econometrics/pyfixest/issues/1665)).
 
 ### Bug Fixes
 
@@ -118,9 +125,6 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   instead of raising `ZeroDivisionError`; the identified coefficients and R²
   are preserved
   ([#1536](https://github.com/py-econometrics/pyfixest/issues/1536)).
-- `pf.rwolf()` and `pf.wyoung()` with `sampling_method="ri"` no longer write or
-  overwrite `fit.ritest_statistics` on the supplied fits
-  ([#1665](https://github.com/py-econometrics/pyfixest/issues/1665)).
 
 ### Deprecations
 
