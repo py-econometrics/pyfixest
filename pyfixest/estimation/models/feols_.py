@@ -616,11 +616,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Like fixest, a fixed-effects-only model such as ``Y ~ 1 | f1`` reports
         the RMSE, R² and adjusted R², counting the fixed effects as its
         parameters, but no within R², since no regressor is left to explain
-        the demeaned response. Empty designs without fixed effects, or with no
-        residual degrees of freedom, keep every statistic undefined.
+        the demeaned response. Empty designs without fixed effects keep every
+        statistic undefined.
         """
-        k_fe = self.fixef_counts.fixef_dof
-        if not self.model.has_fixef or self._u_hat.shape[0] - k_fe <= 0:
+        if not self.model.has_fixef:
             return FitStatistics()
         # Without within measures to compute, the fixed effects enter the
         # degrees-of-freedom adjustment as ordinary parameters.
@@ -630,7 +629,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             residuals=self._u_hat,
             weights=self.observation_weights.values,
             N=self.sample_info.n_obs,
-            k=k_fe,
+            k=self.fixef_counts.fixef_dof,
             k_fe=0,
             has_intercept=not self.options.drop_intercept,
             has_fixef=False,
