@@ -3,7 +3,7 @@ import pytest
 from scipy.optimize import linprog
 
 import pyfixest as pf
-from pyfixest.estimation.quantreg.utils import get_hall_sheather_bandwidth
+from pyfixest.estimation.internals.vcov_quantile_ import get_hall_sheather_bandwidth
 
 
 @pytest.fixture(scope="module")
