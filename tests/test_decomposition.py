@@ -240,6 +240,46 @@ def test_regex():
         )
 
 
+def test_regex_does_not_mutate_combine_covariates():
+    "Resolving regex patterns leaves the caller's combine_covariates dict unchanged."
+    rng = np.random.default_rng(123)
+    n = 200
+    x1 = rng.normal(size=n)
+    x2 = 0.5 * x1 + rng.normal(size=n)
+    x2b = 0.5 * x1 + rng.normal(size=n)
+    y = 1.0 + 2.0 * x1 + 1.5 * x2 - 0.8 * x2b + rng.normal(size=n)
+    data = pd.DataFrame({"Y": y, "X1": x1, "X2": x2, "X2b": x2b})
+
+    pattern = re.compile("X2")
+    shared = {"g": pattern}
+
+    fit_small = pf.feols("Y ~ X1 + X2", data=data)
+    fit_small.decompose(decomp_var="X1", combine_covariates=shared, only_coef=True)
+    assert shared == {"g": pattern}
+
+    fit_large = pf.feols("Y ~ X1 + X2 + X2b", data=data)
+    gb_reused = fit_large.decompose(
+        decomp_var="X1", combine_covariates=shared, only_coef=True
+    )
+    assert shared == {"g": pattern}
+
+    gb_fresh = fit_large.decompose(
+        decomp_var="X1", combine_covariates={"g": re.compile("X2")}, only_coef=True
+    )
+
+    assert "Other" not in gb_reused.results.mediator_effects
+    assert (
+        gb_reused.results.mediator_effects.keys()
+        == gb_fresh.results.mediator_effects.keys()
+    )
+    for key, value in gb_fresh.results.absolute.items():
+        np.testing.assert_allclose(
+            gb_reused.results.absolute[key],
+            value,
+            err_msg=f"reused combine_covariates differed for {key}",
+        )
+
+
 def test_agg_first():
     "Test that choosing agg_first = True or False does not change the results."
     data = pf.get_data(N=400)

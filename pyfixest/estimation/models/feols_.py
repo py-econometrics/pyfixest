@@ -1540,7 +1540,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         decomp_var: str | None = None,
         type: decomposition_type = "gelbach",
         cluster: str | None = None,
-        combine_covariates: dict[str, list[str]] | None = None,
+        combine_covariates: dict[str, list[str] | re.Pattern[str]] | None = None,
         reps: int = 1000,
         seed: int | None = None,
         nthreads: int | None = None,
@@ -1739,7 +1739,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Y, X, xnames = self._model_matrix_one_hot(output="sparse")
 
+        resolved_combine_covariates: dict[str, list[str]] | None = None
         if combine_covariates is not None:
+            resolved_combine_covariates = {}
             for key, value in combine_covariates.items():
                 if isinstance(value, re.Pattern):
                     matched = [x for x in xnames if value.search(x)]
@@ -1748,7 +1750,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                             f"No regressors match combine_covariates pattern {value.pattern!r}. "
                             "Check the pattern against fit.coef().index."
                         )
-                    combine_covariates[key] = matched
+                    resolved_combine_covariates[key] = matched
+                else:
+                    resolved_combine_covariates[key] = value
 
         med = GelbachDecomposition(
             decomp_var=cast(str, decomp_var),
@@ -1757,7 +1761,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             depvarname=self.model.depvar,
             cluster_df=cluster_df,
             nthreads=nthreads_int,
-            combine_covariates=combine_covariates,
+            combine_covariates=resolved_combine_covariates,
             agg_first=agg_first,
             only_coef=only_coef,
             atol=1e-12,
