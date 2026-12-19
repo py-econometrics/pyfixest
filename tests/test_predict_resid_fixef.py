@@ -523,35 +523,34 @@ def test_context_capture_with_out_of_sample_predict():
         )
 
 
-def test_predict_honors_lsqr_tolerance_after_caching():
+def test_predict_honors_lsqr_tolerance_after_caching(data):
     """`atol`/`btol` must apply on every call, not only the first one."""
-    rng = np.random.default_rng(11)
-    n = 500
-    df = pd.DataFrame(
-        {
-            "x1": rng.normal(size=n),
-            "x2": rng.normal(size=n),
-            "f1": rng.integers(0, 10, size=n).astype(str),
-            "f2": rng.integers(0, 4, size=n).astype(str),
-        }
+    fml = "Y ~ X1 + X2 | f1 + f2"
+
+    fresh = pf.feols(fml, data=data)
+    tight = fresh.predict(newdata=data, atol=1e-12, btol=1e-12)
+
+    cached = pf.feols(fml, data=data)
+    cached.predict(newdata=data)
+    after_cache = cached.predict(newdata=data, atol=1e-12, btol=1e-12)
+
+    np.testing.assert_allclose(
+        after_cache,
+        tight,
+        rtol=0,
+        atol=1e-10,
+        err_msg="tighter predict() after caching",
     )
-    df["y"] = 1 + 2 * df["x1"] - df["x2"] + rng.normal(size=n)
-    fml = "y ~ x1 + x2 | f1 + f2"
-
-    fresh = pf.feols(fml, data=df)
-    tight = fresh.predict(newdata=df, atol=1e-12, btol=1e-12)
-
-    cached = pf.feols(fml, data=df)
-    cached.predict(newdata=df)
-    after_cache = cached.predict(newdata=df, atol=1e-12, btol=1e-12)
-
-    np.testing.assert_allclose(after_cache, tight, rtol=0, atol=1e-10)
 
     # a looser later request must not discard already tighter fixed effects
-    downgraded = pf.feols(fml, data=df)
+    downgraded = pf.feols(fml, data=data)
     downgraded.fixef(atol=1e-12, btol=1e-12)
     np.testing.assert_allclose(
-        downgraded.predict(newdata=df), tight, rtol=0, atol=1e-10
+        downgraded.predict(newdata=data),
+        tight,
+        rtol=0,
+        atol=1e-10,
+        err_msg="looser predict() after tight fixef()",
     )
 
 
