@@ -70,3 +70,6 @@ benchmarks/data/
 # Platform-local pyfixest release baseline (see docs/developer/testing.md)
 tests/snapshots/release/.cache/
 tests/snapshots/release/.pixi/
+
+# Reference of the bitwise proof harness (scripts/proof_harness.py)
+.proof/
