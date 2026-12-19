@@ -199,8 +199,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         runs it and `vcov()` recomputes it. Absent on fits without
         coefficients. `wald_test()` returns its result without storing it.
     fixef_estimates : FixedEffectEstimates
-        Populated by `fixef()`: fixed-effect estimates and their per-row
-        contribution `sumFE`.
+        Read-only property recovering fixed-effect estimates, the dummy-coded
+        solution `alpha`, and their per-row contribution `sumFE` at the
+        default tolerances (`1e-6`). Recomputed on each access and not stored
+        on the fit.
     ritest_statistics : RitestStatistics
         Populated by `ritest(store_ritest_statistics=True)` for inspection or
         plotting with `plot_ritest()`.
@@ -244,7 +246,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     variance_covariance: VarianceCovariance
     wald: WaldTest
     ritest_statistics: RitestStatistics
-    fixef_estimates: FixedEffectEstimates
 
     # The fit is a single least-squares solve, so the fast CRV3 jackknife and
     # the fast ritest algorithm apply. Subclasses with other fits override it.
@@ -1877,12 +1878,76 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         return iplot(models=self, **kwargs)
 
+    def _recover_fixed_effects(
+        self, *, atol: float = 1e-06, btol: float = 1e-06
+    ) -> FixedEffectEstimates:
+        """Recover fixed-effect estimates at the requested LSQR tolerances."""
+        if not self.model.has_fixef:
+            raise ValueError(
+                "The regression model does not have fixed effects. Call fixef() on "
+                "a fit with a fixed-effect term, such as 'y ~ x | group'."
+            )
+
+        self._require_capability(capability="fixed_effect_recovery", method="fixef")
+
+        require_retained(self, "fixef", "model_matrix")
+
+        encodings = fixed_effect_encodings(self.model_matrix.model_spec)
+
+        # flatten() copies: the weighting below scales uhat in place and must
+        # not touch the fitted values the GLM hook may return.
+        uhat = self._fixef_dependent().flatten()
+        if not self._X_is_empty:
+            # model_matrix keeps the columns the collinearity check dropped;
+            # _coefnames names the estimated ones.
+            X = self.model_matrix.independent[self._coefnames].to_numpy()
+            uhat = uhat - X @ self._beta_hat
+        # Recover from retained codes, omitting the first observed level of
+        # the second and subsequent FEs under treatment normalization.
+        # has_fixef guarantees that the retained matrix contains FE codes.
+        fixed_effect_codes = cast(pd.DataFrame, self.model_matrix.fixed_effects)
+        dummies = build_fixed_effect_dummies(
+            codes=fixed_effect_codes, formulaic_columns=list(encodings)
+        )
+        D = dummies.matrix
+        D_w = D
+        observation_weights = self.observation_weights.values
+        if observation_weights is not None:
+            weights_sqrt = np.sqrt(observation_weights)
+            uhat *= weights_sqrt
+            D_w = diags(weights_sqrt, 0).dot(D)
+
+        alpha = solve_lsqr(
+            A=D_w, b=uhat, atol=atol, btol=btol, task="Fixed-effect recovery"
+        )
+
+        return FixedEffectEstimates(
+            fixed_effects=build_fixed_effects(
+                alpha=alpha,
+                dummies=dummies,
+                encodings=encodings,
+            ),
+            alpha=alpha,
+            sumFE=D.dot(alpha),
+        )
+
+    @property
+    def fixef_estimates(self) -> FixedEffectEstimates:
+        """Fixed-effect estimates recovered at the default tolerances (`1e-6`).
+
+        Recomputes the estimates on each access without storing them on the
+        fit; for custom tolerances or a tidy table, call `fixef()`. Raises the
+        same errors as `fixef()` when fixed-effect recovery is unavailable.
+        """
+        return self._recover_fixed_effects()
+
     def fixef(self, atol: float = 1e-06, btol: float = 1e-06) -> pd.DataFrame:
         """Recover fixed-effect estimates for a fitted model.
 
-        Stores the result on `fit.fixef_estimates` (`FixedEffectEstimates`),
-        including the per-effect coefficient tables, the dummy-coded solution
-        `alpha`, and the per-observation contribution `sumFE`.
+        Returns the tidy coefficient table without modifying the fitted model.
+        For the dummy-coded solution `alpha` and per-observation contribution
+        `sumFE` at the default tolerances (`1e-6`), read `fit.fixef_estimates`
+        (`FixedEffectEstimates`).
 
         For GLM and Poisson fits, fixed-effect estimates are on the link scale.
 
@@ -1932,56 +1997,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         normalization, while their per-row sum `sumFE` does not. See
         [FixedEffectEstimates](/reference/estimation.state.FixedEffectEstimates.qmd).
         """
-        if not self.model.has_fixef:
-            raise ValueError(
-                "The regression model does not have fixed effects. Call fixef() on "
-                "a fit with a fixed-effect term, such as 'y ~ x | group'."
-            )
-
-        self._require_capability(capability="fixed_effect_recovery", method="fixef")
-
-        require_retained(self, "fixef", "model_matrix")
-
-        encodings = fixed_effect_encodings(self.model_matrix.model_spec)
-
-        # flatten() copies: the weighting below scales uhat in place and must
-        # not touch the fitted values the GLM hook may return.
-        uhat = self._fixef_dependent().flatten()
-        if not self._X_is_empty:
-            # model_matrix keeps the columns the collinearity check dropped;
-            # _coefnames names the estimated ones.
-            X = self.model_matrix.independent[self._coefnames].to_numpy()
-            uhat = uhat - X @ self._beta_hat
-        # Recover from retained codes, omitting the first observed level of
-        # the second and subsequent FEs under treatment normalization.
-        # has_fixef guarantees that the retained matrix contains FE codes.
-        fixed_effect_codes = cast(pd.DataFrame, self.model_matrix.fixed_effects)
-        dummies = build_fixed_effect_dummies(
-            codes=fixed_effect_codes, formulaic_columns=list(encodings)
-        )
-        D = dummies.matrix
-        D_w = D
-        observation_weights = self.observation_weights.values
-        if observation_weights is not None:
-            weights_sqrt = np.sqrt(observation_weights)
-            uhat *= weights_sqrt
-            D_w = diags(weights_sqrt, 0).dot(D)
-
-        alpha = solve_lsqr(
-            A=D_w, b=uhat, atol=atol, btol=btol, task="Fixed-effect recovery"
-        )
-
-        self.fixef_estimates = FixedEffectEstimates(
-            fixed_effects=build_fixed_effects(
-                alpha=alpha,
-                dummies=dummies,
-                encodings=encodings,
-            ),
-            alpha=alpha,
-            sumFE=D.dot(alpha),
-        )
-
-        return fixed_effects_to_frame(self.fixef_estimates.fixed_effects)
+        estimates = self._recover_fixed_effects(atol=atol, btol=btol)
+        return fixed_effects_to_frame(estimates.fixed_effects)
 
     def predict(
         self,
@@ -2007,10 +2024,12 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             A Narwhals-compatible DataFrame (pandas, polars, etc.). Defaults
             to `None` (fitted values on the estimation sample).
         atol : float, default 1e-6
-            Stopping tolerance for `scipy.sparse.linalg.lsqr()`.
+            Stopping tolerance for `scipy.sparse.linalg.lsqr()` when
+            recovering fixed effects for `newdata`.
             See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
         btol : float, default 1e-6
-            Second stopping tolerance for `scipy.sparse.linalg.lsqr()`.
+            Second stopping tolerance for `scipy.sparse.linalg.lsqr()` when
+            recovering fixed effects for `newdata`.
             See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
         type : str, optional
             Prediction scale: `"link"` (default) or `"response"`. Both are
@@ -2133,12 +2152,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 )
                 valid_fixed_effects = fe_mm.notna().all(axis="columns").to_numpy()
                 valid_idx = valid_idx[valid_fixed_effects[valid_idx]]
-                if not hasattr(self, "fixef_estimates"):
-                    require_retained(self, "predict", "_data")
-                    self.fixef(atol, btol)
+                require_retained(self, "predict", "_data")
+                estimates = self._recover_fixed_effects(atol=atol, btol=btol)
                 fe_hat = sum_fixed_effects(
                     codes=fe_mm.loc[valid_idx],
-                    fixed_effects=self.fixef_estimates.fixed_effects,
+                    fixed_effects=estimates.fixed_effects,
                 )
 
             X_coef = X_mm.loc[valid_idx, self._coefnames].to_numpy()

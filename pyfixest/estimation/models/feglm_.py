@@ -362,10 +362,12 @@ class Feglm(Feols):
             A Narwhals-compatible DataFrame for out-of-sample prediction. If
             `None` (default), returns fitted values on the estimation sample.
         atol : float, default 1e-6
-            Stopping tolerance for `scipy.sparse.linalg.lsqr()`.
+            Stopping tolerance for `scipy.sparse.linalg.lsqr()` when
+            recovering fixed effects for `newdata`.
             See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
         btol : float, default 1e-6
-            Second stopping tolerance for `scipy.sparse.linalg.lsqr()`.
+            Second stopping tolerance for `scipy.sparse.linalg.lsqr()` when
+            recovering fixed effects for `newdata`.
             See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
         type : str, optional
             Prediction scale: `"link"` (default) or `"response"`. `"link"`

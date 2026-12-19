@@ -2730,3 +2730,54 @@ def test_vcov_robust_names_hetero(data):
     with pytest.raises(ValueError, match="got 'sandwich'") as exc:
         pf.feols("Y ~ X1", data, vcov="sandwich")
     assert "Heteroskedasticity-robust" not in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    ("case", "build", "expected_error"),
+    [
+        (
+            "no_fixef",
+            lambda data: pf.feols("Y ~ X1", data=data),
+            ValueError,
+        ),
+        (
+            "iv",
+            lambda data: capability_fit("feols-iv"),
+            NotImplementedError,
+        ),
+        (
+            "varying_slopes",
+            lambda data: pf.feols("Y ~ X1 | f1[X2]", data=data),
+            NotImplementedError,
+        ),
+        (
+            "quantreg",
+            lambda data: capability_fit("quantreg"),
+            ValueError,
+        ),
+        (
+            "did2s",
+            lambda data: capability_fit("did2s"),
+            ValueError,
+        ),
+        (
+            "store_data_false",
+            lambda data: pf.feols("Y ~ X1 | f1", data=data, store_data=False),
+            MissingModelDataError,
+        ),
+        (
+            "lean_true",
+            lambda data: pf.feols("Y ~ X1 | f1", data=data, lean=True),
+            MissingModelDataError,
+        ),
+    ],
+)
+def test_fixef_estimates_matches_fixef_errors(data, case, build, expected_error):
+    """fit.fixef_estimates raises the same error as fit.fixef() when unavailable."""
+    fit = build(data)
+    with pytest.raises(expected_error) as fixef_exc:
+        fit.fixef()
+    with pytest.raises(expected_error) as prop_exc:
+        _ = fit.fixef_estimates
+    assert type(prop_exc.value) is type(fixef_exc.value)
+    assert str(prop_exc.value) == str(fixef_exc.value)

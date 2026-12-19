@@ -66,6 +66,14 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `fit.fixef()` and `fit.predict(newdata=...)` no longer store fixed-effect
+  estimates on the fitted model, and `predict(newdata=...)` always solves at
+  the `atol` and `btol` passed to that call. Before, `predict(newdata=...)`
+  reused cached estimates from an earlier `fixef()` or `predict()` call and
+  ignored its own tolerances. `fit.fixef_estimates` stays available as a
+  read-only property that recomputes the estimates at the default tolerances
+  (`1e-6`) without calling `fixef()` first
+  ([#2304](https://github.com/py-econometrics/pyfixest/issues/2304)).
 - `fit.objective_value` of `quantreg()` now returns the check loss that the fit
   minimizes, as `rho` in R `quantreg`. Before, it used the absolute residuals,
   understated the loss, and could be negative

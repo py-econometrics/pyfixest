@@ -1,3 +1,5 @@
+import copy
+
 import numpy as np
 import pandas as pd
 import polars as pl
@@ -6,6 +8,10 @@ import pytest
 from pyfixest.errors import PyfixestDeprecationWarning
 from pyfixest.estimation import feols, fepois
 from pyfixest.estimation.formula.utils import capture_context
+from pyfixest.estimation.post_estimation.fixed_effects import (
+    FixedEffectEstimates,
+    fixed_effects_to_frame,
+)
 from pyfixest.report.utils import (
     rename_categoricals,
     rename_event_study_coefs,
@@ -467,7 +473,10 @@ def test_fixef_returns_tidy_coefficients():
     # predict(newdata=fit data) must reproduce in-sample predictions,
     # exercising the internal tidy table used for FE mapping
     np.testing.assert_allclose(
-        fit.predict(), fit.predict(newdata=df), rtol=1e-6, atol=1e-8
+        fit.predict(),
+        fit.predict(newdata=df, atol=1e-12, btol=1e-12),
+        rtol=1e-6,
+        atol=1e-8,
     )
 
 
@@ -496,7 +505,10 @@ def test_fixef_interacted_labels():
     assert levels == observed
 
     np.testing.assert_allclose(
-        fit.predict(), fit.predict(newdata=df), rtol=1e-6, atol=1e-8
+        fit.predict(),
+        fit.predict(newdata=df, atol=1e-12, btol=1e-12),
+        rtol=1e-6,
+        atol=1e-8,
     )
 
     newdata = df.iloc[:2].copy()
@@ -528,3 +540,115 @@ def test_fixef_excludes_singleton_levels_from_prediction():
     assert np.isfinite(prediction[:-1]).all()
     assert np.isnan(prediction[-1])
     assert set(fixed_effects["level"]) == {"a,u", "b,v"}
+
+
+@pytest.mark.parametrize(
+    ("estimator", "model_name"),
+    [(feols, "Feols"), (fepois, "Fepois")],
+)
+def test_predict_solves_at_its_own_tolerances(estimator, model_name):
+    """predict(newdata=...) must use its own tolerances, not prior calls'."""
+    data = get_data(model=model_name)
+    expected_default = estimator("Y ~ X1 | f1 + f2", data=data).predict(newdata=data)
+    expected_loose = estimator("Y ~ X1 | f1 + f2", data=data).predict(
+        newdata=data, atol=1e-2, btol=1e-2
+    )
+    assert np.nanmax(np.abs(expected_loose - expected_default)) > 1e-3
+
+    # Loose fixef() followed by default predict(newdata=...)
+    fit_after_fixef = estimator("Y ~ X1 | f1 + f2", data=data)
+    fit_after_fixef.fixef(atol=1e-2, btol=1e-2)
+    np.testing.assert_array_equal(
+        fit_after_fixef.predict(newdata=data),
+        expected_default,
+        err_msg="default predict(newdata) reused loose tolerances from fixef()",
+    )
+
+    # Loose predict(newdata=...) followed by default predict(newdata=...)
+    fit_after_predict = estimator("Y ~ X1 | f1 + f2", data=data)
+    loose_prediction = fit_after_predict.predict(newdata=data, atol=1e-2, btol=1e-2)
+    np.testing.assert_array_equal(
+        loose_prediction,
+        expected_loose,
+        err_msg="loose predict(newdata) did not match fresh fit at same tolerances",
+    )
+    np.testing.assert_array_equal(
+        fit_after_predict.predict(newdata=data),
+        expected_default,
+        err_msg="default predict(newdata) reused loose tolerances from prior predict()",
+    )
+
+
+@pytest.mark.parametrize(
+    ("estimator", "model_name"),
+    [(feols, "Feols"), (fepois, "Fepois")],
+)
+def test_fixef_and_predict_leave_fit_vars_unchanged(estimator, model_name):
+    """fixef(), predict(newdata=...), and fixef_estimates store nothing on the fit."""
+    data = get_data(model=model_name)
+    fit = estimator("Y ~ X1 | f1 + f2", data=data)
+    vars_before = {key: id(value) for key, value in vars(fit).items()}
+    assert "fixef_estimates" not in vars_before
+
+    fit.fixef()
+    fit.fixef(atol=1e-2, btol=1e-2)
+    fit.predict(newdata=data)
+    fit.predict(newdata=data, atol=1e-2, btol=1e-2)
+    _ = fit.fixef_estimates
+
+    vars_after = {key: id(value) for key, value in vars(fit).items()}
+    assert vars_after == vars_before
+
+
+@pytest.mark.parametrize(
+    ("estimator", "model_name"),
+    [(feols, "Feols"), (fepois, "Fepois")],
+)
+def test_fixef_estimates_property_without_prior_fixef(estimator, model_name):
+    """fit.fixef_estimates recomputes at default tolerances without prior fixef()."""
+    data = get_data(model=model_name)
+    fit = estimator("Y ~ X1 | f1 + f2", data=data)
+
+    estimates = fit.fixef_estimates
+    estimates_again = fit.fixef_estimates
+
+    assert isinstance(estimates, FixedEffectEstimates)
+    assert estimates is not estimates_again
+    assert "fixef_estimates" not in vars(fit)
+    assert estimates.sumFE.shape == (fit.sample_info.n_rows,)
+    assert estimates.alpha.ndim == 1
+    assert np.isfinite(estimates.sumFE).all()
+    assert np.isfinite(estimates.alpha).all()
+    np.testing.assert_array_equal(estimates.sumFE, estimates_again.sumFE)
+    np.testing.assert_array_equal(estimates.alpha, estimates_again.alpha)
+    pd.testing.assert_frame_equal(
+        fixed_effects_to_frame(estimates.fixed_effects), fit.fixef()
+    )
+
+    with pytest.raises(AttributeError):
+        fit.fixef_estimates = estimates  # type: ignore[misc]
+    with pytest.raises(AttributeError):
+        del fit.fixef_estimates  # type: ignore[misc]
+
+
+def test_fixef_estimates_property_survives_copy_and_pickle_state():
+    """copy, deepcopy, and pickle state extraction do not invoke fixef_estimates."""
+    data = get_data()
+    fit_fe = feols("Y ~ X1 | f1 + f2", data=data)
+    expected_sumfe = fit_fe.fixef_estimates.sumFE
+
+    assert "fixef_estimates" not in fit_fe.__reduce_ex__(4)[2]
+    for cloned in (copy.copy(fit_fe), copy.deepcopy(fit_fe)):
+        assert "fixef_estimates" not in vars(cloned)
+        np.testing.assert_array_equal(cloned.fixef_estimates.sumFE, expected_sumfe)
+
+    # Fits where fixef_estimates raises must still copy and extract state cleanly.
+    non_recoverable = [
+        feols("Y ~ X1", data=data),
+        feols("Y ~ X1 | f1", data=data, store_data=False),
+        feols("Y ~ X1 | f1", data=data, lean=True),
+    ]
+    for fit in non_recoverable:
+        assert "fixef_estimates" not in fit.__reduce_ex__(4)[2]
+        for cloned in (copy.copy(fit), copy.deepcopy(fit)):
+            assert "fixef_estimates" not in vars(cloned)
