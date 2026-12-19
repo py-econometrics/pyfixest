@@ -63,6 +63,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   in the caller's frame are no longer visible inside formulas unless passed via
   `context`. Pass `context=0` or a mapping to restore the previous behavior
   ([#1816](https://github.com/py-econometrics/pyfixest/issues/1816)).
+- `fit.decompose()` returns its `GelbachDecomposition` result and no longer
+  stores it as `fit.GelbachDecompositionResults`. Use the return value of
+  `fit.decompose()` instead; reading `fit.GelbachDecompositionResults` now
+  raises an `AttributeError`
+  ([#1665](https://github.com/py-econometrics/pyfixest/issues/1665)).
 
 ### Bug Fixes
 
@@ -114,6 +119,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   instead of raising `ZeroDivisionError`; the identified coefficients and R²
   are preserved
   ([#1536](https://github.com/py-econometrics/pyfixest/issues/1536)).
+- `fit.decompose()` no longer overwrites regex patterns in the caller's
+  `combine_covariates` dictionary with matched coefficient names. Before,
+  reusing that dictionary on a second fit with additional matching regressors
+  left those regressors in `"Other"` instead of the pattern's group
+  ([#1665](https://github.com/py-econometrics/pyfixest/issues/1665)).
 
 ### Deprecations
 

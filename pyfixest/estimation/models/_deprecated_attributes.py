@@ -49,23 +49,27 @@ class Alias:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Removed:
-    """Reject access to a removed 0.60 attribute with a reason and replacement.
+    """Reject access to a removed attribute with a reason and replacement.
 
     Parameters
     ----------
     replacement : str
         The typed state or method to use instead.
     reason : str
-        Why the 0.60 value is gone, completing "was removed because ...".
+        Why the attribute is gone, completing "was removed in pyfixest <version> because ...".
+    removed_in : str, optional
+        The pyfixest version in which the attribute was removed. Defaults to
+        ``REMOVED_IN``.
     """
 
     replacement: str
     reason: str
+    removed_in: str = REMOVED_IN
 
     def resolve(self, name: str, fit: object) -> Any:
         """Explain why `fit.<name>` is gone and what replaces it."""
         raise AttributeError(
-            f"Sorry, `fit.{name}` was removed in pyfixest {REMOVED_IN} because "
+            f"Sorry, `fit.{name}` was removed in pyfixest {self.removed_in} because "
             f"{self.reason}; use `{self.replacement}` instead."
         )
 
@@ -198,8 +202,8 @@ def _alias(replacement: str, read: Callable[[Any], Any]) -> Alias:
     return Alias(replacement=replacement, read=read)
 
 
-def _removed(replacement: str, reason: str) -> Removed:
-    return Removed(replacement=replacement, reason=reason)
+def _removed(replacement: str, reason: str, *, removed_in: str = REMOVED_IN) -> Removed:
+    return Removed(replacement=replacement, reason=reason, removed_in=removed_in)
 
 
 # statsmodels result attributes that fitted models never had, with the pyfixest
@@ -518,4 +522,12 @@ DEPRECATED_ATTRIBUTES: tuple[DeprecatedAttributeSpec, ...] = (
     ),
     # 0.60 set `_eff_F` once `IV_Diag()` or `eff_F()` ran; nothing stores it now.
     _attribute_spec("_eff_F", Feiv=_alias("fit.eff_F()", lambda fit: fit.eff_F())),
+    _attribute_spec(
+        "GelbachDecompositionResults",
+        Feols=_removed(
+            "result = fit.decompose(...)",
+            "it is no longer stored on the fit",
+            removed_in="0.80.0",
+        ),
+    ),
 )
