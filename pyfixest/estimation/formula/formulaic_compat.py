@@ -294,6 +294,13 @@ def flatten_model_matrix(model_matrix: formulaic.ModelMatrix) -> list[pd.DataFra
     return list(model_matrix._flatten())
 
 
+def unwrap_model_matrix(model_matrix: formulaic.ModelMatrix) -> Any:
+    """Return the frame or array that a Formulaic model matrix wraps."""
+    # formulaic internal: `ModelMatrix` is a `wrapt.ObjectProxy` around the
+    # materialized frame or array.
+    return model_matrix.__wrapped__
+
+
 def materialize_model_spec_with_unseen_mask(
     rhs_spec: ModelSpec,
     newdata: pd.DataFrame,
