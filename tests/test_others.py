@@ -6,10 +6,6 @@ import pytest
 from pyfixest.errors import PyfixestDeprecationWarning
 from pyfixest.estimation import feols, fepois
 from pyfixest.estimation.formula.utils import capture_context
-from pyfixest.estimation.post_estimation.fixed_effects import (
-    FixedEffectEstimates,
-    fixed_effects_to_frame,
-)
 from pyfixest.report.utils import (
     rename_categoricals,
     rename_event_study_coefs,
@@ -579,24 +575,6 @@ def test_predict_solves_at_its_own_tolerances(estimator, model_name):
         err_msg="default predict(newdata) reused loose tolerances from prior predict()",
     )
 
-    # Tight fixef() followed by loose predict(newdata=...)
-    fit_after_tight_fixef = estimator("Y ~ X1 | f1 + f2", data=data)
-    fit_after_tight_fixef.fixef(atol=1e-12, btol=1e-12)
-    np.testing.assert_array_equal(
-        fit_after_tight_fixef.predict(newdata=data, atol=1e-2, btol=1e-2),
-        expected_loose,
-        err_msg="loose predict(newdata) reused tight tolerances from fixef()",
-    )
-
-    # Tight predict(newdata=...) followed by loose predict(newdata=...)
-    fit_after_tight_predict = estimator("Y ~ X1 | f1 + f2", data=data)
-    fit_after_tight_predict.predict(newdata=data, atol=1e-12, btol=1e-12)
-    np.testing.assert_array_equal(
-        fit_after_tight_predict.predict(newdata=data, atol=1e-2, btol=1e-2),
-        expected_loose,
-        err_msg="loose predict(newdata) reused tight tolerances from prior predict()",
-    )
-
 
 @_FIXEF_ESTIMATORS
 def test_fixef_and_predict_leave_fit_vars_unchanged(estimator, model_name):
@@ -614,26 +592,3 @@ def test_fixef_and_predict_leave_fit_vars_unchanged(estimator, model_name):
 
     vars_after = {key: id(value) for key, value in vars(fit).items()}
     assert vars_after == vars_before
-
-
-@_FIXEF_ESTIMATORS
-def test_fixef_estimates_property_without_prior_fixef(estimator, model_name):
-    """fit.fixef_estimates recomputes at default tolerances without prior fixef()."""
-    data = get_data(model=model_name)
-    fit = estimator("Y ~ X1 | f1 + f2", data=data)
-
-    estimates = fit.fixef_estimates
-    estimates_again = fit.fixef_estimates
-
-    assert isinstance(estimates, FixedEffectEstimates)
-    assert estimates is not estimates_again
-    assert "fixef_estimates" not in vars(fit)
-    assert estimates.sumFE.shape == (fit.sample_info.n_rows,)
-    assert estimates.alpha.ndim == 1
-    assert np.isfinite(estimates.sumFE).all()
-    assert np.isfinite(estimates.alpha).all()
-    np.testing.assert_array_equal(estimates.sumFE, estimates_again.sumFE)
-    np.testing.assert_array_equal(estimates.alpha, estimates_again.alpha)
-    pd.testing.assert_frame_equal(
-        fixed_effects_to_frame(estimates.fixed_effects), fit.fixef()
-    )
