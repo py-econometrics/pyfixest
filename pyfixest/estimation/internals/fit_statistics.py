@@ -127,8 +127,6 @@ def linear_fit_statistics(
         # depend on the scale of the weights.
         sum_weights = np.sum(w)
 
-    # Saturated fits have no residual degrees of freedom, so the adjusted
-    # measures are undefined (NaN) rather than a division by zero.
     residual_df = N - k - k_fe if has_fixef else N - k
     adj_factor = (N - has_intercept) / residual_df if residual_df > 0 else np.nan
 
