@@ -49,3 +49,23 @@ def test_crv1_equivalence(data, fml):
     ]
 
     np.testing.assert_allclose(tstat, boot_tstat)
+
+
+@pytest.mark.parametrize("vcov", ["hetero", {"CRV1": "group_id"}])
+@pytest.mark.parametrize("fml", ["sw(Y, Y2) ~ X1", "Y ~ X1 + csw0(X2, f1)"])
+def test_multiple_estimation_returns_one_row_per_model(data, vcov, fml):
+    fits = pf.feols(fml, data=data, vcov=vcov)
+    res = fits.wildboottest(param="X1", reps=99, seed=1)
+
+    assert list(res.index) == list(fits.all_fitted_models)
+    assert res.index.name == "fml"
+    for key, fit in fits.all_fitted_models.items():
+        expected = fit.wildboottest(param="X1", reps=99, seed=1)
+        assert list(res.columns) == list(expected.index)
+        row = res.loc[key]
+        assert row["t value"] == pytest.approx(float(expected["t value"]))
+        assert row["Pr(>|t|)"] == pytest.approx(float(expected["Pr(>|t|)"]))
+        for column in ["param", "bootstrap_type", "inference", "impose_null", "ssc"]:
+            assert row[column] == expected[column]
+    assert res["t value"].dtype == np.float64
+    assert res["Pr(>|t|)"].dtype == np.float64
