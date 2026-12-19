@@ -164,7 +164,7 @@ def test_ritest_refits_replay_options(data, case):
     fit = estimator(FML, data=data, **options)
     ritest_kwargs = {"resampvar": "X2", "reps": 5, "type": "randomization-c"}
 
-    _, ri_stats = fit.ritest(
+    _, ritest_statistics = fit.ritest(
         **ritest_kwargs,
         choose_algorithm="slow",
         rng=np.random.default_rng(3),
@@ -178,7 +178,7 @@ def test_ritest_refits_replay_options(data, case):
         rng=np.random.default_rng(3),
     )
     np.testing.assert_allclose(
-        ri_stats.statistics, expected, rtol=1e-12, err_msg="ri stats"
+        ritest_statistics.statistics, expected, rtol=1e-12, err_msg="ri stats"
     )
 
 

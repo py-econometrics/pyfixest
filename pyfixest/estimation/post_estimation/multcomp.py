@@ -410,7 +410,7 @@ def _multcomp_resample(
 
         elif sampling_method == "ri":
             rng = np.random.default_rng(seed)
-            _, ritest_stats = model.ritest(
+            _, ritest_statistics = model.ritest(
                 resampvar=param,
                 rng=rng,
                 reps=reps,
@@ -418,8 +418,8 @@ def _multcomp_resample(
                 return_ritest_statistics=True,
             )
 
-            t_stats[i] = ritest_stats.sample_stat
-            boot_t_stats[:, i] = ritest_stats.statistics
+            t_stats[i] = ritest_statistics.sample_stat
+            boot_t_stats[:, i] = ritest_statistics.statistics
 
         if type == "wyoung":
             _df[i] = (

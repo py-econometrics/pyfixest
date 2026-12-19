@@ -2523,15 +2523,15 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             res["Cluster"] = cluster
 
         if store_ritest_statistics or return_ritest_statistics:
-            ritest_stats = RitestStatistics(
+            ritest_statistics = RitestStatistics(
                 statistics=ri_stats,
                 sample_stat=float(sample_stat),
                 pvalue=float(ri_pvalue),
             )
             if store_ritest_statistics:
-                self.ritest_statistics = ritest_stats
+                self.ritest_statistics = ritest_statistics
             if return_ritest_statistics:
-                return res, ritest_stats
+                return res, ritest_statistics
 
         return res
 
