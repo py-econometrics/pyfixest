@@ -226,11 +226,12 @@ def test_crv3_poisson_fixef(weights):
     dummies = fepois("Y ~ X1 + C(f2)", **fit_kwargs).tidy().loc["X1"]
     absorbed = fepois("Y ~ X1 | f2", **fit_kwargs).tidy().loc["X1"]
 
-    np.testing.assert_allclose(
-        dummies[["Estimate", "Std. Error", "t value"]].to_numpy(dtype=float),
-        absorbed[["Estimate", "Std. Error", "t value"]].to_numpy(dtype=float),
-        rtol=1e-8,
-    )
+    # Demeaning by one fixed effect is exact, so both fits take the same IWLS
+    # iterations and differ only by rounding.
+    for quantity in ["Estimate", "Std. Error", "t value"]:
+        np.testing.assert_allclose(
+            dummies[quantity], absorbed[quantity], rtol=1e-10, err_msg=quantity
+        )
 
 
 @pytest.mark.xfail(
