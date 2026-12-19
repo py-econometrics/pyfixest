@@ -508,3 +508,36 @@ def test_plot_ritest_with_passed_statistics(plot_backend, monkeypatch):
 
     assert set(vars(fit)) == set(before)
     assert all(vars(fit)[k] is before[k] for k in before)
+
+
+@pytest.mark.parametrize(
+    ("multcomp", "pval_row"),
+    [(pf.rwolf, "RW Pr(>|t|)"), (pf.wyoung, "WY Pr(>|t|)")],
+)
+def test_multcomp_ri_leaves_fits_unchanged(multcomp, pval_row):
+    """rwolf() and wyoung() with sampling_method='ri' do not mutate fits or warn."""
+    data = pf.get_data(N=120, seed=11).dropna()
+    fit1 = pf.feols("Y ~ X1", data=data)
+    fit2 = pf.feols("Y ~ X1 + X2", data=data)
+    fit3 = pf.feols("Y ~ X1 + f1", data=data)
+    with pytest.warns(PyfixestDeprecationWarning):
+        fit3.ritest(
+            "X1", reps=10, rng=np.random.default_rng(42), store_ritest_statistics=True
+        )
+    prior_stats = fit3.ritest_statistics
+
+    before = [dict(vars(fit)) for fit in (fit1, fit2, fit3)]
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", PyfixestDeprecationWarning)
+        res = multcomp([fit1, fit2, fit3], "X1", reps=20, seed=7, sampling_method="ri")
+
+    for fit, snap in zip([fit1, fit2, fit3], before, strict=True):
+        assert set(vars(fit)) == set(snap)
+        assert all(vars(fit)[k] is snap[k] for k in snap)
+    assert not hasattr(fit1, "ritest_statistics")
+    assert not hasattr(fit2, "ritest_statistics")
+    assert fit3.ritest_statistics is prior_stats
+    pvals = res.loc[pval_row].to_numpy(dtype=float)
+    assert pvals.shape == (3,)
+    assert np.all((pvals >= 0) & (pvals <= 1))
