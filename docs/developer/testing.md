@@ -60,6 +60,10 @@ pixi run -e lint prek run ruff-format --files <changed files>
 pixi run -e lint prek run ruff-check --files <changed files>
 pixi run ty
 
+# Bitwise proof: record the merge-base, then compare the working tree
+pixi run -e py312 proof-record origin/master
+pixi run -e py312 proof-compare
+
 # Benchmarks: use shared storage when comparing different worktrees
 pixi run -e py312 bench-estimation --benchmark-save=base
 pixi run -e py312 bench-estimation --benchmark-compare
@@ -86,7 +90,7 @@ the Python baseline rather than silently selecting no tests.
 | Rendered prose under `docs/` | `git diff --check`; execute changed examples; render affected page when practical | Full `docs-render` only for site-wide configuration, navigation, templates, or cross-page changes |
 | Public docstrings or reference configuration | `git diff --check`; execute changed examples; `docs-build` | Affected reference-page render when applicable |
 | Python API or internals | Targeted tests through [core user-facing functions](#test-design), changed-file lint, `pixi run ty` | Python baseline |
-| Invariant internal/backend refactor | Above, plus passed release contract and affected-path tests | Python baseline; applicable external suites for every touched estimator |
+| Invariant internal/backend refactor | Above, plus passed release contract, affected-path tests, and a [bitwise proof](#bitwise-proof) for Python estimation, inference, formula, or post-estimation code | Python baseline; applicable external suites for every touched estimator |
 | Input preparation, indexing, or orchestration around an unchanged method | Independent regression and edge evidence; release contract with intentional differences declared by `reason`; lint and type check | Python baseline and existing applicable external suites |
 | Estimation/inference equations or numerical algorithms | Targeted integration/edge tests; release contract with intentional differences declared | Applicable live external-reference suite |
 | New estimator | Complete support matrix and permanent external comparison | Python baseline, external suite, full platform CI |
@@ -114,6 +118,31 @@ the default `.benchmarks/` is local to each working directory. Use an otherwise
 idle machine. Rerun both sides of any case more than 15% slower before
 reporting a regression; millisecond cases can vary by 20% under load. Report
 median ratios for affected case groups and explain confirmed slowdowns.
+
+## Bitwise proof
+
+An invariant refactor of Python estimation, inference, formula, or
+post-estimation code claims that no number moves. Prove it: `proof-record`
+runs a fixed set of calls on the merge-base, and `proof-compare` runs the same
+calls on the working tree and lists every value that differs, by case and
+name. Report the number of cases and differences. The release contract cannot
+replace it: it compares against a pinned release, within a tolerance.
+
+The cases in `scripts/proof_harness.py` are 23 models under 13 variance
+estimators and 6 small-sample corrections, `predict()` in the sample and on
+new data with unseen levels, `fixef()`, `did2s()`, multiple estimations, and
+seeded resampling. Each records its inference arrays, its warnings, and, for a
+rejected call, the exception class and message. Add a case when a refactor
+touches a path that none of them reaches.
+
+The opt-in, single-threaded check takes about a minute and does not run in
+CI. The reference in `.proof/` holds only for the machine and environment that
+recorded it; record it again when either changes or the cases are edited. The
+base revision's Python sources run against the working tree's compiled
+extension, so `proof-record` refuses a revision whose Rust sources differ. A
+change that reorders floating-point operations may move the last bits: compare
+with `proof-compare --rtol 1e-12` and report the tolerance. Agreement shows
+that nothing changed, not that the numbers are right.
 
 ## Verification reporting
 
