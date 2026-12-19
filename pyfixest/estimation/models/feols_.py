@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import warnings
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from functools import partial
 from importlib import import_module
@@ -1540,7 +1540,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         decomp_var: str | None = None,
         type: decomposition_type = "gelbach",
         cluster: str | None = None,
-        combine_covariates: dict[str, list[str] | re.Pattern[str]] | None = None,
+        combine_covariates: Mapping[str, list[str] | re.Pattern[str]] | None = None,
         reps: int = 1000,
         seed: int | None = None,
         nthreads: int | None = None,
@@ -1582,8 +1582,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             cluster variable from the model fit. Only one-way clustering is
             supported; a fit with multiway clustering raises ``ValueError`` unless
             a single cluster variable is passed here. Defaults to `None`.
-        combine_covariates : dict[str, list[str] | re.Pattern], optional
-            A dictionary that maps group names to the regressors combined into
+        combine_covariates : Mapping[str, list[str] | re.Pattern[str]], optional
+            A mapping from group names to the regressors combined into
             that group, given as a list of names or as a compiled regular
             expression. See the examples. Defaults to `None`.
         reps : int, optional
