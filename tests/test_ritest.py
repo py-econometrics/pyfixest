@@ -470,12 +470,21 @@ def test_ritest_store_statistics_deprecated(monkeypatch):
         "X1", reps=15, rng=np.random.default_rng(5), return_ritest_statistics=True
     )
 
+    rng = np.random.default_rng(5)
+    rng_state = rng.bit_generator.state
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", PyfixestDeprecationWarning)
+        with pytest.raises(
+            PyfixestDeprecationWarning, match="return_ritest_statistics=True"
+        ):
+            fit.ritest("X1", reps=15, rng=rng, store_ritest_statistics=True)
+    assert rng.bit_generator.state == rng_state
+    assert not hasattr(fit, "ritest_statistics")
+
     with pytest.warns(
         PyfixestDeprecationWarning, match="return_ritest_statistics=True"
     ) as record:
-        res = fit.ritest(
-            "X1", reps=15, rng=np.random.default_rng(5), store_ritest_statistics=True
-        )
+        res = fit.ritest("X1", reps=15, rng=rng, store_ritest_statistics=True)
 
     assert record[0].filename == __file__
     pd.testing.assert_series_equal(res, expected_res)

@@ -2342,6 +2342,15 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             _get_ritest_stats_slow,
         )
 
+        if store_ritest_statistics:
+            warnings.warn(
+                "`store_ritest_statistics=True` is deprecated and will be removed "
+                "in a future release. Pass `return_ritest_statistics=True` instead "
+                "and pass the returned `RitestStatistics` to `plot_ritest()`.",
+                PyfixestDeprecationWarning,
+                stacklevel=_find_stack_level(),
+            )
+
         if not isinstance(resampvar, str):
             raise TypeError(
                 f"ritest() needs a coefficient name or hypothesis in resampvar; "
@@ -2520,13 +2529,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 pvalue=float(ri_pvalue),
             )
             if store_ritest_statistics:
-                warnings.warn(
-                    "`store_ritest_statistics=True` is deprecated and will be removed "
-                    "in a future release. Pass `return_ritest_statistics=True` instead "
-                    "and pass the returned `RitestStatistics` to `plot_ritest()`.",
-                    PyfixestDeprecationWarning,
-                    stacklevel=_find_stack_level(),
-                )
                 self.ritest_statistics = ritest_stats
             if return_ritest_statistics:
                 return res, ritest_stats
