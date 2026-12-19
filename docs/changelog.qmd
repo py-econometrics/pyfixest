@@ -64,6 +64,13 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   `context`. Pass `context=0` or a mapping to restore the previous behavior
   ([#1816](https://github.com/py-econometrics/pyfixest/issues/1816)).
 
+### Deprecations
+
+- The `digits` argument of `decompose()` is deprecated. It never had an effect,
+  and passing it now emits a `PyfixestDeprecationWarning`. Round the output of
+  `tidy()`, or pass `digits` to `etable()`
+  ([#2198](https://github.com/py-econometrics/pyfixest/issues/2198)).
+
 ### Bug Fixes
 
 - `fit.objective_value` of `quantreg()` now returns the check loss that the fit
