@@ -397,7 +397,7 @@ def multiple_estimation_cases(
         y_missing=data["y"].where(data.index != 0),
     )
 
-    def scaled() -> Callable[[pd.Series], pd.Series]:
+    def scale_by_call_count() -> Callable[[pd.Series], pd.Series]:
         """Return a function that scales by 1, 2, 3, ... on successive calls."""
         factors = itertools.count(1)
         return lambda column: next(factors) * column
@@ -435,7 +435,7 @@ def multiple_estimation_cases(
             "sw(y, y2) ~ scaled(x1)",
             data,
             quantile=[0.25, 0.75],
-            context={"scaled": scaled()},
+            context={"scaled": scale_by_call_count()},
         ),
         "poisson, csw regressors": lambda: pf.fepois(
             "count ~ csw(x1, x2_missing) | group", data
