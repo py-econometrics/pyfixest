@@ -442,8 +442,10 @@ def qplot(
     figsize : tuple or None, optional
         Figure `(width, height)` in inches. Defaults to `(10, 6)`.
     rename_models : dict, optional
-        Mapping of original model names to display names. Currently has no
-        effect on the plot.
+        Mapping of original model names, such as `"Y ~ 1 + X1 (q = 0.5)"`, to
+        display names. Fits with the same display name form one line across
+        quantiles. By default, fits of the same formula form one line, named
+        by the formula.
     ncol : int, optional
         Number of columns of subplots. Default is `None`. Note: cannot be set jointly with nrow argument.
     nrow : int, optional
@@ -502,17 +504,29 @@ def qplot(
 
         df = model.tidy()
         df["quantile"] = model.options.quantile
-        df["model"] = model._model_name_plot
+        df["model"] = rename_models.get(
+            model.model.model_name,
+            model._model_name_plot.removesuffix(f" (q = {model.options.quantile})"),
+        )
 
         df_all = pd.concat([df_all, df], axis=0)
 
     df_all = df_all.reset_index()
+    repeated = df_all.duplicated(["model", "Coefficient", "quantile"])
+    if repeated.any():
+        name, quantile = df_all.loc[repeated, ["model", "quantile"]].iloc[0]
+        raise ValueError(
+            f"qplot() got two fits named {name!r} at quantile {quantile}, so it "
+            "cannot draw them as one line. Give them different names in "
+            "rename_models."
+        )
 
     return _qplot(
         data=df_all,
         figsize=figsize,
         nrow=nrow,
         ncol=ncol,
+        legend=bool(rename_models) or df_all["model"].nunique() > 1,
     )
 
 
@@ -802,6 +816,7 @@ def _qplot(
     nrow: int | None = None,
     ncol: int | None = None,
     figsize: tuple[int, int] = (10, 6),
+    legend: bool = False,
 ):
     """
     Plot coefficient estimates by quantile with shaded 95 % CIs.
@@ -809,13 +824,16 @@ def _qplot(
     Parameters
     ----------
     data : DataFrame
-        Columns required: ['Coefficient', 'quantile',
-                          'Estimate', '2.5%', '97.5%'].
+        Columns required: ['Coefficient', 'quantile', 'model',
+                          'Estimate', '2.5%', '97.5%']. Each model is
+        drawn as one line.
     nrow, ncol : int, optional
         Subplot layout.  Pass exactly one of them, or neither
         (defaults to a single row).
     figsize : tuple, optional
         Passed straight to ``plt.subplots``.
+    legend : bool, optional
+        Whether to label the lines with their model names in the first panel.
 
     Returns
     -------
@@ -844,23 +862,31 @@ def _qplot(
 
     cmp = plt.get_cmap("Set1")
 
+    models = data["model"].unique().tolist()
+
     for i, coef in enumerate(coeffs):
         ax = axes[i]
-        sub = data.loc[data["Coefficient"] == coef].sort_values("quantile")
+        for j, model in enumerate(models):
+            sub = data.loc[
+                (data["Coefficient"] == coef) & (data["model"] == model)
+            ].sort_values("quantile")
 
-        q = sub["quantile"].to_numpy(float)
-        est = sub["Estimate"].to_numpy(float)
-        lo = sub["2.5%"].to_numpy(float)
-        hi = sub["97.5%"].to_numpy(float)
+            q = sub["quantile"].to_numpy(float)
+            est = sub["Estimate"].to_numpy(float)
+            lo = sub["2.5%"].to_numpy(float)
+            hi = sub["97.5%"].to_numpy(float)
 
-        color = cmp(0)
-        ax.plot(q, est, marker="o", label="Estimate", color=color)
-        ax.fill_between(q, lo, hi, alpha=0.3, color=color)
+            color = cmp(j % cmp.N)
+            ax.plot(q, est, marker="o", label=model, color=color)
+            ax.fill_between(q, lo, hi, alpha=0.3, color=color)
 
         ax.axhline(0, color="black", lw=1, ls="--")
         ax.set_title(coef)
         ax.set_xlabel("Quantile")
         ax.set_ylabel("Coefficient (95 % CI)")
+
+    if legend:
+        axes[0].legend()
 
     for j in range(k, rows * cols):
         axes[j].set_visible(False)
