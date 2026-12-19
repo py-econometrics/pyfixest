@@ -67,8 +67,8 @@ def feols(
         Special syntax includes stepwise operators (`sw()`, `sw0()`, `csw()`,
         `csw0()`, `mvsw()`), multiple dependent variables (`sw(Y1, Y2) ~ X1`),
         categorical interactions (`i(X1, X2)`), interacted fixed effects
-        (`fe1:fe2`), and varying slopes (`FE1[Z]` for slopes plus level
-        intercepts; `FE1[[Z]]` for slopes only). See the
+        (`fe1:fe2`), and varying slopes (`FE1[Z]` for the `FE1` fixed effect
+        plus varying slopes; `FE1[[Z]]` for varying slopes only). See the
         [formula syntax tutorial](/tutorials/formula-syntax.qmd).
 
     data : DataFrameType

@@ -111,11 +111,11 @@ pf.feols("Y ~ X1 | f1 + f1:f2", data)
 ## Varying slopes
 
 ```python
-pf.feols("Y ~ X1 | f1[X2]", data)  # f1 effects plus an X2 slope per f1 level
-pf.feols("Y ~ X1 | f1[[X2]]", data)  # the slopes only; Intercept is reported
-pf.feols("Y ~ 0 + X1 | f1[[X2]]", data)  # slopes only, no intercept
-pf.feols("Y ~ X1 | f1[X2, Z2] + f2", data)  # several slopes, plus other effects
-pf.feols("Y ~ X1 | f1:f2[X2]", data)  # slopes on an interacted group
+pf.feols("Y ~ X1 | f1[X2]", data)  # f1 fixed effect plus an X2 slope per f1 level
+pf.feols("Y ~ X1 | f1[[X2]]", data)  # varying slope without f1 fixed effect; Intercept is reported
+pf.feols("Y ~ 0 + X1 | f1[[X2]]", data)  # varying slope without f1 fixed effect, no intercept
+pf.feols("Y ~ X1 | f1[X2, Z2] + f2", data)  # several slopes, plus another fixed effect
+pf.feols("Y ~ X1 | f1:f2[X2]", data)  # interacted fixed effect plus varying slope
 ```
 
 Slopes are absorbed like fixed effects and not reported. They work in
