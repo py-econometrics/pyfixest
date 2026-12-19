@@ -29,6 +29,13 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   `quantreg(seed=)` and the `reps` and `seed` arguments of post-estimation
   methods such as `wildboottest()` and `ritest()` are unchanged.
 
+### Bug Fixes
+
+- `rwolf()` and `wyoung()` with `sampling_method="ri"` on clustered models no
+  longer fail when `reps` exceeds `2**G`; randomization inference now keeps all
+  `reps` draws instead of applying the wild-bootstrap enumeration limit
+  ([#2200](https://github.com/py-econometrics/pyfixest/issues/2200)).
+
 ## PyFixest 0.70.1
 
 This release focuses on improving the documentation for both human and agentic
