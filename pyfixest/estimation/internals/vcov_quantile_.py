@@ -61,8 +61,8 @@ def _require_finite(vcov: np.ndarray) -> np.ndarray:
         raise ValueError(
             "Quantile regression could not estimate the variance-covariance matrix "
             "because the residuals near the fitted quantile have no spread, as "
-            "with a constant outcome or one that takes the same value for most "
-            "observations."
+            "with a constant dependent variable or one that takes the same value "
+            "for most observations."
         )
     return vcov
 
@@ -114,8 +114,8 @@ def vcov_nid_qreg(
     fit: Callable[..., QuantregSolution],
 ) -> np.ndarray:
     """
-    Compute nonparametric IID (NID) vcov matrix using the Hall-Sheather bandwidth
-    as developed in Hendricks and Koenker (1991).
+    Compute nonparametric IID (NID) variance-covariance matrix using the
+    Hall-Sheather bandwidth as developed in Hendricks and Koenker (1991).
 
     Note: the estimator is actually heteroskedasticity robust, despite its name.
     'nid' stands for 'non-iid'.
