@@ -2014,9 +2014,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         btol : float, default 1e-6
             Second stopping tolerance for `scipy.sparse.linalg.lsqr()`.
             See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
-            Fixed effects are cached. A tighter request for either tolerance
-            triggers recomputation using the smaller of the requested and
-            cached values for each tolerance.
         type : str, optional
             Prediction scale: `"link"` (default) or `"response"`. Both are
             identical for linear and quantile models; for GLMs, see
@@ -2065,6 +2062,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         IV, varying-slope, and DID2S fits do not support prediction. Retention
         options limit which predictions remain available; see
         [data retention](/reference-guide/model-retention.qmd).
+
+        Out-of-sample prediction with fixed effects reuses the estimates cached
+        by `fixef()`. When `atol` or `btol` is tighter than the cached value,
+        `predict()` recomputes them at the smaller of the requested and cached
+        value of each tolerance; looser values reuse the cache.
         """
         self._require_capability(capability="prediction", method="predict")
 

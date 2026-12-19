@@ -66,7 +66,9 @@ class FixedEffectEstimates:
     """Fixed-effect estimates recovered by `fixef()`.
 
     Populated by `fit.fixef()` and stored on the fitted model as
-    `fit.fixef_estimates`.
+    `fit.fixef_estimates`. `predict()` recomputes them for a tighter `atol`
+    or `btol`; see
+    [predict()](/reference/estimation.models.feols_.Feols.predict.qmd).
 
     `fixef()` solves the least-squares problem in `alpha` under treatment
     coding, which drops a reference level of the second and every further
@@ -90,8 +92,7 @@ class FixedEffectEstimates:
     atol : float, default 1e-6
         Stopping tolerance `lsqr()` solved at.
     btol : float, default 1e-6
-        Second stopping tolerance `lsqr()` solved at. `predict()` recomputes
-        the estimates when asked for a tighter tolerance.
+        Second stopping tolerance `lsqr()` solved at.
 
     Examples
     --------

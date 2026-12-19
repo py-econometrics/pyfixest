@@ -367,9 +367,6 @@ class Feglm(Feols):
         btol : float, default 1e-6
             Second stopping tolerance for `scipy.sparse.linalg.lsqr()`.
             See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
-            Fixed effects are cached. A tighter request for either tolerance
-            triggers recomputation using the smaller of the requested and
-            cached values for each tolerance.
         type : str, optional
             Prediction scale: `"link"` (default) or `"response"`. `"link"`
             returns the linear predictor `X @ beta` (plus fixed effects and
@@ -406,7 +403,9 @@ class Feglm(Feols):
         Notes
         -----
         Retention options limit which predictions remain available; see
-        [data retention](/reference-guide/model-retention.qmd).
+        [data retention](/reference-guide/model-retention.qmd). `atol` and
+        `btol` follow the fixed-effect cache rule of
+        [Feols.predict()](/reference/estimation.models.feols_.Feols.predict.qmd).
         """
         yhat = super().predict(
             newdata=newdata,
