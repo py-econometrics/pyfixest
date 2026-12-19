@@ -29,6 +29,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   still need the retained estimation sample, and fits made with `lean=True`
   support no update. See
   [data retention](/reference-guide/model-retention.qmd).
+- `ritest()` supports analytic observation weights (`weights_type="aweights"`)
+  on `feols()` fits in both the fast and the slow paths. Frequency weights
+  (`weights_type="fweights"`) and weighted `fepois()` fits still raise
+  `NotImplementedError`
+  ([#463](https://github.com/py-econometrics/pyfixest/issues/463)).
 
 ### Breaking Changes
 
