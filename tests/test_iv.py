@@ -1191,7 +1191,7 @@ def test_1st_stage_iv(seed, sd, has_weight, adj_vcov):
 
 @pytest.mark.parametrize("weights_type", ["aweights", "fweights"])
 @pytest.mark.parametrize("k_adj", [True, False])
-def test_iv_diag_does_not_relabel_vcov_type(weights_type, k_adj):
+def test_eff_f_does_not_relabel_vcov_type(weights_type, k_adj):
     # The effective F stat uses heteroskedasticity-robust first-stage inference,
     # but neither the outer model nor the retained first stage should change.
     data = get_data()
