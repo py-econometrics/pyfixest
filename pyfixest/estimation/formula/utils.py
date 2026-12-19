@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import re
 import warnings
+from collections.abc import Mapping
 from enum import Enum
+from typing import Any
 
 import pandas as pd
 from formulaic.parser.algos import tokenize
 from formulaic.parser.types import Token
+from formulaic.utils.context import capture_context as _capture_context
 
 from pyfixest.errors import FormulaSyntaxError, PyfixestDeprecationWarning
 from pyfixest.utils.dev_utils import _find_stack_level
@@ -218,3 +221,38 @@ def _preprocess_fixest_multiple_dependents(formula: str) -> str:
             stacklevel=_find_stack_level(),
         )
     return formula
+
+
+def capture_context(context: int | Mapping[str, Any]) -> Mapping[str, Any]:
+    """
+    Explicitly capture the context to be used by subsequent formula
+    materialisations.
+
+    Parameters
+    ----------
+    context: Union[int, Mapping[str, Any]]
+        The context from which variables (and custom transforms/etc)
+        should be inherited.
+
+        When specified as an integer, it is interpreted as a frame offset
+        from the caller's frame. Since we use this function in the context
+        of a library, we need to account for the extra frames, hence
+        we add 2 to the context (one for this and one for the frame the
+        function is being called in).
+
+        Otherwise, a mapping from variable name to value is expected.
+
+        When nesting in a library, and attempting to capture user-context,
+        make sure you account for the extra frames introduced by your wrappers.
+
+    Returns
+    -------
+    Mapping[str, Any]
+        The context that should be later passed to the Formulaic materialization
+        procedure like: `.get_model_matrix(..., context=<this object>)`.
+    """
+    # formulaic's `_capture_context` returns `None` when frame introspection
+    # fails; callers rely on an empty mapping (not None) for "no context".
+    return (
+        (_capture_context(context + 2) or {}) if isinstance(context, int) else context
+    )
