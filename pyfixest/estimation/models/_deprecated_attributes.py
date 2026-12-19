@@ -525,8 +525,8 @@ DEPRECATED_ATTRIBUTES: tuple[DeprecatedAttributeSpec, ...] = (
     _attribute_spec(
         "GelbachDecompositionResults",
         Feols=_removed(
-            "fit.decompose()",
-            "fit.decompose() returns its result without storing it on the fit",
+            "result = fit.decompose(...)",
+            "it is no longer stored on the fit",
             removed_in="0.80.0",
         ),
     ),

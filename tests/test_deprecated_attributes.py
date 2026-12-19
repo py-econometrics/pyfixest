@@ -60,7 +60,7 @@ def test_removed_attributes_report_their_removal_version():
         _ = fit.na_index
     with pytest.raises(
         AttributeError,
-        match=r"removed in pyfixest 0\.80\.0.*fit\.decompose\(\)",
+        match=r"removed in pyfixest 0\.80\.0.*result = fit\.decompose\(\.\.\.\)",
     ):
         _ = fit.GelbachDecompositionResults
 
