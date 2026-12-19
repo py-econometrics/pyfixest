@@ -1782,8 +1782,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         if not only_coef:
             med.bootstrap(rng=rng, B=reps)
 
-        self.GelbachDecompositionResults = med
-
         return med
 
     def summary(self, **kwargs):

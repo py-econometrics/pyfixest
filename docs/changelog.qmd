@@ -63,6 +63,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   in the caller's frame are no longer visible inside formulas unless passed via
   `context`. Pass `context=0` or a mapping to restore the previous behavior
   ([#1816](https://github.com/py-econometrics/pyfixest/issues/1816)).
+- `fit.decompose()` returns its `GelbachDecomposition` result and no longer
+  stores it as `fit.GelbachDecompositionResults`. Use the return value of
+  `fit.decompose()` instead; reading `fit.GelbachDecompositionResults` now
+  raises an `AttributeError`
+  ([#1665](https://github.com/py-econometrics/pyfixest/issues/1665)).
 
 ### Bug Fixes
 

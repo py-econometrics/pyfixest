@@ -148,7 +148,7 @@ def test_against_stata(stata_results, combine_covariates, se, agg_first):
         cluster=None,
         agg_first=True,
     ):
-        fit.decompose(
+        gb = fit.decompose(
             param=param,
             combine_covariates=combine_covariates,
             seed=seed,
@@ -157,7 +157,7 @@ def test_against_stata(stata_results, combine_covariates, se, agg_first):
             agg_first=agg_first,
         )
 
-        results = fit.GelbachDecompositionResults.tidy()
+        results = gb.tidy()
         results = results.query("panels == 'Levels (units)'")
         coefficients = results.coefficients
         ci_lower = results.ci_lower
@@ -204,11 +204,11 @@ def test_collinear_covariate_is_dropped():
     fit = pf.feols("Y ~ X1 + X2 + Xc | f1", data=data)
     ref = pf.feols("Y ~ X1 + X2 | f1", data=data)
 
-    fit.decompose(param="X1", only_coef=True)
-    ref.decompose(param="X1", only_coef=True)
+    gb = fit.decompose(param="X1", only_coef=True)
+    gb_ref = ref.decompose(param="X1", only_coef=True)
 
-    absolute = fit.GelbachDecompositionResults.results.absolute
-    absolute_ref = ref.GelbachDecompositionResults.results.absolute
+    absolute = gb.results.absolute
+    absolute_ref = gb_ref.results.absolute
     assert absolute.keys() == absolute_ref.keys()
     for key, value in absolute_ref.items():
         np.testing.assert_allclose(absolute[key], value)
@@ -220,24 +220,22 @@ def test_regex():
     fit1 = pf.feols("y ~ x1 + x21 + x22 + x23", data=data)
     fit2 = pf.feols("y ~ x1 + x21 + x22 + x23", data=data)
 
-    fit1.decompose(
+    gb1 = fit1.decompose(
         param="x1",
         combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]},
         seed=3,
         reps=100,
     )
 
-    fit2.decompose(
+    gb2 = fit2.decompose(
         param="x1",
         combine_covariates={"g1": re.compile(r"x2[1-2]"), "g2": ["x23"]},
         seed=3,
         reps=100,
     )
 
-    for key, value in fit1.GelbachDecompositionResults.results.absolute.items():
-        np.testing.assert_allclose(
-            value, fit2.GelbachDecompositionResults.results.absolute.get(key)
-        )
+    for key, value in gb1.results.absolute.items():
+        np.testing.assert_allclose(value, gb2.results.absolute.get(key))
 
 
 def test_regex_does_not_mutate_combine_covariates():
@@ -280,13 +278,46 @@ def test_regex_does_not_mutate_combine_covariates():
         )
 
 
+def test_decompose_leaves_fit_unchanged():
+    "decompose() returns its result without changing vars(fit) or storing the removed attribute."
+    data = gelbach_data(nobs=200)
+    fit = pf.feols("y ~ x1 + x21 + x22 + x23", data=data)
+
+    assert not hasattr(fit, "GelbachDecompositionResults")
+    with pytest.raises(
+        AttributeError,
+        match=r"removed in pyfixest 0\.80\.0.*fit\.decompose\(\)",
+    ):
+        _ = fit.GelbachDecompositionResults
+
+    before = dict(vars(fit))
+    fit.decompose(
+        decomp_var="x1",
+        combine_covariates={"g1": re.compile(r"x2[1-2]"), "g2": ["x23"]},
+        only_coef=True,
+    )
+    fit.decompose(decomp_var="x1", reps=3, seed=1, nthreads=1)
+    after = dict(vars(fit))
+
+    assert after.keys() == before.keys()
+    for key in before:
+        assert after[key] is before[key], f"fit.{key} changed during decompose()"
+
+    assert not hasattr(fit, "GelbachDecompositionResults")
+    with pytest.raises(
+        AttributeError,
+        match=r"removed in pyfixest 0\.80\.0.*fit\.decompose\(\)",
+    ):
+        _ = fit.GelbachDecompositionResults
+
+
 def test_agg_first():
     "Test that choosing agg_first = True or False does not change the results."
     data = pf.get_data(N=400)
     fit1 = pf.feols("Y ~ X1 + C(f1) + C(f2)", data=data)
     fit2 = pf.feols("Y ~ X1 + C(f1) + C(f2)", data=data)
 
-    fit1.decompose(
+    gb1 = fit1.decompose(
         param="X1",
         combine_covariates={
             "f1": re.compile(r"\b\w*f1\w*\b"),
@@ -298,7 +329,7 @@ def test_agg_first():
         seed=123,
     )
 
-    fit2.decompose(
+    gb2 = fit2.decompose(
         param="X1",
         combine_covariates={
             "f1": re.compile(r"\b\w*f1\w*\b"),
@@ -310,11 +341,9 @@ def test_agg_first():
         seed=123,
     )
 
-    for key, value in fit1.GelbachDecompositionResults.results.absolute.items():
-        assert (
-            value - fit2.GelbachDecompositionResults.results.absolute.get(key) < 1e-08
-        ), (
-            f"Failed for {key} with values {value} and {fit2.GelbachDecompositionResults.results.absolute.get(key)}"
+    for key, value in gb1.results.absolute.items():
+        assert value - gb2.results.absolute.get(key) < 1e-08, (
+            f"Failed for {key} with values {value} and {gb2.results.absolute.get(key)}"
         )
 
 
@@ -326,21 +355,19 @@ def test_cluster():
     fit2 = pf.feols("y ~ x1 + x21 + x22 + x23", data=df)
 
     # cluster set in feols call
-    fit1.decompose(
+    gb1 = fit1.decompose(
         param="x1", combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]}, digits=6
     )
     # cluster set in decompose
-    fit2.decompose(
+    gb2 = fit2.decompose(
         param="x1",
         combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]},
         digits=6,
         cluster="cluster",
     )
 
-    for key, value in fit1.GelbachDecompositionResults.results.absolute.items():
-        np.testing.assert_allclose(
-            value, fit2.GelbachDecompositionResults.results.absolute.get(key)
-        )
+    for key, value in gb1.results.absolute.items():
+        np.testing.assert_allclose(value, gb2.results.absolute.get(key))
 
 
 @pytest.mark.parametrize("cluster", [None, "cluster"])
@@ -391,13 +418,11 @@ def test_multiway_cluster_raises():
         fit.decompose(param="x1", reps=2)
 
     # an explicit one-way cluster overrides the fit's two-way clustering
-    fit.decompose(param="x1", reps=2, cluster="cluster")
+    gb = fit.decompose(param="x1", reps=2, cluster="cluster")
     fit_oneway = pf.feols("y ~ x1 + x21 + x22 + x23", data=df, vcov={"CRV1": "cluster"})
-    fit_oneway.decompose(param="x1", reps=2)
-    for key, value in fit.GelbachDecompositionResults.results.absolute.items():
-        np.testing.assert_allclose(
-            value, fit_oneway.GelbachDecompositionResults.results.absolute.get(key)
-        )
+    gb_oneway = fit_oneway.decompose(param="x1", reps=2)
+    for key, value in gb.results.absolute.items():
+        np.testing.assert_allclose(value, gb_oneway.results.absolute.get(key))
 
 
 def test_fixef():
@@ -409,17 +434,15 @@ def test_fixef():
     )
     fit2 = pf.feols("y ~ x1 + x21 + x22 + x23 + C(cluster)", data=df)
 
-    fit1.decompose(
+    gb1 = fit1.decompose(
         param="x1", combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]}, digits=6
     )
-    fit2.decompose(
+    gb2 = fit2.decompose(
         param="x1", combine_covariates={"g1": ["x21", "x22"], "g2": ["x23"]}, digits=6
     )
 
-    for key, value in fit1.GelbachDecompositionResults.results.absolute.items():
-        np.testing.assert_allclose(
-            value, fit2.GelbachDecompositionResults.results.absolute.get(key)
-        )
+    for key, value in gb1.results.absolute.items():
+        np.testing.assert_allclose(value, gb2.results.absolute.get(key))
 
 
 @pytest.mark.parametrize(
@@ -456,8 +479,8 @@ def test_agg_first_equivalence(combine_config, x1_vars):
         if x1_vars is not None:
             decomp_kwargs["x1_vars"] = x1_vars
 
-        fit.decompose(**decomp_kwargs)
-        results[agg_first] = fit.GelbachDecompositionResults.tidy()
+        gb = fit.decompose(**decomp_kwargs)
+        results[agg_first] = gb.tidy()
 
     pd.testing.assert_frame_equal(
         results[True],
@@ -476,7 +499,7 @@ def test_x1_vars(agg_first):
 
     fit = pf.feols("y ~ x1 + x21 + x22 + x23", data=data)
 
-    fit.decompose(
+    gb = fit.decompose(
         param="x1",
         x1_vars=["x21"],
         seed=3,
@@ -485,11 +508,9 @@ def test_x1_vars(agg_first):
         combine_covariates={"ALL": ["x22", "x23"]},
     )
     # test that param ALL is .5024257
-    np.testing.assert_allclose(
-        fit.GelbachDecompositionResults.results.absolute["ALL"], 0.5024257
-    )
+    np.testing.assert_allclose(gb.results.absolute["ALL"], 0.5024257)
 
-    fit.decompose(
+    gb = fit.decompose(
         param="x1",
         x1_vars=["x21", "x22"],
         combine_covariates={"ALL": ["x23"]},
@@ -497,11 +518,9 @@ def test_x1_vars(agg_first):
         agg_first=agg_first,
         only_coef=True,
     )
-    np.testing.assert_allclose(
-        fit.GelbachDecompositionResults.results.absolute["ALL"], 0.3149754
-    )
+    np.testing.assert_allclose(gb.results.absolute["ALL"], 0.3149754)
 
-    fit.decompose(
+    gb = fit.decompose(
         param="x1",
         x1_vars="x21+x22",
         combine_covariates={"ALL": ["x23"]},
@@ -509,9 +528,7 @@ def test_x1_vars(agg_first):
         agg_first=agg_first,
         only_coef=True,
     )
-    np.testing.assert_allclose(
-        fit.GelbachDecompositionResults.results.absolute["ALL"], 0.3149754
-    )
+    np.testing.assert_allclose(gb.results.absolute["ALL"], 0.3149754)
 
 
 @pytest.mark.parametrize("agg_first", [True, False])
@@ -521,13 +538,13 @@ def test_x1_vars_order_invariant(agg_first):
 
     def decompose(fml):
         fit = pf.feols(fml, data=data)
-        fit.decompose(
+        gb = fit.decompose(
             decomp_var="x1",
             x1_vars=["x21"],
             agg_first=agg_first,
             only_coef=True,
         )
-        return fit.GelbachDecompositionResults.results
+        return gb.results
 
     results = decompose("y ~ x1 + x21 + x22 + x23")
     results_reordered = decompose("y ~ x21 + x1 + x22 + x23")
