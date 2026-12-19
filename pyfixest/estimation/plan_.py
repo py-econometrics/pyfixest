@@ -7,10 +7,12 @@ import pandas as pd
 
 from pyfixest.core.demean import Preconditioner
 from pyfixest.estimation.config import QuantileProcess
+from pyfixest.estimation.formula.model_matrix import ModelMatrix, create_model_matrix
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.literals import EstimationMethod
 from pyfixest.estimation.internals.model_state import (
+    DroppedRowCounts,
     EstimationOptions,
     GlmEstimationOptions,
     QuantregEstimationOptions,
@@ -102,7 +104,7 @@ class ModelSpec:
     """A single model to fit, with everything the runner needs to do it.
 
     The fields are the constructor inputs that don't change over the
-    course of the run; `fit_one` passes them to `model_cls`. The cache
+    course of the run; `fit_spec` passes them to `model_cls`. The cache
     dicts (`lookup_demeaned_data` and, for non-quantreg methods,
     `lookup_preconditioner`) are deliberately *not* in here — the runner
     injects them at fit time so that specs sharing the same `cache_key`
@@ -124,7 +126,26 @@ class ModelSpec:
         return (self.sample_split, self.fixef_key)
 
 
-def fit_one(
+def _model_matrix_of(model: Feols) -> ModelMatrix:
+    """Build the model matrix of one model from its formula, data and options.
+
+    A model without input rows raises before its formula is evaluated.
+    """
+    if len(model._data) == 0:
+        model._raise_empty_sample(dropped=DroppedRowCounts())
+    options = model.options
+    return create_model_matrix(
+        formula=model.model.parsed_formula,
+        data=model._data,
+        drop_singletons=options.drop_singletons,
+        drop_intercept=options.drop_intercept,
+        weights=options.weights,
+        offset=options.offset,
+        context=options.context,
+    )
+
+
+def fit_spec(
     spec: ModelSpec,
     *,
     lookup_demeaned_data: dict[frozenset[int], DemeanedData],
@@ -133,8 +154,8 @@ def fit_one(
 ) -> FittedModel:
     """Run the full fit pipeline for one model spec.
 
-    Constructs the model class and runs prepare → fit → fit statistics →
-    inference.
+    Constructs the model class, builds the model matrix of each of its models
+    and hands it over, then runs fit → fit statistics → inference.
     The model keeps all its state; `run_estimation` applies the storage
     options when its caller asks for it.
     `vcov` was parsed at the API boundary; the model rejects an estimator it
@@ -160,7 +181,8 @@ def fit_one(
 
     FIT: FittedModel = spec.model_cls(**model_kwargs)
 
-    FIT.prepare_model_matrix()
+    for model in FIT._iter_models():
+        model.prepare_model_matrix(_model_matrix_of(model))
     FIT._validate_response()
     # if X is empty: no inference (empty X only as shorthand for demeaning)
     if not FIT._X_is_empty:

@@ -26,7 +26,6 @@ from pyfixest.errors import (
 from pyfixest.estimation.formula.model_matrix import (
     ModelMatrix,
     create_design_with_fixed_effects_as_regressors,
-    create_model_matrix,
 )
 from pyfixest.estimation.formula.model_spec import (
     fixed_effect_encodings,
@@ -352,26 +351,13 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             inference_dist=T_DIST,
         )
 
-    def prepare_model_matrix(self):
-        """Build and retain the canonical formula-derived estimator inputs."""
-        if len(self._data) == 0:
-            self._raise_empty_sample(dropped=DroppedRowCounts())
-        model_matrix = create_model_matrix(
-            formula=self.model.parsed_formula,
-            data=self._data,
-            drop_singletons=self.options.drop_singletons,
-            drop_intercept=self.options.drop_intercept,
-            weights=self.options.weights,
-            offset=self.options.offset,
-            context=self.options.context,
-        )
+    def prepare_model_matrix(self, model_matrix: ModelMatrix) -> None:
+        """Publish the model matrix built for this model and drop its dropped rows."""
         self._publish_model_matrix(model_matrix)
 
         # an empty drop still rebuilds the whole frame, so guard it
         if model_matrix.dropped_row_index:
             self._data = self._data.drop(index=list(model_matrix.dropped_row_index))
-
-        return model_matrix
 
     def _publish_model_matrix(self, model_matrix):
         """Publish structurally immutable formula, sample, and weight state."""
@@ -615,8 +601,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def _finalize_fit(self) -> None:
         """Run the steps that need the fit's inference; only IV fits have one."""
 
-    def _iter_fitted_models(self) -> tuple[Feols, ...]:
-        """Yield this fitted model to the result container."""
+    def _iter_models(self) -> tuple[Feols, ...]:
+        """Yield this model, the only one it fits."""
         return (self,)
 
     def vcov(
