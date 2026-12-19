@@ -1979,7 +1979,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             ),
             alpha=alpha,
             sumFE=D.dot(alpha),
-            lsqr_tol=(atol, btol),
+            atol=atol,
+            btol=btol,
         )
 
         return fixed_effects_to_frame(self.fixef_estimates.fixed_effects)
@@ -2141,7 +2142,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                     require_retained(self, "predict", "_data")
                     self.fixef(atol, btol)
                 else:
-                    cached_atol, cached_btol = self.fixef_estimates.lsqr_tol
+                    cached_atol = self.fixef_estimates.atol
+                    cached_btol = self.fixef_estimates.btol
                     if atol < cached_atol or btol < cached_btol:
                         require_retained(self, "predict", "_data")
                         self.fixef(min(atol, cached_atol), min(btol, cached_btol))

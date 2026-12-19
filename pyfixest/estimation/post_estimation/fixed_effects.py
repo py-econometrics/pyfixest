@@ -87,8 +87,10 @@ class FixedEffectEstimates:
         Fixed-effect contribution of each observation, shape `(n_rows,)`, in
         the units of the dependent variable. For GLMs it is on the scale of
         the linear predictor and excludes the offset. Named as in `fixest`.
-    lsqr_tol : tuple[float, float]
-        The `(atol, btol)` pair `lsqr()` solved at. `predict()` recomputes
+    atol : float, default 1e-6
+        Stopping tolerance `lsqr()` solved at.
+    btol : float, default 1e-6
+        Second stopping tolerance `lsqr()` solved at. `predict()` recomputes
         the estimates when asked for a tighter tolerance.
 
     Examples
@@ -114,7 +116,8 @@ class FixedEffectEstimates:
     fixed_effects: Mapping[str, FixedEffect]
     alpha: NDArray[np.float64]
     sumFE: NDArray[np.float64]
-    lsqr_tol: tuple[float, float]
+    atol: float = 1e-6
+    btol: float = 1e-6
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
