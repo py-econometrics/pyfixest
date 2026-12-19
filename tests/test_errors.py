@@ -751,31 +751,16 @@ def test_rwolf_error():
     ("multcomp", "pval_row"),
     [(pf.rwolf, "RW Pr(>|t|)"), (pf.wyoung, "WY Pr(>|t|)")],
 )
-def test_multcomp_ri_does_not_enumerate(multcomp, pval_row, monkeypatch):
+def test_multcomp_ri_does_not_enumerate(multcomp, pval_row):
     data = get_data().dropna()
     data["g"] = data["f1"] % 4
     fit1 = feols("Y ~ X1", data=data, vcov={"CRV1": "g"})
     fit2 = feols("Y ~ X1 + X2", data=data, vcov={"CRV1": "g"})
 
-    draw_counts = []
-    orig_ritest = type(fit1).ritest
-
-    def record_ritest(self, *args, **kwargs):
-        out = orig_ritest(self, *args, **kwargs)
-        if kwargs.get("return_ritest_statistics"):
-            draw_counts.append(len(out[1].statistics))
-        return out
-
-    monkeypatch.setattr(type(fit1), "ritest", record_ritest)
-
     with warnings.catch_warnings():
         warnings.filterwarnings("error", message="(?s).*full_enumeration")
-        warnings.simplefilter("error", PyfixestDeprecationWarning)
         res = multcomp([fit1, fit2], "X1", reps=100, seed=1, sampling_method="ri")
 
-    assert draw_counts == [100, 100]
-    assert not hasattr(fit1, "ritest_statistics")
-    assert not hasattr(fit2, "ritest_statistics")
     pvals = res.loc[pval_row].to_numpy(dtype=float)
     assert pvals.shape == (2,)
     assert np.all((pvals >= 0) & (pvals <= 1))

@@ -440,6 +440,12 @@ def test_ritest_cluster_override_preserves_fit(initial_vcov, statistic, h0):
     )
 
 
+def _assert_fit_unchanged(fit: object, before: dict[str, object]) -> None:
+    after = vars(fit)
+    assert set(after) == set(before)
+    assert all(after[k] is before[k] for k in before)
+
+
 @pytest.mark.parametrize("statistic", ["randomization-c", "randomization-t"])
 def test_ritest_return_statistics_leaves_fit_unchanged(statistic):
     """Returning RI statistics leaves the fitted model untouched."""
@@ -452,8 +458,7 @@ def test_ritest_return_statistics_leaves_fit_unchanged(statistic):
             "X1", reps=15, type=statistic, rng=np.random.default_rng(7)
         )
         assert isinstance(res_default, pd.Series)
-        assert set(vars(fit)) == set(before)
-        assert all(vars(fit)[k] is before[k] for k in before)
+        _assert_fit_unchanged(fit, before)
 
         res_with_stats, ritest_statistics = fit.ritest(
             "X1",
@@ -463,8 +468,7 @@ def test_ritest_return_statistics_leaves_fit_unchanged(statistic):
             return_ritest_statistics=True,
         )
 
-    assert set(vars(fit)) == set(before)
-    assert all(vars(fit)[k] is before[k] for k in before)
+    _assert_fit_unchanged(fit, before)
     assert not hasattr(fit, "ritest_statistics")
     assert isinstance(ritest_statistics, RitestStatistics)
     assert ritest_statistics.statistics.shape == (15,)
@@ -525,8 +529,7 @@ def test_plot_ritest_with_passed_statistics(plot_backend, monkeypatch):
 
     fit.plot_ritest(plot_backend, ritest_statistics=ritest_statistics)
 
-    assert set(vars(fit)) == set(before)
-    assert all(vars(fit)[k] is before[k] for k in before)
+    _assert_fit_unchanged(fit, before)
 
 
 @pytest.mark.parametrize(
@@ -543,7 +546,6 @@ def test_multcomp_ri_leaves_fits_unchanged(multcomp, pval_row):
         fit3.ritest(
             "X1", reps=10, rng=np.random.default_rng(42), store_ritest_statistics=True
         )
-    prior_stats = fit3.ritest_statistics
 
     before = [dict(vars(fit)) for fit in (fit1, fit2, fit3)]
 
@@ -552,11 +554,7 @@ def test_multcomp_ri_leaves_fits_unchanged(multcomp, pval_row):
         res = multcomp([fit1, fit2, fit3], "X1", reps=20, seed=7, sampling_method="ri")
 
     for fit, snap in zip([fit1, fit2, fit3], before, strict=True):
-        assert set(vars(fit)) == set(snap)
-        assert all(vars(fit)[k] is snap[k] for k in snap)
-    assert not hasattr(fit1, "ritest_statistics")
-    assert not hasattr(fit2, "ritest_statistics")
-    assert fit3.ritest_statistics is prior_stats
+        _assert_fit_unchanged(fit, snap)
     pvals = res.loc[pval_row].to_numpy(dtype=float)
     assert pvals.shape == (3,)
     assert np.all((pvals >= 0) & (pvals <= 1))
