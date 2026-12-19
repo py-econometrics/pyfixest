@@ -1274,8 +1274,6 @@ class RitestStatistics:
 
     Returned as the second element of `ritest(..., return_ritest_statistics=True)`
     for inspection or plotting with `plot_ritest(ritest_statistics=...)`.
-    The deprecated `store_ritest_statistics=True` option also stores it on
-    `fit.ritest_statistics`.
 
     Parameters
     ----------

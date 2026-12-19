@@ -202,9 +202,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Populated by `fixef()`: fixed-effect estimates and their per-row
         contribution `sumFE`.
     ritest_statistics : RitestStatistics
-        Populated only by the deprecated `ritest(store_ritest_statistics=True)`
-        path. Prefer `ritest(..., return_ritest_statistics=True)`, which
-        returns `RitestStatistics` without modifying the fit.
+        Set only by the deprecated `ritest(..., store_ritest_statistics=True)`.
     preconditioner : Preconditioner or None
         Within-backend preconditioner used in demeaning, when available. Can
         be reused on a later fit over the same design.
@@ -2285,9 +2283,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             Confidence level for the confidence interval around the
             randomization inference p-value. Defaults to `0.95`.
         return_ritest_statistics : bool, optional
-            If `True`, return `(result, RitestStatistics)` containing the
-            permutation draws, centered sample statistic, and p-value without
-            modifying the fit. Defaults to `False`.
+            If `True`, also return the `RitestStatistics` object as the second
+            element of `(result, RitestStatistics)`. Defaults to `False`.
 
         Returns
         -------
@@ -2327,8 +2324,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Notes
         -----
         Requires the retained estimation sample (`store_data=True, lean=False`).
-        Leaves the fit unchanged unless the deprecated
-        `store_ritest_statistics=True` option is used.
+        Leaves the fit unchanged unless `store_ritest_statistics=True`.
 
         See Also
         --------
@@ -2548,8 +2544,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             Plotting backend: `"lets_plot"` (default) or `"matplotlib"`.
         ritest_statistics : RitestStatistics, optional
             Statistics returned by `ritest(..., return_ritest_statistics=True)`.
-            When `None`, falls back to the deprecated `fit.ritest_statistics`
-            attribute if present.
+            When `None`, reads `fit.ritest_statistics` if present.
 
         Returns
         -------
@@ -2574,10 +2569,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Notes
         -----
-        Pass the `RitestStatistics` returned by
-        `ritest(..., return_ritest_statistics=True)`. When omitted and no
-        statistics were stored via the deprecated `store_ritest_statistics=True`,
-        this method raises `ValueError`.
+        Raises `ValueError` when `ritest_statistics` is `None` and
+        `fit.ritest_statistics` is absent.
 
         See Also
         --------
