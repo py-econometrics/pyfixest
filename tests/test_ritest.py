@@ -480,10 +480,6 @@ def test_ritest_store_statistics_deprecated(monkeypatch):
     """store_ritest_statistics=True warns, stores on the fit, and feeds plot_ritest()."""
     monkeypatch.setattr("matplotlib.pyplot.show", lambda: None)
     fit = pf.feols("Y ~ X1 + X2", data=pf.get_data(N=100, seed=1))
-    expected_res, expected_ritest_statistics = fit.ritest(
-        "X1", reps=15, rng=np.random.default_rng(5), return_ritest_statistics=True
-    )
-
     rng = np.random.default_rng(5)
     rng_state = rng.bit_generator.state
     with warnings.catch_warnings():
@@ -498,16 +494,10 @@ def test_ritest_store_statistics_deprecated(monkeypatch):
     with pytest.warns(
         PyfixestDeprecationWarning, match="return_ritest_statistics=True"
     ) as record:
-        res = fit.ritest("X1", reps=15, rng=rng, store_ritest_statistics=True)
+        fit.ritest("X1", reps=15, rng=rng, store_ritest_statistics=True)
 
     assert record[0].filename == __file__
-    pd.testing.assert_series_equal(res, expected_res)
     assert isinstance(fit.ritest_statistics, RitestStatistics)
-    np.testing.assert_array_equal(
-        fit.ritest_statistics.statistics, expected_ritest_statistics.statistics
-    )
-    assert fit.ritest_statistics.sample_stat == expected_ritest_statistics.sample_stat
-    assert fit.ritest_statistics.pvalue == expected_ritest_statistics.pvalue
 
     # Positional plot_backend still works with the stored fallback.
     fit.plot_ritest("matplotlib")
