@@ -311,6 +311,28 @@ def test_lpdid_invalid_xfml_type(data):
         )
 
 
+def test_lpdid_pooled_iplot():
+    data = pf.get_motherhood_event_study_data(n_per_country=8, seed=2026)
+    fit = pf.lpdid(
+        data,
+        yname="log_earnings",
+        idname="unit",
+        tname="year",
+        gname="g",
+        pre_window=-3,
+        post_window=3,
+        att=True,
+    )
+    assert fit.tidy().index.tolist() == ["treat_diff"]
+    assert fit.tidy().index.name == "Coefficient"
+
+    fig = fit.iplot(plot_backend="matplotlib")
+    segments = fig.axes[0].containers[0].lines[2][0].get_segments()
+    plotted = [[seg[0][1], seg[1][1]] for seg in segments]
+    expected = fit.tidy()[["2.5%", "97.5%"]].to_numpy(dtype=float)
+    np.testing.assert_allclose(plotted, expected, rtol=1e-12)
+
+
 def test_event_study_unsupported_estimator(data):
     with pytest.raises(ValueError, match="got 'unsupported'"):
         event_study(

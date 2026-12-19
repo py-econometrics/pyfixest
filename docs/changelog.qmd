@@ -124,6 +124,12 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   `reps` draws instead of applying the wild-bootstrap enumeration limit
   ([#2200](https://github.com/py-econometrics/pyfixest/issues/2200)).
 
+### Bug Fixes
+
+- `LPDID.iplot()` no longer raises `KeyError: 'Coefficient'` for a pooled ATT
+  (`lpdid(att=True)`). Its coefficient table is now indexed by `Coefficient`,
+  as the dynamic table already was.
+
 ## PyFixest 0.70.1
 
 This release focuses on improving the documentation for both human and agentic
