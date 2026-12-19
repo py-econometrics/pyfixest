@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import re
 import sys
 import warnings
@@ -20,6 +21,7 @@ from pyfixest.errors import (
     IVIdentificationError,
     MissingModelDataError,
     NanInClusterVarError,
+    NonConvergenceError,
     PyfixestDeprecationWarning,
     UnderDeterminedIVError,
     VcovTypeNotSupportedError,
@@ -2733,51 +2735,82 @@ def test_vcov_robust_names_hetero(data):
 
 
 @pytest.mark.parametrize(
-    ("case", "build", "expected_error"),
+    ("case", "build", "expected_fixef_error", "expected_match"),
     [
         (
             "no_fixef",
             lambda data: pf.feols("Y ~ X1", data=data),
             ValueError,
+            "does not have fixed effects",
         ),
         (
             "iv",
             lambda data: capability_fit("feols-iv"),
             NotImplementedError,
+            r"fixef\(\) is not supported",
         ),
         (
             "varying_slopes",
             lambda data: pf.feols("Y ~ X1 | f1[X2]", data=data),
             NotImplementedError,
+            r"fixef\(\) is not supported",
         ),
         (
             "quantreg",
             lambda data: capability_fit("quantreg"),
             ValueError,
+            "does not have fixed effects",
         ),
         (
             "did2s",
             lambda data: capability_fit("did2s"),
             ValueError,
+            "does not have fixed effects",
         ),
         (
             "store_data_false",
             lambda data: pf.feols("Y ~ X1 | f1", data=data, store_data=False),
             MissingModelDataError,
+            "did not retain",
         ),
         (
             "lean_true",
             lambda data: pf.feols("Y ~ X1 | f1", data=data, lean=True),
             MissingModelDataError,
+            "did not retain",
         ),
     ],
 )
-def test_fixef_estimates_matches_fixef_errors(data, case, build, expected_error):
-    """fit.fixef_estimates raises the same error as fit.fixef() when unavailable."""
+def test_fixef_estimates_unavailable_raises_attribute_error(
+    data, case, build, expected_fixef_error, expected_match
+):
+    """fit.fixef_estimates raises a chained AttributeError when unavailable."""
     fit = build(data)
-    with pytest.raises(expected_error) as fixef_exc:
+    with pytest.raises(expected_fixef_error, match=expected_match) as fixef_exc:
         fit.fixef()
-    with pytest.raises(expected_error) as prop_exc:
+
+    assert not hasattr(fit, "fixef_estimates")
+    sentinel = object()
+    assert getattr(fit, "fixef_estimates", sentinel) is sentinel
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", PyfixestDeprecationWarning)
+        member_names = {name for name, _ in inspect.getmembers(fit)}
+    assert "fixef_estimates" not in member_names
+
+    with pytest.raises(AttributeError, match=expected_match) as prop_exc:
         _ = fit.fixef_estimates
-    assert type(prop_exc.value) is type(fixef_exc.value)
-    assert str(prop_exc.value) == str(fixef_exc.value)
+    assert type(prop_exc.value.__cause__) is type(fixef_exc.value)
+    assert str(prop_exc.value.__cause__) == str(fixef_exc.value)
+
+
+def test_fixef_estimates_preserves_non_convergence_error(data, monkeypatch):
+    """Numerical failures during recovery propagate rather than becoming AttributeError."""
+    fit = pf.feols("Y ~ X1 | f1", data=data)
+
+    def fail_lsqr(**kwargs):
+        raise NonConvergenceError("Fixed-effect recovery did not converge")
+
+    monkeypatch.setattr("pyfixest.estimation.models.feols_.solve_lsqr", fail_lsqr)
+
+    with pytest.raises(NonConvergenceError, match="did not converge"):
+        _ = fit.fixef_estimates

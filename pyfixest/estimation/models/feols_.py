@@ -20,6 +20,7 @@ from pyfixest.core.demean import Preconditioner
 from pyfixest.demeaners import LsmrDemeaner
 from pyfixest.errors import (
     EmptyEstimationSampleError,
+    MissingModelDataError,
     PyfixestDeprecationWarning,
     VcovTypeNotSupportedError,
 )
@@ -1878,10 +1879,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         return iplot(models=self, **kwargs)
 
-    def _recover_fixed_effects(
-        self, *, atol: float = 1e-06, btol: float = 1e-06
-    ) -> FixedEffectEstimates:
-        """Recover fixed-effect estimates at the requested LSQR tolerances."""
+    def _require_fixed_effect_recovery(self) -> None:
+        """Raise if this fit cannot recover fixed-effect estimates."""
         if not self.model.has_fixef:
             raise ValueError(
                 "The regression model does not have fixed effects. Call fixef() on "
@@ -1891,6 +1890,12 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         self._require_capability(capability="fixed_effect_recovery", method="fixef")
 
         require_retained(self, "fixef", "model_matrix")
+
+    def _recover_fixed_effects(
+        self, *, atol: float = 1e-06, btol: float = 1e-06
+    ) -> FixedEffectEstimates:
+        """Recover fixed-effect estimates at the requested LSQR tolerances."""
+        self._require_fixed_effect_recovery()
 
         encodings = fixed_effect_encodings(self.model_matrix.model_spec)
 
@@ -1936,9 +1941,15 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """Fixed-effect estimates recovered at the default tolerances (`1e-6`).
 
         Recomputes the estimates on each access without storing them on the
-        fit; for custom tolerances or a tidy table, call `fixef()`. Raises the
-        same errors as `fixef()` when fixed-effect recovery is unavailable.
+        fit; for custom tolerances or a tidy table, call `fixef()`. Raises
+        `AttributeError` when fixed-effect recovery is unavailable on this fit.
         """
+        try:
+            self._require_fixed_effect_recovery()
+        except (ValueError, NotImplementedError, MissingModelDataError) as exc:
+            raise AttributeError(
+                f"`fit.fixef_estimates` is not available on this fit: {exc}"
+            ) from exc
         return self._recover_fixed_effects()
 
     def fixef(self, atol: float = 1e-06, btol: float = 1e-06) -> pd.DataFrame:
