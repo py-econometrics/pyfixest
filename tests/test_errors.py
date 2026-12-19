@@ -1187,15 +1187,13 @@ def test_ritest_error(data):
     ):
         fit_wls.ritest(resampvar="X1", reps=100)
 
-    with pytest.raises(ValueError):
-        "Incorrect plot backend."
-        fit.ritest(resampvar="X1", reps=100, store_ritest_statistics=True)
-        fit.plot_ritest(plot_backend="a")
+    _, ri_stats = fit.ritest(resampvar="X1", reps=100, return_ritest_statistics=True)
+    with pytest.raises(ValueError, match="plot_backend must be"):
+        fit.plot_ritest(plot_backend="a", ritest_statistics=ri_stats)
 
-    with pytest.raises(ValueError):
-        "No test_statistics found in the model."
-        fit = pf.feols("Y ~ X1", data=data)
-        fit.ritest(resampvar="X1", reps=100)
+    fit = pf.feols("Y ~ X1", data=data)
+    fit.ritest(resampvar="X1", reps=100)
+    with pytest.raises(ValueError, match="return_ritest_statistics=True"):
         fit.plot_ritest()
 
 
@@ -1205,9 +1203,9 @@ def test_optional_dependency_fallbacks(data, monkeypatch):
     fit = pf.feols("Y ~ X1", data=data.dropna())
 
     monkeypatch.setitem(sys.modules, "lets_plot", None)
-    fit.ritest(resampvar="X1", reps=20, store_ritest_statistics=True)
+    _, ri_stats = fit.ritest(resampvar="X1", reps=20, return_ritest_statistics=True)
     with pytest.warns(UserWarning, match="lets-plot is not installed") as record:
-        fit.plot_ritest()
+        fit.plot_ritest(ritest_statistics=ri_stats)
     assert record[0].filename == __file__
 
     monkeypatch.setitem(sys.modules, "wildboottest.wildboottest", None)
