@@ -9,7 +9,6 @@ import pandas as pd
 from scipy.stats import norm
 
 from pyfixest.estimation import feols
-from pyfixest.estimation.internals.inference import wald_test_from_covariance
 from pyfixest.estimation.internals.model_state import WaldTest
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.utils.dev_utils import _find_stack_level
@@ -523,14 +522,7 @@ def _test_treatment_heterogeneity(
     for i, idx in enumerate(event_study_coefs):
         R2[i, idx] = 1
 
-    return wald_test_from_covariance(
-        coefficients=model._beta_hat,
-        variance_covariance=model.variance_covariance,
-        counts=model._dof_counts(),
-        R=R2,
-        q=None,
-        distribution="chi2",
-    )
+    return model.wald_test(R=R2, distribution="chi2")
 
 
 def compute_period_weights(
