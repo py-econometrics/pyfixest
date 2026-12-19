@@ -2324,6 +2324,12 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                     f"got weights_type={self.options.weights_type!r}. "
                     "Refit without `weights` or with `weights_type='aweights'`."
                 )
+            if self.options.weights == resampvar_:
+                raise ValueError(
+                    f"ritest() cannot resample {resampvar_!r} because it is also "
+                    "the observation weights column (`weights`). "
+                    "Pass a separate column for `weights` or refit without `weights`."
+                )
 
         require_retained(self, "ritest", "_data")
 

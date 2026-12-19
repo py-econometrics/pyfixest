@@ -1208,6 +1208,19 @@ def test_ritest_error(data):
     ):
         fit_fepois_w.ritest(resampvar="X1", reps=100)
 
+    fit_w_as_reg = pf.feols("Y ~ weights", data=data, weights="weights")
+    for algo in ("auto", "fast", "slow"):
+        with pytest.raises(
+            ValueError,
+            match=r"ritest\(\) cannot resample 'weights' because it is also the observation weights column",
+        ):
+            fit_w_as_reg.ritest(resampvar="weights", reps=5, choose_algorithm=algo)
+    with pytest.raises(
+        ValueError,
+        match=r"ritest\(\) cannot resample 'weights' because it is also the observation weights column",
+    ):
+        fit_w_as_reg.ritest(resampvar="weights=0.5", reps=5, type="randomization-t")
+
     with pytest.raises(ValueError):
         "Incorrect plot backend."
         fit.ritest(resampvar="X1", reps=100, store_ritest_statistics=True)
