@@ -712,7 +712,6 @@ def create_model_matrix(
     formula_formulaic = _get_formulaic_formula(
         formula=formula, data=data, weights=weights, offset=offset
     )
-    # `None` is an empty context. An integer still opts into frame capture.
     captured_context = {} if context is None else capture_context(context)
     evaluation_context = FORMULAIC_TRANSFORMS | {**captured_context}
     model_matrix = formula_formulaic.get_model_matrix(
