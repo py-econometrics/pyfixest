@@ -44,6 +44,7 @@ _RETAINED_STATE_LABELS: dict[str, str] = {
     "_data": "the estimation sample",
     "model_matrix": "the model matrix",
     "_u_hat": "the residuals",
+    "sandwich": "the sandwich components",
     "within_data": "the demeaned data",
     "observation_weights": "the observation weights",
     "working_state": "the final IWLS iteration values",
@@ -62,12 +63,15 @@ def require_retained(model, operation: str, *names: str) -> None:
             getattr(model, name)
         missing.append(name)
     if missing:
-        remedy = "Refit with store_data=True and lean=False."
-        if policy.store_data and policy.lean:
-            remedy = "Refit with lean=False."
-        needed = " and ".join(
-            _RETAINED_STATE_LABELS.get(name, name) for name in missing
-        )
+        remedy = "Refit with lean=False."
+        if not policy.store_data and any(
+            name in _STORE_DATA_ATTRIBUTES for name in missing
+        ):
+            remedy = "Refit with store_data=True and lean=False."
+        labels = [_RETAINED_STATE_LABELS.get(name, name) for name in missing]
+        needed = labels[-1]
+        if len(labels) > 1:
+            needed = f"{', '.join(labels[:-1])} and {needed}"
         raise MissingModelDataError(
             f"`{operation}` needs {needed}, which this fitted model did not "
             f"retain. {remedy}"
