@@ -112,7 +112,8 @@ def linear_fit_statistics(
     -------
     FitStatistics
         The linear measures; the within variants are ``NaN`` without fixed
-        effects.
+        effects, and ``adj_r2`` and ``adj_r2_within`` are ``NaN`` when the
+        residual degrees of freedom are not positive.
     """
     if weights is None:
         ssu = np.sum(residuals**2)
