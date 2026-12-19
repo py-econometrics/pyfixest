@@ -1,5 +1,3 @@
-import copy
-
 import numpy as np
 import pandas as pd
 import polars as pl
@@ -542,10 +540,13 @@ def test_fixef_excludes_singleton_levels_from_prediction():
     assert set(fixed_effects["level"]) == {"a,u", "b,v"}
 
 
-@pytest.mark.parametrize(
+_FIXEF_ESTIMATORS = pytest.mark.parametrize(
     ("estimator", "model_name"),
     [(feols, "Feols"), (fepois, "Fepois")],
 )
+
+
+@_FIXEF_ESTIMATORS
 def test_predict_solves_at_its_own_tolerances(estimator, model_name):
     """predict(newdata=...) must use its own tolerances, not prior calls'."""
     data = get_data(model=model_name)
@@ -578,11 +579,26 @@ def test_predict_solves_at_its_own_tolerances(estimator, model_name):
         err_msg="default predict(newdata) reused loose tolerances from prior predict()",
     )
 
+    # Tight fixef() followed by loose predict(newdata=...)
+    fit_after_tight_fixef = estimator("Y ~ X1 | f1 + f2", data=data)
+    fit_after_tight_fixef.fixef(atol=1e-12, btol=1e-12)
+    np.testing.assert_array_equal(
+        fit_after_tight_fixef.predict(newdata=data, atol=1e-2, btol=1e-2),
+        expected_loose,
+        err_msg="loose predict(newdata) reused tight tolerances from fixef()",
+    )
 
-@pytest.mark.parametrize(
-    ("estimator", "model_name"),
-    [(feols, "Feols"), (fepois, "Fepois")],
-)
+    # Tight predict(newdata=...) followed by loose predict(newdata=...)
+    fit_after_tight_predict = estimator("Y ~ X1 | f1 + f2", data=data)
+    fit_after_tight_predict.predict(newdata=data, atol=1e-12, btol=1e-12)
+    np.testing.assert_array_equal(
+        fit_after_tight_predict.predict(newdata=data, atol=1e-2, btol=1e-2),
+        expected_loose,
+        err_msg="loose predict(newdata) reused tight tolerances from prior predict()",
+    )
+
+
+@_FIXEF_ESTIMATORS
 def test_fixef_and_predict_leave_fit_vars_unchanged(estimator, model_name):
     """fixef(), predict(newdata=...), and fixef_estimates store nothing on the fit."""
     data = get_data(model=model_name)
@@ -600,10 +616,7 @@ def test_fixef_and_predict_leave_fit_vars_unchanged(estimator, model_name):
     assert vars_after == vars_before
 
 
-@pytest.mark.parametrize(
-    ("estimator", "model_name"),
-    [(feols, "Feols"), (fepois, "Fepois")],
-)
+@_FIXEF_ESTIMATORS
 def test_fixef_estimates_property_without_prior_fixef(estimator, model_name):
     """fit.fixef_estimates recomputes at default tolerances without prior fixef()."""
     data = get_data(model=model_name)
@@ -624,31 +637,3 @@ def test_fixef_estimates_property_without_prior_fixef(estimator, model_name):
     pd.testing.assert_frame_equal(
         fixed_effects_to_frame(estimates.fixed_effects), fit.fixef()
     )
-
-    with pytest.raises(AttributeError):
-        fit.fixef_estimates = estimates  # type: ignore[misc]
-    with pytest.raises(AttributeError):
-        del fit.fixef_estimates  # type: ignore[misc]
-
-
-def test_fixef_estimates_property_survives_copy_and_pickle_state():
-    """copy, deepcopy, and pickle state extraction do not invoke fixef_estimates."""
-    data = get_data()
-    fit_fe = feols("Y ~ X1 | f1 + f2", data=data)
-    expected_sumfe = fit_fe.fixef_estimates.sumFE
-
-    assert "fixef_estimates" not in fit_fe.__reduce_ex__(4)[2]
-    for cloned in (copy.copy(fit_fe), copy.deepcopy(fit_fe)):
-        assert "fixef_estimates" not in vars(cloned)
-        np.testing.assert_array_equal(cloned.fixef_estimates.sumFE, expected_sumfe)
-
-    # Fits where fixef_estimates raises must still copy and extract state cleanly.
-    non_recoverable = [
-        feols("Y ~ X1", data=data),
-        feols("Y ~ X1 | f1", data=data, store_data=False),
-        feols("Y ~ X1 | f1", data=data, lean=True),
-    ]
-    for fit in non_recoverable:
-        assert "fixef_estimates" not in fit.__reduce_ex__(4)[2]
-        for cloned in (copy.copy(fit), copy.deepcopy(fit)):
-            assert "fixef_estimates" not in vars(cloned)

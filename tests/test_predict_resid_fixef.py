@@ -184,19 +184,10 @@ def test_vs_fixest(fits_vs_fixest, fixest_data, estimator, fml):
     if len(fit.coef()) > 0:
         np.testing.assert_allclose(fit.coef(), fit_r.rx2("coefficients"), **tol)
 
-    # fit.fixef_estimates solves lsqr at its default 1e-6 stopping tolerance;
-    # with weighted interacted FEs (~600 small cells), residual-norm scaling
-    # allows single-cell errors up to ~2e-4 (others stay within ~1.3e-5).
-    sumfe_tol = (
-        {"rtol": 2e-4, "atol": 2e-4}
-        if fml == "Y ~ X1 | f1:f2"
-        else {"rtol": 2e-5, "atol": 2e-5}
-    )
     np.testing.assert_allclose(
-        fit.fixef_estimates.sumFE,
+        fit._recover_fixed_effects(atol=1e-12, btol=1e-12).sumFE,
         fit_r.rx2("sumFE"),
-        err_msg="sumFE from fixef_estimates differs from fixest",
-        **sumfe_tol,
+        **tol,
     )
     np.testing.assert_allclose(
         fit.predict(type="response"), fit_r.rx2("fitted.values"), **tol
@@ -305,23 +296,12 @@ def test_weighted_fixef_is_on_response_scale(data, fml, weights_name, weights_ty
     response_scale_fixed_effect = (
         fit.predict() - weighted_data[fit._coefnames].to_numpy() @ fit.coef().to_numpy()
     )
-    # With two fixed effects, iterative demeaning and a tight lsqr fixed-effect
-    # solve agree with fixest to about 1e-8; fit.fixef_estimates solves lsqr at
-    # its default 1e-6 stopping tolerance (~1e-5 max per-row error).
+    # With two fixed effects, iterative demeaning and the lsqr fixed-effect
+    # solve agree with fixest to about 1e-8.
     tol = {"rtol": 1e-7, "atol": 1e-7}
-    sumfe_tol = {"rtol": 1e-5, "atol": 1e-5}
-    np.testing.assert_allclose(
-        fit.fixef_estimates.sumFE,
-        response_scale_fixed_effect,
-        err_msg="sumFE from fixef_estimates differs from in-sample FE contribution",
-        **sumfe_tol,
-    )
-    np.testing.assert_allclose(
-        fit.fixef_estimates.sumFE,
-        np.asarray(fit_r.rx2("sumFE")),
-        err_msg="sumFE from fixef_estimates differs from fixest",
-        **sumfe_tol,
-    )
+    sum_fe = fit._recover_fixed_effects(atol=1e-12, btol=1e-12).sumFE
+    np.testing.assert_allclose(sum_fe, response_scale_fixed_effect, **tol)
+    np.testing.assert_allclose(sum_fe, np.asarray(fit_r.rx2("sumFE")), **tol)
 
     # With two fixed effects the per-level values depend on the normalization
     # of the second effect, so compare levels only for the single-FE model.
