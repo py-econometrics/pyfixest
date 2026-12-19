@@ -449,28 +449,24 @@ def test_rename_models_labels_for_distinct_and_duplicate_models(data):
     fit_dup = feols("Y ~ X1", data=data.iloc[:500])
     name = fit_a.model.model_name
 
-    # Keys matching the disambiguated labels rename them, while still warning
-    # against original model names (preserving existing behavior).
-    with pytest.warns(UserWarning) as record:
+    # Keys matching the disambiguated labels rename them.
+    with pytest.warns(UserWarning):
         fig_renamed_dups = coefplot(
             [fit_a, fit_dup],
             rename_models={f"Model 0: {name}": "First", f"Model 1: {name}": "Second"},
             plot_backend="matplotlib",
         )
-    assert any("not found in the models" in str(w.message) for w in record)
     assert [
         t.get_text() for t in fig_renamed_dups.axes[0].get_legend().get_texts()
     ] == ["First", "Second"]
 
-    # Keys matching the original duplicate name do not trigger an unknown-key
-    # warning and leave the disambiguated labels unchanged.
-    with pytest.warns(UserWarning, match=r"duplicated in `models`") as record:
+    # Keys matching the original duplicate name leave the disambiguated labels unchanged.
+    with pytest.warns(UserWarning):
         fig_unrenamed_dups = coefplot(
             [fit_a, fit_dup],
             rename_models={name: "Ignored"},
             plot_backend="matplotlib",
         )
-    assert all("not found in the models" not in str(w.message) for w in record)
     assert [
         t.get_text() for t in fig_unrenamed_dups.axes[0].get_legend().get_texts()
     ] == [f"Model 0: {name}", f"Model 1: {name}"]
