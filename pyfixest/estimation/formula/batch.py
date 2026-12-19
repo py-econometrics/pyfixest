@@ -1,6 +1,15 @@
 from __future__ import annotations
 
-from collections.abc import Hashable, Iterable, Mapping
+from collections.abc import (
+    Callable,
+    Hashable,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
+from contextlib import AbstractContextManager
+from functools import partial
 from typing import Any
 
 import pandas as pd
@@ -58,7 +67,7 @@ class ModelMatrixBatch:
 
     @property
     def model_positions(self) -> tuple[int, ...]:
-        """The positions at which `ModelMatrixBatcher` received the batch's models."""
+        """The positions of the batch's models, see `create_model_matrix_batches`."""
         return tuple(self._matrix_parts_by_model)
 
     def _add(self, model: int, model_matrix: ModelMatrix) -> None:
@@ -102,7 +111,7 @@ class ModelMatrixBatch:
             tuple(data.columns),
         )
 
-    def _model_matrix(self, model: int) -> ModelMatrix:
+    def model_matrix(self, model_position: int) -> ModelMatrix:
         """Hand out the model matrix of one model of the batch.
 
         Each call returns a model matrix with arrays of its own, so that no
@@ -111,7 +120,7 @@ class ModelMatrixBatch:
         frame, the first model that takes all of it gets that frame, so a
         single fit makes no copy.
         """
-        metadata, positions, names = self._matrix_parts_by_model[model]
+        metadata, positions, names = self._matrix_parts_by_model[model_position]
         position_by_name = dict(zip(names, positions, strict=True))
         if self._first_model_arrays_available and positions == tuple(
             self.columns.columns
@@ -128,72 +137,89 @@ class ModelMatrixBatch:
         )
 
 
-class ModelMatrixBatcher:
-    """Build the model matrices of one multiple estimation and group them into batches.
+def create_model_matrix_batches(
+    formulas: Sequence[Formula],
+    data: pd.DataFrame,
+    *,
+    weights: str | None,
+    offset: str | None,
+    drop_singletons: bool,
+    drop_intercept: bool,
+    context: Mapping[str, Any],
+    naming_model: Callable[[Formula], AbstractContextManager[None]],
+) -> Iterator[ModelMatrixBatch]:
+    """Build the model matrices of one sample split and yield them batch by batch.
 
-    Add the formula of every model that is fitted on `data`. Each model matrix
-    is built on its own; models whose model matrices drop the same rows and
-    whose formulas have the same fixed effects form one batch. All models
-    share the weights, so the models of a batch do too.
+    Each model matrix is built on its own. Models whose model matrices drop
+    the same rows and whose formulas have the same fixed effects form one
+    batch. All models share the weights, so the models of a batch do too.
+
+    The batches of one set of fixed effects are built together, because the
+    rows a model drops decide its batch, and only when the first of them is
+    requested. A caller that fits each batch before it requests the next one
+    therefore holds the model matrices of one set of fixed effects at a time.
 
     Parameters
     ----------
+    formulas : Sequence[Formula]
+        One formula per model. A batch names its models by their positions in
+        this sequence. A formula that occurs twice is evaluated twice.
     data : pd.DataFrame
-        The rows the models are fitted on, after sample splitting. It is not
-        modified.
+        The rows of the sample split. It is not modified.
     weights, offset, drop_singletons, drop_intercept, context
         Passed to `create_model_matrix` for every model.
+    naming_model : Callable[[Formula], AbstractContextManager[None]]
+        Returns the context in which the model matrix of a formula is built,
+        so that the caller can add the model's name to an error.
+
+    Yields
+    ------
+    ModelMatrixBatch
+        The batches of the first set of fixed effects in `formulas`, then those
+        of the next. Within a set they are in the order of their first models.
     """
-
-    def __init__(
-        self,
-        data: pd.DataFrame,
-        *,
-        weights: str | None = None,
-        offset: str | None = None,
-        drop_singletons: bool = False,
-        drop_intercept: bool = False,
-        context: int | Mapping[str, Any] = 0,
-    ) -> None:
-        self._data = data
-        self._weights = weights
-        self._offset = offset
-        self._drop_singletons = drop_singletons
-        self._drop_intercept = drop_intercept
-        self._context = context
-        self._batches: dict[tuple[str | None, frozenset[int]], ModelMatrixBatch] = {}
-        self._batch_by_model_position: dict[int, ModelMatrixBatch] = {}
-
-    def add(self, formula: Formula) -> int:
-        """Build the model matrix of one model and store it in its batch.
-
-        Returns the model's position, which its batch lists in `model_positions`
-        and `model_matrix()` takes.
-        """
-        model_matrix = create_model_matrix(
-            formula=formula,
-            data=self._data,
-            weights=self._weights,
-            offset=self._offset,
-            drop_singletons=self._drop_singletons,
-            drop_intercept=self._drop_intercept,
-            context=self._context,
+    build_model_matrix = partial(
+        create_model_matrix,
+        data=data,
+        weights=weights,
+        offset=offset,
+        drop_singletons=drop_singletons,
+        drop_intercept=drop_intercept,
+        context=context,
+    )
+    model_positions_by_fixed_effects: dict[str | None, list[int]] = {}
+    for model_position, formula in enumerate(formulas):
+        model_positions_by_fixed_effects.setdefault(
+            formula.fixed_effects_key, []
+        ).append(model_position)
+    for model_positions in model_positions_by_fixed_effects.values():
+        yield from _batches_by_dropped_rows(
+            {position: formulas[position] for position in model_positions},
+            build_model_matrix=build_model_matrix,
+            naming_model=naming_model,
         )
-        dropped_row_index = model_matrix.dropped_row_index
-        key = (formula.fixed_effects_key, dropped_row_index)
-        if key not in self._batches:
-            self._batches[key] = ModelMatrixBatch(dropped_row_index)
-        model_position = len(self._batch_by_model_position)
-        self._batches[key]._add(model_position, model_matrix)
-        self._batch_by_model_position[model_position] = self._batches[key]
-        return model_position
 
-    def model_matrix(self, model_position: int) -> ModelMatrix:
-        """Hand out the model matrix of one model, with arrays of its own."""
-        batch = self._batch_by_model_position[model_position]
-        return batch._model_matrix(model_position)
 
-    @property
-    def batches(self) -> tuple[ModelMatrixBatch, ...]:
-        """The batches, in the order in which their first models were added."""
-        return tuple(self._batches.values())
+def _batches_by_dropped_rows(
+    formula_by_model_position: Mapping[int, Formula],
+    *,
+    build_model_matrix: Callable[[Formula], ModelMatrix],
+    naming_model: Callable[[Formula], AbstractContextManager[None]],
+) -> Iterable[ModelMatrixBatch]:
+    """Build the model matrices of one set of fixed effects and group them.
+
+    Models whose model matrices drop the same rows form one batch.
+    """
+    batch_by_dropped_rows: dict[frozenset[int], ModelMatrixBatch] = {}
+    for model_position, formula in formula_by_model_position.items():
+        with naming_model(formula):
+            model_matrix = build_model_matrix(formula)
+            dropped_row_index = model_matrix.dropped_row_index
+            if dropped_row_index not in batch_by_dropped_rows:
+                batch_by_dropped_rows[dropped_row_index] = ModelMatrixBatch(
+                    dropped_row_index
+                )
+            batch_by_dropped_rows[dropped_row_index]._add(model_position, model_matrix)
+        # The batch has stored it; free it before the next one is built.
+        del model_matrix
+    return batch_by_dropped_rows.values()
