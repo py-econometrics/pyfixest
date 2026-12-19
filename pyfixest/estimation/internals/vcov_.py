@@ -91,7 +91,7 @@ def meat_hetero(
             leverage = normal_equation_weights.flatten() * leverage
         if frequency_weights is not None:
             leverage = leverage / frequency_weights.flatten()
-        _check_leverage_below_one(leverage, vcov_type_detail)
+        _check_leverage_below_one(leverage=leverage, vcov_type_detail=vcov_type_detail)
         transformed_scores = (
             scores / np.sqrt(1 - leverage)[:, None]
             if vcov_type_detail == "HC2"

@@ -228,7 +228,10 @@ class FixestMulti(TidyColumnAccessors):
         the error is raised and all fits keep their inference.
         """
         models = list(self.all_fitted_models.values())
-        updates = [model._compute_vcov_update(vcov, vcov_kwargs) for model in models]
+        updates = [
+            model._compute_vcov_update(vcov=vcov, vcov_kwargs=vcov_kwargs)
+            for model in models
+        ]
         for model, update in zip(models, updates, strict=True):
             if update is not None:
                 model._publish_inference(update)
