@@ -62,6 +62,10 @@ QUANTREG_T_REFERENCE = (
     "quantreg confidence intervals now use the t reference distribution "
     "instead of the normal"
 )
+FEPOIS_SANDWICH_AT_REPORTED_MEAN = (
+    "fepois evaluates its covariance at the reported fitted mean instead of the "
+    "IWLS iterate before the last update (GH 2006)"
+)
 WEIGHTED_RMSE_MATCHES_FIXEST = (
     "the RMSE of weighted fits divides the weighted sum of squared residuals by "
     "the sum of the weights instead of the number of observations, as fixest"
@@ -70,6 +74,10 @@ WEIGHTED_RMSE_MATCHES_FIXEST = (
 # The IRLS rewrite moves fepois' converged point slightly; the measured drift
 # across this matrix stays below 2e-6.
 FEPOIS_TOLERANCE = {"rtol": 1e-5, "reason": FEPOIS_IRLS_ACCELERATION}
+# The covariance moves by about the IWLS tolerance; the measured drift across
+# this matrix stays below 3e-5.
+FEPOIS_INFERENCE_TOLERANCE = {"rtol": 1e-4, "reason": FEPOIS_SANDWICH_AT_REPORTED_MEAN}
+FEPOIS_INFERENCE_ALIASES = {"_vcov", "_pvalue"}
 # New logit/probit start values, plus an absolute floor: a confidence-interval
 # bound can land near zero while the coefficient it belongs to does not, and a
 # purely relative bound is meaningless there.
@@ -187,7 +195,9 @@ def _check_fit(baseline: Baseline, mod, *, confint: bool = True) -> None:
     baseline.check("vcov_offdiag", np.linalg.norm(vcov - np.diag(np.diag(vcov))))
 
 
-def _check_fit_at_x1(baseline: Baseline, mod, **tolerance) -> None:
+def _check_fit_at_x1(
+    baseline: Baseline, mod, inference_tolerance=None, **tolerance
+) -> None:
     """Check the IRLS estimators at `X1`, as test_vs_fixest.py does.
 
     Some `ols_fmls` entries are near-singular under a Poisson likelihood and
@@ -196,11 +206,12 @@ def _check_fit_at_x1(baseline: Baseline, mod, **tolerance) -> None:
     The structural check still covers every coefficient name.
     """
     _check_structure(baseline, mod)
+    inference_tolerance = inference_tolerance or tolerance
     baseline.check("coef", mod.coef().xs("X1"), **tolerance)
-    baseline.check("se", mod.se().xs("X1"), **tolerance)
-    baseline.check("tstat", mod.tstat().xs("X1"), **tolerance)
-    baseline.check("pvalue", mod.pvalue().xs("X1"), **tolerance)
-    baseline.check("confint", mod.confint().xs("X1"), **tolerance)
+    baseline.check("se", mod.se().xs("X1"), **inference_tolerance)
+    baseline.check("tstat", mod.tstat().xs("X1"), **inference_tolerance)
+    baseline.check("pvalue", mod.pvalue().xs("X1"), **inference_tolerance)
+    baseline.check("confint", mod.confint().xs("X1"), **inference_tolerance)
 
 
 def test_release_pin_is_current():
@@ -308,7 +319,14 @@ def test_legacy_table_metadata(case, data_feols, data_fepois, baseline):
     ):
         value = getattr(mod, name)
         baseline.check_exact(f"{name}_shape", list(np.shape(value)))
-        baseline.check(name, value, **(FEPOIS_TOLERANCE if case == "poisson" else {}))
+        tolerance = {}
+        if case == "poisson":
+            tolerance = (
+                FEPOIS_INFERENCE_TOLERANCE
+                if name in FEPOIS_INFERENCE_ALIASES
+                else FEPOIS_TOLERANCE
+            )
+        baseline.check(name, value, **tolerance)
     if case == "poisson":
         baseline.check("deviance", mod.deviance, **FEPOIS_TOLERANCE)
     else:
@@ -374,7 +392,12 @@ def test_single_fit_fepois(data_fepois, inference, fml, weights, offset, baselin
         offset="offset_var" if offset else None,
     )
 
-    _check_fit_at_x1(baseline, mod, **FEPOIS_TOLERANCE)
+    _check_fit_at_x1(
+        baseline,
+        mod,
+        inference_tolerance=FEPOIS_INFERENCE_TOLERANCE,
+        **FEPOIS_TOLERANCE,
+    )
     baseline.check("deviance", _fit_statistic(mod, "deviance", "deviance"))
     baseline.check("loglik", _fit_statistic(mod, "loglik", "_loglik"))
     baseline.check("pearson_chi2", _fit_statistic(mod, "pearson_chi2", "_pearson_chi2"))
@@ -698,7 +721,15 @@ def test_legacy_aliases(data_feols, case, baseline):
             elif exact:
                 baseline.check_exact(name, getattr(fit, name))
             else:
-                baseline.check(name, getattr(fit, name), **tolerance.get(kind, {}))
+                baseline.check(
+                    name,
+                    getattr(fit, name),
+                    **(
+                        FEPOIS_INFERENCE_TOLERANCE
+                        if kind == "Fepois" and name in FEPOIS_INFERENCE_ALIASES
+                        else tolerance.get(kind, {})
+                    ),
+                )
 
     released = baseline.record_or_read_release_value("vars", sorted(vars(fit)))
     unhandled = {
