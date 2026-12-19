@@ -273,37 +273,45 @@ def _plot_model_labels(
     *,
     rename_models: Mapping[str, str] | None = None,
 ) -> list[str]:
-    """Compute plot labels in model order, disambiguating duplicate model names."""
+    """Compute final plot labels in model order.
+
+    Duplicate model names are disambiguated as ``"Model {i}: {name}"`` with a
+    warning. When ``rename_models`` is given, keys are checked against the
+    original ``model.model.model_name`` values (warning on unknown keys) and
+    then applied to the disambiguated labels.
+    """
     model_names = [model.model.model_name for model in models]
     count_by_model_name = Counter(model_names)
     seen_by_model_name: Counter[str] = Counter()
-    plot_labels: list[str] = []
+    disambiguated_labels: list[str] = []
 
     for model_name in model_names:
         if count_by_model_name[model_name] > 1:
             duplicate_index = seen_by_model_name[model_name]
             seen_by_model_name[model_name] += 1
-            plot_label = f"Model {duplicate_index}: {model_name}"
+            disambiguated_label = f"Model {duplicate_index}: {model_name}"
             warnings.warn(
                 f"The model name '{model_name}' is duplicated in `models`; "
-                f"using '{plot_label}' as its label in the plot.",
+                f"using '{disambiguated_label}' as its label in the plot.",
                 UserWarning,
                 stacklevel=_find_stack_level(),
             )
         else:
-            plot_label = model_name
-        plot_labels.append(plot_label)
+            disambiguated_label = model_name
+        disambiguated_labels.append(disambiguated_label)
 
-    if rename_models is not None:
-        unknown_model_names = set(rename_models.keys()) - set(model_names)
-        if unknown_model_names:
-            warnings.warn(
-                f"""
+    if rename_models is None:
+        return disambiguated_labels
+
+    unknown_model_names = set(rename_models.keys()) - set(model_names)
+    if unknown_model_names:
+        warnings.warn(
+            f"""
                     The following model names specified in rename_models are not found in the models:
                     {unknown_model_names}
                     """,
-                UserWarning,
-                stacklevel=_find_stack_level(),
-            )
+            UserWarning,
+            stacklevel=_find_stack_level(),
+        )
 
-    return plot_labels
+    return [rename_models.get(label, label) for label in disambiguated_labels]

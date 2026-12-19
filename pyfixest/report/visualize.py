@@ -194,9 +194,6 @@ def iplot(
     if drop is None:
         drop = []
 
-    if rename_models is None:
-        rename_models = {}
-
     for model_index, (fxst, plot_label) in enumerate(
         zip(models, plot_labels, strict=True)
     ):
@@ -214,7 +211,6 @@ def iplot(
             alpha=alpha,
             joint=joint,
             seed=seed,
-            rename_models=rename_models,
         )
         df_all.append(df_model)
 
@@ -391,9 +387,6 @@ def coefplot(
     if drop is None:
         drop = []
 
-    if rename_models is None:
-        rename_models = {}
-
     df_all = []
     for fxst, plot_label in zip(models, plot_labels, strict=True):
         df_model = _get_model_df(
@@ -402,7 +395,6 @@ def coefplot(
             alpha=alpha,
             joint=joint,
             seed=seed,
-            rename_models=rename_models,
         )
         df_all.append(df_model)
 
@@ -493,9 +485,6 @@ def qplot(
     [pf.coefplot()](/reference/report.coefplot.qmd) : Compare coefficients across models.
     [Quantile regression tutorial](/tutorials/quantile-regression.qmd) : Estimation and inference examples.
     """
-    if rename_models is None:
-        rename_models = {}
-
     if figsize is None:
         figsize = (10, 6)
 
@@ -886,7 +875,6 @@ def _get_model_df(
     *,
     model_label: str,
     seed: int | None = None,
-    rename_models: dict[str, str] | None = None,
 ) -> pd.DataFrame:
     """
     Prepare a coefficient table for `_coefplot`.
@@ -902,23 +890,18 @@ def _get_model_df(
         are plotted. If `False`, "standard" confidence intervals are plotted. If `both`, both are plotted in
         one figure. Default is `None`, which returns the standard confidence intervals.
     model_label : str
-        The disambiguated display label computed for `fxst` in the plot.
+        The final display label computed for `fxst` in the plot.
     seed : int, optional
         The seed for the random number generator. Default is `None`. Only used when `joint` is `True` or `both`.
-    rename_models : dict, optional
-        A dictionary to rename the models. The keys are the original model names and the values the new names.
 
     Returns
     -------
     pd.DataFrame
         The coefficient table prepared for plotting.
     """
-    if rename_models is None:
-        rename_models = {}
-
     df_model = fxst.tidy(alpha=alpha).reset_index()
 
-    df_model["fml"] = rename_models.get(model_label, model_label)
+    df_model["fml"] = model_label
 
     if joint in ["both", True]:
         lb, ub = f"{alpha / 2 * 100:.1f}%", f"{(1 - alpha / 2) * 100:.1f}%"
