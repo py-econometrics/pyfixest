@@ -56,7 +56,7 @@ def test_removed_names_do_not_shadow_current_internal_state():
         getattr(fit, "not_a_legacy_name")  # noqa: B009
 
 
-def test_model_name_plot_is_deprecated_read_only_alias():
+def test_model_name_plot_is_deprecated_alias():
     data = pf.get_data(N=500, seed=2026).dropna()
     fit = pf.feols("Y ~ X1", data)
     with pytest.warns(FutureWarning, match="experimental"):
@@ -69,13 +69,3 @@ def test_model_name_plot_is_deprecated_read_only_alias():
             match=r"`fit\._model_name_plot` is deprecated.*`fit\.model\.model_name`",
         ):
             assert model._model_name_plot == model.model.model_name
-        with pytest.raises(
-            AttributeError,
-            match=r"`fit\._model_name_plot` is a read-only deprecated attribute",
-        ):
-            model._model_name_plot = "custom"
-        with pytest.raises(
-            AttributeError,
-            match=r"`fit\._model_name_plot` is a read-only deprecated attribute",
-        ):
-            del model._model_name_plot

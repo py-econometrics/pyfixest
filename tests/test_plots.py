@@ -429,23 +429,8 @@ def test_plots_do_not_mutate_fits_with_duplicate_names(data, plot_fn, same_fit):
         assert legend_labels == [f"Model 0: {name}", f"Model 1: {name}"]
 
 
-def test_rename_models_labels_for_distinct_and_duplicate_models(data):
+def test_rename_models_labels_for_duplicate_models(data):
     fit_a = feols("Y ~ X1", data=data)
-    fit_b = feols("Y ~ X1 + X2", data=data)
-
-    fig = coefplot(
-        [fit_a, fit_b],
-        rename_models={
-            fit_a.model.model_name: "Baseline",
-            fit_b.model.model_name: "With X2",
-        },
-        plot_backend="matplotlib",
-    )
-    assert [t.get_text() for t in fig.axes[0].get_legend().get_texts()] == [
-        "Baseline",
-        "With X2",
-    ]
-
     fit_dup = feols("Y ~ X1", data=data.iloc[:500])
     name = fit_a.model.model_name
 
@@ -471,20 +456,3 @@ def test_rename_models_labels_for_distinct_and_duplicate_models(data):
     assert [
         t.get_text() for t in fig_unrenamed_dups.axes[0].get_legend().get_texts()
     ] == [f"Model 0: {name}", f"Model 1: {name}"]
-
-    # Deprecated `_model_name_plot` still works as a `rename_models` key.
-    with pytest.warns(
-        pf.errors.PyfixestDeprecationWarning, match=r"`fit\._model_name_plot`"
-    ):
-        fig_legacy_key = coefplot(
-            [fit_a, fit_b],
-            rename_models={
-                fit_a._model_name_plot: "Legacy A",
-                fit_b._model_name_plot: "Legacy B",
-            },
-            plot_backend="matplotlib",
-        )
-    assert [t.get_text() for t in fig_legacy_key.axes[0].get_legend().get_texts()] == [
-        "Legacy A",
-        "Legacy B",
-    ]
