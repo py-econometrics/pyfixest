@@ -49,47 +49,43 @@ def test_event_study_twfe(data):
 
 def test_event_study_twfe_dynamic(data):
     """att=False fits dynamic TWFE with event-time leads and lags."""
-    kwargs = dict(
+    dynamic = event_study(
         data=data,
         yname="dep_var",
         idname="unit",
         tname="year",
         gname="g",
         estimator="twfe",
+        att=False,
     )
-    dynamic = event_study(**kwargs, att=False)
 
-    # One coefficient per observed event time except the reference period -1.
+    # Equivalent explicit regression: one indicator per observed event time
+    # except the reference period -1; never-treated units are controls with
+    # every indicator equal to zero.
     event_time = (data["year"] - data["g"]).where(data["g"] > 0)
-    levels = sorted(k for k in event_time.dropna().unique() if k != -1)
-    dynamic_coef = dynamic.coef()
-    dynamic_times = [float(name.split("::")[1]) for name in dynamic_coef.index]
-    assert sorted(dynamic_times) == [float(k) for k in levels]
-
-    # Equivalent explicit regression: never-treated units are controls with
-    # every event-time indicator equal to zero.
+    levels = sorted(int(k) for k in event_time.dropna().unique() if k != -1)
     explicit_data = data.copy()
-    names = []
+    indicators = []
     for i, k in enumerate(levels):
-        name = f"event_time_{i}"
-        explicit_data[name] = (event_time == k).astype(float)
-        names.append(name)
+        explicit_data[f"event_time_{i}"] = (event_time == k).astype(float)
+        indicators.append(f"event_time_{i}")
     explicit = pf.feols(
-        f"dep_var ~ {' + '.join(names)} | unit + year",
+        f"dep_var ~ {' + '.join(indicators)} | unit + year",
         data=explicit_data,
         vcov={"CRV1": "unit"},
     )
+    coefficient_names = [f"rel_time::{k}" for k in levels]
 
-    order = np.argsort(dynamic_times)
+    assert sorted(dynamic.coef().index) == sorted(coefficient_names)
     np.testing.assert_allclose(
-        dynamic_coef.to_numpy()[order],
-        explicit.coef().to_numpy(),
+        dynamic.coef()[coefficient_names].to_numpy(),
+        explicit.coef()[indicators].to_numpy(),
         rtol=1e-8,
         err_msg="Dynamic TWFE event-time coefficients",
     )
     np.testing.assert_allclose(
-        dynamic.se().to_numpy()[order],
-        explicit.se().to_numpy(),
+        dynamic.se()[coefficient_names].to_numpy(),
+        explicit.se()[indicators].to_numpy(),
         rtol=1e-8,
         err_msg="Dynamic TWFE event-time standard errors",
     )

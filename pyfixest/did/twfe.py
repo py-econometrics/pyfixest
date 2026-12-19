@@ -49,9 +49,11 @@ class TWFE(DID):
             # before treatment. Never-treated units have an infinite `rel_time`;
             # placing them in the reference period gives them zeros on every
             # indicator, so they stay in the sample as controls.
-            rel_time = self._data["rel_time"].astype(float)
-            self._data["rel_time"] = rel_time.where(np.isfinite(rel_time), -1.0)
-            treatment = "i(rel_time, ref=-1.0)"
+            rel_time = self._data["rel_time"]
+            self._data["rel_time"] = rel_time.where(np.isfinite(rel_time), -1).astype(
+                int
+            )
+            treatment = "i(rel_time, ref=-1)"
 
         if self._xfml is not None:
             self._fml = f"{yname} ~ {treatment} + {xfml} | {idname} + {tname}"
