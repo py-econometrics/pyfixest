@@ -100,7 +100,8 @@ fit.vcov({"CRV1": "f1"})
 ```
 
 Cluster variables must have no missing values in the estimation sample.
-`fit.vcov()` fails on fits made with `lean=True` or `store_data=False`.
+`fit.vcov()` fails on fits made with `lean=True`; after `store_data=False` it
+supports only variance estimators that read no column, such as `"hetero"`.
 `CRV3` is not available for IV, varying-slope or logit, probit and gaussian
 fits. Support by model, HAC options and `pf.ssc()`: `references/inference.md`.
 
