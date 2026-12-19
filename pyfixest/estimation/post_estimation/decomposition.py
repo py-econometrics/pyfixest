@@ -1,5 +1,6 @@
 import itertools
 import warnings
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, cast
 
@@ -170,7 +171,7 @@ class GelbachDecomposition:
     ----------
     decomp_var : str
         Focal coefficient to decompose.
-    coefnames : list[str]
+    coefnames : Sequence[str]
         Names of the long-model design columns, in array order.
     depvarname : str
         Dependent-variable name for reporting.
@@ -241,7 +242,7 @@ class GelbachDecomposition:
     """
 
     decomp_var: str
-    coefnames: list[str]
+    coefnames: Sequence[str]
     depvarname: str
     nthreads: int = -1
     x1_vars: list[str] | None = None

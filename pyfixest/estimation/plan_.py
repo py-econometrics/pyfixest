@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
 import pandas as pd
 
 from pyfixest.core.demean import Preconditioner
-from pyfixest.estimation.config import EstimationConfig, QuantileProcess
+from pyfixest.estimation.config import QuantileProcess
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.literals import EstimationMethod
@@ -37,6 +36,8 @@ class ModelEntry:
     ----------
     model_cls
         The model class to create, e.g. `Feols`.
+    estimator
+        The name of the estimator in messages, e.g. "Poisson regression".
     options_cls
         The type of options the model expects, e.g. `GlmEstimationOptions`
         for GLMs.
@@ -49,6 +50,7 @@ class ModelEntry:
     """
 
     model_cls: ModelFactory
+    estimator: str
     options_cls: type[EstimationOptions] = EstimationOptions
     iv_model_cls: ModelFactory | None = None
     quantile_process_model_cls: ModelFactory | None = None
@@ -58,38 +60,29 @@ class ModelEntry:
 
 
 MODEL_REGISTRY: dict[EstimationMethod, ModelEntry] = {
-    "feols": ModelEntry(Feols, iv_model_cls=Feiv),
-    "fepois": ModelEntry(Fepois, options_cls=GlmEstimationOptions),
-    "feglm-logit": ModelEntry(Felogit, options_cls=GlmEstimationOptions),
-    "feglm-probit": ModelEntry(Feprobit, options_cls=GlmEstimationOptions),
-    "feglm-gaussian": ModelEntry(Fegaussian, options_cls=GlmEstimationOptions),
+    "feols": ModelEntry(Feols, estimator="OLS", iv_model_cls=Feiv),
+    "fepois": ModelEntry(
+        Fepois, estimator="Poisson regression", options_cls=GlmEstimationOptions
+    ),
+    "feglm-logit": ModelEntry(
+        Felogit, estimator="logit regression", options_cls=GlmEstimationOptions
+    ),
+    "feglm-probit": ModelEntry(
+        Feprobit, estimator="probit regression", options_cls=GlmEstimationOptions
+    ),
+    "feglm-gaussian": ModelEntry(
+        Fegaussian,
+        estimator="Gaussian GLM regression",
+        options_cls=GlmEstimationOptions,
+    ),
     "quantreg": ModelEntry(
         Quantreg,
+        estimator="quantile regression",
         options_cls=QuantregEstimationOptions,
         quantile_process_model_cls=QuantregMulti,
         accepts_preconditioner=False,
     ),
 }
-
-
-def _resolve_model_class(
-    method: EstimationMethod, *, is_iv: bool, fits_quantile_process: bool
-) -> ModelFactory:
-    """Pick the model class to instantiate for this method.
-
-    IV formulas dispatch to the entry's `iv_model_cls`. Methods without one
-    reject IV formulas in their estimation function, so `is_iv` is ignored.
-    A quantile process dispatches to the entry's `quantile_process_model_cls`;
-    a method without one cannot fit it.
-    """
-    entry = MODEL_REGISTRY[method]
-    if fits_quantile_process:
-        if entry.quantile_process_model_cls is None:
-            raise TypeError(f"{method!r} models cannot fit a quantile process.")
-        return entry.quantile_process_model_cls
-    if is_iv and entry.iv_model_cls is not None:
-        return entry.iv_model_cls
-    return entry.model_cls
 
 
 def estimation_method_of(model_cls: type) -> EstimationMethod:
@@ -102,48 +95,6 @@ def estimation_method_of(model_cls: type) -> EstimationMethod:
         if model_cls in (entry.model_cls, entry.iv_model_cls):
             return method
     raise ValueError(f"{model_cls.__name__} is not a registered model class.")
-
-
-@dataclass(frozen=True)
-class ParsedFormula:
-    """Stores the results from formula parsing = everything the runner needs to know.
-
-    `formula_dict` keys by the rendered fixed-effects formula (or
-    `None` when no FE) and maps to the list of `Formula`
-    objects for that block.
-    `is_iv` is true when any formula has a
-    first stage.
-    `is_multiple_estimation` if multiple estimation syntax is used.
-    """
-
-    formula_dict: dict[str | None, list[Formula]]
-    is_iv: bool
-    is_multiple_estimation: bool
-
-
-def plan_formulas(config: EstimationConfig) -> ParsedFormula:
-    """Group parsed formulas and account for sample and quantile fan-out."""
-    run_split = config.split is not None or config.fsplit is not None
-    formula_dictionary: dict[str | None, list[Formula]] = {}
-    for formula in config.formulas:
-        key = formula.fixed_effects_key
-        formula_dictionary.setdefault(key, []).append(formula)
-    process = config.quantile_process
-    is_multiple_estimation = (
-        sum(len(v) for v in formula_dictionary.values()) > 1
-        or run_split
-        or (process is not None and len(process.quantiles) > 1)
-    )
-    is_iv = any(
-        f.is_instrumental_variable
-        for formulas in formula_dictionary.values()
-        for f in formulas
-    )
-    return ParsedFormula(
-        formula_dict=formula_dictionary,
-        is_iv=is_iv,
-        is_multiple_estimation=is_multiple_estimation,
-    )
 
 
 @dataclass(frozen=True)
@@ -173,80 +124,6 @@ class ModelSpec:
         return (self.sample_split, self.fixef_key)
 
 
-def build_all_splits(
-    *,
-    run_full: bool,
-    run_split: bool,
-    splitvar: str | None,
-    data: pd.DataFrame,
-) -> list[SampleSplit | None]:
-    """List the sample splits in the order the runner will visit them.
-
-    An unsplit estimation has the single split ``None``. Otherwise the
-    full sample comes first if requested, followed by the sorted unique
-    values of the split column. The order matches what `FixestMulti` did
-    before the refactor, which keeps cache blocks contiguous downstream.
-    """
-    if not run_split:
-        return [None]
-    if splitvar is None:
-        raise RuntimeError("Sample splitting was requested without a split column.")
-    all_splits: list[SampleSplit | None] = []
-    if run_full:
-        all_splits.append(SampleSplit(var=splitvar, value=None))
-    all_splits.extend(
-        SampleSplit(var=splitvar, value=value)
-        for value in data[splitvar].dropna().drop_duplicates().sort_values().tolist()
-    )
-    return all_splits
-
-
-def expand_specs(
-    *,
-    config: EstimationConfig,
-    formula_dict: Mapping[str | None, list[Formula]],
-    data: pd.DataFrame,
-    splits: list[SampleSplit | None],
-    is_iv: bool,
-) -> list[ModelSpec]:
-    """Build one `ModelSpec` per model the user's call expands into.
-
-    We iterate splits, then fixef keys, then formulas. The order is
-    by design: specs that share a cache key
-    end up next to each other in the list, so the runner can
-    reuse its demean and preconditioner caches across them and
-    drop them as soon as the cache key changes. Every spec shares
-    the one options value the estimation function built.
-    """
-    entry = MODEL_REGISTRY[config.method]
-    if not isinstance(config.options, entry.options_cls):
-        raise TypeError(
-            f"{config.method!r} models take {entry.options_cls.__name__}; "
-            f"got {type(config.options).__name__}."
-        )
-    model_cls = _resolve_model_class(
-        config.method,
-        is_iv=is_iv,
-        fits_quantile_process=config.quantile_process is not None,
-    )
-
-    return [
-        ModelSpec(
-            method=config.method,
-            model_cls=model_cls,
-            formula=formula,
-            fixef_key=fixef_key,
-            data=data,
-            options=config.options,
-            sample_split=sample_split,
-            quantile_process=config.quantile_process,
-        )
-        for sample_split in splits
-        for fixef_key in formula_dict
-        for formula in formula_dict[fixef_key]
-    ]
-
-
 def fit_one(
     spec: ModelSpec,
     *,
@@ -257,7 +134,7 @@ def fit_one(
     """Run the full fit pipeline for one model spec.
 
     Constructs the model class and runs prepare → fit → fit statistics →
-    vcov → inference.
+    inference.
     The model keeps all its state; `run_estimation` applies the storage
     options when its caller asks for it.
     `vcov` was parsed at the API boundary; the model rejects an estimator it
@@ -292,7 +169,6 @@ def fit_one(
     FIT._publish_fit_statistics()
     if not FIT._X_is_empty:
         FIT._vcov_from_spec(vcov)
-        FIT.get_inference()
         FIT._finalize_fit()
 
     return FIT
