@@ -129,7 +129,7 @@ def fepois(
         Demeaner configuration (`MapDemeaner` or `LsmrDemeaner`) controlling
         the demeaner backend, tolerance, and iteration limits. Defaults to
         `LsmrDemeaner()` with backend `"within"`, `preconditioner="auto"`,
-        `fixef_atol=1e-8`, `fixef_btol=1e-8`, and `fixef_maxiter=1_000`.
+        a stopping tolerance of `1e-9`, and `fixef_maxiter=1_000`.
         See [choosing a demeaner backend](/how-to/demeaner-backends.qmd) for
         the optional Numba and PyTorch demeaner backends.
 

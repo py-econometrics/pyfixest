@@ -627,12 +627,65 @@ def test_iwls_cache_keeps_later_adaptive_escalation(demean_data, monkeypatch):
         expected = pyhdfe.create(flist).residualize(x, current_weights[:, None])
         np.testing.assert_allclose(result, expected, rtol=1e-6, atol=1e-8)
 
+    # `config` stays adaptive after escalation; only the repr names the map.
     additive = calls[1][1]
-    assert within_preconditioner_name(additive) == "additive"
-    assert cache.lookup_preconditioner[sample] is additive
+    assert repr(additive).startswith("Preconditioner(Additive")
     assert calls[2][0] is additive
+    assert cache.lookup_preconditioner[sample] is calls[2][1]
+    assert repr(calls[2][1]) == repr(additive)
     assert calls[2][1].build_duration_seconds == additive.build_duration_seconds
     assert not cache.lookup_demeaned_data
+
+
+def test_later_model_reuses_escalated_explicit_adaptive_preconditioner(
+    demean_data, monkeypatch
+):
+    """A later OLS or IV model starts from the escalated preconditioner.
+
+    The first model's solve escalates an explicitly supplied adaptive
+    preconditioner to additive Schwarz. A later model that adds a column must
+    start from that cached object, not from the supplied one, which would
+    restart at the diagonal map and replace the cached additive Schwarz.
+    """
+    x, flist, weights = demean_data
+    # A tuned ladder makes the adaptive handle escalate on its first iteration.
+    supplied = Solver(
+        np.asfortranarray(flist, dtype=np.uint32),
+        weights=weights,
+        preconditioner=PreconditionerConfig.Adaptive(
+            stall=Staleness(window=1, threshold=0.0)
+        ),
+    ).preconditioner
+    demeaner = LsmrDemeaner(preconditioner=supplied, fixef_atol=1e-10, fixef_btol=1e-10)
+    calls = []
+    original = demeaners.demean_within
+
+    def record_solve(**kwargs):
+        result = original(**kwargs)
+        calls.append((kwargs["preconditioner"], result[2]))
+        return result
+
+    monkeypatch.setattr(demeaners, "demean_within", record_solve)
+    cache = DemeanCache()
+    sample = frozenset()
+    for x_keys in (("x1",), ("x1", "x2")):
+        _, design, _ = cache.demean_yx(
+            x[:, :1],
+            x[:, 1 : 1 + len(x_keys)],
+            y_keys=("y",),
+            x_keys=x_keys,
+            fe=flist,
+            weights=weights,
+            na_index=sample,
+            demeaner=demeaner,
+        )
+    expected = pyhdfe.create(flist).residualize(x[:, 1:3], weights[:, None])
+    np.testing.assert_allclose(design, expected, rtol=1e-6, atol=1e-8)
+
+    escalated = calls[0][1]
+    assert repr(escalated).startswith("Preconditioner(Additive")
+    assert calls[1][0] is escalated
+    assert repr(cache.lookup_preconditioner[sample]) == repr(escalated)
 
 
 def test_lsmr_within_reports_no_preconditioner_when_unused(demean_data):

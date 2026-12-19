@@ -282,7 +282,10 @@ GLM_KNOWN_FAILURES = {
     ("Y ~ X1 | f1:f2[X2]", "logit"): (RuntimeError, "Step-halving failed"),
     ("Y ~ X1 | f1:f2[X2]", "probit"): (RuntimeError, "Step-halving failed"),
     ("Y ~ X1 | f1:f2[[X2]]", "logit"): (RuntimeError, "Step-halving failed"),
-    ("Y ~ X1 | f1:f2[[X2]]", "probit"): (ValueError, "invalid solver input"),
+    ("Y ~ X1 | f1:f2[[X2]]", "probit"): (
+        ValueError,
+        r"response at index \d+ must be finite",
+    ),
     ("Y ~ X1 | f1:f2[[X2, Z1]]", "poisson"): (
         ValueError,
         r"weight at index \d+ must be finite",
