@@ -112,7 +112,8 @@ def linear_fit_statistics(
     -------
     FitStatistics
         The linear measures; the within variants are ``NaN`` without fixed
-        effects.
+        effects, and ``adj_r2`` and ``adj_r2_within`` are ``NaN`` when the
+        residual degrees of freedom are not positive.
     """
     if weights is None:
         ssu = np.sum(residuals**2)
@@ -126,15 +127,14 @@ def linear_fit_statistics(
         # depend on the scale of the weights.
         sum_weights = np.sum(w)
 
-    if has_fixef:
-        adj_factor = (N - has_intercept) / (N - k - k_fe)
-    else:
-        adj_factor = (N - has_intercept) / (N - k)
+    n_params = k + k_fe if has_fixef else k
+    residual_df = N - n_params if n_params < N else np.nan
+    adj_factor = (N - has_intercept) / residual_df
 
     r2_within = adj_r2_within = np.nan
     if has_fixef:
         ssy_within = np.sum(Y_within**2) if weights is None else np.sum(w * Y_within**2)
-        adj_factor_within = (N - k_fe) / (N - k - k_fe)
+        adj_factor_within = (N - k_fe) / residual_df
         r2_within = 1 - (ssu / ssy_within)
         adj_r2_within = 1 - (ssu / ssy_within) * adj_factor_within
 
