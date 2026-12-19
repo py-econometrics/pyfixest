@@ -317,24 +317,65 @@ def test_multiple_estimation_keeps_columns_of_mixed_dtypes_apart():
     np.testing.assert_allclose(multi.to_list()[1].coef(), alone.coef(), rtol=1e-10)
 
 
+@pytest.mark.parametrize(
+    "fixed_effects", ["", " | f"], ids=["no fixed effects", "fixed effects"]
+)
 @pytest.mark.filterwarnings("ignore:Dropped 1 row", "ignore:1 collinear regressor")
-def test_multiple_estimation_keeps_equally_named_columns_of_other_values_apart():
+def test_multiple_estimation_keeps_equally_named_columns_of_other_values_apart(
+    fixed_effects,
+):
     """Give a model of a batch its own column when another model's has its name.
 
     Both models drop the last row: `y` is infinite there and `v` is missing.
     A contrast is encoded on the rows without missing values, so only the
-    model of `v` encodes it without the level of the last row.
+    model of `v` encodes it without the level of the last row. With fixed
+    effects, the model of `v` also demeans its own column.
     """
     data = pd.DataFrame(
         {
-            "y": [1, 4, 3, 6, np.inf],
-            "v": [1, 4, 3, 6, np.nan],
-            "g": [0, 1, 0, 1, 2],
+            "y": [1, 4, 3, 6, 2, 7, 5, 9, 4, 6, 8, 13, np.inf],
+            "v": [1, 4, 3, 6, 2, 7, 5, 9, 4, 6, 8, 13, np.nan],
+            "g": [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 2],
+            "f": [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 0],
         }
     )
-    multi = pf.feols("sw(y, v) ~ C(g, contr.sum)", data=data)
-    alone = pf.feols("v ~ C(g, contr.sum)", data=data)
+    multi = pf.feols(f"sw(y, v) ~ C(g, contr.sum){fixed_effects}", data=data)
+    alone = pf.feols(f"v ~ C(g, contr.sum){fixed_effects}", data=data)
     np.testing.assert_allclose(multi.to_list()[1].coef(), alone.coef(), rtol=1e-10)
+
+
+@pytest.mark.parametrize(
+    "fml, n_demeaned_columns",
+    [
+        pytest.param("Y ~ csw(X1, X2) | f1", [2, 1], id="regressor of two models"),
+        pytest.param(
+            "Y + Y2 ~ X2 | f1 | X1 ~ Z1",
+            [3, 1, 3, 1, 3],
+            id="regressor, endogenous variable and instrument",
+        ),
+    ],
+)
+def test_models_of_a_batch_demean_a_shared_column_once(
+    fml, n_demeaned_columns, monkeypatch
+):
+    """Demean a column once for all models and roles of a batch that hold it.
+
+    `X1` is a regressor and the endogenous variable of both IV models, `X2`
+    a regressor and an instrument. The first model demeans `Y`, `X1` and
+    `X2`, then the instrument `Z1`; the second only `Y2`. The first stage of
+    each is a fit of its own and demeans its three columns again.
+    """
+    demean = MapDemeaner.demean
+    demeaned: list[int] = []
+
+    def record(self, x, *args, **kwargs):
+        demeaned.append(x.shape[1])
+        return demean(self, x, *args, **kwargs)
+
+    monkeypatch.setattr(MapDemeaner, "demean", record)
+    data = pf.get_data(N=200, seed=17).dropna()
+    pf.feols(fml, data=data, demeaner=MapDemeaner())
+    assert demeaned == n_demeaned_columns
 
 
 @pytest.mark.filterwarnings("ignore:The Quantile Regression implementation")
