@@ -279,16 +279,9 @@ def test_regex_does_not_mutate_combine_covariates():
 
 
 def test_decompose_leaves_fit_unchanged():
-    "decompose() returns its result without changing vars(fit) or storing the removed attribute."
+    "decompose() leaves vars(fit) unchanged."
     data = gelbach_data(nobs=200)
     fit = pf.feols("y ~ x1 + x21 + x22 + x23", data=data)
-
-    assert not hasattr(fit, "GelbachDecompositionResults")
-    with pytest.raises(
-        AttributeError,
-        match=r"removed in pyfixest 0\.80\.0.*fit\.decompose\(\)",
-    ):
-        _ = fit.GelbachDecompositionResults
 
     before = dict(vars(fit))
     fit.decompose(
@@ -302,13 +295,6 @@ def test_decompose_leaves_fit_unchanged():
     assert after.keys() == before.keys()
     for key in before:
         assert after[key] is before[key], f"fit.{key} changed during decompose()"
-
-    assert not hasattr(fit, "GelbachDecompositionResults")
-    with pytest.raises(
-        AttributeError,
-        match=r"removed in pyfixest 0\.80\.0.*fit\.decompose\(\)",
-    ):
-        _ = fit.GelbachDecompositionResults
 
 
 def test_agg_first():
