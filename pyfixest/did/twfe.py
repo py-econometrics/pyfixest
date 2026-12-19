@@ -11,10 +11,8 @@ class TWFE(DID):
     r"""
     Internal wrapper for a two-way fixed-effects treatment model.
 
-    With `att=True`, fits a static model with a single `is_treated`
-    coefficient. With `att=False`, fits a dynamic event study with one
-    coefficient per event time, using the period before treatment as the
-    reference.
+    Fits the static (`att=True`) or dynamic (`att=False`) model that
+    `pf.event_study()` documents under `att`.
 
     Use [pf.event_study()](/reference/did.estimation.event_study.qmd) to fit a model.
     """

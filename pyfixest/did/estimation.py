@@ -35,8 +35,8 @@ def event_study(
     By default, `"twfe"` and `"did2s"` fit a static model with a single
     `is_treated` coefficient, whereas `"saturated"` fits one coefficient per
     cohort and event time. With `att=False`, `"twfe"` fits a dynamic event
-    study with one coefficient per event time. For a dynamic DID2S event
-    study, call [pf.did2s()](/reference/did.estimation.did2s.qmd) directly.
+    study instead; see `att`. For a dynamic DID2S event study, call
+    [pf.did2s()](/reference/did.estimation.did2s.qmd) directly.
 
     Parameters
     ----------
@@ -67,9 +67,10 @@ def event_study(
         model with a single `is_treated` coefficient, and `False` fits a
         dynamic event study with one `rel_time::k` coefficient per event time
         `k` (leads and lags), relative to the period before treatment
-        (`k = -1`). Never-treated units have no event time; they are kept as
-        controls with every event-time indicator set to zero. `"did2s"` and
-        `"saturated"` ignore `att`.
+        (`k = -1`). Never-treated units, and cohorts first treated after the
+        last period of the panel, have no event time: they are kept as
+        never-treated controls with every event-time indicator set to zero.
+        `"did2s"` and `"saturated"` ignore `att`.
 
     Returns
     -------
