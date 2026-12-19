@@ -69,13 +69,12 @@ def _count_fixef_fully_nested(clusters: np.ndarray, f: np.ndarray) -> bool:
     clusters : np.ndarray
         A vector of cluster assignments.
     f : np.ndarray
-        A matrix of fixed effects.
+        Level codes for one fixed effect.
 
     Returns
     -------
-    np.array(np.bool_)
-        An array of booleans indicating whether each fixed effect is fully nested within clusters.
-        True if the fixed effect is fully nested within clusters, False otherwise.
+    bool
+        True if each fixed-effect level belongs to a single cluster.
     """
     unique_vals = np.unique(f)
     n_unique_vals = len(unique_vals)

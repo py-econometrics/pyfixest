@@ -2668,7 +2668,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def update(
         self, X_new: np.ndarray, y_new: np.ndarray, inplace: bool = False
     ) -> np.ndarray:
-        """Update coefficients for new observations using Sherman-Morrison formula.
+        """Update OLS coefficients for new observations.
 
         Parameters
         ----------
@@ -2688,11 +2688,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Notes
         -----
-        Updates the coefficients in closed form via the Sherman-Morrison
-        identity without mutating the fitted model. Columns of `X_new` must
-        follow `fit.coef().index` order and include the intercept column. Only
-        unweighted OLS fits without fixed effects are supported, and the fit
-        must retain its demeaned data (`lean=False`).
+        Updates the coefficients using the inverse of the Gram matrix for the
+        combined old and new design, without mutating the fitted model. Columns
+        of `X_new` must follow `fit.coef().index` order and include the
+        intercept column. Only unweighted OLS fits without fixed effects are
+        supported, and the fit must retain its demeaned data (`lean=False`).
 
         Examples
         --------

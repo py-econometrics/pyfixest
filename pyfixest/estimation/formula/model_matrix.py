@@ -530,8 +530,8 @@ class ModelMatrix:
         pd.DataFrame or None
             `DataFrame` containing the instrumental variable(s) (right-hand side
             of the first-stage equation in IV estimation), or `None` if not
-            using instrumental variables. Intercept columns are excluded when
-            fixed effects are present.
+            using instrumental variables. Intercept columns are excluded when a
+            fixed effect has level intercepts or `drop_intercept=True`.
         """
         if self._instruments_column_names is None:
             return None

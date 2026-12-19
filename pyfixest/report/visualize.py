@@ -689,7 +689,7 @@ def _coefplot_matplotlib(
         Other options include combinations of "{variable}" and "{value}", e.g. "{variable}::{value}",
         "{variable}--{value}", "{variable}{value}" or just "{value}".
     dodge : float, optional
-        The amount to dodge each model's points by. Default is 0.1.
+        The amount to dodge each model's points by. Default is 0.5.
     fig_kwargs : dict
         Additional keyword arguments to pass to the matplotlib figure.
 

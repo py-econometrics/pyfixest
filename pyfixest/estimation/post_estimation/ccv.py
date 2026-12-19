@@ -41,11 +41,10 @@ def _compute_CCV(
         Dataframe with the data.
     treatment : str
         Name of the treatment variable.
-    cluster_vec : np.array
-        Array with unique cluster identifiers.
-    pk : float between 0 and 1.
-        The proportion of clusters sampled.
-        Default is 1, which means all clusters are sampled.
+    cluster_vec : np.ndarray
+        Cluster identifier for each observation.
+    pk : float
+        Proportion of population clusters sampled.
     tau_full : float
         The treatment effect estimate for the full sample.
     """

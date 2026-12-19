@@ -152,10 +152,12 @@ class GlmEstimationOptions(EstimationOptions):
     tol : float
         Convergence tolerance of the IWLS iteration.
     separation_check : list[str] or None
-        Separation-detection methods run before estimation, or ``None`` when
-        the check was skipped.
+        Separation checks to run before estimation (`["fe"]` by default in
+        `feglm()`). Pass an empty list or `None` to skip them; checks run only
+        for models with fixed effects and bounded-outcome families.
     accelerate : bool
-        Whether the accelerated demeaning path of Stammann (2018) was used.
+        Whether to use `ppmlhdfe` acceleration (warm starts and adaptive
+        fixed-effect tolerances) when the model has fixed effects.
 
     Examples
     --------
@@ -260,8 +262,7 @@ class ModelDescription:
         so on), or the DiD estimator for fits returned by `event_study()`
         (``"twfe"``, ``"saturated"``) and `did2s()` (``"did2s"``), which
         republish the description of their underlying `feols()` fit with it.
-        `summary()` labels the estimation with it, and refits such as the
-        CRV3 jackknife dispatch on it.
+        `summary()` labels the estimation with it.
     is_iv : bool
         Whether a model with instrumental variables was fitted.
     model_name : str

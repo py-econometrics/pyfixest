@@ -192,7 +192,7 @@ fn demean_impl(
 ///                   [0, 2],
 ///                   [0, 2],
 ///                   [1, 1],
-///                   [1, 2]])
+///                   [1, 2]], dtype=np.uintp)
 ///
 /// # All observations equally weighted
 /// weights = np.ones(5)

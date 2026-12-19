@@ -25,7 +25,11 @@ def _invert_covariance_component(matrix: np.ndarray, *, component: str) -> np.nd
 def vcov_iid_qreg(
     X: np.ndarray, Y: np.ndarray, u_hat: np.ndarray, q: float, N: int
 ) -> np.ndarray:
-    "Implement the kernel-based sandwich estimator from Powell (1991)."
+    """Compute the IID quantile-regression variance-covariance matrix.
+
+    Uses a pooled uniform-kernel estimate of the residual density at zero with
+    the Hall-Sheather bandwidth.
+    """
     h = get_hall_sheather_bandwidth(q=q, N=N)
     # interquartile range of u_hat - this is what both quantreg and statsmodels use
     # (all three logical lines below in fact)
@@ -68,11 +72,10 @@ def vcov_nid_qreg(
     method: QuantregMethodOptions,
     fit: Callable[..., QuantregSolution],
 ) -> np.ndarray:
-    """
-    Compute nonparametric IID (NID) vcov matrix using the Hall-Sheather bandwidth.
+    """Compute the non-IID (NID) sandwich variance-covariance matrix.
 
-    Note: the estimator is actually heteroskedasticity robust, despite its name.
-    'nid' stands for 'non-iid'.
+    Estimates local sparsity from fits at quantiles one Hall-Sheather bandwidth
+    above and below the target quantile.
     """
     h = get_hall_sheather_bandwidth(q=q, N=N)
     if q - h < 0 or q + h > 1:

@@ -137,7 +137,8 @@ def _did2s_estimate(
     _second_stage: str
         The formula for the second stage.
     treatment: str
-        The name of the treatment variable. Must be boolean.
+        Name of the treatment indicator. Use False/True or numeric 0/1, with
+        both values present.
     cluster: str
         The name of the cluster variable.
     weights : Optional[str].
@@ -416,10 +417,10 @@ def _did2s_covariance(
 ) -> VarianceCovariance:
     """Package the cluster-robust GMM variance-covariance matrix for DID2S.
 
-    The second-stage fit was estimated with ``vcov="iid"``; its degrees of
-    freedom and adjustment factor are kept. The spec records the cluster
-    variable, so `wald_test`, `wildboottest`, and `ccv` treat the fit as
-    clustered.
+    Because the second-stage fit uses `vcov="iid"`, this keeps its degrees of
+    freedom with an adjustment factor of one while recording the cluster
+    variable in the spec for `wald_test` (`wildboottest` and `ccv` are
+    disabled on DID2S fits).
     """
     inner = fit.variance_covariance
     return VarianceCovariance(

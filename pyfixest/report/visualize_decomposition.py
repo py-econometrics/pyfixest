@@ -14,7 +14,7 @@ import pandas as pd
 
 @dataclass
 class PlotConfig:
-    """Configuration for coefplot styling and behavior."""
+    """Configuration for the decomposition plot."""
 
     figsize: tuple[int, int] = (12, 8)
 
