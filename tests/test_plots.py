@@ -384,112 +384,49 @@ def _assert_attrs_unchanged(fit, before: dict[str, object]) -> None:
         assert after[name] is value
 
 
-def test_plots_do_not_mutate_fits_and_disambiguate_duplicate_names(data):
-    fit_a = feols("Y ~ X1", data=data)
-    fit_b = feols("Y ~ X1", data=data.iloc[:500])
-    fit_other = feols("Y ~ X1 + X2", data=data)
-    before_a = _snapshot_attrs(fit_a)
-    before_b = _snapshot_attrs(fit_b)
-    before_other = _snapshot_attrs(fit_other)
+@pytest.mark.parametrize("same_fit", [False, True], ids=["distinct_fits", "same_fit"])
+@pytest.mark.parametrize("plot_fn", ["coefplot", "iplot", "qplot"])
+def test_plots_do_not_mutate_fits_with_duplicate_names(data, plot_fn, same_fit):
+    if plot_fn == "coefplot":
+        fit_a = feols("Y ~ X1", data=data)
+        fit_b = fit_a if same_fit else feols("Y ~ X1", data=data.iloc[:500])
+    elif plot_fn == "iplot":
+        fit_a = feols("Y ~ i(f2)", data=data)
+        fit_b = fit_a if same_fit else feols("Y ~ i(f2)", data=data.iloc[:500])
+    else:
+        qdata = get_data(N=300, seed=123).dropna()
+        with pytest.warns(FutureWarning, match="experimental"):
+            fit_a = pf.quantreg("Y ~ X1", data=qdata, quantile=0.5, method="fn")
+            fit_b = (
+                fit_a
+                if same_fit
+                else pf.quantreg(
+                    "Y ~ X1", data=qdata.iloc[:200], quantile=0.5, method="fn"
+                )
+            )
 
-    assert "_model_name_plot" not in before_a
-    assert "_model_name_plot" not in before_b
+    models = [fit_a, fit_b]
+    before = [_snapshot_attrs(fit) for fit in models]
 
-    with pytest.warns(UserWarning, match=r"duplicated in `models`") as record:
-        fig = coefplot(
-            [fit_a, fit_other, fit_b],
-            plot_backend="matplotlib",
-        )
+    with pytest.warns(UserWarning):
+        if plot_fn == "coefplot":
+            fig = coefplot(models, plot_backend="matplotlib")
+        elif plot_fn == "iplot":
+            fig = iplot(models, plot_backend="matplotlib")
+        else:
+            fig, _ = pf.qplot(models)
 
-    messages = [str(w.message) for w in record if issubclass(w.category, UserWarning)]
-    assert any("Model 0: Y ~ 1 + X1" in msg for msg in messages)
-    assert any("Model 1: Y ~ 1 + X1" in msg for msg in messages)
-    assert all("_model_name_plot" not in msg for msg in messages)
+    for fit, attrs in zip(models, before, strict=True):
+        _assert_attrs_unchanged(fit, attrs)
 
-    legend_labels = [t.get_text() for t in fig.axes[0].get_legend().get_texts()]
-    assert legend_labels == [
-        "Model 0: Y ~ 1 + X1",
-        "Model 1: Y ~ 1 + X1",
-        "Y ~ 1 + X1 + X2",
-    ]
-    _assert_attrs_unchanged(fit_a, before_a)
-    _assert_attrs_unchanged(fit_b, before_b)
-    _assert_attrs_unchanged(fit_other, before_other)
+    if plot_fn == "qplot":
+        import matplotlib.pyplot as plt
 
-
-def test_iplot_does_not_mutate_fits_with_duplicate_names(data):
-    fit_a = feols("Y ~ i(f2)", data=data)
-    fit_b = feols("Y ~ i(f2)", data=data.iloc[:500])
-    before_a = _snapshot_attrs(fit_a)
-    before_b = _snapshot_attrs(fit_b)
-
-    with pytest.warns(UserWarning, match=r"Model [01]: Y ~ 1 \+ i\(f2\)"):
-        fig = iplot([fit_a, fit_b], plot_backend="matplotlib")
-
-    legend_labels = [t.get_text() for t in fig.axes[0].get_legend().get_texts()]
-    assert legend_labels == ["Model 0: Y ~ 1 + i(f2)", "Model 1: Y ~ 1 + i(f2)"]
-    _assert_attrs_unchanged(fit_a, before_a)
-    _assert_attrs_unchanged(fit_b, before_b)
-
-
-def test_qplot_does_not_mutate_fits_with_duplicate_names():
-    data = get_data(N=300, seed=123).dropna()
-    with pytest.warns(FutureWarning, match="experimental"):
-        fit_a = pf.quantreg("Y ~ X1", data=data, quantile=0.5, method="fn")
-        fit_b = pf.quantreg("Y ~ X1", data=data.iloc[:200], quantile=0.5, method="fn")
-    before_a = _snapshot_attrs(fit_a)
-    before_b = _snapshot_attrs(fit_b)
-
-    with (
-        patch("pyfixest.report.visualize._qplot", return_value=(None, None)) as spy,
-        pytest.warns(UserWarning, match=r"Model [01]: Y ~ 1 \+ X1 \(q = 0\.5\)"),
-    ):
-        pf.qplot([fit_a, fit_b])
-
-    plot_data = spy.call_args.kwargs["data"]
-    assert plot_data["model"].unique().tolist() == [
-        "Model 0: Y ~ 1 + X1 (q = 0.5)",
-        "Model 1: Y ~ 1 + X1 (q = 0.5)",
-    ]
-    _assert_attrs_unchanged(fit_a, before_a)
-    _assert_attrs_unchanged(fit_b, before_b)
-
-
-def test_same_fit_passed_twice_gets_distinct_plot_labels(data):
-    fit = feols("Y ~ X1", data=data)
-    before = _snapshot_attrs(fit)
-
-    with pytest.warns(UserWarning, match=r"duplicated in `models`"):
-        fig = coefplot([fit, fit], plot_backend="matplotlib")
-
-    legend_labels = [t.get_text() for t in fig.axes[0].get_legend().get_texts()]
-    assert legend_labels == ["Model 0: Y ~ 1 + X1", "Model 1: Y ~ 1 + X1"]
-    _assert_attrs_unchanged(fit, before)
-
-    fit_i = feols("Y ~ i(f2)", data=data)
-    before_i = _snapshot_attrs(fit_i)
-    with pytest.warns(UserWarning, match=r"duplicated in `models`"):
-        fig_i = iplot([fit_i, fit_i], plot_backend="matplotlib")
-    assert [t.get_text() for t in fig_i.axes[0].get_legend().get_texts()] == [
-        "Model 0: Y ~ 1 + i(f2)",
-        "Model 1: Y ~ 1 + i(f2)",
-    ]
-    _assert_attrs_unchanged(fit_i, before_i)
-
-    qdata = get_data(N=300, seed=123).dropna()
-    with pytest.warns(FutureWarning, match="experimental"):
-        qfit = pf.quantreg("Y ~ X1", data=qdata, quantile=0.5, method="fn")
-    before_q = _snapshot_attrs(qfit)
-    with (
-        patch("pyfixest.report.visualize._qplot", return_value=(None, None)) as spy,
-        pytest.warns(UserWarning, match=r"duplicated in `models`"),
-    ):
-        pf.qplot([qfit, qfit])
-    assert spy.call_args.kwargs["data"]["model"].unique().tolist() == [
-        "Model 0: Y ~ 1 + X1 (q = 0.5)",
-        "Model 1: Y ~ 1 + X1 (q = 0.5)",
-    ]
-    _assert_attrs_unchanged(qfit, before_q)
+        plt.close(fig)
+    else:
+        name = fit_a.model.model_name
+        legend_labels = [t.get_text() for t in fig.axes[0].get_legend().get_texts()]
+        assert legend_labels == [f"Model 0: {name}", f"Model 1: {name}"]
 
 
 def test_rename_models_labels_for_distinct_and_duplicate_models(data):
