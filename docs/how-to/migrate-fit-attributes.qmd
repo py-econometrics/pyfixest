@@ -93,10 +93,8 @@ print("| Old attribute | Model classes | Use instead | Status |")
 print("|---|---|---|---|")
 for attribute in DEPRECATED_ATTRIBUTES:
     for class_name, entry in attribute.classes.items():
-        status = (
-            f"removed in {entry.removed_in}: {entry.reason}"
-            if isinstance(entry, Removed)
-            else ("silent alias" if attribute.silent else "deprecated alias")
+        status = f"removed: {entry.reason}" if isinstance(entry, Removed) else (
+            "silent alias" if attribute.silent else "deprecated alias"
         )
         print(f"| `{attribute.name}` | `{class_name}` | `{entry.replacement}` | {status} |")
 ```

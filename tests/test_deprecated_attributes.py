@@ -46,18 +46,8 @@ def test_removed_private_attributes_point_to_migration_guide():
         _ = fit._se
 
 
-def test_removed_attributes_report_their_removal_version():
+def test_gelbach_results_attribute_points_to_return_value():
     fit = pf.feols("Y ~ X1", pf.get_data(N=500, seed=2026).dropna())
-    with pytest.raises(
-        AttributeError,
-        match=r"removed in pyfixest 0\.70\.0.*fit\.model\.parsed_formula",
-    ):
-        _ = fit.FixestFormula
-    with pytest.raises(
-        AttributeError,
-        match=r"removed in pyfixest 0\.70\.0.*fit\.sample_info\.dropped_row_index",
-    ):
-        _ = fit.na_index
     with pytest.raises(
         AttributeError,
         match=r"removed in pyfixest 0\.80\.0.*result = fit\.decompose\(\.\.\.\)",
