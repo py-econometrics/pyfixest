@@ -168,7 +168,6 @@ class SaturatedEventStudy(DID):
             xfml=xfml,
             att=att,
         )
-        self._estimator = "Saturated Event Study"
 
         if display_warning:
             warnings.warn(

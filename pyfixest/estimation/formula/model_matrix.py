@@ -696,7 +696,7 @@ def create_model_matrix(
     drop_singletons: bool = False,
     drop_intercept: bool = False,
     ensure_full_rank: bool = True,
-    context: int | Mapping[str, Any] = 0,
+    context: int | Mapping[str, Any] | None = None,
 ) -> ModelMatrix:
     r"""
     Create a `ModelMatrix` from a formula and data.
@@ -737,10 +737,11 @@ def create_model_matrix(
         intercept. It does not check empirical numerical rank: duplicate numeric
         regressors or regressors absorbed by fixed effects can remain collinear.
         Estimators perform their own numerical collinearity checks later.
-    context : int or Mapping[str, Any], default=0
+    context : int, Mapping[str, Any], or None, default=None
         Additional context variables for formulaic during model matrix creation.
-        Can be an integer (stack frame depth) or a dictionary of variables to
-        make available in the formula environment (e.g., custom transformations).
+        `None` uses the data and pyfixest's own transforms only, and does not
+        read the caller's locals. An integer is a stack frame depth. A mapping
+        supplies names directly, such as custom transformations.
 
     Returns
     -------
@@ -775,7 +776,8 @@ def create_model_matrix(
     formula_formulaic = _get_formulaic_formula(
         formula=formula, data=data, weights=weights, offset=offset
     )
-    evaluation_context = FORMULAIC_TRANSFORMS | {**capture_context(context)}
+    captured_context = {} if context is None else capture_context(context)
+    evaluation_context = FORMULAIC_TRANSFORMS | {**captured_context}
     model_matrix = formula_formulaic.get_model_matrix(
         data=data,
         ensure_full_rank=ensure_full_rank,

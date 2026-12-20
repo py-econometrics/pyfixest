@@ -227,12 +227,14 @@ def test_regex():
         reps=100,
     )
 
+    combine_covariates = {"g1": re.compile(r"x2[1-2]"), "g2": ["x23"]}
     fit2.decompose(
         param="x1",
-        combine_covariates={"g1": re.compile(r"x2[1-2]"), "g2": ["x23"]},
+        combine_covariates=combine_covariates,
         seed=3,
         reps=100,
     )
+    assert isinstance(combine_covariates["g1"], re.Pattern)
 
     for key, value in fit1.GelbachDecompositionResults.results.absolute.items():
         np.testing.assert_allclose(
@@ -427,12 +429,6 @@ def test_agg_first_equivalence(combine_config, x1_vars):
         atol=1e-10,
         obj=f"tidy() DataFrames for agg_first=True vs agg_first=False with combine_config={combine_config}, x1_vars={x1_vars}",
     )
-
-
-def smoke_test_only_coef():
-    data = pf.get_data()
-    fit = pf.feols("Y~X1 + X2 | f1", data=data)
-    fit.decompose(param="X1", only_coef=True)
 
 
 @pytest.mark.parametrize("agg_first", [True, False])
