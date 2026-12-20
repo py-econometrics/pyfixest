@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import warnings
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -198,7 +198,7 @@ def _expand_specs(
 
 
 @contextmanager
-def _naming_model(spec: ModelSpec) -> Iterator[None]:
+def _naming_model(spec: ModelSpec) -> Generator[None]:
     """Add the model and its sample split to an error raised for one split model."""
     try:
         yield
