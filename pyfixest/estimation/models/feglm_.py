@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from numbers import Integral
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
 import numpy as np
 import pandas as pd
@@ -83,7 +83,11 @@ class Feglm(Feols):
     [Fepois](/reference/estimation.models.fepois_.Fepois.qmd).
     """
 
-    options: GlmEstimationOptions
+    @property
+    def options(self) -> GlmEstimationOptions:
+        """Estimation options plus IWLS tolerance, iteration limit, separation checks."""
+        return cast(GlmEstimationOptions, self._options)
+
     # Iterative IRLS fit: no single least-squares solve to shortcut.
     _closed_form_ols = False
     # Link, variance, deviance, and method name; each subclass declares one.

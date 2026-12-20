@@ -177,6 +177,19 @@ def test_iplot_rejects_double_colon_column_without_i(data):
         fit.iplot()
 
 
+def test_iplot_cat_template_i_syntax():
+    fit = pf.feols("Y ~ i(f1) + X2 | f2", pf.get_data(seed=1234))
+
+    ax = fit.iplot(
+        cat_template="{value}",
+        plot_backend="matplotlib",
+    ).axes[0]
+
+    labels = [tick.get_text() for tick in ax.get_yticklabels()]
+
+    assert labels[:3] == ["1.0", "2.0", "3.0"]
+
+
 @pytest.mark.parametrize(
     argnames="plot_backend",
     argvalues=["lets_plot", "matplotlib"],
