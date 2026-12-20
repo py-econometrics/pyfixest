@@ -747,6 +747,27 @@ def test_rwolf_error():
         pf.rwolf(fit.to_list(), "X1", reps=9999, seed=123)
 
 
+@pytest.mark.parametrize(
+    ("multcomp", "pval_row"),
+    [(pf.rwolf, "RW Pr(>|t|)"), (pf.wyoung, "WY Pr(>|t|)")],
+)
+def test_multcomp_ri_does_not_enumerate(multcomp, pval_row):
+    data = get_data().dropna()
+    data["g"] = data["f1"] % 4
+    fit1 = feols("Y ~ X1", data=data, vcov={"CRV1": "g"})
+    fit2 = feols("Y ~ X1 + X2", data=data, vcov={"CRV1": "g"})
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message="(?s).*full_enumeration")
+        res = multcomp([fit1, fit2], "X1", reps=100, seed=1, sampling_method="ri")
+
+    assert len(fit1.ritest_statistics.statistics) == 100
+    assert len(fit2.ritest_statistics.statistics) == 100
+    pvals = res.loc[pval_row].to_numpy(dtype=float)
+    assert pvals.shape == (2,)
+    assert np.all((pvals >= 0) & (pvals <= 1))
+
+
 def test_predict_fe_dtype_mismatch():
     """Prediction requires the fitted FE dtype; unseen labels still warn."""
     data = get_data()
@@ -922,12 +943,6 @@ def _clustered_fit(data):
 def _binary_treatment_fit(data):
     data = data.dropna().copy()
     data["D"] = np.random.default_rng(929).integers(0, 2, len(data)).astype(float)
-    return feols("Y ~ D", data=data)
-
-
-def _cluster_treatment_fit(data):
-    data = data.dropna().copy()
-    data["D"] = (data.f1 % 2 == 0).astype(float)
     return feols("Y ~ D", data=data)
 
 

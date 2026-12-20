@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import io
+import itertools
 import math
 import os
 import pickle
@@ -387,6 +388,22 @@ def multiple_estimation_cases(
     pf: Any, data: pd.DataFrame, cases: dict[str, Record]
 ) -> None:
     """Multiple estimations: their models, the order and the names."""
+    # Row 0 leaves both models of `sw(y_infinite, y_missing)` and is the only
+    # row of its level. pyfixest today drops rows with missing values before it
+    # encodes categoricals but drops infinite rows afterwards, so only the
+    # model of `y_missing` encodes the contrast without that level. The case
+    # pins today's numbers, not a decided behavior.
+    data_with_lone_level = data.assign(
+        cat=data["cat"].where(data.index != 0, "lone"),
+        y_infinite=data["y"].where(data.index != 0, np.inf),
+        y_missing=data["y"].where(data.index != 0),
+    )
+
+    def scale_by_call_count() -> Callable[[pd.Series], pd.Series]:
+        """Return a function that scales by 1, 2, 3, ... on successive calls."""
+        factors = itertools.count(1)
+        return lambda column: next(factors) * column
+
     calls = {
         "csw regressors": lambda: pf.feols("y ~ csw(x1, x2) | group", data),
         "sw0 fixed effects": lambda: pf.feols("y ~ x1 | sw0(group, period)", data),
@@ -410,6 +427,17 @@ def multiple_estimation_cases(
         # the second model adds a float, an integer and a float column
         "sw regressors of mixed dtypes": lambda: pf.feols(
             "y ~ sw(x1, x2 + assigned + z) | group", data
+        ),
+        # both models store a column `C(cat, contr.sum)[S.a]`, with other values
+        "sw dependent variables, contrast on other levels": lambda: pf.feols(
+            "sw(y_infinite, y_missing) ~ x1 + C(cat, contr.sum)", data_with_lone_level
+        ),
+        # four models, each with other values of `scaled(x1)`
+        "quantile process, a function that changes per call": lambda: pf.quantreg(
+            "sw(y, y2) ~ scaled(x1)",
+            data,
+            quantile=[0.25, 0.75],
+            context={"scaled": scale_by_call_count()},
         ),
         "poisson, csw regressors": lambda: pf.fepois(
             "count ~ csw(x1, x2_missing) | group", data
