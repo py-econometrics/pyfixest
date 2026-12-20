@@ -70,13 +70,16 @@ pf.etable([spline_fit, explicit_fit])
 ## Fit an instrumental-variables model
 
 Put endogenous regressors and instruments inside `[endogenous ~ instruments]`.
-An IV/2SLS call returns a `Feiv` fitted model. Run `IV_Diag()` to compute
-first-stage diagnostics, then inspect `fit_iv.first_stage`:
+An IV/2SLS call returns a `Feiv` fitted model. `fit_iv.first_stage` holds the
+first-stage F-statistic, and `eff_F()` computes the effective F-statistic:
 
 ```{python}
 fit_iv = pf.feols("Y ~ X2 + [X1 ~ Z1] | f1 + f2", data=data)
-fit_iv.IV_Diag()
 fit_iv.first_stage.diagnostics
+```
+
+```{python}
+fit_iv.eff_F()
 ```
 
 ```{python}

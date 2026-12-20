@@ -1,21 +1,30 @@
 from __future__ import annotations
 
-from formulaic.errors import FactorEvaluationError
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from pyfixest.estimation.formula.errors import (
+        FactorEvaluationError as FactorEvaluationError,
+    )
+    from pyfixest.estimation.formula.errors import (
+        FixedEffectEvaluationError as FixedEffectEvaluationError,
+    )
+
+# Loaded on first access: the formula module imports this module, so importing
+# it here would be circular.
+_FORMULA_MODULE_ERRORS = ("FactorEvaluationError", "FixedEffectEvaluationError")
 
 
-class FixedEffectEvaluationError(FactorEvaluationError):
-    r"""
-    A fixed-effect column could not be encoded.
+def __getattr__(name: str) -> Any:
+    if name in _FORMULA_MODULE_ERRORS:
+        from pyfixest.estimation.formula import errors
 
-    Check that the column exists in `data`, does not have an `object` dtype
-    (convert to `"string"` or categorical first), and keeps the same dtype
-    when passed to `predict()`.
+        return getattr(errors, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
-    See Also
-    --------
-    [Errors and remedies](/reference-guide/errors.qmd) : Common errors and fixes.
-    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model formulas.
-    """
+
+def __dir__() -> list[str]:
+    return sorted({*globals(), *_FORMULA_MODULE_ERRORS})
 
 
 class FixedEffectInteractionError(Exception):
@@ -161,7 +170,7 @@ class EmptyDesignMatrixError(Exception):
 
 
 class FeatureDeprecationError(Exception):
-    """Not raised by current pyfixest; kept so that existing imports work."""
+    """A removed method was called; the message names its replacement."""
 
     pass
 

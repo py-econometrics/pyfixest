@@ -34,11 +34,7 @@ class FittedModel(Protocol):
         ...
 
     def _vcov_from_spec(self, spec: VcovSpec) -> object:
-        """Compute the variance-covariance matrix of a parsed, supported estimator."""
-        ...
-
-    def get_inference(self) -> object:
-        """Compute coefficient-level inference from the variance-covariance matrix."""
+        """Compute and publish the inference of a parsed, supported variance estimator."""
         ...
 
     def _finalize_fit(self) -> None:

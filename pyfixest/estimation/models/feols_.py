@@ -2,16 +2,16 @@ from __future__ import annotations
 
 import re
 import warnings
+from collections.abc import Sequence
 from dataclasses import replace
 from functools import partial
 from importlib import import_module
 from itertools import compress
 from typing import ClassVar, Literal, cast, overload
 
-import formulaic
 import numpy as np
 import pandas as pd
-from formulaic.errors import FactorEvaluationError
+from numpy.typing import NDArray
 from scipy.sparse import csc_matrix, diags
 from scipy.stats import t
 from within import Effect
@@ -23,16 +23,17 @@ from pyfixest.errors import (
     PyfixestDeprecationWarning,
     VcovTypeNotSupportedError,
 )
-from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
-from pyfixest.estimation.formula.formulaic_compat import (
-    formula_required_variables,
-    i_term_columns,
-    materialize_model_spec_with_unseen_mask,
-)
 from pyfixest.estimation.formula.model_matrix import (
     ModelMatrix,
-    _ModelMatrixKey,
+    create_design_with_fixed_effects_as_regressors,
     create_model_matrix,
+)
+from pyfixest.estimation.formula.model_spec import (
+    fixed_effect_encodings,
+    i_columns,
+    replay_design_matrix_with_unseen_levels,
+    replay_fixed_effect_codes,
+    replay_offset,
 )
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
@@ -43,9 +44,23 @@ from pyfixest.estimation.internals.fit_statistics import (
     FitStatistics,
     linear_fit_statistics,
 )
+from pyfixest.estimation.internals.inference import (
+    BreadOnly,
+    ClosedFormCRV3,
+    DegreesOfFreedomCounts,
+    FixedEffectsWithIntercepts,
+    InferenceUpdate,
+    RefitCRV3,
+    ResidualVariance,
+    SandwichVcovInputs,
+    VcovColumns,
+    VcovInputs,
+    compute_variance_covariance,
+    derive_inference,
+    vcov_columns,
+    wald_test_from_covariance,
+)
 from pyfixest.estimation.internals.literals import (
-    HacVcovTypeOptions,
-    HeteroVcovTypeOptions,
     PredictionErrorOptions,
     PredictionType,
     WaldDistributionOptions,
@@ -75,20 +90,7 @@ from pyfixest.estimation.internals.retention import (
     require_retained,
 )
 from pyfixest.estimation.internals.solvers import solve_lsqr
-from pyfixest.estimation.internals.vcov_ import (
-    meat_crv1,
-    meat_hac,
-    meat_hetero,
-    vcov_crv3_fast,
-    vcov_iid_ols,
-)
-from pyfixest.estimation.internals.vcov_utils import (
-    ClusterSmallSampleCorrection,
-    VcovTerm,
-    combine_terms,
-    get_ssc_cluster,
-    prepare_cluster_state,
-)
+from pyfixest.estimation.internals.wald import _normalize_q
 from pyfixest.estimation.models._deprecated_attributes import DeprecatedAttributes
 from pyfixest.estimation.models._result_accessor_mixin import ResultAccessorMixin
 from pyfixest.estimation.post_estimation.decomposition import (
@@ -103,17 +105,11 @@ from pyfixest.estimation.post_estimation.fixed_effects import (
     sum_fixed_effects,
 )
 from pyfixest.estimation.post_estimation.prediction import _compute_prediction_error
-from pyfixest.estimation.post_estimation.wald import _normalize_q, wald_test
 from pyfixest.estimation.refit import refit
 from pyfixest.utils.dev_utils import (
     DataFrameType,
     _find_stack_level,
     _narwhals_to_pandas,
-)
-from pyfixest.utils.utils import (
-    DegreesOfFreedomCounts,
-    SmallSampleCorrection,
-    get_ssc,
 )
 
 decomposition_type = Literal["gelbach"]
@@ -198,8 +194,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Scores, Hessian, and bread for the variance-covariance matrix. Absent
         on fixed-effects-only fits; removed by `lean=True`.
     wald : WaldTest
-        Latest Wald test. Non-IV OLS fits with coefficients run the joint test
-        automatically; `wald_test()` updates this attribute.
+        Joint Wald test that every coefficient is zero, under the current
+        variance estimator, as `wald_test()` returns it by default. Estimation
+        runs it and `vcov()` recomputes it. Absent on fits without
+        coefficients. `wald_test()` returns its result without storing it.
     fixef_estimates : FixedEffectEstimates
         Populated by `fixef()`: fixed-effect estimates and their per-row
         contribution `sumFE`.
@@ -385,9 +383,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             self.model,
             depvar=model_matrix.dependent.columns[0],
             fixed_effects=_fixed_effect_names(model_matrix=model_matrix),
-            interacted_covariates=(
-                tuple(i_term_columns(model_matrix.model_spec[_ModelMatrixKey.main].rhs))
-            ),
+            interacted_covariates=i_columns(model_matrix.model_spec),
             model_spec=model_matrix.model_spec,
         )
         self._X_is_empty = independent.shape[1] == 0
@@ -617,8 +613,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         )
 
     def _finalize_fit(self) -> None:
-        """Run the OLS Wald test that all coefficients are zero."""
-        self.wald_test()
+        """Run the steps that need the fit's inference; only IV fits have one."""
 
     def _iter_fitted_models(self) -> tuple[Feols, ...]:
         """Yield this fitted model to the result container."""
@@ -633,7 +628,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """Update a fitted model's variance-covariance matrix and inference in place.
 
         Returns the same fitted model without refitting coefficients, updating
-        `variance_covariance` and `coeftable`.
+        `variance_covariance`, `coeftable`, the joint Wald test `wald`, and
+        the `first_stage` of IV fits.
 
         Parameters
         ----------
@@ -662,11 +658,13 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Notes
         -----
-        All `vcov()` updates—including `"iid"` and `"hetero"`—require the
-        retained estimation sample (`store_data=True, lean=False`). Cluster and
-        time variables are read from that sample, so they need not appear in
-        the formula. When fitting with `store_data=False` or `lean=True`,
-        choose `vcov` at estimation time instead.
+        Variance estimators that read no column of the data (`"iid"`,
+        `"hetero"`, `"HC1"` to `"HC3"`, and `"nid"`) also work on fits made
+        with `store_data=False`. Clustered and HAC variance estimators read
+        their cluster and time variables from the retained estimation sample
+        (`store_data=True, lean=False`), so those variables need not appear in
+        the formula. Fits made with `lean=True` support no update; choose
+        `vcov` at estimation time instead.
 
         Returns
         -------
@@ -700,6 +698,22 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 "model. Call `vcov()` without `data`. To cluster on a variable "
                 "missing from the estimation data, refit with it included."
             )
+        update = self._compute_vcov_update(vcov, vcov_kwargs)
+        if update is not None:
+            self._publish_inference(update)
+        return self
+
+    def _compute_vcov_update(
+        self,
+        vcov: str | dict[str, str],
+        vcov_kwargs: dict[str, str | int] | None,
+    ) -> InferenceUpdate | None:
+        """Check the user's variance estimator and compute its inference.
+
+        Changes nothing on the fit, so a caller can compute the updates of
+        several fits before publishing any. Returns `None` for a fit without
+        coefficients, which has no inference to update.
+        """
         self._require_capability(
             capability="covariance_update",
             method="vcov",
@@ -711,9 +725,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             # covariance to compute; estimation skips this step as well, after
             # rejecting cluster and HAC columns that are not in the data.
             self._check_vcov_columns(spec)
-            return self
+            return None
         self._check_vcov_support(spec)
-        return self._vcov_from_spec(spec)
+        return self._compute_inference(spec)
 
     def _check_vcov_columns(self, spec: VcovSpec) -> None:
         """Reject cluster and HAC columns absent from a retained estimation sample."""
@@ -782,244 +796,121 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             )
 
     def _vcov_from_spec(self, spec: VcovSpec) -> Feols:
-        """Compute and publish the variance-covariance matrix for `spec`.
+        """Compute the inference for `spec`, then publish all of it.
 
-        `vcov()` parses and checks the user's input first; the estimation
-        pipeline passes the spec it parsed before fitting.
+        Callers pass a spec that is already parsed and checked: the estimation
+        pipeline, and an IV fit for its first-stage model.
         """
-        require_retained(self, "vcov", "_data")
-
-        vcov_type = spec.vcov_type
-
-        # Every estimator follows the same three steps: small-sample factors,
-        # one unadjusted term per cluster dimension, and their combination.
-        G: tuple[int, ...] = ()
-        df_t: int | float
-        correction: SmallSampleCorrection | ClusterSmallSampleCorrection
-        if vcov_type == "CRV":
-            # Only level intercepts can be nested in clusters; every
-            # varying-slope coefficient counts.
-            has_intercept = self.fixef_counts.has_intercept_by_fe
-            fixed_effects = self.model_matrix.fixed_effects
-            prep = prepare_cluster_state(
-                data=self._data,
-                clustervar=list(spec.clustervar),
-                ssc=self.options.ssc,
-                fixef=tuple(compress(self.model.fixed_effects, has_intercept)),
-                fe=None
-                if fixed_effects is None
-                else fixed_effects.loc[:, list(has_intercept)],
-                n_levels_by_fe=tuple(
-                    compress(self.fixef_counts.n_levels_by_fe, has_intercept)
-                ),
-            )
-            G = tuple(int(g) for g in prep.G)
-            correction = get_ssc_cluster(
-                prep=prep, ssc_options=self.options.ssc, dof_counts=self._dof_counts
-            )
-            ssc, df_k, df_t = correction.adj, correction.df_k, correction.df_t
-            terms = [
-                self._vcov_crv_cluster(
-                    clustid=clustid,
-                    cluster_col=cluster_col,
-                    vcov_type_detail=spec.vcov_type_detail,
-                )
-                for clustid, cluster_col in prep.dimensions()
-            ]
-        else:
-            ssc_G: int | float
-            if vcov_type == "iid":
-                ssc_vcov_type, ssc_G = "iid", 1
-                term = self._vcov_iid()
-            elif vcov_type == "hetero":
-                ssc_vcov_type, ssc_G = "hetero", self.sample_info.n_obs
-                term = self._vcov_hetero(vcov_type_detail=spec.vcov_type_detail)
-            elif vcov_type == "HAC":
-                # G is the number of unique time periods T used
-                ssc_vcov_type = "HAC"
-                term = self._vcov_hac(spec)
-                ssc_G = np.unique(self._data[spec.time_id]).shape[0]
-            elif vcov_type == "nid":
-                ssc_vcov_type, ssc_G = "hetero", self.sample_info.n_obs
-                term = self._vcov_nid()
-            else:
-                raise ValueError(f"Unknown vcov type {vcov_type!r}.")
-            correction = get_ssc(
-                self.options.ssc, self._dof_counts(G=ssc_G), vcov_type=ssc_vcov_type
-            )
-            ssc = np.array([correction.adj])
-            df_k, df_t = correction.df_k, correction.df_t
-            terms = [term]
-        term = combine_terms(terms, ssc)
-
-        self.variance_covariance = VarianceCovariance(
-            vcov=term.vcov,
-            meat=term.meat,
-            ssc=ssc,
-            df_k=df_k,
-            df_t=df_t,
-            spec=spec,
-            G=G,
-        )
-        self.get_inference()
-
+        self._publish_inference(self._compute_inference(spec))
         return self
 
-    def _dof_counts(
-        self,
-        *,
-        G: int | float,
-        k_fe_nested: int = 0,
-        n_fe_fully_nested: int = 0,
-    ) -> DegreesOfFreedomCounts:
-        "Bundle the model counts that enter get_ssc()."
+    def _compute_inference(self, spec: VcovSpec) -> InferenceUpdate:
+        """Compute every inference component for `spec` without changing the fit."""
+        columns = VcovColumns()
+        if spec.vcov_type in ("CRV", "HAC"):
+            # Only clustered and HAC estimators read the estimation sample.
+            require_retained(self, "vcov", "_data")
+            columns = vcov_columns(spec=spec, data=self._data)
+        counts = self._dof_counts()
+        return derive_inference(
+            coefficients=self._beta_hat,
+            variance_covariance=compute_variance_covariance(
+                spec=spec,
+                inputs=self._vcov_inputs(),
+                counts=counts,
+                columns=columns,
+                ssc_options=self.options.ssc,
+            ),
+            counts=counts,
+            inference_dist=self.model.inference_dist,
+        )
+
+    def _publish_inference(self, update: InferenceUpdate) -> None:
+        """Replace the fit's inference components with `update`."""
+        self.variance_covariance = update.variance_covariance
+        self.coeftable = update.coeftable
+        self.wald = update.wald
+
+    def _dof_counts(self) -> DegreesOfFreedomCounts:
+        """Bundle the model counts that enter get_ssc().
+
+        The group counts and the nested fixed-effect counts depend on the
+        variance estimator; `compute_variance_covariance` sets them.
+        """
         return DegreesOfFreedomCounts(
             N=self.sample_info.n_obs,
             k=self._k,
             k_fe=self.fixef_counts.n_levels,
             n_fe=self.fixef_counts.n_fixef,
-            k_fe_nested=k_fe_nested,
-            n_fe_fully_nested=n_fe_fully_nested,
             k_slopes=self.fixef_counts.n_slope_coefficients,
-            G=G,
         )
 
-    def _vcov_crv_cluster(
+    def _vcov_inputs(self) -> VcovInputs:
+        "Pass the fit's stored values to the variance estimators."
+        require_retained(
+            self, "vcov", "within_data", "_u_hat", "sandwich", "observation_weights"
+        )
+        return self._sandwich_inputs(
+            design=self.within_data.design,
+            iid=ResidualVariance(residuals=self._u_hat),
+            normal_equation_weights=self.observation_weights.values,
+        )
+
+    def _sandwich_inputs(
         self,
         *,
-        clustid: np.ndarray,
-        cluster_col: np.ndarray,
-        vcov_type_detail: str,
-    ) -> VcovTerm:
-        "Pick CRV1 / CRV3-fast / CRV3-slow for one cluster column."
-        if vcov_type_detail == "CRV1":
-            return self._vcov_crv1(clustid=clustid, cluster_col=cluster_col)
+        design: NDArray[np.float64],
+        iid: BreadOnly | ResidualVariance,
+        normal_equation_weights: NDArray[np.float64] | None,
+    ) -> SandwichVcovInputs:
+        """Combine the estimator's design and iid choice with the fit's shared inputs."""
+        crv3: ClosedFormCRV3 | RefitCRV3 | None = None
+        if self.capabilities.crv3_inference:
+            if self._closed_form_ols and not self.model.has_fixef:
+                crv3 = ClosedFormCRV3(response=self.within_data.response)
+            else:
+                crv3 = RefitCRV3(leave_cluster_out=self._leave_cluster_out_coefficients)
 
-        use_fast = self._closed_form_ols and not self.model.has_fixef
-        crv3 = self._vcov_crv3_fast if use_fast else self._vcov_crv3_slow
-        return VcovTerm(vcov=crv3(clustid=clustid, cluster_col=cluster_col), meat=None)
-
-    def _vcov_iid(self) -> VcovTerm:
-        vcov = vcov_iid_ols(
-            residuals=self._u_hat,
-            bread=self.sandwich.bread,
-            N=self.sample_info.n_obs,
-            weights=self.observation_weights.values,
-        )
-        return VcovTerm(vcov=vcov, meat=None)
-
-    def _vcov_hetero(self, *, vcov_type_detail: str) -> VcovTerm:
-        observation_weights = self.observation_weights.values
-        meat = meat_hetero(
+        return SandwichVcovInputs(
             sandwich=self.sandwich,
-            X=self.within_data.design,
-            frequency_weights=(
-                observation_weights.reshape((-1, 1))
-                if observation_weights is not None
-                and self.options.weights_type == "fweights"
-                else None
-            ),
-            normal_equation_weights=observation_weights,
-            vcov_type_detail=cast(HeteroVcovTypeOptions, vcov_type_detail),
-        )
-        bread = self.sandwich.bread
-        return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
-
-    def _vcov_hac(self, spec: VcovSpec) -> VcovTerm:
-        data = self._data
-        time_id, panel_id = spec.time_id, spec.panel_id
-        detail = cast(HacVcovTypeOptions, spec.vcov_type_detail)
-        for option, column in (("time_id", time_id), ("panel_id", panel_id)):
-            if column is not None and column not in data.columns:
-                raise ValueError(
-                    f"vcov={detail!r} uses {option}={column!r}, which is absent from "
-                    "the model's estimation sample. Pass an existing column or refit with it included."
-                )
-        time = data[time_id]
-        try:
-            sortable = np.issubdtype(time, np.number) or np.issubdtype(
-                time, np.datetime64
-            )
-        except (TypeError, ValueError):
-            sortable = False
-        if not sortable:
-            raise ValueError(
-                f"vcov={detail!r} needs a numeric or datetime time_id column. "
-                f"Column {time_id!r} has dtype {time.dtype}. Convert it to a "
-                "chronologically ordered numeric or datetime column."
-            )
-
-        time_arr = time.to_numpy()
-        panel_arr = data[panel_id].to_numpy() if panel_id is not None else None
-        if panel_arr is None and detail == "NW":
-            missing_time = int(pd.isna(time_arr).sum())
-            if missing_time:
-                raise ValueError(
-                    f"Time-series Newey-West inference found {missing_time} missing "
-                    f"values in time_id column {time_id!r} on the estimation sample. "
-                    "Supply a time value for every observation before refitting. "
-                    "See https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.html"
-                )
-
-        meat = meat_hac(
-            scores=self.sandwich.scores,
-            time_arr=time_arr,
-            panel_arr=panel_arr,
-            lag=spec.lag,
-            vcov_type_detail=detail,
-            time_id=time_id,
-            panel_id=panel_id,
-        )
-        bread = self.sandwich.bread
-        return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
-
-    def _vcov_nid(self) -> VcovTerm:
-        raise NotImplementedError(
-            "Only models of type Quantreg support a variance-covariance matrix of type 'nid'. "
-            "Choose a covariance type supported by the fitted estimator. "
-            "See https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.html"
+            coefficients=self._beta_hat,
+            design=design,
+            iid=iid,
+            observation_weights=self.observation_weights,
+            normal_equation_weights=normal_equation_weights,
+            crv3=crv3,
+            fixef_with_intercepts=self._fixef_with_intercepts(),
         )
 
-    def _vcov_crv1(self, clustid: np.ndarray, cluster_col: np.ndarray) -> VcovTerm:
-        meat = meat_crv1(
-            scores=self.sandwich.scores,
-            clustid=clustid,
-            cluster_col=cluster_col,
+    def _fixef_with_intercepts(self) -> FixedEffectsWithIntercepts | None:
+        "Describe the fixed effects with level intercepts, which clusters can nest."
+        has_intercept = self.fixef_counts.has_intercept_by_fe
+        if not any(has_intercept):
+            return None
+
+        def codes() -> pd.DataFrame | None:
+            fixed_effects = self.model_matrix.fixed_effects
+            if fixed_effects is None:
+                return None
+            return fixed_effects.loc[:, list(has_intercept)]
+
+        return FixedEffectsWithIntercepts(
+            names=tuple(compress(self.model.fixed_effects, has_intercept)),
+            n_levels=tuple(compress(self.fixef_counts.n_levels_by_fe, has_intercept)),
+            codes=codes,
         )
-        bread = self.sandwich.bread
-        return VcovTerm(vcov=bread @ meat @ bread, meat=meat)
 
-    def _vcov_crv3_fast(self, clustid, cluster_col) -> np.ndarray:
-        return vcov_crv3_fast(
-            X=self.within_data.design,
-            Y=self.within_data.response,
-            weights=self.observation_weights.values,
-            beta_hat=self._beta_hat,
-            clustid=clustid,
-            cluster_col=cluster_col,
+    def _leave_cluster_out_coefficients(
+        self, keep: NDArray[np.bool_]
+    ) -> NDArray[np.float64]:
+        "Refit on the rows `keep` selects and return the coefficients."
+        fit = refit(
+            self,
+            data=self._data[keep],
+            # inference not needed, iid fastest to compute
+            vcov=VcovSpec(vcov_type="iid", vcov_type_detail="iid"),
         )
-
-    def _vcov_crv3_slow(self, clustid, cluster_col) -> np.ndarray:
-        beta_jack = np.zeros((len(clustid), self._k))
-
-        for ixg, g in enumerate(clustid):
-            data = self._data[~np.equal(g, cluster_col)]
-            fit = refit(
-                self,
-                data=data,
-                # inference not needed, iid fastest to compute
-                vcov=VcovSpec(vcov_type="iid", vcov_type_detail="iid"),
-            )
-            beta_jack[ixg, :] = fit.coef().to_numpy()
-
-        beta_center = self._beta_hat
-
-        vcov_mat = np.zeros((self._k, self._k))
-        for ixg, _ in enumerate(clustid):
-            beta_centered = beta_jack[ixg, :] - beta_center
-            vcov_mat += np.outer(beta_centered, beta_centered)
-
-        return vcov_mat
+        return fit.coef().to_numpy()
 
     def _clear_attributes(self):
         """Apply the configured fitted-model retention policy.
@@ -1086,9 +977,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Notes
         -----
-        Stores the result on `fit.wald`. Columns of `R` must follow
-        `fit.coef().index` order, and the test uses the model's current
-        variance-covariance matrix.
+        Columns of `R` must follow `fit.coef().index` order, and the test uses
+        the model's current variance-covariance matrix.
+
+        The result is returned and not stored. `fit.wald` holds the joint test
+        that estimation runs and `fit.vcov()` recomputes.
         """
         _validate_literal_argument(
             distribution, WaldDistributionOptions, name="distribution"
@@ -1096,17 +989,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         R = np.eye(self._k) if R is None else np.atleast_2d(np.asarray(R, dtype=float))
         q = _normalize_q(q=q, n_restrictions=R.shape[0])
-
-        covariance = self.variance_covariance
-        if covariance.spec.is_clustered:
-            df2: int | float = min(covariance.G) - 1
-        else:
-            df2 = (
-                self.sample_info.n_obs
-                - self._k
-                - self.fixef_counts.n_levels
-                - self.fixef_counts.n_slope_coefficients
-            )
 
         # The F distribution is only used for the joint test that all
         # coefficients are zero (R identity, q zero).
@@ -1125,17 +1007,14 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             )
             distribution = "chi2"
 
-        self.wald = wald_test(
-            beta_hat=self._beta_hat,
-            vcov=covariance.vcov,
+        return wald_test_from_covariance(
+            coefficients=self._beta_hat,
+            variance_covariance=self.variance_covariance,
+            counts=self._dof_counts(),
             R=R,
             q=q,
-            df2=df2,
             distribution=distribution,
-            vcov_type=covariance.spec.vcov_type_detail,
         )
-
-        return self.wald
 
     def wildboottest(
         self,
@@ -1580,16 +1459,16 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     @overload
     def _model_matrix_one_hot(
         self, output: Literal["numpy"] = ...
-    ) -> tuple[np.ndarray, np.ndarray, list[str]]: ...
+    ) -> tuple[np.ndarray, np.ndarray, Sequence[str]]: ...
 
     @overload
     def _model_matrix_one_hot(
         self, output: Literal["sparse"]
-    ) -> tuple[np.ndarray, csc_matrix, list[str]]: ...
+    ) -> tuple[np.ndarray, csc_matrix, Sequence[str]]: ...
 
     def _model_matrix_one_hot(
         self, output: Literal["numpy", "sparse"] = "numpy"
-    ) -> tuple[np.ndarray, np.ndarray | csc_matrix, list[str]]:
+    ) -> tuple[np.ndarray, np.ndarray | csc_matrix, Sequence[str]]:
         """
         Transform a model matrix with fixed effects into a one-hot encoded matrix.
 
@@ -1602,24 +1481,16 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Returns
         -------
-        Tuple[np.ndarray, np.ndarray, list[str]]
+        Tuple[np.ndarray, np.ndarray, Sequence[str]]
             A tuple with the dependent variable, the model matrix, and the column names.
         """
         if self.model.has_fixef:
-            fml_linear, fixef = self.model.formula.split("|")
-            fixef_vars = fixef.split("+")
-            fixef_vars_C = [f"C({x})" for x in fixef_vars]
-            fixef_fml = "+".join(fixef_vars_C)
-            fml_dummies = f"{fml_linear} + {fixef_fml}"
-
-            Y, X = formulaic.Formula(fml_dummies).get_model_matrix(
+            Y, X, xnames = create_design_with_fixed_effects_as_regressors(
+                self.model.formula,
                 self._data,
+                context=self.options.context,
                 output=output,
-                context=FORMULAIC_TRANSFORMS | {**self.options.context},
             )
-            xnames = X.model_spec.column_names
-            Y = Y.toarray().flatten() if output == "sparse" else Y.flatten()
-            X = csc_matrix(X) if output == "sparse" else X
 
             collinear = set(self.collinearity.dropped_coef_names)
             if collinear:
@@ -2071,7 +1942,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         require_retained(self, "fixef", "model_matrix")
 
-        fe_spec = self.model_matrix.model_spec[_ModelMatrixKey.fixed_effects]
+        encodings = fixed_effect_encodings(self.model_matrix.model_spec)
 
         # flatten() copies: the weighting below scales uhat in place and must
         # not touch the fitted values the GLM hook may return.
@@ -2086,7 +1957,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         # has_fixef guarantees that the retained matrix contains FE codes.
         fixed_effect_codes = cast(pd.DataFrame, self.model_matrix.fixed_effects)
         dummies = build_fixed_effect_dummies(
-            codes=fixed_effect_codes, formulaic_columns=fe_spec.column_names
+            codes=fixed_effect_codes, formulaic_columns=list(encodings)
         )
         D = dummies.matrix
         D_w = D
@@ -2104,7 +1975,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             fixed_effects=build_fixed_effects(
                 alpha=alpha,
                 dummies=dummies,
-                transform_state=fe_spec.transform_state,
+                encodings=encodings,
             ),
             alpha=alpha,
             sumFE=D.dot(alpha),
@@ -2230,17 +2101,19 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 drop=True
             )
             n_observations = newdata.shape[0]
-            context = FORMULAIC_TRANSFORMS | {**self.options.context}
-            # Use na_action="drop" on each sub-spec separately because dependent variable
-            # may not be available in newdata, then intersect indices so a NaN in *any* variable
-            # (covariate or FE) marks the whole row as NaN in the output.
+            # Snapshot the context once so a custom regressor transform cannot
+            # rebind names used later by the fixed effects or offset.
+            context = dict(self.options.context)
+            # Each role is replayed on its own because the dependent variable
+            # may not be available in newdata; the row indices are then
+            # intersected so a NaN in *any* variable (covariate or FE) marks
+            # the whole row as NaN in the output.
             model_spec = self.model.model_spec
             assert model_spec is not None, (
                 "predict() runs after the model matrix is built"
             )
-            rhs_spec = model_spec[_ModelMatrixKey.main].rhs
-            X_mm, unseen = materialize_model_spec_with_unseen_mask(
-                rhs_spec, newdata, context
+            X_mm, unseen = replay_design_matrix_with_unseen_levels(
+                model_spec, newdata, context=context
             )
             valid_idx = X_mm.index.to_numpy()
             # rows with a categorical level unseen during fitting (in C()/i()) would
@@ -2248,19 +2121,16 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             # matching how unseen fixed-effect levels are handled below.
             valid_idx = valid_idx[~unseen[valid_idx]]
             if self.model.has_fixef:
-                fe_spec = model_spec[_ModelMatrixKey.fixed_effects]
-                # na_action="ignore" keeps unseen-level rows as NaN codes
-                try:
-                    fe_mm = fe_spec.get_model_matrix(
-                        newdata,
-                        context=context,
-                        na_action="ignore",
-                    )
-                except FactorEvaluationError as exc:
-                    raise exc.__class__(
-                        f"{exc} While predicting from {self.model.model_name!r}, "
+                # unseen-level rows are kept, as NaN codes
+                fe_mm = replay_fixed_effect_codes(
+                    model_spec,
+                    newdata,
+                    context=context,
+                    hint=(
+                        f"While predicting from {self.model.model_name!r}, "
                         "include the fixed-effect columns used during fitting in newdata."
-                    ) from (exc.__cause__ or exc)
+                    ),
+                )
                 valid_fixed_effects = fe_mm.notna().all(axis="columns").to_numpy()
                 valid_idx = valid_idx[valid_fixed_effects[valid_idx]]
                 if not hasattr(self, "fixef_estimates"):
@@ -2280,18 +2150,15 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             X = np.full((n_observations, X_coef.shape[1]), np.nan)
             X[valid_idx] = X_coef
             if self.options.offset is not None:
-                try:
-                    offset_mm = model_spec[_ModelMatrixKey.offset].get_model_matrix(
-                        newdata,
-                        context=context,
-                        na_action="drop",
-                        output="pandas",
-                    )
-                except FactorEvaluationError as exc:
-                    raise exc.__class__(
-                        f"{exc} predict() could not evaluate offset={self.options.offset!r}. "
+                offset_mm = replay_offset(
+                    model_spec,
+                    newdata,
+                    context=context,
+                    hint=(
+                        f"predict() could not evaluate offset={self.options.offset!r}. "
                         "Include the columns needed to calculate this offset in newdata."
-                    ) from (exc.__cause__ or exc)
+                    ),
+                )
                 if not offset_mm.index.equals(newdata.index):
                     raise ValueError(
                         f"Offset expression '{self.options.offset}' evaluates to missing "
@@ -2515,15 +2382,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         # The fast solver replaces only the bare treatment column. Formula
         # refits must rebuild interactions, transforms, and a response that
         # depends on the assignment.
-        parsed_formula = self.model.parsed_formula
-        other_terms = formulaic.formula.SimpleFormula(
-            [term for term in parsed_formula.exogenous if term != resampvar_]
-        )
-        requires_refit = resampvar_ in formula_required_variables(other_terms)
-        requires_refit |= resampvar_ in formula_required_variables(
-            parsed_formula.dependent
-        )
-        if requires_refit:
+        if self.model.parsed_formula.needs_variable_beyond_its_own_term(resampvar_):
             choose_algorithm = "slow"
 
         if choose_algorithm == "slow" or not self._closed_form_ols:

@@ -1,19 +1,10 @@
 import numpy as np
-import pytest
 from numpy.testing import assert_array_equal
 
 from pyfixest.core import count_fixef_fully_nested_all
 
-# Import your module here - adjust import path as needed
-from pyfixest.estimation.numba.nested_fixef_nb import (
-    _count_fixef_fully_nested_all as count_fixef_fully_nested_all_nb,
-)
 
-
-@pytest.mark.parametrize(
-    "fn", [count_fixef_fully_nested_all, count_fixef_fully_nested_all_nb]
-)
-def test_count_fixef_fully_nested_basic(benchmark, fn):
+def test_count_fixef_fully_nested_basic(benchmark):
     """Basic test for count_fixef_fully_nested_all_rs function."""
     # Setup test data
     all_fe = np.array(["fe1", "fe2", "cluster1"])
@@ -42,7 +33,9 @@ def test_count_fixef_fully_nested_basic(benchmark, fn):
     )
 
     # Call function
-    mask, count = benchmark(fn, all_fe, cluster_names, cluster_data, fe_data)
+    mask, count = benchmark(
+        count_fixef_fully_nested_all, all_fe, cluster_names, cluster_data, fe_data
+    )
 
     # Expected results
     expected_mask = np.array(

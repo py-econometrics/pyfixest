@@ -1,7 +1,35 @@
+import ast
 import subprocess
 import sys
 import textwrap
 from pathlib import Path
+
+
+def test_only_the_formula_module_imports_formulaic():
+    """The formula engine can be replaced in `pyfixest/estimation/formula/` alone."""
+    package = Path(__file__).resolve().parents[1] / "pyfixest"
+    formula_module = package / "estimation" / "formula"
+
+    offenders = []
+    for path in sorted(package.rglob("*.py")):
+        if path.is_relative_to(formula_module):
+            continue
+        # The syntax tree also holds imports inside functions and under
+        # `TYPE_CHECKING`, which importing the package would not reveal.
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                modules = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                modules = [node.module or ""]
+            else:
+                continue
+            if any(module.split(".")[0] == "formulaic" for module in modules):
+                offenders.append(f"{path.relative_to(package.parent)}:{node.lineno}")
+
+    assert not offenders, (
+        "Import Formulaic only in pyfixest/estimation/formula/ and call a function "
+        f"of that module elsewhere. Found: {offenders}"
+    )
 
 
 def test_stringified_dataframe_type_does_not_break_model_import():

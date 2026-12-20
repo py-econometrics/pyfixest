@@ -429,12 +429,6 @@ def test_agg_first_equivalence(combine_config, x1_vars):
     )
 
 
-def smoke_test_only_coef():
-    data = pf.get_data()
-    fit = pf.feols("Y~X1 + X2 | f1", data=data)
-    fit.decompose(param="X1", only_coef=True)
-
-
 @pytest.mark.parametrize("agg_first", [True, False])
 def test_x1_vars(agg_first):
     "Test Gelbach decomposition with x1_vars."

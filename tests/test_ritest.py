@@ -260,11 +260,6 @@ def test_fepois_ritest():
     )
 
 
-@pytest.fixture
-def data_r_vs_t():
-    return pf.get_data(N=5000, seed=2999)
-
-
 @pytest.mark.parametrize("statistic", ["randomization-c", "randomization-t"])
 @pytest.mark.parametrize("estimator", [pf.feols, pf.fepois])
 def test_ritest_preserves_treatment_names(estimator, statistic, monkeypatch):

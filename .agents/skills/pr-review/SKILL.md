@@ -34,6 +34,11 @@ follows the [coding standards](../../../CODING_STANDARDS.md). For guidance or
 documentation, check accuracy, links, consistency, and scope.
 Numerical tracing applies only to code that can affect results or state.
 
+Read a PR with several commits one commit at a time, against the question its
+PR body gives that commit under
+[stacks and commits](../../../docs/developer/git-and-pr-style.md#stacks-and-commits).
+A commit that answers more than its question is a finding.
+
 Find [behavior changes](../../../docs/developer/git-and-pr-style.md#change-scope)
 by running code, not by reading the diff. For each check the diff adds or
 rewrites, call the public function on the parent branch with inputs the new
@@ -68,7 +73,13 @@ exempts, a [ledger](../../../docs/developer/fixest-compatibility.md) entry for
 behavior that matches `fixest` or was never investigated, or a rule restated
 in a second place. Apply the
 [scope policy](../../../docs/developer/git-and-pr-style.md#change-scope) to
-independent improvements discovered in review.
+independent improvements discovered in review, and flag a commit that both
+relocates and edits code under
+[stacks and commits](../../../docs/developer/git-and-pr-style.md#stacks-and-commits).
+
+Check every name the diff introduces, local variables included, where it is
+used rather than where it is defined. In a self-review, rename those that
+break a rule under [names](../../../CODING_STANDARDS.md#names).
 
 Use [existing verification evidence](../../../docs/developer/testing.md#runtime-tiers)
 before rerunning checks. A green suite does not rebut a demonstrated defect.
@@ -78,5 +89,7 @@ finding; it does not make the earlier layer independently acceptable.
 Report actionable findings first, with file/line references and a concrete
 failure mode. Separate introduced defects, pre-existing issues, compatibility
 decisions, questions, and optional cleanup. Say when no findings remain; do
-not manufacture blockers from naming preferences or unfamiliar syntax.
+not manufacture blockers from unfamiliar syntax. A name that breaks a naming
+rule is a finding; a preference between two names that both follow the rules
+is not.
 Summarize verification and remaining uncertainty without a second checklist.

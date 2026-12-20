@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 import numpy as np
 from scipy.stats import norm
 
 from pyfixest.core.crv1 import crv1_vcov_qreg_loop
 from pyfixest.estimation.internals.literals import QuantregMethodOptions
-from pyfixest.estimation.quantreg.frisch_newton_ip import QuantregSolution
-from pyfixest.estimation.quantreg.utils import get_hall_sheather_bandwidth
+
+if TYPE_CHECKING:
+    from pyfixest.estimation.quantreg.frisch_newton_ip import QuantregSolution
 
 
 def _invert_covariance_component(matrix: np.ndarray, *, component: str) -> np.ndarray:
@@ -22,11 +24,54 @@ def _invert_covariance_component(matrix: np.ndarray, *, component: str) -> np.nd
         ) from exc
 
 
+def get_hall_sheather_bandwidth(q: float, N: float, alpha: float = 0.05) -> float:
+    "Compute the Hall-Sheather bandwidth."
+    x0 = norm.ppf(q)
+    f0 = norm.pdf(x0)
+
+    h = (
+        N ** (-1 / 3)
+        * norm.ppf(1 - alpha / 2) ** (2 / 3)
+        * ((1.5 * f0**2) / (2 * x0**2 + 1)) ** (1 / 3)
+    )
+
+    return h
+
+
+def _vcov_bandwidth(q: float, N: float) -> float:
+    """Return the bandwidth of the quantile variance estimators.
+
+    All of them evaluate the quantiles ``q - h`` and ``q + h``, so both must be
+    inside [0, 1].
+    """
+    h = get_hall_sheather_bandwidth(q=q, N=N)
+    if q - h < 0 or q + h > 1:
+        raise ValueError(
+            "Quantile regression inference needs quantile plus or minus its "
+            f"Hall-Sheather bandwidth inside [0, 1], but quantile={q:g} with "
+            f"bandwidth {h:.3g} gives [{q - h:.3g}, {q + h:.3g}] for {N} "
+            "observations. Use a quantile closer to 0.5 or more observations."
+        )
+    return h
+
+
+def _require_finite(vcov: np.ndarray) -> np.ndarray:
+    """Reject the non-finite matrix that a kernel density of zero width leaves."""
+    if not np.isfinite(vcov).all():
+        raise ValueError(
+            "Quantile regression could not estimate the variance-covariance matrix "
+            "because the residuals near the fitted quantile have no spread, as "
+            "with a constant outcome or one that takes the same value for most "
+            "observations."
+        )
+    return vcov
+
+
 def vcov_iid_qreg(
     X: np.ndarray, Y: np.ndarray, u_hat: np.ndarray, q: float, N: int
 ) -> np.ndarray:
     "Implement the kernel-based sandwich estimator from Powell (1991)."
-    h = get_hall_sheather_bandwidth(q=q, N=N)
+    h = _vcov_bandwidth(q=q, N=N)
     # interquartile range of u_hat - this is what both quantreg and statsmodels use
     # (all three logical lines below in fact)
     rq = np.quantile(np.abs(u_hat), 0.75) - np.quantile(np.abs(u_hat), 0.25)
@@ -38,14 +83,14 @@ def vcov_iid_qreg(
     D = X.T @ X
     Dinv = _invert_covariance_component(D, component="iid")
 
-    return 1 / (f**2) * q * (1 - q) * Dinv
+    return _require_finite(1 / (f**2) * q * (1 - q) * Dinv)
 
 
 def vcov_hetero_qreg(
     X: np.ndarray, Y: np.ndarray, u_hat: np.ndarray, q: float, N: int
 ) -> np.ndarray:
     "Implement the kernel-based sandwich estimator from Powell (1991) for heteroskedasticity robust inference."
-    h = get_hall_sheather_bandwidth(q=q, N=N)
+    h = _vcov_bandwidth(q=q, N=N)
     rq = np.quantile(np.abs(u_hat), 0.75) - np.quantile(np.abs(u_hat), 0.25)
     sigma = np.std(Y)
     hk = np.minimum(sigma, rq / 1.34) * (norm.ppf(q + h) - norm.ppf(q - h))
@@ -56,7 +101,7 @@ def vcov_hetero_qreg(
     C = f * D
     Cinv = _invert_covariance_component(C, component="heteroskedasticity-robust")
 
-    return q * (1 - q) * Cinv @ D @ Cinv
+    return _require_finite(q * (1 - q) * Cinv @ D @ Cinv)
 
 
 def vcov_nid_qreg(
@@ -69,20 +114,14 @@ def vcov_nid_qreg(
     fit: Callable[..., QuantregSolution],
 ) -> np.ndarray:
     """
-    Compute nonparametric IID (NID) vcov matrix using the Hall-Sheather bandwidth.
+    Compute nonparametric IID (NID) vcov matrix using the Hall-Sheather bandwidth
+    as developed in Hendricks and Koenker (1991).
 
     Note: the estimator is actually heteroskedasticity robust, despite its name.
     'nid' stands for 'non-iid'.
+    For details, see page 80 in Koenker's "Quantile Regression" (2005) book.
     """
-    h = get_hall_sheather_bandwidth(q=q, N=N)
-    if q - h < 0 or q + h > 1:
-        raise ValueError(
-            "vcov='nid', the quantreg() default, needs quantile plus or minus its "
-            f"Hall-Sheather bandwidth inside [0, 1], but quantile={q:g} with "
-            f"bandwidth {h:.3g} gives "
-            f"[{q - h:.3g}, {q + h:.3g}] for {N} observations. Use vcov='iid' or "
-            "vcov='hetero', a quantile closer to 0.5, or more observations."
-        )
+    h = _vcov_bandwidth(q=q, N=N)
     beta_init = beta_hat if method == "pfn" else None
 
     beta_hat_plus = fit(X=X, Y=Y, q=q + h, beta_init=beta_init).beta
@@ -102,7 +141,7 @@ def vcov_nid_qreg(
     H = XFplus.T @ XFplus
     Hinv = _invert_covariance_component(H, component="nid")
 
-    return q * (1 - q) * Hinv @ J @ Hinv
+    return _require_finite(q * (1 - q) * Hinv @ J @ Hinv)
 
 
 def vcov_crv1_qreg(
@@ -119,13 +158,11 @@ def vcov_crv1_qreg(
     N, _ = X.shape
 
     kappa = np.median(np.abs(u_hat - np.median(u_hat)))
-    h_G = get_hall_sheather_bandwidth(q=q, N=N)
+    h_G = _vcov_bandwidth(q=q, N=N)
     delta = kappa * (norm.ppf(q + h_G) - norm.ppf(q - h_G))
 
     A, B = crv1_vcov_qreg_loop(
         X, clustid.astype(np.uintp), cluster_col.astype(np.uintp), q, u_hat, delta
     )
     B_inv = _invert_covariance_component(B, component="cluster-robust")
-    vcov = B_inv @ A @ B_inv
-
-    return vcov
+    return _require_finite(B_inv @ A @ B_inv)
