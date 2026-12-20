@@ -284,9 +284,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             self._check_varying_slopes_support()
         self._model_name_plot = self.model.model_name
 
-        data = data.reset_index(drop=True)
-
-        self._data = data.copy() if options.copy_data else data
+        # For a batch of OLS models the runner already copied the input when
+        # requested. reset_index gives each fit an independent frame.
+        self._data = data.reset_index(drop=True)
+        if options.copy_data and not (batch.multiple and self._closed_form_ols):
+            self._data = self._data.copy()
         self._batch = batch
 
         self.capabilities = self._declared_capabilities
