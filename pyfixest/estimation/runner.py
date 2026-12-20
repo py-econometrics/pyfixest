@@ -1,12 +1,7 @@
 from __future__ import annotations
 
 import warnings
-<<<<<<< HEAD
-from collections.abc import Iterator, Mapping
-=======
-from collections import defaultdict
 from collections.abc import Generator, Iterator, Mapping
->>>>>>> refactor/sample-split-batches
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
