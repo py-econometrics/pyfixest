@@ -1,7 +1,12 @@
 from __future__ import annotations
 
 import warnings
+<<<<<<< HEAD
 from collections.abc import Iterator, Mapping
+=======
+from collections import defaultdict
+from collections.abc import Generator, Iterator, Mapping
+>>>>>>> refactor/sample-split-batches
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
@@ -197,7 +202,7 @@ def _expand_specs(
 @contextmanager
 def _naming_model(
     formula: Formula, *, sample_split: SampleSplit | None
-) -> Iterator[None]:
+) -> Generator[None]:
     """Add the model and its sample split to an error raised for one split model."""
     try:
         yield
