@@ -80,7 +80,11 @@ class Quantreg(Feols):
     [quantile regression tutorial](/tutorials/quantile-regression.qmd).
     """
 
-    options: QuantregEstimationOptions
+    @property
+    def options(self) -> QuantregEstimationOptions:
+        """Estimation options of a quantile-regression fit."""
+        return cast(QuantregEstimationOptions, self._options)
+
     # Quantile loss fit: no single least-squares solve to shortcut.
     _closed_form_ols = False
 
