@@ -59,9 +59,17 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   no longer stored on the fit: replace
   `fit.IV_Diag(); fit.first_stage.diagnostics.eff_f` with `fit.eff_F()`
   ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
+- `create_model_matrix()` now defaults to an empty `context`, so names defined
+  in the caller's frame are no longer visible inside formulas unless passed via
+  `context`. Pass `context=0` or a mapping to restore the previous behavior
+  ([#1816](https://github.com/py-econometrics/pyfixest/issues/1816)).
 
 ### Bug Fixes
 
+- `fit.objective_value` of `quantreg()` now returns the check loss that the fit
+  minimizes, as `rho` in R `quantreg`. Before, it used the absolute residuals,
+  understated the loss, and could be negative
+  ([#2197](https://github.com/py-econometrics/pyfixest/issues/2197)).
 - `quantreg()` now raises a `ValueError` when the residuals have no spread to
   estimate a density from, as with a constant outcome. Before, the `"iid"`,
   `"hetero"` and `"CRV1"` standard errors were NaN.
@@ -101,6 +109,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   with a single level now count that fixed effect in the small-sample
   correction. Their standard errors were slightly too large before
   ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
+- Saturated `feols()` and `feglm(family="gaussian")` fits with no residual
+  degrees of freedom now return `NaN` for adjusted R² and adjusted within R²
+  instead of raising `ZeroDivisionError`; the identified coefficients and R²
+  are preserved
+  ([#1536](https://github.com/py-econometrics/pyfixest/issues/1536)).
 
 ### Deprecations
 
@@ -108,6 +121,19 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   It now returns the coefficient table and no longer changes `fit.coeftable`,
   which `fit.vcov()` keeps up to date. Use `fit.tidy(alpha=...)` or
   `fit.confint(alpha=...)` for other significance levels.
+
+### Bug Fixes
+
+- `rwolf()` and `wyoung()` with `sampling_method="ri"` on clustered models no
+  longer fail when `reps` exceeds `2**G`; randomization inference now keeps all
+  `reps` draws instead of applying the wild-bootstrap enumeration limit
+  ([#2200](https://github.com/py-econometrics/pyfixest/issues/2200)).
+
+### Bug Fixes
+
+- `Feols.decompose()` no longer overwrites compiled regular expressions in the
+  caller's `combine_covariates` dictionary with the matched regressor names
+  ([#2232](https://github.com/py-econometrics/pyfixest/pull/2232)).
 
 ## PyFixest 0.70.1
 
