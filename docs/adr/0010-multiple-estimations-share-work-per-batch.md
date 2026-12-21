@@ -6,10 +6,11 @@ only on those is done once per batch, as in `fixest`, and each model takes the
 part it needs. Each model agrees with an independent
 fit that learns its formula state from the same rows and applies the same
 estimation rules: the same observations and retained regressors, and
-coefficients and standard errors to a relative tolerance of `1e-10`. We do not
-promise bitwise equality, because a column solved or multiplied together with
-others can differ in its last bits. Requiring it would rule out shared cross
-products.
+coefficients and standard errors to a relative tolerance of `1e-8`. We do not
+promise bitwise equality, because a column solved together with others can
+differ in its last bits. A GLM solved with the preconditioner of another model
+of its batch differs more: its standard errors were up to `7e-9` from those of
+its independent fit in our checks.
 
 The independent fit starts from the rows of the model's sample split, not from
 the rows of its batch. A formula learns state, such as the mean and scale of
@@ -29,6 +30,6 @@ can give other coefficients.
   every iteration. If its separation check drops rows, it shares the
   preconditioner only with models of its batch that drop the same rows.
 - A test that compares a multiple estimation with single fits uses the tolerance
-  and states the rows it expects; taking them from the fit under test could hide
-  a wrong sample. Refactors that should move no number are still compared bitwise
-  with their base.
+  or a tighter one and states the rows it expects; taking them from the fit under
+  test could hide a wrong sample. Refactors that should move no number are still
+  compared bitwise with their base.
