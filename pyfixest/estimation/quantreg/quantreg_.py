@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 from scipy.linalg import cho_factor, solve_triangular
 
+from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
@@ -187,9 +188,9 @@ class Quantreg(Feols):
     def _check_varying_slopes_support(self) -> None:
         """Defer to the rejection of every fixed effect in `prepare_model_matrix`."""
 
-    def prepare_model_matrix(self):
-        "Prepare model inputs for estimation."
-        super().prepare_model_matrix()
+    def prepare_model_matrix(self, model_matrix: ModelMatrix) -> None:
+        "Publish the model matrix and reject fixed effects."
+        super().prepare_model_matrix(model_matrix)
 
         if self.model_matrix.fixed_effects is not None:
             raise NotImplementedError(

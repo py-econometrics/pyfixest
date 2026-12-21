@@ -17,7 +17,7 @@ from pyfixest.estimation.internals.model_state import SampleSplit
 from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
-from pyfixest.estimation.plan_ import MODEL_REGISTRY, ModelSpec, fit_one
+from pyfixest.estimation.plan_ import MODEL_REGISTRY, ModelSpec, fit_spec
 from pyfixest.estimation.protocols import ModelFactory
 from pyfixest.utils.dev_utils import _find_stack_level, _narwhals_to_pandas
 
@@ -238,7 +238,7 @@ def run_estimation(
             prev_cache_key = spec.cache_key
 
         try:
-            FIT = fit_one(
+            FIT = fit_spec(
                 spec,
                 lookup_demeaned_data=lookup_demeaned_data,
                 lookup_preconditioner=lookup_preconditioner,
@@ -255,7 +255,7 @@ def run_estimation(
                 )
             raise
 
-        for fitted_result in FIT._iter_fitted_models():
+        for fitted_result in FIT._iter_models():
             if apply_retention:
                 fitted_result._clear_attributes()
             model_name = fitted_result.model.model_name

@@ -143,9 +143,9 @@ class Feglm(Feols):
             inference_dist=self._family.inference_dist,
         )
 
-    def prepare_model_matrix(self) -> ModelMatrix:
-        "Prepare model inputs for estimation."
-        model_matrix = super().prepare_model_matrix()
+    def prepare_model_matrix(self, model_matrix: ModelMatrix) -> None:
+        "Publish the model matrix, then drop the rows a separation check finds."
+        super().prepare_model_matrix(model_matrix)
 
         na_separation: list[int] = []
         if (
@@ -176,8 +176,6 @@ class Feglm(Feols):
             self._data = self._data.drop(na_separation, axis=0)
             model_matrix = model_matrix.without_rows(na_separation, stage="separation")
             self._publish_model_matrix(model_matrix)
-
-        return model_matrix
 
     def get_fit(self) -> None:
         "Fit the GLM via IWLS and write results onto `self.*` attributes."
