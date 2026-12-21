@@ -20,7 +20,7 @@ can give other coefficients.
 ## Consequences
 
 - The runner creates one `EstimationBatch` per batch and hands it to every model
-  of that batch. Nothing is shared between batches or between calls. The
+  of that batch. No result is shared between batches or between calls. The
   separation check demeans with weights of its own and uses a private one.
 - Models share a numerical result, such as a demeaned column, only for columns
   at the same position of the batch's union of columns. Equal terms and names do
@@ -29,6 +29,12 @@ can give other coefficients.
 - A GLM shares only the preconditioner, because its working weights change in
   every iteration. If its separation check drops rows, it shares the
   preconditioner only with models of its batch that drop the same rows.
+- OLS fits from batches of more than one model keep the runner's copy of the data
+  instead of a copy each, unless rows are dropped. Under pandas 3 they share its
+  memory. Copy-on-write keeps a write through pandas to one fit's stored data
+  away from the others, but not a write in place through a raw array, such as
+  `.array`. Such writes are not supported, also not from a `context` function
+  that keeps the array it was given.
 - A test that compares a multiple estimation with single fits uses the tolerance
   or a tighter one and states the rows it expects; taking them from the fit under
   test could hide a wrong sample. Refactors that should move no number are still
