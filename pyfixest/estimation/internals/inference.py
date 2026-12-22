@@ -930,8 +930,7 @@ class InferenceUpdate:
         Joint test that every coefficient is zero.
     first_stage : FirstStage or None
         An IV fit's first stage under the same variance estimator; ``None``
-        for other fits, and during estimation, which fits the first stage
-        afterwards.
+        for other fits.
     """
 
     variance_covariance: VarianceCovariance

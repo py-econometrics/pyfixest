@@ -2,16 +2,13 @@ from __future__ import annotations
 
 from copy import copy
 from dataclasses import replace
-from typing import Any, ClassVar, NoReturn
+from typing import TYPE_CHECKING, Any, ClassVar, NoReturn
 
 import numpy as np
-import pandas as pd
 from numpy.typing import NDArray
 
 from pyfixest.errors import FeatureDeprecationError
-from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
-from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.fit_ import fit_iv, project_onto_design
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
@@ -22,18 +19,18 @@ from pyfixest.estimation.internals.inference import (
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
     CollinearityCheck,
-    EstimationOptions,
     FirstStage,
     FirstStageDiagnostics,
     FittedValues,
-    ModelDescription,
-    SampleSplit,
     VcovSpec,
     WithinIvData,
 )
 from pyfixest.estimation.internals.retention import require_retained
 from pyfixest.estimation.internals.vcov_ import meat_hetero
 from pyfixest.estimation.models.feols_ import Feols
+
+if TYPE_CHECKING:
+    from pyfixest.estimation.estimators.iv import IvComponents
 
 
 class Feiv(Feols):
@@ -112,31 +109,23 @@ class Feiv(Feols):
         anytime_valid_inference=False,
     )
 
-    def __init__(
-        self,
-        FixestFormula: FixestFormula,
-        data: pd.DataFrame,
-        *,
-        options: EstimationOptions,
-        demean_cache: DemeanCache,
-        sample_split: SampleSplit | None = None,
-    ) -> None:
-        self._init_in_steps(
-            FixestFormula=FixestFormula,
-            data=data,
-            options=options,
-            demean_cache=demean_cache,
-            sample_split=sample_split,
-        )
+    def __init__(self, components: IvComponents, inference: InferenceUpdate) -> None:
+        self._init_components(components, inference)
+        self.within_data = components.within_data
+        self._u_hat = components.residuals
+        self.sandwich = components.sandwich
+        self.collinearity_instruments = components.collinearity_instruments
+        self._coefnames_z = list(components.collinearity_instruments.coefnames)
+
+    # From here to `_fit_first_stage()`: what the public steps
+    # `prepare_model_matrix()` and `get_fit()` and the deprecated
+    # `get_performance()` need. `estimate_iv()` uses none of it, and it goes
+    # with the steps of `Feols`.
 
     def _publish_model_matrix(self, model_matrix):
         """Publish the base model-matrix state plus the instrument names."""
         super()._publish_model_matrix(model_matrix)
-        self._coefnames_z: list[str] = model_matrix.instruments.columns.tolist()
-
-    def _describe_model(self, **kwargs: Any) -> ModelDescription:
-        """Describe the second stage of an instrumental-variable fit."""
-        return replace(super()._describe_model(**kwargs), is_iv=True)
+        self._coefnames_z = model_matrix.instruments.columns.tolist()
 
     def _demean(self) -> WithinIvData:
         """Return second-stage and full instrument arrays on within scale."""
@@ -243,26 +232,16 @@ class Feiv(Feols):
             options=self.options,
             preconditioner=self.preconditioner,
             data=self._data,
-            sample_info=self.sample_info,
+            n_obs=self.sample_info.n_obs,
             vcov=self.variance_covariance.spec,
             coefnames=self._coefnames,
             coefnames_instruments=self._coefnames_z,
         )
 
-    def _finalize_fit(self) -> None:
-        """Fit and retain the first-stage model after second-stage inference."""
-        self._fit_first_stage()
-
     def _compute_inference(self, spec: VcovSpec) -> InferenceUpdate:
-        """Add the first stage under `spec` to the second-stage inference.
-
-        Estimation has no first stage yet at this point; `_finalize_fit()`
-        fits it under `spec` afterwards.
-        """
+        """Add the first stage under `spec` to the second-stage inference."""
         update = super()._compute_inference(spec)
-        first_stage = getattr(self, "first_stage", None)
-        if first_stage is None:
-            return update
+        first_stage = self.first_stage
         # Update a copy: the published first-stage model stays as it is until
         # `_publish_inference()` replaces the whole first stage.
         model = copy(first_stage.model)
