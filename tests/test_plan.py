@@ -301,6 +301,9 @@ def test_fit_spec_uses_the_structural_lifecycle_contract():
         def __init__(self, **kwargs):
             self.events = events
 
+        def prepare_model_matrix(self, model_matrix):
+            self.events.append("model matrix")
+
         def _validate_response(self):
             self.events.append("validate")
 
@@ -325,7 +328,7 @@ def test_fit_spec_uses_the_structural_lifecycle_contract():
             self.events.append("clear")
 
         def _iter_models(self):
-            return ()
+            return (self,)
 
     iid = VcovSpec.from_user_input("iid")
     formula = Formula.parse("Y ~ X1")[0]
@@ -342,6 +345,7 @@ def test_fit_spec_uses_the_structural_lifecycle_contract():
     fit_spec(spec, demean_cache=DemeanCache(), vcov=iid)
 
     assert events == [
+        "model matrix",
         "validate",
         "check vcov",
         "fit",

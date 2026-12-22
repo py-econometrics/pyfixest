@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import pandas as pd
@@ -99,7 +99,8 @@ class ModelSpec:
     The fields are the constructor inputs that don't change over the
     course of the run; `fit_spec` passes them to `model_cls`. The demean cache
     is deliberately *not* in here: the runner passes it at fit time, so that
-    specs sharing the same `cache_key` can share it.
+    specs sharing the same `cache_key` can share it. `data` holds all rows of
+    the call until `fit_spec` selects those of `sample_split`.
     """
 
     method: EstimationMethod
@@ -116,24 +117,40 @@ class ModelSpec:
         """Specs with the same key can share a demean cache."""
         return (self.sample_split, self.fixef_key)
 
+    @property
+    def n_models(self) -> int:
+        """The number of models the spec fits: one per quantile of a quantile process."""
+        if self.quantile_process is None:
+            return 1
+        return len(set(self.quantile_process.quantiles))
 
-def _model_matrix_of(model: Feols) -> ModelMatrix:
-    """Build the model matrix of one model from its formula, data and options.
 
-    A model without input rows raises before its formula is evaluated.
-    """
-    if len(model._data) == 0:
-        model._raise_empty_sample(dropped=DroppedRowCounts())
-    options = model.options
-    return create_model_matrix(
-        formula=model.model.parsed_formula,
-        data=model._data,
-        drop_singletons=options.drop_singletons,
-        drop_intercept=options.drop_intercept,
-        weights=options.weights,
-        offset=options.offset,
-        context=options.context,
-    )
+def _sample_of(data: pd.DataFrame, sample_split: SampleSplit | None) -> pd.DataFrame:
+    """Return the rows of `data` that belong to `sample_split`."""
+    if sample_split is None:
+        return data
+    if sample_split.value is None:
+        return data.loc[data[sample_split.var].notnull()]
+    return data.loc[data[sample_split.var] == sample_split.value]
+
+
+def _model_matrices_of(spec: ModelSpec) -> list[ModelMatrix] | None:
+    """Build one model matrix per model of `spec`, or `None` without rows."""
+    if len(spec.data) == 0:
+        return None
+    options = spec.options
+    return [
+        create_model_matrix(
+            formula=spec.formula,
+            data=spec.data,
+            drop_singletons=options.drop_singletons,
+            drop_intercept=options.drop_intercept,
+            weights=options.weights,
+            offset=options.offset,
+            context=options.context,
+        )
+        for _ in range(spec.n_models)
+    ]
 
 
 def fit_spec(
@@ -144,8 +161,8 @@ def fit_spec(
 ) -> FittedModel:
     """Run the full fit pipeline for one model spec.
 
-    Constructs the model class, builds the model matrix of each of its models
-    and hands it over, then runs fit → fit statistics → inference.
+    Selects the rows of the sample split and builds the model matrix of each
+    model, constructs the model class and hands them over, then runs fit → fit statistics → inference.
     The model keeps all its state; `run_estimation` applies the storage
     options when its caller asks for it.
     `vcov` was parsed at the API boundary; the model rejects an estimator it
@@ -155,6 +172,10 @@ def fit_spec(
 
     Returns the fitted model.
     """
+    sample = _sample_of(spec.data, spec.sample_split).reset_index(drop=True)
+    spec = replace(spec, data=sample)
+    model_matrices = _model_matrices_of(spec)
+
     model_kwargs: dict[str, Any] = {
         "FixestFormula": spec.formula,
         "data": spec.data,
@@ -168,8 +189,12 @@ def fit_spec(
 
     FIT: FittedModel = spec.model_cls(**model_kwargs)
 
-    for model in FIT._iter_models():
-        model.prepare_model_matrix(_model_matrix_of(model))
+    if model_matrices is None:
+        # Constructed first, so that the model names itself in the error.
+        first_model = next(iter(FIT._iter_models()))
+        first_model._raise_empty_sample(dropped=DroppedRowCounts())
+    for model, model_matrix in zip(FIT._iter_models(), model_matrices, strict=True):
+        model.prepare_model_matrix(model_matrix)
     FIT._validate_response()
     # if X is empty: no inference (empty X only as shorthand for demeaning)
     if not FIT._X_is_empty:

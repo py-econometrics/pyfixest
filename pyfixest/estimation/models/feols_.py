@@ -7,7 +7,7 @@ from dataclasses import replace
 from functools import partial
 from importlib import import_module
 from itertools import compress
-from typing import ClassVar, Literal, cast, overload
+from typing import ClassVar, Literal, NoReturn, cast, overload
 
 import numpy as np
 import pandas as pd
@@ -284,13 +284,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             self._check_varying_slopes_support()
         self._model_name_plot = self.model.model_name
 
-        if sample_split is None:
-            pass
-        elif sample_split.value is None:
-            data = data.loc[data[sample_split.var].notnull()]
-        else:
-            data = data.loc[data[sample_split.var] == sample_split.value]
-
         data = data.reset_index(drop=True)
 
         self._data = data.copy() if options.copy_data else data
@@ -393,7 +386,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             dropped_by_stage=model_matrix.dropped_by_stage,
         )
 
-    def _raise_empty_sample(self, *, dropped: DroppedRowCounts) -> None:
+    def _raise_empty_sample(self, *, dropped: DroppedRowCounts) -> NoReturn:
         if dropped.total:
             stages = {
                 "missing values": dropped.missing,
