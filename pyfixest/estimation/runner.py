@@ -262,11 +262,7 @@ def _fit_sample_split(
         context=options.context,
         naming_model=partial(_naming_model, sample_split=sample_split),
     ):
-        estimation_batch = EstimationBatch(
-            batch.dropped_row_index,
-            # One model has no columns to share, so it demeans its own.
-            model_matrices=batch if len(batch.model_positions) > 1 else None,
-        )
+        estimation_batch = EstimationBatch(batch.dropped_row_index)
         for model_position in batch.model_positions:
             unfitted_model_matrix_by_position[model_position] = batch.model_matrix(
                 model_position
@@ -291,8 +287,6 @@ def _fit_sample_split(
                 for fitted_model in FIT._iter_models():
                     fitted_model._clear_attributes()
             fits[spec_index] = FIT
-        # Only OLS and IV models with fixed effects demean the batch's columns.
-        estimation_batch.release_model_matrices()
         # Free the batch before the next set of fixed effects is built.
         del batch
     return [fits[spec_index] for spec_index in range(len(specs))]
