@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
+from typing import cast
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.linalg import lapack, solve_triangular
+from scipy.linalg import cho_factor, lapack, solve_triangular
+
+from pyfixest.utils.dev_utils import _find_stack_level
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -268,3 +272,183 @@ def frisch_newton_solver(
         w=w,
         y=y,
     )
+
+
+def fit_qreg_fn(
+    X: np.ndarray,
+    Y: np.ndarray,
+    q: float,
+    tol: float | None = None,
+    maxiter: int | None = None,
+    beta_init: np.ndarray | None = None,
+    *,
+    reported_quantile: float,
+) -> QuantregSolution:
+    """Fit a quantile regression model using the Frisch-Newton Interior Point Solver.
+
+    Warnings name `reported_quantile`, the quantile of the fitted model: nid
+    inference also solves at the quantiles `q` around it.
+    """
+    N, _ = X.shape
+    if tol is None:
+        tol = 1e-06
+    if maxiter is None:
+        maxiter = N
+
+    _chol, _ = cho_factor(X.T @ X, lower=True, check_finite=False)
+    _chol = np.atleast_2d(_chol)
+    _P = solve_triangular(_chol, X.T, lower=True, check_finite=False)
+
+    solution = frisch_newton_solver(
+        A=X.T,
+        b=(1 - q) * X.T @ np.ones(N),
+        c=-Y,
+        u=np.ones(N),
+        q=q,
+        tol=tol,
+        max_iter=maxiter,
+        backoff=0.9995,
+        beta_init=beta_init,
+        chol=cast(np.ndarray, _chol),
+        P=cast(np.ndarray, _P),
+    )
+
+    if not solution.has_converged:
+        warnings.warn(
+            f"The Frisch-Newton solver for quantile={reported_quantile:g} "
+            "has not converged "
+            f"after {solution.iterations} iterations (tol={tol:g}, maxiter={maxiter}). "
+            "Check regressor scales. With method='fn', increase maxiter if the "
+            "solver needs more iterations. "
+            "See https://pyfixest.org/tutorials/quantile-regression.html#solvers",
+            RuntimeWarning,
+            stacklevel=_find_stack_level(),
+        )
+
+    return solution
+
+
+def fit_qreg_pfn(
+    X: np.ndarray,
+    Y: np.ndarray,
+    q: float,
+    m: float | None = None,
+    tol: float | None = None,
+    maxiter: int | None = None,
+    beta_init: np.ndarray | None = None,
+    rng: np.random.Generator | None = None,
+    eta: float | None = None,
+    *,
+    reported_quantile: float,
+) -> QuantregSolution:
+    """Fit a quantile regression model using the Frisch-Newton Interior Point Solver with pre-processing."""
+    N, k = X.shape
+    if tol is None:
+        tol = 1e-06
+    if maxiter is None:
+        maxiter = N
+    if rng is None:
+        rng = np.random.default_rng()
+    if beta_init is None:
+        beta_init = np.zeros(k)
+    if m is None:
+        m = 0.8
+    if eta is None:
+        eta = 2 / 3
+
+    max_bad_fixups = 3
+    n_bad_fixups = 0
+
+    has_converged = False
+    compute_beta_init = beta_init is None
+
+    m = 0.8
+    n_init = int(np.ceil((k * N) ** (eta)))
+    M = int(np.maximum(N, np.ceil(m * n_init)))
+
+    while not has_converged:
+        if compute_beta_init:
+            idx_init = rng.choice(N, size=n_init, replace=False)
+            beta_hat_init = fit_qreg_fn(
+                X[idx_init, :],
+                Y[idx_init],
+                q=q,
+                tol=tol,
+                maxiter=maxiter,
+                reported_quantile=reported_quantile,
+            ).beta
+
+        else:
+            beta_hat_init = beta_init
+
+        r_init = Y.flatten() - X @ beta_hat_init
+        # conservative estimate of sigma^2
+        z = np.sqrt(np.dot(r_init, r_init) / (N - k))
+        rz = r_init / z
+
+        ql = max(0, q - M / (2 * N))
+        qu = min(1, q + M / (2 * N))
+
+        JL = rz < np.quantile(rz, ql)
+        JH = rz > np.quantile(rz, qu)
+
+        while not has_converged and n_bad_fixups < max_bad_fixups:
+            keep = ~(JL | JH)
+            X_sub = X[keep, :]
+            Y_sub = Y[keep, :]
+
+            if np.any(JL):
+                X_neg = np.sum(X[JL, :], axis=0)
+                Y_neg = np.sum(Y[JL])
+                X_sub = np.concatenate([X_sub, X_neg.reshape((1, k))], axis=0)
+                Y_sub = np.concatenate([Y_sub, Y_neg.reshape((1, 1))], axis=0)
+            if np.any(JH):
+                X_pos = np.sum(X[JH, :], axis=0)
+                Y_pos = np.sum(Y[JH])
+                X_sub = np.concatenate([X_sub, X_pos.reshape(1, k)], axis=0)
+                Y_sub = np.concatenate([Y_sub, Y_pos.reshape((1, 1))], axis=0)
+
+            solution = fit_qreg_fn(
+                X=X_sub, Y=Y_sub, q=q, reported_quantile=reported_quantile
+            )
+            beta_hat = solution.beta
+
+            r = Y.flatten() - X @ beta_hat
+
+            mis_L = JL & (r > 0)
+            mis_H = JH & (r < 0)
+            n_bad = np.sum(mis_L) + np.sum(mis_H)
+
+            if n_bad == 0:
+                has_converged = True
+                break
+            elif n_bad > 0.1 * M:
+                warnings.warn(
+                    f"Quantile {reported_quantile:g} preprocessing "
+                    f"misclassified {n_bad} observations. "
+                    "Retrying with a larger initialization sample.",
+                    RuntimeWarning,
+                    stacklevel=_find_stack_level(),
+                )
+                n_init = min(N, 2 * n_init)
+                M = int(np.ceil(m * n_init))
+                n_bad_fixups += 1
+                compute_beta_init = True
+                break
+
+            else:
+                JL = JL & ~mis_L
+                JH = JH & ~mis_H
+
+    if not has_converged:
+        warnings.warn(
+            f"Quantile {reported_quantile:g} preprocessing failed after "
+            f"{n_bad_fixups} retries. "
+            "The returned coefficients did not pass the preprocessing checks. "
+            "Check regressor scales or use method='fn' to fit without preprocessing. "
+            "See https://pyfixest.org/tutorials/quantile-regression.html#solvers",
+            RuntimeWarning,
+            stacklevel=_find_stack_level(),
+        )
+
+    return solution
