@@ -428,14 +428,6 @@ class TestFormulaParse:
         assert f.second_stage == formulaic.Formula("Y ~ X1")
         assert str(f.fixed_effects) == "f1"
 
-    # def test_parse_iv(self):
-    #     result = Formula.parse("Y ~ X1 | f1 | Z1 ~ W1")
-    #     assert len(result) == 1
-    #     f = result[0]
-    #     assert f.second_stage == formulaic.Formula("Y ~ X1 + Z1")
-    #     assert f.fixed_effects == "f1"
-    #     assert f.as_first_stage().second_stage == "Z1 ~ W1"
-
     def test_parse_multiple_dependents(self):
         """Y + Y2 ~ X1 is preprocessed to sw(Y, Y2) ~ X1."""
         result = Formula.parse("Y + Y2 ~ X1")
