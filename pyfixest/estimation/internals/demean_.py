@@ -16,7 +16,7 @@ from pyfixest.demeaners import AnyDemeaner, LsmrDemeaner, MapDemeaner
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DemeanedData:
-    """Cache entry for demeaned columns and their keys.
+    """The demeaned columns of a batch and their keys.
 
     Attributes
     ----------
@@ -27,84 +27,85 @@ class DemeanedData:
 
     Notes
     -----
-    One entry is shared by every model fitted on the same ``na_index``, and
-    callers receive slices of ``values`` rather than copies, so the entry must
-    not change after publication. The frozen dataclass prevents field
-    rebinding, and ``values`` is flagged read-only before it is stored, so a
-    model writing into a returned slice fails loudly instead of silently
-    corrupting the demeaned data of the models it shares the cache with.
+    Every model of the batch shares them, and callers receive slices of
+    ``values`` rather than copies, so they must not change after publication.
+    The frozen dataclass prevents field rebinding, and ``values`` is flagged
+    read-only before it is stored, so a model writing into a returned slice
+    fails loudly instead of silently corrupting the demeaned data of the other
+    models of its batch.
     """
 
     values: NDArray[np.float64]
     column_keys: tuple[Hashable, ...]
 
 
-class DemeanCache:
-    """Model-side helper around the demeaner strategies, with two caches.
+class EstimationBatch:
+    """The work that the models of one batch share.
 
-    `Compute once, never forget`:
+    The models of a batch have the same estimation sample, fixed effects and
+    weights. The runner creates one object per batch and hands it to each of
+    its models, which are fitted one after the other; a model reuses what
+    the models before it computed.
 
-    - `lookup_demeaned_data`: already-demeaned columns from previous fits.
-    - `lookup_preconditioner`: the preconditioner from the first fit on a
-       data set / na index combination.
+    OLS and IV models call :meth:`demean_yx`, which keeps the demeaned
+    columns. GLMs call :meth:`demean_array`, because their working weights
+    change in every IWLS iteration; they share only the preconditioner.
 
-    The index for both caches is the frozen set of `na_index` - as all fits
-    operate on the same fixed effects / data structure. One cache serves the
-    models of one estimation call that share a sample split and fixed effects,
-    and so the same observation weights; never share it across those blocks.
-    The demeaned columns are looked up by the keys their models pass, so
-    `lookup_demeaned_data` serves only models whose equal keys mean equal
-    values: the models of one batch, which pass storage positions.
-
-    OLS/IV models call :meth:`demean_yx`. GLMs call :meth:`demean_array` to
-    recompute each weighted projection while reusing the preconditioner.
+    Attributes
+    ----------
+    dropped_row_index : frozenset[int]
+        Positions of the rows that every model of the batch drops.
+    demeaned : DemeanedData or None
+        The columns demeaned so far, `None` before the first. Models look them
+        up by the keys they pass, so equal keys must mean equal values; the
+        storage positions of a batch's model matrices do.
+    preconditioners : dict[frozenset[int], Preconditioner]
+        The preconditioner to reuse, by the rows its models drop. A GLM whose
+        separation check drops rows leaves the estimation sample of its batch,
+        so a batch can hold more than one.
     """
 
-    def __init__(
-        self,
-        lookup_demeaned_data: dict[frozenset[int], DemeanedData] | None = None,
-        lookup_preconditioner: dict[frozenset[int], Preconditioner] | None = None,
-    ) -> None:
-        self.lookup_demeaned_data = (
-            {} if lookup_demeaned_data is None else lookup_demeaned_data
-        )
-        self.lookup_preconditioner = (
-            {} if lookup_preconditioner is None else lookup_preconditioner
-        )
+    def __init__(self, dropped_row_index: frozenset[int] = frozenset()) -> None:
+        self.dropped_row_index = dropped_row_index
+        self.demeaned: DemeanedData | None = None
+        self.preconditioners: dict[frozenset[int], Preconditioner] = {}
 
     def seed_preconditioner(
-        self, na_index: frozenset[int], used_preconditioner: Preconditioner | None
+        self,
+        dropped_row_index: frozenset[int],
+        used_preconditioner: Preconditioner | None,
     ) -> None:
-        """Store the preconditioner to reuse for ``na_index``.
+        """Store the preconditioner to reuse for models that drop these rows.
 
         The first preconditioner observed is kept, unless a later solve
         escalates an adaptive preconditioner. Retain that additive Schwarz
-        replacement for subsequent IWLS iterations and sibling models.
+        replacement for subsequent IWLS iterations and later models.
         """
         if used_preconditioner is None:
             return
-        cached = self.lookup_preconditioner.get(na_index)
+        cached = self.preconditioners.get(dropped_row_index)
         if cached is None or (
             within_preconditioner_name(cached) == "adaptive"
             and within_preconditioner_name(used_preconditioner) == "additive"
         ):
-            self.lookup_preconditioner[na_index] = used_preconditioner
+            self.preconditioners[dropped_row_index] = used_preconditioner
 
     def demean_array(
         self,
         x: np.ndarray,
         flist: np.ndarray | list[Effect],
         weights: np.ndarray | None,
-        na_index: frozenset[int],
+        dropped_row_index: frozenset[int],
         demeaner: AnyDemeaner,
     ) -> np.ndarray:
         """Recompute a projection with current weights and a cached preconditioner.
 
-        Unlike :meth:`demean_yx`, this does not cache demeaned columns. Within
-        a cache block, keep using the first handle or its additive replacement
-        after adaptive escalation, including for an explicitly supplied handle.
+        Unlike :meth:`demean_yx`, this does not keep the demeaned columns.
+        Models that drop the same rows keep using the first handle or its
+        additive replacement after adaptive escalation, including for an
+        explicitly supplied handle.
         """
-        cached = self.lookup_preconditioner.get(na_index)
+        cached = self.preconditioners.get(dropped_row_index)
         if (
             cached is not None
             and isinstance(demeaner, LsmrDemeaner)
@@ -117,7 +118,7 @@ class DemeanCache:
             x=x,
             flist=flist,
             weights=weights,
-            na_index=na_index,
+            dropped_row_index=dropped_row_index,
             demeaner=demeaner,
         )
         return result
@@ -127,17 +128,17 @@ class DemeanCache:
         x: np.ndarray,
         flist: np.ndarray | list[Effect],
         weights: np.ndarray | None,
-        na_index: frozenset[int],
+        dropped_row_index: frozenset[int],
         demeaner: AnyDemeaner,
     ) -> tuple[np.ndarray, Preconditioner | None]:
-        cached_preconditioner = self.lookup_preconditioner.get(na_index)
+        cached_preconditioner = self.preconditioners.get(dropped_row_index)
         result, success, used_preconditioner = demeaner.demean(
             x=x,
             flist=flist,
             weights=weights,
             cached_preconditioner=cached_preconditioner,
         )
-        self.seed_preconditioner(na_index, used_preconditioner)
+        self.seed_preconditioner(dropped_row_index, used_preconditioner)
         if not success:
             if isinstance(demeaner, MapDemeaner):
                 tolerances = f"fixef_tol={demeaner.fixef_tol:g}"
@@ -165,19 +166,18 @@ class DemeanCache:
         x_keys: Sequence[Hashable],
         fe: np.ndarray | list[Effect] | None,
         weights: NDArray[np.float64] | None,
-        na_index: frozenset[int],
         demeaner: AnyDemeaner,
     ) -> tuple[
         NDArray[np.float64],
         NDArray[np.float64],
         Preconditioner | None,
     ]:
-        """Demean response and design arrays and cache missing columns.
+        """Demean the response and design columns the batch has not demeaned yet.
 
-        New columns are appended to the cache in their requested order. Returned
-        arrays always follow ``y_keys`` and ``x_keys``, independently of the
-        cache's insertion order. A column whose key is cached is not demeaned
-        again, so two columns with one key must hold the same values.
+        New columns are stored in their requested order. Returned arrays always
+        follow ``y_keys`` and ``x_keys``, independently of the order in which the
+        columns were stored. A column whose key is stored is not demeaned again,
+        so two columns with one key must hold the same values.
 
         Parameters
         ----------
@@ -191,11 +191,9 @@ class DemeanCache:
             Ordered regressor keys corresponding to the columns of ``X``.
         fe : np.ndarray, list[within.Effect], or None
             Encoded fixed-effect identifiers, complete effects, or ``None`` for
-            no fixed effects. A cache block shares the same effect design.
+            no fixed effects. All models of a batch share the same effect design.
         weights : NDArray[np.float64] or None
             Observation weights passed to the demeaning.
-        na_index : frozenset[int]
-            Row-removal identity used to share cached data between model fits.
         demeaner : AnyDemeaner
             Configured within-transformation strategy.
 
@@ -204,7 +202,7 @@ class DemeanCache:
         tuple[NDArray[np.float64], NDArray[np.float64], Preconditioner or None]
             Demeaned response and design arrays, in their requested column order,
             plus the preconditioner used when new columns were transformed.
-            Cached arrays and their selections are read-only. Without fixed
+            Stored arrays and their selections are read-only. Without fixed
             effects, inputs pass through without changing their writeability.
         """
         Y_array = np.asarray(Y, dtype=np.float64)
@@ -216,17 +214,20 @@ class DemeanCache:
         x_keys_tuple = tuple(x_keys)
         yx_keys = y_keys_tuple + x_keys_tuple
 
-        cached = self.lookup_demeaned_data.get(na_index)
+        cached = self.demeaned
         used_preconditioner: Preconditioner | None = None
         if cached is None:
             YX = np.concatenate((Y_array, X_array), axis=1)
             YX_demeaned, used_preconditioner = self._run_or_raise(
-                x=YX, flist=fe, weights=weights, na_index=na_index, demeaner=demeaner
+                x=YX,
+                flist=fe,
+                weights=weights,
+                dropped_row_index=self.dropped_row_index,
+                demeaner=demeaner,
             )
             # Callers get slices of this array; see DemeanedData.
             YX_demeaned.setflags(write=False)
-            cached = DemeanedData(values=YX_demeaned, column_keys=yx_keys)
-            self.lookup_demeaned_data[na_index] = cached
+            self.demeaned = DemeanedData(values=YX_demeaned, column_keys=yx_keys)
         else:
             cached_keys = cached.column_keys
             cached_key_set = frozenset(cached_keys)
@@ -239,7 +240,7 @@ class DemeanCache:
                     x=YX[:, uncached_positions],
                     flist=fe,
                     weights=weights,
-                    na_index=na_index,
+                    dropped_row_index=self.dropped_row_index,
                     demeaner=demeaner,
                 )
                 uncached_keys = tuple(yx_keys[index] for index in uncached_positions)
@@ -251,7 +252,7 @@ class DemeanCache:
                     values=cached_demeaned,
                     column_keys=cached_keys + uncached_keys,
                 )
-                self.lookup_demeaned_data[na_index] = cached
+                self.demeaned = cached
             YX_demeaned = self._select_columns(cached, yx_keys)
 
         # ``yx_keys`` lists the responses first, so they lead the columns.
@@ -275,7 +276,7 @@ class DemeanCache:
             return cached.values[:, : len(positions)]
         # Fancy indexing gives a fresh, writable copy. Flag it too, so that
         # whether a caller may write into its demeaned data never depends on
-        # the order the cache happened to fill up in.
+        # the order in which the columns were stored.
         reordered = cached.values[:, positions]
         reordered.setflags(write=False)
         return reordered

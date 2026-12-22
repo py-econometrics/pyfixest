@@ -36,7 +36,7 @@ from pyfixest.estimation.formula.model_spec import (
 )
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
-from pyfixest.estimation.internals.demean_ import DemeanCache, DemeanedData
+from pyfixest.estimation.internals.demean_ import EstimationBatch
 from pyfixest.estimation.internals.families import T_DIST
 from pyfixest.estimation.internals.fit_ import fit_ols
 from pyfixest.estimation.internals.fit_statistics import (
@@ -273,8 +273,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         data: pd.DataFrame,
         *,
         options: EstimationOptions,
-        lookup_demeaned_data: dict[frozenset[int], DemeanedData],
-        lookup_preconditioner: dict[frozenset[int], Preconditioner] | None = None,
+        batch: EstimationBatch,
         sample_split: SampleSplit | None = None,
     ) -> None:
         self._options = options
@@ -288,7 +287,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         data = data.reset_index(drop=True)
 
         self._data = data.copy() if options.copy_data else data
-        self._demean_cache = DemeanCache(lookup_demeaned_data, lookup_preconditioner)
+        self._batch = batch
 
         self.capabilities = self._declared_capabilities
         if self.options.has_weights:
@@ -453,14 +452,13 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         fixed_effects = self.model_matrix.fixed_effects
         if fixed_effects is not None:
-            response, design, _ = self._demean_cache.demean_yx(
+            response, design, _ = self._batch.demean_yx(
                 response,
                 design,
                 y_keys=self.model_matrix.storage_positions("dependent"),
                 x_keys=self.model_matrix.storage_positions("independent"),
                 fe=self._fixed_effects_for_demeaning(),
                 weights=self.observation_weights.values,
-                na_index=self.sample_info.dropped_row_index,
                 demeaner=self.options.demeaner,
             )
         return WithinLinearData(response=response, design=design)
@@ -477,9 +475,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         ``LsmrDemeaner(backend='within', preconditioner=...)`` to skip the
         setup phase on a later fit over the same design.
         """
-        return self._demean_cache.lookup_preconditioner.get(
-            self.sample_info.dropped_row_index
-        )
+        return self._batch.preconditioners.get(self.sample_info.dropped_row_index)
 
     def _drop_multicollinear_within_data(
         self, within_data: WithinLinearData

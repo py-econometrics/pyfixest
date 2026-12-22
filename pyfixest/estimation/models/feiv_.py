@@ -9,11 +9,10 @@ import pandas as pd
 from numpy.typing import NDArray
 
 from pyfixest.core.collinear import find_collinear_variables
-from pyfixest.core.demean import Preconditioner
 from pyfixest.errors import FeatureDeprecationError, IVIdentificationError
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
-from pyfixest.estimation.internals.demean_ import DemeanedData
+from pyfixest.estimation.internals.demean_ import EstimationBatch
 from pyfixest.estimation.internals.fit_ import fit_iv, project_onto_design
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
@@ -121,16 +120,14 @@ class Feiv(Feols):
         data: pd.DataFrame,
         *,
         options: EstimationOptions,
-        lookup_demeaned_data: dict[frozenset[int], DemeanedData],
-        lookup_preconditioner: dict[frozenset[int], Preconditioner] | None = None,
+        batch: EstimationBatch,
         sample_split: SampleSplit | None = None,
     ) -> None:
         super().__init__(
             FixestFormula=FixestFormula,
             data=data,
             options=options,
-            lookup_demeaned_data=lookup_demeaned_data,
-            lookup_preconditioner=lookup_preconditioner,
+            batch=batch,
             sample_split=sample_split,
         )
 
@@ -154,14 +151,13 @@ class Feiv(Feols):
         instruments = instrument_frame.to_numpy(dtype=np.float64)
         fixed_effects = self.model_matrix.fixed_effects
         if fixed_effects is not None:
-            endogenous, instruments, _ = self._demean_cache.demean_yx(
+            endogenous, instruments, _ = self._batch.demean_yx(
                 endogenous,
                 instruments,
                 y_keys=self.model_matrix.storage_positions("endogenous"),
                 x_keys=self.model_matrix.storage_positions("instruments"),
                 fe=self._fixed_effects_for_demeaning(),
                 weights=self.observation_weights.values,
-                na_index=self.sample_info.dropped_row_index,
                 demeaner=self.options.demeaner,
             )
         return WithinIvData(

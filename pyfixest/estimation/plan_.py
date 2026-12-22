@@ -6,11 +6,10 @@ from typing import Any
 
 import pandas as pd
 
-from pyfixest.core.demean import Preconditioner
 from pyfixest.estimation.config import QuantileProcess
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula
-from pyfixest.estimation.internals.demean_ import DemeanedData
+from pyfixest.estimation.internals.demean_ import EstimationBatch
 from pyfixest.estimation.internals.literals import EstimationMethod
 from pyfixest.estimation.internals.model_state import (
     DroppedRowCounts,
@@ -48,8 +47,6 @@ class ModelEntry:
         The model class to use instead when the formula has an IV part.
     quantile_process_model_cls
         The model class to use instead when the call fits a quantile process.
-    accepts_preconditioner
-        Whether the model can reuse the runner's shared preconditioner cache.
     """
 
     model_cls: ModelFactory
@@ -57,9 +54,6 @@ class ModelEntry:
     options_cls: type[EstimationOptions] = EstimationOptions
     iv_model_cls: ModelFactory | None = None
     quantile_process_model_cls: ModelFactory | None = None
-    # Quantile regression does not absorb fixed effects, so it neither
-    # demeans nor shares the runner's preconditioner cache.
-    accepts_preconditioner: bool = True
 
 
 MODEL_REGISTRY: dict[EstimationMethod, ModelEntry] = {
@@ -83,7 +77,6 @@ MODEL_REGISTRY: dict[EstimationMethod, ModelEntry] = {
         estimator="quantile regression",
         options_cls=QuantregEstimationOptions,
         quantile_process_model_cls=QuantregMulti,
-        accepts_preconditioner=False,
     ),
 }
 
@@ -105,11 +98,10 @@ class ModelSpec:
     """A single model to fit, with everything the runner needs to do it.
 
     The fields are the constructor inputs that don't change over the
-    course of the run; `fit_spec` passes them to `model_cls`. The cache
-    dicts (`lookup_demeaned_data` and, for non-quantreg methods,
-    `lookup_preconditioner`) are deliberately *not* in here — the runner
-    injects them at fit time so that the models of a batch can share them.
-    `data` holds the rows of the model's sample split.
+    course of the run; `fit_spec` passes them to `model_cls`. The model's
+    batch is deliberately *not* in here: the runner passes it at fit time,
+    because the rows a model drops decide its batch. `data` holds the rows
+    of the model's sample split.
     """
 
     method: EstimationMethod
@@ -128,23 +120,15 @@ class ModelSpec:
         return len(set(self.quantile_process.quantiles))
 
 
-def _construct(
-    spec: ModelSpec,
-    *,
-    lookup_demeaned_data: dict[frozenset[int], DemeanedData],
-    lookup_preconditioner: dict[frozenset[int], Preconditioner],
-) -> FittedModel:
+def _construct(spec: ModelSpec, *, batch: EstimationBatch) -> FittedModel:
     """Construct the model class of one spec, before it has a model matrix."""
-    entry = MODEL_REGISTRY[spec.method]
     model_kwargs: dict[str, Any] = {
         "FixestFormula": spec.formula,
         "data": spec.data,
         "options": spec.options,
         "sample_split": spec.sample_split,
-        "lookup_demeaned_data": lookup_demeaned_data,
+        "batch": batch,
     }
-    if entry.accepts_preconditioner:
-        model_kwargs["lookup_preconditioner"] = lookup_preconditioner
     if spec.quantile_process is not None:
         model_kwargs["quantile"] = spec.quantile_process.quantiles
         model_kwargs["multi_method"] = spec.quantile_process.multi_method
@@ -158,7 +142,7 @@ def raise_empty_input(spec: ModelSpec) -> None:
     before any model matrix is built. It is constructed first, as in
     `fit_spec`, so that it names itself in the error.
     """
-    FIT = _construct(spec, lookup_demeaned_data={}, lookup_preconditioner={})
+    FIT = _construct(spec, batch=EstimationBatch())
     for model in FIT._iter_models():
         model._raise_empty_sample(dropped=DroppedRowCounts())
 
@@ -167,8 +151,7 @@ def fit_spec(
     spec: ModelSpec,
     *,
     model_matrices: Sequence[ModelMatrix],
-    lookup_demeaned_data: dict[frozenset[int], DemeanedData],
-    lookup_preconditioner: dict[frozenset[int], Preconditioner],
+    batch: EstimationBatch,
     vcov: VcovSpec,
 ) -> FittedModel:
     """Run the full fit pipeline for one model spec.
@@ -179,16 +162,12 @@ def fit_spec(
     options when its caller asks for it.
     `vcov` was parsed at the API boundary; the model rejects an estimator it
     does not support before fitting.
-    The two cache dicts are injected here so that the models of a batch
-    share them; their entries are keyed by the rows a batch drops.
+    The caller passes the same `batch` for every model of a batch, so that
+    they share their work.
 
     Returns the fitted model.
     """
-    FIT = _construct(
-        spec,
-        lookup_demeaned_data=lookup_demeaned_data,
-        lookup_preconditioner=lookup_preconditioner,
-    )
+    FIT = _construct(spec, batch=batch)
 
     for model, model_matrix in zip(FIT._iter_models(), model_matrices, strict=True):
         model.prepare_model_matrix(model_matrix)

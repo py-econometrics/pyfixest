@@ -10,7 +10,7 @@ from within import Effect
 
 from pyfixest.demeaners import AnyDemeaner
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
-from pyfixest.estimation.internals.demean_ import DemeanCache
+from pyfixest.estimation.internals.demean_ import EstimationBatch
 from pyfixest.estimation.internals.solvers import solve_ols
 from pyfixest.utils.dev_utils import _find_stack_level
 
@@ -214,16 +214,17 @@ def _check_for_separation_ir(
     # must not be reevaluated after the outer fit filters its rows.
     response = (~is_interior).to_numpy(dtype=np.float64)[:, None]
     weights = np.where(is_interior, is_interior.sum() / tol**2, 1.0)
-    cache = DemeanCache()
-    sample = frozenset()
+    # The check demeans with weights of its own, so it shares nothing with the
+    # batch of the model it runs for.
+    own_batch = EstimationBatch()
     design = X.to_numpy(dtype=np.float64)
     has_regressors = design.shape[1] > 0
     if has_regressors:
-        design = cache.demean_array(
+        design = own_batch.demean_array(
             x=design,
             flist=effects,
             weights=weights,
-            na_index=sample,
+            dropped_row_index=own_batch.dropped_row_index,
             demeaner=demeaner,
         )
         design, _ = drop_multicollinear_variables(
@@ -237,11 +238,11 @@ def _check_for_separation_ir(
     has_converged = False
     while iteration < maxiter:
         iteration += 1
-        response_demeaned = cache.demean_array(
+        response_demeaned = own_batch.demean_array(
             x=response,
             flist=effects,
             weights=weights,
-            na_index=sample,
+            dropped_row_index=own_batch.dropped_row_index,
             demeaner=demeaner,
         )
         if has_regressors:
