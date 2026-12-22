@@ -423,7 +423,11 @@ def _shared_bootstrap_weights(
     shared_labels_by_group = {
         group: reduce(
             pd.Index.union,
-            [labels for g, labels in zip(groups, unit_labels, strict=True) if g == group],
+            [
+                labels
+                for g, labels in zip(groups, unit_labels, strict=True)
+                if g == group
+            ],
         )
         for group in groups
     }

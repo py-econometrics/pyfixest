@@ -1180,11 +1180,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         *,
         reps: int,
         cluster_variable: str | None,
-        param: str,
+        param: str | None,
         weights_type: str = "rademacher",
         impose_null: bool = True,
         bootstrap_type: str = "11",
-        seed: int | np.random.Generator | None = None,
+        seed: Any = None,
         k_adj: bool = True,
         G_adj: bool = True,
         parallel: bool = False,
@@ -1195,7 +1195,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         `cluster_weights` replaces the drawn bootstrap weights of the cluster
         bootstrap: one row per cluster, in sorted order, and one column per
-        replication.
+        replication. The heteroskedastic bootstrap also accepts a
+        `np.random.Generator` as `seed`.
         """
         try:
             from wildboottest.wildboottest import WildboottestCL, WildboottestHC
