@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -153,29 +154,22 @@ def _model_matrices_of(spec: ModelSpec) -> list[ModelMatrix] | None:
     ]
 
 
-def fit_spec(
+def _estimate_in_steps(
+    model_cls: ModelFactory,
     spec: ModelSpec,
     *,
+    model_matrices: Sequence[ModelMatrix] | None,
     demean_cache: DemeanCache,
     vcov: VcovSpec,
 ) -> tuple[Feols, ...]:
-    """Run the full fit pipeline for one model spec.
+    """Construct `model_cls` and run its fit step by step.
 
-    Selects the rows of the sample split and builds the model matrix of each
-    model, constructs the model class and hands them over, then runs fit → fit statistics → inference.
-    The model keeps all its state; `run_estimation` applies the storage
-    options when its caller asks for it.
-    `vcov` was parsed at the API boundary; the model rejects an estimator it
-    does not support before fitting.
-    The demean cache is injected here so that every spec in a cache block
-    shares it.
-
-    Returns the fitted models: one, or one per quantile of a quantile process.
+    `model_matrices` holds one model matrix per model, or is `None` if the
+    sample split of `spec` has no rows. The fitted models keep all their state;
+    `run_estimation` applies retention when its caller asks for it. `vcov` was
+    parsed at the API boundary; the model rejects one it does not support
+    before fitting.
     """
-    sample = _sample_of(spec.data, spec.sample_split).reset_index(drop=True)
-    spec = replace(spec, data=sample)
-    model_matrices = _model_matrices_of(spec)
-
     model_kwargs: dict[str, Any] = {
         "FixestFormula": spec.formula,
         "data": spec.data,
@@ -186,8 +180,7 @@ def fit_spec(
     if spec.quantile_process is not None:
         model_kwargs["quantile"] = spec.quantile_process.quantiles
         model_kwargs["multi_method"] = spec.quantile_process.multi_method
-
-    FIT = spec.model_cls(**model_kwargs)
+    FIT = model_cls(**model_kwargs)
 
     if model_matrices is None:
         # Constructed first, so that the model names itself in the error.
@@ -206,3 +199,21 @@ def fit_spec(
         FIT._finalize_fit()
 
     return tuple(FIT._iter_models())
+
+
+def fit_spec(
+    spec: ModelSpec,
+    *,
+    demean_cache: DemeanCache,
+    vcov: VcovSpec,
+) -> tuple[Feols, ...]:
+    """Build the model matrices of one spec, fit its models and return them."""
+    sample = _sample_of(spec.data, spec.sample_split).reset_index(drop=True)
+    spec = replace(spec, data=sample)
+    return _estimate_in_steps(
+        spec.model_cls,
+        spec,
+        model_matrices=_model_matrices_of(spec),
+        demean_cache=demean_cache,
+        vcov=vcov,
+    )
