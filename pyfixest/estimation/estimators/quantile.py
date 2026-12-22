@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy.stats import norm
 
 from pyfixest.estimation.estimators.ols import (
     EstimationComponents,
@@ -33,9 +34,13 @@ from pyfixest.estimation.internals.inference import (
     vcov_columns,
 )
 from pyfixest.estimation.internals.literals import QuantregMethodOptions
-from pyfixest.estimation.internals.model_checks import check_vcov_support
+from pyfixest.estimation.internals.model_checks import (
+    check_vcov_support,
+    raise_empty_sample,
+)
 from pyfixest.estimation.internals.model_state import (
     CollinearityCheck,
+    DroppedRowCounts,
     FittedValues,
     FixedEffectCounts,
     ModelDescription,
@@ -43,6 +48,7 @@ from pyfixest.estimation.internals.model_state import (
     VcovSpec,
     WithinLinearData,
 )
+from pyfixest.estimation.internals.vcov_quantile_ import get_hall_sheather_bandwidth
 from pyfixest.estimation.quantreg.frisch_newton_ip import (
     QuantregSolution,
     fit_qreg_fn,
@@ -133,6 +139,159 @@ def estimate_quantile(
             vcov=vcov,
         ),
     )
+
+
+def estimate_quantile_process(
+    spec: ModelSpec,
+    *,
+    model_matrices: Sequence[ModelMatrix] | None,
+    demean_cache: DemeanCache,
+    vcov: VcovSpec,
+) -> tuple[Quantreg, ...]:
+    """Fit the quantile process of `spec`, one model per distinct quantile.
+
+    Returns the models sorted by quantile; `model_matrices` follows the order
+    in which the quantiles were requested. The central quantile is solved
+    first, and every other one starts from its neighbour towards the centre,
+    with algorithm 2 (`"cfm1"`) or 3 (`"cfm2"`) of Chernozhukov, Fernández-Val
+    and Melly (2022), https://doi.org/10.1007/s00181-020-01898-0.
+    """
+    process = spec.quantile_process
+    if process is None:
+        raise ValueError(
+            "A quantile process needs its quantiles. Please report this pyfixest bug."
+        )
+    options = cast(QuantregEstimationOptions, spec.options)
+    options_by_quantile: dict[float, QuantregEstimationOptions] = {}
+    solvers_by_quantile: dict[float, dict[str, Callable[..., QuantregSolution]]] = {}
+    for quantile in process.quantiles:
+        warn_experimental()
+        options_by_quantile[quantile] = replace(options, quantile=quantile)
+        solvers_by_quantile[quantile] = quantile_solvers(options_by_quantile[quantile])
+
+    # Estimation samples
+    if model_matrices is None:
+        # `options` carries the first requested quantile.
+        raise_empty_sample(
+            model_name=name_quantile_model(spec, options=options),
+            dropped=DroppedRowCounts(),
+        )
+    problem_by_quantile: dict[float, QuantileProblem] = {}
+    for (quantile, quantile_options), model_matrix in zip(
+        options_by_quantile.items(), model_matrices, strict=True
+    ):
+        model_matrix = single_model_matrix(
+            (model_matrix,),
+            model_name=name_quantile_model(spec, options=quantile_options),
+        )
+        model = describe_quantile_model(spec, model_matrix, options=quantile_options)
+        check_quantile_vcov_support(vcov, model=model, options=quantile_options)
+        problem_by_quantile[quantile] = state_problem(
+            model_matrix,
+            model=model,
+            options=quantile_options,
+            solver_by_method=solvers_by_quantile[quantile],
+        )
+
+    # Central quantile
+    sorted_quantiles = np.sort(process.quantiles)
+    n_quantiles = len(sorted_quantiles)
+    central_index = (n_quantiles - 1) // 2
+    central_quantile = sorted_quantiles[central_index]
+    central = problem_by_quantile[central_quantile]
+    design, response = central.within_data.design, central.within_data.response
+    # The solvers of `central` are left for nid inference: a retry of "pfn"
+    # draws random rows, and the draws of nid inference start from the seed.
+    central_solution = quantile_solvers(central.options)[options.method](
+        X=design, Y=response
+    )
+    solution_by_quantile = {central_quantile: central_solution}
+    coefficients_by_quantile = {central_quantile: central_solution.beta}
+    residuals_by_quantile = {
+        central_quantile: response.flatten() - design @ central_solution.beta
+    }
+
+    # Other quantiles, from the centre outwards
+    neighbour_pairs = [
+        *((index, index + 1) for index in reversed(range(central_index))),
+        *((index, index - 1) for index in range(central_index + 1, n_quantiles)),
+    ]
+    if process.multi_method == "cfm1":
+        for index, neighbour_index in neighbour_pairs:
+            quantile = sorted_quantiles[index]
+            solution = fit_qreg_pfn(
+                X=design,
+                Y=response,
+                q=quantile,
+                beta_init=coefficients_by_quantile[sorted_quantiles[neighbour_index]],
+                eta=0.5,
+                reported_quantile=quantile,
+            )
+            solution_by_quantile[quantile] = solution
+            coefficients_by_quantile[quantile] = solution.beta
+            residuals_by_quantile[quantile] = (
+                response.flatten() - design @ solution.beta
+            )
+    elif process.multi_method == "cfm2":
+        for index, neighbour_index in neighbour_pairs:
+            quantile = sorted_quantiles[index]
+            neighbour = sorted_quantiles[neighbour_index]
+            coefficients = one_step_coefficients(
+                design=design,
+                quantile=quantile,
+                neighbour=neighbour,
+                neighbour_coefficients=coefficients_by_quantile[neighbour],
+                neighbour_residuals=residuals_by_quantile[neighbour],
+            )
+            within_data = problem_by_quantile[quantile].within_data
+            coefficients_by_quantile[quantile] = coefficients
+            residuals_by_quantile[quantile] = (
+                within_data.response.flatten() - within_data.design @ coefficients
+            )
+    else:
+        raise ValueError(
+            f"multi_method must be 'cfm1' or 'cfm2'; got {process.multi_method!r}."
+        )
+
+    return tuple(
+        construct_quantreg(
+            spec,
+            problem,
+            coefficients=coefficients_by_quantile[quantile],
+            residuals=residuals_by_quantile[quantile],
+            fitted=problem.within_data.response.flatten()
+            - residuals_by_quantile[quantile],
+            solution=solution_by_quantile.get(quantile),
+            demean_cache=demean_cache,
+            vcov=vcov,
+        )
+        for quantile, problem in sorted(
+            problem_by_quantile.items(), key=lambda item: item[0]
+        )
+    )
+
+
+def one_step_coefficients(
+    *,
+    design: NDArray[np.float64],
+    quantile: float,
+    neighbour: float,
+    neighbour_coefficients: NDArray[np.float64],
+    neighbour_residuals: NDArray[np.float64],
+) -> NDArray[np.float64]:
+    """Update the coefficients of a neighbouring quantile by one Newton step.
+
+    Algorithm 3 of Chernozhukov, Fernández-Val and Melly (2022).
+    """
+    N = design.shape[0]
+    kappa = np.median(np.abs(neighbour_residuals - np.median(neighbour_residuals)))
+    h_G = get_hall_sheather_bandwidth(q=neighbour, N=N)
+    delta = kappa * (norm.ppf(neighbour + h_G) - norm.ppf(neighbour - h_G))
+    X_near_zero = design[np.abs(neighbour_residuals) < delta]
+    J = (X_near_zero.T @ X_near_zero) / (2 * N * delta)
+
+    M = design.T @ (quantile - (neighbour_residuals <= 0))[:, None] / N
+    return neighbour_coefficients + np.linalg.solve(J, M).flatten()
 
 
 def warn_experimental() -> None:

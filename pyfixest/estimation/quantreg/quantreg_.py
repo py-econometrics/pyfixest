@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import replace
-from typing import TYPE_CHECKING, Any, ClassVar, cast
+from typing import TYPE_CHECKING, ClassVar, cast
 
 import numpy as np
 
@@ -15,7 +14,6 @@ from pyfixest.estimation.internals.literals import QuantregMethodOptions
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
     FittedValues,
-    ModelDescription,
     QuantregEstimationOptions,
     VcovSpec,
     WithinLinearData,
@@ -119,15 +117,6 @@ class Quantreg(Feols):
         if components.solution is not None:
             self.solution = components.solution
 
-    def _describe_model(self, **kwargs: Any) -> ModelDescription:
-        """Name the quantile solver and append the quantile to the model name."""
-        description = super()._describe_model(**kwargs)
-        return replace(
-            description,
-            method=f"quantreg_{self.options.method}",
-            model_name=f"{description.model_name} (q = {self.options.quantile})",
-        )
-
     def to_array(self):
         "Publish quantile-regression arrays from the formula state."
         response = self.model_matrix.dependent.to_numpy(dtype=np.float64)
@@ -141,9 +130,6 @@ class Quantreg(Feols):
         the original response and regressor arrays without demeaning.
         """
         self._set_within_data(self._drop_multicollinear_within_data(self.within_data))
-
-    def _check_varying_slopes_support(self) -> None:
-        """Defer to the rejection of every fixed effect in `prepare_model_matrix`."""
 
     def prepare_model_matrix(self, model_matrix: ModelMatrix) -> None:
         "Publish the model matrix and reject fixed effects."

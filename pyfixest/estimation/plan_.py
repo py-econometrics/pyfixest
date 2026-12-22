@@ -11,7 +11,10 @@ from pyfixest.estimation.config import QuantileProcess
 from pyfixest.estimation.estimators.glm import estimate_glm
 from pyfixest.estimation.estimators.iv import estimate_iv
 from pyfixest.estimation.estimators.ols import estimate_ols
-from pyfixest.estimation.estimators.quantile import estimate_quantile
+from pyfixest.estimation.estimators.quantile import (
+    estimate_quantile,
+    estimate_quantile_process,
+)
 from pyfixest.estimation.formula.model_matrix import ModelMatrix, create_model_matrix
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demean_ import DemeanCache
@@ -32,7 +35,6 @@ from pyfixest.estimation.models.fepois_ import Fepois
 from pyfixest.estimation.models.feprobit_ import Feprobit
 from pyfixest.estimation.protocols import ModelFactory
 from pyfixest.estimation.quantreg.quantreg_ import Quantreg
-from pyfixest.estimation.quantreg.QuantregMulti import QuantregMulti
 
 
 class EstimatorCallable(Protocol):
@@ -146,7 +148,7 @@ MODEL_REGISTRY: dict[EstimationMethod, ModelEntry] = {
     ),
     "quantreg": ModelEntry(
         estimate=estimate_quantile,
-        estimate_quantile_process=partial(_estimate_in_steps, QuantregMulti),
+        estimate_quantile_process=estimate_quantile_process,
         model_classes=(Quantreg,),
         estimator="quantile regression",
         options_cls=QuantregEstimationOptions,
