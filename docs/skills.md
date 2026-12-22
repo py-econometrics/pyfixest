@@ -22,6 +22,8 @@ reference files that the agent opens only when it needs them:
   spellings and their PyFixest equivalents, and behaviour that differs.
 - [`migrating-to-0.70.md`](skills/migrating-to-0.70.qmd): deprecated and
   removed spellings and attributes, with their replacements.
+- [`migrating-to-0.80.md`](skills/migrating-to-0.80.qmd): changes from 0.70
+  to 0.80, with their replacements.
 
 ## Use the skill
 

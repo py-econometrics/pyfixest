@@ -14,9 +14,9 @@ would silently report the old inference.
 
 ## Consequences
 
-- Methods that store results today, such as `wald_test()`, `ritest()`,
-  `IV_Diag()`, and `eff_F()`, move to returning them. Where users read the
-  stored value, the change ships with a warning or a changelog entry.
+- Methods that store results today, such as `wald_test()`, `ritest()`, and
+  `eff_F()`, move to returning them; `IV_Diag()` is removed. Where users read
+  the stored value, the change ships with a warning or a changelog entry.
 - Multiple-estimation containers apply `vcov()` to all their fits or to none.
 - An estimator returns its complete components, and the fitted model is
   constructed from them in one step; no step runs on a partly built fit.

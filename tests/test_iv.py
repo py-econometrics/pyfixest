@@ -7,6 +7,7 @@ import pytest
 import rpy2.robjects as ro
 from rpy2.robjects import pandas2ri
 from rpy2.robjects.packages import importr
+from scipy.stats import f as f_dist
 
 from pyfixest.estimation import feols
 from pyfixest.utils.check_r_install import check_r_install
@@ -1085,6 +1086,21 @@ def test_first_stage_f_conditions_on_controls(fml):
     )
 
 
+def test_first_stage_p_value_uses_f_distribution_with_few_clusters():
+    """An instrument-only first stage takes its p-value from F(1, G - 1)."""
+    data = get_data().iloc[:60].copy()
+    data["cluster"] = np.arange(len(data)) % 6
+    fit = feols("Y ~ [X1 ~ Z1] | f1", data=data, vcov={"CRV1": "cluster"})
+    sample = data.drop(index=list(fit.sample_info.dropped_row_index))
+    diagnostics = fit.first_stage.diagnostics
+
+    np.testing.assert_allclose(
+        diagnostics.p_value,
+        f_dist.sf(diagnostics.f_stat, 1, sample["cluster"].nunique() - 1),
+        rtol=1e-10,
+    )
+
+
 @pytest.mark.parametrize("seed", [293, 912])
 @pytest.mark.parametrize("sd", [0.1, 0.2, 0.3])
 @pytest.mark.parametrize("has_weight", [0.0, 1.0])
@@ -1175,7 +1191,7 @@ def test_1st_stage_iv(seed, sd, has_weight, adj_vcov):
 
 @pytest.mark.parametrize("weights_type", ["aweights", "fweights"])
 @pytest.mark.parametrize("k_adj", [True, False])
-def test_iv_diag_does_not_relabel_vcov_type(weights_type, k_adj):
+def test_eff_f_does_not_relabel_vcov_type(weights_type, k_adj):
     # The effective F stat uses heteroskedasticity-robust first-stage inference,
     # but neither the outer model nor the retained first stage should change.
     data = get_data()

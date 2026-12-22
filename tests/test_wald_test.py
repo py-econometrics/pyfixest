@@ -364,5 +364,12 @@ def test_stored_joint_wald_test_matches_fixest(estimator, vcov, vcov_r):
 
     assert fit.wald.df1 == wald_r.rx2("df1")[0]
     assert fit.wald.df2 == wald_r.rx2("df2")[0]
-    np.testing.assert_allclose(fit.wald.stat, wald_r.rx2("stat")[0], rtol=1e-6)
-    np.testing.assert_allclose(fit.wald.pvalue, wald_r.rx2("p")[0], rtol=1e-6)
+    # The inference tolerance of tests/test_vs_fixest.py. Both IWLS fits stop at
+    # a deviance tolerance of 1e-12, which leaves the Poisson statistic about
+    # 1e-9 apart.
+    np.testing.assert_allclose(
+        fit.wald.stat, wald_r.rx2("stat")[0], rtol=1e-7, err_msg="Wald statistic"
+    )
+    np.testing.assert_allclose(
+        fit.wald.pvalue, wald_r.rx2("p")[0], rtol=1e-7, err_msg="Wald p-value"
+    )

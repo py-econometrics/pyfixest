@@ -73,6 +73,11 @@ SECTIONS = {
             "Migrating code to PyFixest 0.70",
             "Deprecated and removed 0.60 spellings and attributes, with their replacements.",
         ),
+        (
+            "skills/migrating-to-0.80",
+            "Migrating code to PyFixest 0.80",
+            "Changes from 0.70 to 0.80 (including two silent behavior changes) and their replacements.",
+        ),
     ],
     "Tutorials": [
         (

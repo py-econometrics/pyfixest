@@ -684,7 +684,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 "model. Call `vcov()` without `data`. To cluster on a variable "
                 "missing from the estimation data, refit with it included."
             )
-        update = self._compute_vcov_update(vcov, vcov_kwargs)
+        update = self._compute_vcov_update(vcov=vcov, vcov_kwargs=vcov_kwargs)
         if update is not None:
             self._publish_inference(update)
         return self
@@ -820,7 +820,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def _dof_counts(self) -> DegreesOfFreedomCounts:
         """Bundle the model counts that enter get_ssc().
 
-        The group counts and the nested fixed-effect counts depend on the
+        The numbers of clusters and the nested fixed-effect counts depend on the
         variance estimator; `compute_variance_covariance` sets them.
         """
         return DegreesOfFreedomCounts(
@@ -1472,8 +1472,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """
         if self.model.has_fixef:
             Y, X, xnames = create_design_with_fixed_effects_as_regressors(
-                self.model.formula,
-                self._data,
+                formula=self.model.formula,
+                data=self._data,
                 context=self.options.context,
                 output=output,
             )
@@ -2103,7 +2103,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 "predict() runs after the model matrix is built"
             )
             X_mm, unseen = replay_design_matrix_with_unseen_levels(
-                model_spec, newdata, context=context
+                model_spec=model_spec, data=newdata, context=context
             )
             valid_idx = X_mm.index.to_numpy()
             # rows with a categorical level unseen during fitting (in C()/i()) would
@@ -2113,8 +2113,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             if self.model.has_fixef:
                 # unseen-level rows are kept, as NaN codes
                 fe_mm = replay_fixed_effect_codes(
-                    model_spec,
-                    newdata,
+                    model_spec=model_spec,
+                    data=newdata,
                     context=context,
                     hint=(
                         f"While predicting from {self.model.model_name!r}, "

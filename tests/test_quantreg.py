@@ -118,8 +118,9 @@ def test_quantreg_vs_r(data, fml, vcov, quantile, method):
 
         # compare objective function
         r_loss = float(fit_r.rx2("rho")[0])
+        # Both solvers stop once the duality gap falls below `tol`.
         np.testing.assert_allclose(
-            fit_py.objective_value, r_loss, rtol=1e-06, atol=1e-08
+            fit_py.objective_value, r_loss, rtol=tol, err_msg="objective value"
         )
 
 
@@ -129,9 +130,12 @@ def test_objective_value_of_intercept_only_fit(quantile):
     # can be computed without the residuals of the fit.
     data = pf.get_data(N=500, seed=1234).dropna(subset=["Y"])
     fit = pf.quantreg("Y ~ 1", data=data, quantile=quantile)
-    u = data["Y"].to_numpy() - np.quantile(data["Y"], quantile)
+    u = data["Y"].to_numpy() - np.quantile(data["Y"], quantile, method="inverted_cdf")
     expected = np.sum(np.maximum(quantile * u, (quantile - 1) * u))
-    np.testing.assert_allclose(fit.objective_value, expected, rtol=1e-4)
+    # The solver stops once the duality gap falls below its default tol of 1e-6.
+    np.testing.assert_allclose(
+        fit.objective_value, expected, rtol=1e-6, err_msg="objective value"
+    )
     assert fit.objective_value >= 0
 
 

@@ -107,7 +107,10 @@ def _resolve_model_class(
         return entry.iv_model_cls
     if fits_quantile_process:
         if entry.quantile_process_model_cls is None:
-            raise TypeError(f"{method!r} models cannot fit a quantile process.")
+            raise TypeError(
+                f"{method!r} models cannot fit a quantile process. "
+                "Please report this pyfixest bug."
+            )
         return entry.quantile_process_model_cls
     return entry.model_cls
 
@@ -128,7 +131,10 @@ def _build_all_splits(
     if not run_split:
         return [None]
     if splitvar is None:
-        raise RuntimeError("Sample splitting was requested without a split column.")
+        raise RuntimeError(
+            "Sample splitting was requested without a split column. "
+            "Please report this pyfixest bug."
+        )
     all_splits: list[SampleSplit | None] = []
     if run_full:
         all_splits.append(SampleSplit(var=splitvar, value=None))
@@ -160,7 +166,7 @@ def _expand_specs(
     if not isinstance(config.options, entry.options_cls):
         raise TypeError(
             f"{config.method!r} models take {entry.options_cls.__name__}; "
-            f"got {type(config.options).__name__}."
+            f"got {type(config.options).__name__}. Please report this pyfixest bug."
         )
 
     return [

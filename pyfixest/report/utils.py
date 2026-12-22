@@ -99,7 +99,7 @@ def _rename_categorical(
     if col_name.startswith("C("):
         pattern = r"C\(([^,]+)(?:,[^]]+)?\)\[(?:T\.)?([^]]+)\]"
     elif "::" in col_name:
-        pattern = r"(.+?)::(.+)"
+        pattern = r"(.+?)::([^:]+)"
     else:
         pattern = r"([^[]+)\[(?:T\.)?([^]]+)\]"
     if labels is None:
@@ -118,7 +118,13 @@ def _rename_categorical(
         except ValueError:
             pass
 
-        return template.format(variable=variable, value=value_raw, value_int=value_int)
+        renamed = template.format(
+            variable=variable, value=value_raw, value_int=value_int
+        )
+        if "::" in col_name:
+            # Keep the interacted variable of an i() name such as "f1::1.0:X1"
+            renamed += col_name[match.end() :]
+        return renamed
     else:
         return col_name
 

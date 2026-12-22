@@ -137,7 +137,7 @@ class ResidualVariance:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ClosedFormCRV3:
-    """Compute leave-one-cluster-out estimates from the OLS response and design."""
+    """Compute leave-one-cluster-out estimates from the OLS dependent variable."""
 
     response: NDArray[np.float64]
 
@@ -235,16 +235,17 @@ def compute_variance_covariance(
 ) -> VarianceCovariance:
     """Compute the variance-covariance matrix of the variance estimator `spec`.
 
-    Every estimator follows the same three steps: small-sample factors, one
-    unadjusted term per cluster combination, and their combination.
+    Every variance estimator follows the same three steps: small-sample
+    factors, one unadjusted term per cluster combination, and their
+    combination.
 
     Parameters
     ----------
     spec : VcovSpec
         The variance estimator.
     inputs : SandwichVcovInputs or QuantileVcovInputs
-        The fit's values the estimator reads; their type selects the
-        estimator family.
+        The fit's values the variance estimator reads; their type selects
+        its family.
     counts : DegreesOfFreedomCounts
         The model's observation, coefficient, and fixed-effect counts. The
         cluster and time-period counts are set here.
