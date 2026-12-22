@@ -57,10 +57,10 @@ class ModelMatrixBatch:
         self.columns = pd.DataFrame()
         # The position in the union of the first column with each key.
         self._first_column_position_by_key: dict[ColumnKey, int] = {}
-        # Each model matrix without its columns, plus their union positions
-        # and original names, indexed by model position.
+        # Each model matrix without its columns, and the union positions of
+        # its columns by name, indexed by model position.
         self._matrix_parts_by_model: dict[
-            int, tuple[ModelMatrix, tuple[int, ...], tuple[Hashable, ...]]
+            int, tuple[ModelMatrix, dict[Hashable, int]]
         ] = {}
         # The first model's arrays can be handed out once, until the union grows.
         self._first_model_arrays_available = True
@@ -105,11 +105,29 @@ class ModelMatrixBatch:
             )
             self.columns = pd.concat([self.columns, new_columns], axis=1)
             self._first_model_arrays_available = False
+        position_by_name = dict(zip(data.columns, union_column_positions, strict=True))
         self._matrix_parts_by_model[model] = (
-            model_matrix._with_data(pd.DataFrame(index=self.columns.index)),
-            tuple(union_column_positions),
-            tuple(data.columns),
+            model_matrix._with_data(
+                pd.DataFrame(index=self.columns.index),
+                position_in_batch_by_column=position_by_name,
+            ),
+            position_by_name,
         )
+
+    def regression_columns(self) -> pd.DataFrame:
+        """Select the dependent variables and regressors of all models of the batch.
+
+        The columns are labeled by their positions in the union. Each is
+        selected once, in the order in which the models name it, the dependent
+        variable of a model before its regressors.
+        """
+        positions = dict.fromkeys(
+            position
+            for metadata, _ in self._matrix_parts_by_model.values()
+            for role in ("dependent", "independent")
+            for position in metadata.storage_positions(role)
+        )
+        return self.columns[list(positions)]
 
     def model_matrix(self, model_position: int) -> ModelMatrix:
         """Hand out the model matrix of one model of the batch.
@@ -120,9 +138,9 @@ class ModelMatrixBatch:
         frame, the first model that takes all of it gets that frame, so a
         single fit makes no copy.
         """
-        metadata, positions, names = self._matrix_parts_by_model[model_position]
-        position_by_name = dict(zip(names, positions, strict=True))
-        if self._first_model_arrays_available and positions == tuple(
+        metadata, position_by_name = self._matrix_parts_by_model[model_position]
+        names, positions = position_by_name.keys(), list(position_by_name.values())
+        if self._first_model_arrays_available and positions == list(
             self.columns.columns
         ):
             self._first_model_arrays_available = False
@@ -130,7 +148,7 @@ class ModelMatrixBatch:
                 _relabeled(self.columns, names),
                 position_in_batch_by_column=position_by_name,
             )
-        columns = self.columns[list(positions)]
+        columns = self.columns[positions]
         return metadata._with_data(
             _relabeled(columns, names).copy(),
             position_in_batch_by_column=position_by_name,
