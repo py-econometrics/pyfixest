@@ -116,8 +116,10 @@ def rwolf(
         coefficient against zero; the family contains one test per model.
     reps : int
         Number of bootstrap replications (`"wild-bootstrap"`) or random
-        permutations (`"ri"`). If `reps` exceeds `2 ** n_clusters`, the wild
-        bootstrap enumerates all `2 ** n_clusters` sign vectors and warns.
+        permutations (`"ri"`). If all models share one cluster variable and
+        `reps` exceeds `2 ** n_clusters`, the wild bootstrap enumerates all
+        `2 ** n_clusters` sign vectors and warns. `n_clusters` counts the
+        clusters that appear in at least one model.
     seed : int
         Random seed shared across models to preserve dependence between tests.
     sampling_method : str, optional
@@ -256,8 +258,10 @@ def wyoung(
         coefficient against zero; the family contains one test per model.
     reps : int
         Number of bootstrap replications (`"wild-bootstrap"`) or random
-        permutations (`"ri"`). If `reps` exceeds `2 ** n_clusters`, the wild
-        bootstrap enumerates all `2 ** n_clusters` sign vectors and warns.
+        permutations (`"ri"`). If all models share one cluster variable and
+        `reps` exceeds `2 ** n_clusters`, the wild bootstrap enumerates all
+        `2 ** n_clusters` sign vectors and warns. `n_clusters` counts the
+        clusters that appear in at least one model.
     seed : int
         Random seed shared across models to preserve dependence between tests.
     sampling_method : str, optional
