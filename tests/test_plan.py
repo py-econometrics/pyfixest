@@ -359,6 +359,54 @@ def test_multiple_estimation_keeps_equally_named_columns_of_other_values_apart(
 
 
 @pytest.mark.parametrize(
+    "regressor",
+    [
+        pytest.param("x", id="regressor of both models"),
+        pytest.param("times(x)", id="columns of the second model only"),
+    ],
+)
+def test_multiple_estimation_keeps_models_with_other_slope_values_apart(regressor):
+    """Fit a model on its own fixed effects when its slope has other values.
+
+    Both models render the fixed effects `f[change(z)]`, but `change()`
+    returns `z` for the first model and `z**2` for the second. `times()`
+    doubles the regressor of the second model, so that model shares no
+    column with the first.
+    """
+    rng = np.random.default_rng(7)
+    n = 600
+    z = rng.normal(size=n)
+    x = rng.normal(size=n) + 0.5 * z + 0.5 * z**2
+    data = pd.DataFrame(
+        {
+            "y": x + rng.normal(size=n) + z,
+            "v": x + rng.normal(size=n) + z**2,
+            "x": x,
+            "z": z,
+            "f": np.repeat(np.arange(20), 30),
+        }
+    )
+    powers, factors = iter([1, 2]), iter([1, 2])
+    multi = pf.feols(
+        f"sw(y, v) ~ {regressor} | f[change(z)]",
+        data,
+        context={
+            "change": lambda z: z ** next(powers),
+            "times": lambda x: x * next(factors),
+        },
+    )
+    alone = pf.feols(
+        f"v ~ {regressor} | f[change(z)]",
+        data,
+        context={"change": lambda z: z**2, "times": lambda x: 2 * x},
+    )
+    second = multi.to_list()[1]
+    assert second.sample_info.n_rows == n
+    np.testing.assert_allclose(second.coef(), alone.coef(), rtol=1e-10)
+    np.testing.assert_allclose(second.se(), alone.se(), rtol=1e-10)
+
+
+@pytest.mark.parametrize(
     "fml, n_demeaned_columns",
     [
         pytest.param("Y ~ csw(X1, X2) | f1", [3], id="regressor of two models"),
