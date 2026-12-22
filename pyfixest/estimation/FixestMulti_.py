@@ -283,9 +283,7 @@ class FixestMulti(TidyColumnAccessors):
         """Run a wild bootstrap test across all fitted models.
 
         See [Feols.wildboottest()](/reference/estimation.models.feols_.Feols.wildboottest.qmd)
-        for options and supported estimators. Currently raises `ValueError`
-        when combining per-model results; call `fit.wildboottest()` on
-        each fit from `to_list()` as a workaround.
+        for options and supported estimators.
 
         Parameters
         ----------
@@ -321,11 +319,10 @@ class FixestMulti(TidyColumnAccessors):
         Returns
         -------
         pandas.DataFrame
-            Intended to return a DataFrame of bootstrapped t-statistics and
-            p-values indexed by model formula (currently raises `ValueError`;
-            see above).
+            A DataFrame with one row per fitted model, indexed by model
+            formula, with columns `param`, `t value`, and `Pr(>|t|)`.
         """
-        res_df = pd.DataFrame()
+        rows = []
         for x in list(self.all_fitted_models.keys()):
             fxst = self.all_fitted_models[x]
 
@@ -341,21 +338,16 @@ class FixestMulti(TidyColumnAccessors):
                 G_adj,
             )
 
-            pvalue = boot_res["Pr(>|t|)"]
-            tstat = boot_res["t value"]
+            rows.append(
+                {
+                    "fml": x,
+                    "param": param,
+                    "t value": boot_res["t value"],
+                    "Pr(>|t|)": boot_res["Pr(>|t|)"],
+                }
+            )
 
-            result_dict = {
-                "fml": x,
-                "param": param,
-                "t value": tstat,
-                "Pr(>|t|)": pvalue,
-            }
-
-            res_df = pd.concat([res_df, pd.DataFrame(result_dict)], axis=1)
-
-        res_df = res_df.T.set_index("fml")
-
-        return res_df
+        return pd.DataFrame(rows).set_index("fml")
 
     def fetch_model(
         self, i: int | str, print_fml: bool | None = True
