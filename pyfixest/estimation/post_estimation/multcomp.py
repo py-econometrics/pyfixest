@@ -1,4 +1,6 @@
+import copy
 import warnings
+from collections.abc import Iterator
 from functools import reduce
 from itertools import product
 from typing import Any
@@ -116,10 +118,11 @@ def rwolf(
         coefficient against zero; the family contains one test per model.
     reps : int
         Number of bootstrap replications (`"wild-bootstrap"`) or random
-        permutations (`"ri"`). If all models share one cluster variable and
-        `reps` exceeds `2 ** n_clusters`, the wild bootstrap enumerates all
-        `2 ** n_clusters` sign vectors and warns. `n_clusters` counts the
-        clusters that appear in at least one model.
+        permutations (`"ri"`). If all models are clustered and `reps` exceeds
+        `2 ** n_clusters`, the wild bootstrap enumerates all `2 ** n_clusters`
+        sign vectors and warns. `n_clusters` counts the clusters that appear in
+        at least one model. Models with different cluster variables are
+        enumerated only if this count is the same for each variable.
     seed : int
         Random seed shared across models to preserve dependence between tests.
     sampling_method : str, optional
@@ -258,10 +261,11 @@ def wyoung(
         coefficient against zero; the family contains one test per model.
     reps : int
         Number of bootstrap replications (`"wild-bootstrap"`) or random
-        permutations (`"ri"`). If all models share one cluster variable and
-        `reps` exceeds `2 ** n_clusters`, the wild bootstrap enumerates all
-        `2 ** n_clusters` sign vectors and warns. `n_clusters` counts the
-        clusters that appear in at least one model.
+        permutations (`"ri"`). If all models are clustered and `reps` exceeds
+        `2 ** n_clusters`, the wild bootstrap enumerates all `2 ** n_clusters`
+        sign vectors and warns. `n_clusters` counts the clusters that appear in
+        at least one model. Models with different cluster variables are
+        enumerated only if this count is the same for each variable.
     seed : int
         Random seed shared across models to preserve dependence between tests.
     sampling_method : str, optional
@@ -364,8 +368,13 @@ class _SharedObservationSigns(np.random.Generator):
     thus see the same weight for the same row.
     """
 
-    def __init__(self, seed: int, n_shared_rows: int, row_positions: np.ndarray):
-        super().__init__(np.random.PCG64(seed))
+    def __init__(
+        self,
+        bit_generator: np.random.BitGenerator,
+        n_shared_rows: int,
+        row_positions: np.ndarray,
+    ):
+        super().__init__(bit_generator)
         self._n_shared_rows = n_shared_rows
         self._row_positions = row_positions
 
@@ -382,11 +391,11 @@ class _SharedObservationSigns(np.random.Generator):
 
 def _shared_bootstrap_weights(
     models: list[Any], param: str, reps: int, seed: int
-) -> list[dict[str, Any]]:
+) -> tuple[int, Iterator[dict[str, Any]]]:
     """Give each cluster or observation the same bootstrap weights in every model.
 
-    Returns the arguments of `_run_wildboottest()` that set each model's
-    cluster variable, number of replications, and bootstrap weights. Models
+    Returns the number of replications and, model by model, the arguments of
+    `_run_wildboottest()` that set its cluster variable and weights. Models
     share weights within a group: one cluster variable, or, without
     clustering, one sample split. Across groups, clusters and rows have no
     common identity, and each group draws from the same seed.
@@ -436,6 +445,9 @@ def _shared_bootstrap_weights(
             stacklevel=_find_stack_level(),
         )
 
+    # Every group and model starts from this state, also for a random seed.
+    bit_generator = np.random.default_rng(seed).bit_generator
+
     cluster_weights_by_group: dict[Any, np.ndarray] = {}
     for group, labels in shared_labels_by_group.items():
         if group[0] != "cluster":
@@ -443,28 +455,33 @@ def _shared_bootstrap_weights(
         cluster_weights_by_group[group] = (
             np.array(list(product([-1, 1], repeat=len(labels)))).T
             if full_enumeration
-            else np.random.default_rng(seed)
+            else np.random.Generator(copy.deepcopy(bit_generator))
             .choice([-1, 1], size=len(labels) * reps)
             .reshape(len(labels), reps)
         )
 
-    arguments: list[dict[str, Any]] = []
-    for cluster_variable, group, labels in zip(
-        cluster_variables, groups, unit_labels, strict=True
-    ):
-        shared_labels = shared_labels_by_group[group]
-        positions = shared_labels.get_indexer(labels)
-        weights: dict[str, Any]
-        if cluster_variable is None:
-            weights = {
-                "seed": _SharedObservationSigns(seed, len(shared_labels), positions)
-            }
-        else:
-            weights = {"cluster_weights": cluster_weights_by_group[group][positions]}
-        arguments.append(
-            {"reps": reps, "cluster_variable": cluster_variable, **weights}
-        )
-    return arguments
+    def model_arguments() -> Iterator[dict[str, Any]]:
+        # A generator: at most one model's own copy of the weights is in memory.
+        for cluster_variable, group, labels in zip(
+            cluster_variables, groups, unit_labels, strict=True
+        ):
+            shared_labels = shared_labels_by_group[group]
+            positions = shared_labels.get_indexer(labels)
+            weights: dict[str, Any]
+            if cluster_variable is None:
+                weights = {
+                    "seed": _SharedObservationSigns(
+                        copy.deepcopy(bit_generator), len(shared_labels), positions
+                    )
+                }
+            else:
+                cluster_weights = cluster_weights_by_group[group]
+                if len(labels) < len(shared_labels):
+                    cluster_weights = cluster_weights[positions]
+                weights = {"cluster_weights": cluster_weights}
+            yield {"cluster_variable": cluster_variable, **weights}
+
+    return reps, model_arguments()
 
 
 def _multcomp_resample(
@@ -502,8 +519,7 @@ def _multcomp_resample(
 
     t_stats = np.zeros(S)
     if sampling_method == "wild-bootstrap":
-        bootstrap_weights = _shared_bootstrap_weights(models, param, reps, seed)
-        reps = bootstrap_weights[0]["reps"]
+        reps, bootstrap_weights = _shared_bootstrap_weights(models, param, reps, seed)
     boot_t_stats = np.zeros((reps, S))
 
     _df = np.zeros_like(t_stats)
@@ -515,7 +531,10 @@ def _multcomp_resample(
 
         if sampling_method == "wild-bootstrap":
             wildboot_res_df, bootstrapped_t_stats = model._run_wildboottest(
-                param=param, return_bootstrapped_t_stats=True, **bootstrap_weights[i]
+                param=param,
+                reps=reps,
+                return_bootstrapped_t_stats=True,
+                **next(bootstrap_weights),
             )
             t_stats[i] = wildboot_res_df["t value"]
             boot_t_stats[:, i] = bootstrapped_t_stats

@@ -91,6 +91,16 @@ def test_multcomp_shares_weights_when_samples_differ(clustered_data, multcomp, v
     )
 
 
+@pytest.mark.parametrize("vcov", ["hetero", {"CRV1": "g"}])
+def test_multcomp_shares_weights_from_a_generator(clustered_data, vcov):
+    """A generator as seed gives all models the draws of its integer seed."""
+    fit = pf.feols("Y ~ X1", clustered_data, vcov=vcov)
+    adjusted = pf.rwolf([fit, fit], "X1", reps=999, seed=np.random.default_rng(1))
+    np.testing.assert_array_equal(
+        adjusted.iloc[-1], np.repeat(_adjusted_pvalues(pf.rwolf, [fit]), 2)
+    )
+
+
 @pytest.mark.parametrize("multcomp", [pf.rwolf, pf.wyoung])
 def test_multcomp_enumerates_union_of_clusters(clustered_data, multcomp):
     """Models with 5 and 4 clusters enumerate the 2**5 joint sign vectors."""

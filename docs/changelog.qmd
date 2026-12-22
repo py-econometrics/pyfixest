@@ -130,9 +130,9 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   ([#2200](https://github.com/py-econometrics/pyfixest/issues/2200)).
 - `rwolf()` and `wyoung()` with the wild bootstrap now give a cluster, or
   without clustering a row of the data frame, the same bootstrap weights in
-  every model, also when the models drop different rows. Before, one missing
-  value in one outcome made the draws of the models unrelated and changed the
-  adjusted p-values. Models with different numbers of clusters no longer raise
+  every model, also when the models drop different rows. Before, a cluster, or
+  without clustering a single row, missing from one model shifted the draws of
+  that model against the others and changed the adjusted p-values. Models with different numbers of clusters no longer raise
   a `ValueError` when `reps` exceeds `2**G`. Models fitted on separately
   reordered data frames are still not aligned without clustering, nor is
   `sampling_method="ri"`
