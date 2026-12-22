@@ -17,9 +17,7 @@ from scipy.stats import t
 from within import Effect
 
 from pyfixest.core.demean import Preconditioner
-from pyfixest.demeaners import LsmrDemeaner
 from pyfixest.errors import (
-    EmptyEstimationSampleError,
     PyfixestDeprecationWarning,
     VcovTypeNotSupportedError,
 )
@@ -65,6 +63,12 @@ from pyfixest.estimation.internals.literals import (
     WaldDistributionOptions,
     WeightsTypeOptions,
     _validate_literal_argument,
+)
+from pyfixest.estimation.internals.model_checks import (
+    check_varying_slopes_support,
+    check_vcov_support,
+    describe_fits,
+    raise_empty_sample,
 )
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
@@ -307,12 +311,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
     def _check_varying_slopes_support(self) -> None:
         """Reject estimators and demeaners that cannot absorb varying slopes."""
-        demeaner = self.options.demeaner
-        if not isinstance(demeaner, LsmrDemeaner) or demeaner.backend != "within":
-            raise ValueError(
-                "Varying slopes such as `f1[z]` require "
-                "`LsmrDemeaner(backend='within')`, the default demeaner."
-            )
+        check_varying_slopes_support(self.options.demeaner)
 
     def _describe_model(
         self,
@@ -387,28 +386,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         )
 
     def _raise_empty_sample(self, *, dropped: DroppedRowCounts) -> NoReturn:
-        if dropped.total:
-            stages = {
-                "missing values": dropped.missing,
-                "infinite values": dropped.infinite,
-                "zero weights": dropped.zero_weight,
-                "singleton fixed-effect levels": dropped.singleton,
-                "separation": dropped.separation,
-            }
-            reasons = ", ".join(
-                f"{reason}={count}" for reason, count in stages.items() if count
-            )
-            explanation = (
-                f"Filtering removed all {dropped.total} input rows ({reasons})."
-            )
-            remedy = "Check these inputs before refitting."
-        else:
-            explanation = "The model received 0 input rows."
-            remedy = "Pass data with observations for this model."
-        raise EmptyEstimationSampleError(
-            f"No observations are available for {self.model.model_name!r}. "
-            f"{explanation} {remedy}"
-        )
+        raise_empty_sample(model_name=self.model.model_name, dropped=dropped)
 
     def _validate_response(self) -> None:
         """Validate estimator-specific response constraints, if any."""
@@ -725,53 +703,14 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             )
 
     def _check_vcov_support(self, spec: VcovSpec) -> None:
-        """Reject a variance estimator this model cannot compute.
-
-        Reads only the model description, options, and capabilities, so the
-        estimation pipeline runs it before fitting.
-        """
-        if spec.vcov_type_detail in ("HC2", "HC3"):
-            if self.model.has_fixef:
-                raise VcovTypeNotSupportedError(
-                    "The HC2 and HC3 variance estimators are not supported for models with fixed effects. "
-                    f"Got vcov={spec.vcov_type_detail!r}. Use an available variance estimator "
-                    "such as HC1 if appropriate."
-                )
-            if self.model.is_iv:
-                raise VcovTypeNotSupportedError(
-                    "The HC2 and HC3 variance estimators are not supported for IV models. "
-                    f"Got vcov={spec.vcov_type_detail!r}. Use an available variance estimator "
-                    "such as HC1 if appropriate."
-                )
-        if spec.vcov_type == "CRV":
-            if len(spec.clustervar) > 1 and not self.capabilities.multiway_clustering:
-                raise NotImplementedError(
-                    f"Multiway clustering is not supported for {type(self).__name__} models. "
-                    f"Got vcov={spec.vcov_type_detail!r} with columns {spec.clustervar!r}."
-                )
-            if spec.vcov_type_detail == "CRV3" and not self.capabilities.crv3_inference:
-                raise VcovTypeNotSupportedError(
-                    f"CRV3 inference is not supported for {self._describe_fits()}. "
-                    "Use CRV1 if it is appropriate for the sampling design."
-                )
-        if spec.vcov_type == "HAC":
-            if not self.capabilities.hac_inference:
-                raise NotImplementedError(
-                    f"HAC inference is not supported for {self._describe_fits()}. "
-                    f"Got vcov={spec.vcov_type_detail!r}. "
-                    "See https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.html"
-                )
-            if self.options.has_weights and self.options.weights_type == "fweights":
-                raise NotImplementedError(
-                    "HAC inference (NW, DK) is not supported with `weights_type='fweights'`. "
-                    f"Got vcov={spec.vcov_type_detail!r}."
-                )
-        if spec.vcov_type == "nid":
-            raise NotImplementedError(
-                "Only models of type Quantreg support a variance-covariance matrix of type 'nid'. "
-                "Choose a covariance type supported by the fitted estimator. "
-                "See https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.html"
-            )
+        """Reject a variance estimator this model cannot compute."""
+        check_vcov_support(
+            spec,
+            model=self.model,
+            options=self.options,
+            capabilities=self.capabilities,
+            model_class=type(self),
+        )
 
     def _vcov_from_spec(self, spec: VcovSpec) -> Feols:
         """Compute the inference for `spec`, then publish all of it.
@@ -1503,13 +1442,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
     def _describe_fits(self) -> str:
         """Name the kind of fit in messages about unsupported features."""
-        features = []
-        if self.model.is_iv:
-            features.append("instruments")
-        if self.model.parsed_formula.has_varying_slopes:
-            features.append("varying slopes")
-        estimator = f"'{self.model.method}' fits"
-        return f"{estimator} with {' and '.join(features)}" if features else estimator
+        return describe_fits(self.model)
 
     def decompose(
         self,
