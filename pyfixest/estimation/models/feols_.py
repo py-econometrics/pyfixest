@@ -442,22 +442,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             )
         return WithinLinearData(response=response, design=design)
 
-    @property
-    def preconditioner(self) -> Preconditioner | None:
-        """The within preconditioner used during demeaning, if any.
-
-        ``None`` when no preconditioner participated in the solve —
-        ``preconditioner='off'``, single-FE designs (MAP fallback), or any
-        non-within backend. Otherwise the instance built on the first solve
-        for this model's row sample, or the additive Schwarz preconditioner
-        that replaced it when a later adaptive solve escalated. Pass it back via
-        ``LsmrDemeaner(backend='within', preconditioner=...)`` to skip the
-        setup phase on a later fit over the same design.
-        """
-        return self._demean_cache.lookup_preconditioner.get(
-            self.sample_info.dropped_row_index
-        )
-
     def _drop_multicollinear_within_data(
         self, within_data: WithinLinearData
     ) -> WithinLinearData:
@@ -488,24 +472,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         self.within_data = within_data
         self._X_is_empty = within_data.design.shape[1] == 0
         self._k = within_data.design.shape[1]
-
-    def _prediction_design(self) -> np.ndarray:
-        """Return the coefficient-ordered design for the shared predict() method.
-
-        Linear and quantile models retain it in within_data. The GLM override
-        reads the corresponding final IWLS design from working_state.
-        """
-        require_retained(self, "predict", "within_data")
-        return self.within_data.design
-
-    def _fixef_dependent(self) -> np.ndarray:
-        """Return the dependent variable of the fixed-effect regression in `fixef()`.
-
-        `fixef()` regresses this variable minus `X @ beta_hat` on the fixed
-        effects. Linear models use the observed `Y` of the estimation sample;
-        the GLM override uses the linear predictor net of the offset.
-        """
-        return self.model_matrix.dependent.to_numpy().flatten().astype(np.float64)
 
     def get_fit(self) -> None:
         """
@@ -574,6 +540,40 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def _iter_models(self) -> tuple[Feols, ...]:
         """Yield this model, the only one it fits."""
         return (self,)
+
+    @property
+    def preconditioner(self) -> Preconditioner | None:
+        """The within preconditioner used during demeaning, if any.
+
+        ``None`` when no preconditioner participated in the solve —
+        ``preconditioner='off'``, single-FE designs (MAP fallback), or any
+        non-within backend. Otherwise the instance built on the first solve
+        for this model's row sample, or the additive Schwarz preconditioner
+        that replaced it when a later adaptive solve escalated. Pass it back via
+        ``LsmrDemeaner(backend='within', preconditioner=...)`` to skip the
+        setup phase on a later fit over the same design.
+        """
+        return self._demean_cache.lookup_preconditioner.get(
+            self.sample_info.dropped_row_index
+        )
+
+    def _prediction_design(self) -> np.ndarray:
+        """Return the coefficient-ordered design for the shared predict() method.
+
+        Linear and quantile models retain it in within_data. The GLM override
+        reads the corresponding final IWLS design from working_state.
+        """
+        require_retained(self, "predict", "within_data")
+        return self.within_data.design
+
+    def _fixef_dependent(self) -> np.ndarray:
+        """Return the dependent variable of the fixed-effect regression in `fixef()`.
+
+        `fixef()` regresses this variable minus `X @ beta_hat` on the fixed
+        effects. Linear models use the observed `Y` of the estimation sample;
+        the GLM override uses the linear predictor net of the offset.
+        """
+        return self.model_matrix.dependent.to_numpy().flatten().astype(np.float64)
 
     def vcov(
         self,
