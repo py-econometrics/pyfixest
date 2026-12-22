@@ -280,6 +280,26 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         demean_cache: DemeanCache,
         sample_split: SampleSplit | None = None,
     ) -> None:
+        self._init_in_steps(
+            FixestFormula=FixestFormula,
+            data=data,
+            options=options,
+            demean_cache=demean_cache,
+            sample_split=sample_split,
+        )
+
+    # From here to `_iter_models()`: the steps that `_estimate_in_steps()` runs.
+
+    def _init_in_steps(
+        self,
+        FixestFormula: FixestFormula,
+        data: pd.DataFrame,
+        *,
+        options: EstimationOptions,
+        demean_cache: DemeanCache,
+        sample_split: SampleSplit | None = None,
+    ) -> None:
+        """Set what is known before the model matrix is built."""
         self._options = options
         self.model = self._describe_model(
             parsed_formula=FixestFormula, sample_split=sample_split
