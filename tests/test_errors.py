@@ -1956,9 +1956,27 @@ def test_one_cluster_is_reported_on_estimation_sample():
     data.loc[0, ["cluster", "X1"]] = [1, np.nan]
     with pytest.raises(
         ValueError,
-        match=r"CRV small-sample correction requires at least two clusters; got 1",
+        match=r"at least two clusters on the estimation sample; "
+        r"cluster column 'cluster' has 1",
     ):
         pf.feols("Y ~ X1", data=data, vcov={"CRV1": "cluster"})
+
+
+@pytest.mark.parametrize("vcov_type", ["CRV1", "CRV3"])
+@pytest.mark.parametrize(
+    "ssc", [pf.ssc(), pf.ssc(G_adj=False)], ids=["default", "no_G_adj"]
+)
+def test_one_cluster_is_rejected_for_every_ssc(vcov_type, ssc):
+    data = pf.get_data(N=50).assign(cluster=0)
+    with pytest.raises(ValueError, match=r"cluster column 'cluster' has 1"):
+        pf.feols("Y ~ X1 | f1", data=data, vcov={vcov_type: "cluster"}, ssc=ssc)
+
+
+@pytest.mark.parametrize("cluster", ["one + f1", "f1 + one"])
+def test_multiway_clustering_checks_each_dimension(cluster):
+    data = pf.get_data(N=50).assign(one=0)
+    with pytest.raises(ValueError, match=r"cluster column 'one' has 1"):
+        pf.feols("Y ~ X1", data=data, vcov={"CRV1": cluster}, ssc=pf.ssc(G_adj=False))
 
 
 def test_vcov_names_missing_and_unretained_clusters():
@@ -1981,12 +1999,34 @@ def test_missing_cluster_shows_dictionary_syntax():
 
 def test_panel_hac_rejects_one_time_period():
     data = pf.get_data(N=20).assign(year=1, unit=np.arange(20))
-    with pytest.raises(ValueError, match=r"at least two time periods; got 1"):
+    with pytest.raises(
+        ValueError, match=r"at least two time periods.*column 'year' has 1"
+    ):
         pf.feols(
             "Y ~ X1",
             data,
             vcov="NW",
             vcov_kwargs={"time_id": "year", "panel_id": "unit", "lag": 1},
+        )
+
+
+@pytest.mark.parametrize(
+    "ssc", [pf.ssc(), pf.ssc(G_adj=False)], ids=["default", "no_G_adj"]
+)
+def test_driscoll_kraay_rejects_one_time_period(ssc):
+    data = pf.get_data(N=50).assign(year=1, unit=np.arange(50))
+    data.loc[0, ["year", "X1"]] = [2, np.nan]
+    with pytest.raises(
+        ValueError,
+        match=r"vcov='DK' requires at least two time periods on the estimation "
+        r"sample; time_id column 'year' has 1",
+    ):
+        pf.feols(
+            "Y ~ X1",
+            data,
+            vcov="DK",
+            vcov_kwargs={"time_id": "year", "panel_id": "unit", "lag": 1},
+            ssc=ssc,
         )
 
 
