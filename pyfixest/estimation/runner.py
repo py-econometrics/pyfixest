@@ -16,8 +16,12 @@ from pyfixest.estimation.internals.model_state import SampleSplit
 from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
-from pyfixest.estimation.plan_ import MODEL_REGISTRY, ModelSpec, fit_spec
-from pyfixest.estimation.protocols import ModelFactory
+from pyfixest.estimation.plan_ import (
+    MODEL_REGISTRY,
+    EstimatorCallable,
+    ModelSpec,
+    fit_spec,
+)
 from pyfixest.utils.dev_utils import _find_stack_level, _narwhals_to_pandas
 
 
@@ -85,30 +89,30 @@ def _plan_formulas(config: EstimationConfig) -> _FormulaPlan:
     )
 
 
-def _resolve_model_class(
+def _resolve_estimator(
     method: EstimationMethod, *, is_iv: bool, fits_quantile_process: bool
-) -> ModelFactory:
-    """Pick the model class to instantiate for `method`.
+) -> EstimatorCallable:
+    """Pick the callable that fits the models of `method`.
 
-    IV formulas dispatch to the registry entry's `iv_model_cls` and raise
+    IV formulas dispatch to the registry entry's `estimate_iv` and raise
     `NotImplementedError` when the estimator has none. A quantile process
-    dispatches to `quantile_process_model_cls` and raises `TypeError` when the
+    dispatches to `estimate_quantile_process` and raises `TypeError` when the
     entry has none.
     """
     entry = MODEL_REGISTRY[method]
     if is_iv:
-        if entry.iv_model_cls is None:
+        if entry.estimate_iv is None:
             raise NotImplementedError(
                 f"IV estimation is not supported for {entry.estimator}. "
                 "Use feols() if the intended model is linear IV. "
                 "See https://pyfixest.org/tutorials/instrumental-variables.html"
             )
-        return entry.iv_model_cls
+        return entry.estimate_iv
     if fits_quantile_process:
-        if entry.quantile_process_model_cls is None:
+        if entry.estimate_quantile_process is None:
             raise TypeError(f"{method!r} models cannot fit a quantile process.")
-        return entry.quantile_process_model_cls
-    return entry.model_cls
+        return entry.estimate_quantile_process
+    return entry.estimate
 
 
 def _build_all_splits(
@@ -141,7 +145,7 @@ def _build_all_splits(
 def _expand_specs(
     *,
     config: EstimationConfig,
-    model_cls: ModelFactory,
+    estimate: EstimatorCallable,
     formula_dict: Mapping[str | None, list[Formula]],
     data: pd.DataFrame,
     splits: list[SampleSplit | None],
@@ -165,7 +169,7 @@ def _expand_specs(
     return [
         ModelSpec(
             method=config.method,
-            model_cls=model_cls,
+            estimate=estimate,
             formula=formula,
             fixef_key=fixef_key,
             data=data,
@@ -186,12 +190,11 @@ def run_estimation(
 ) -> Feols | Fepois | Feiv | FixestMulti:
     """Fit every model in `config` and unwrap a single fitted model.
 
-    Groups the model formulas, picks the model class, prepares the data and
+    Groups the model formulas, picks the estimator, prepares the data and
     sample splits, fits each spec (sharing the demean cache within each
-    `cache_key` block), and returns either a `FixestMulti`
-    container or the single fitted model. An IV formula for an estimator
-    without an IV model class raises `NotImplementedError` before the data is
-    converted.
+    `cache_key` block), and returns either a `FixestMulti` container or the
+    single fitted model. An IV formula for an estimator without IV support
+    raises `NotImplementedError` before the data is converted.
 
     With `apply_retention`, each fitted model drops the state its `store_data`
     and `lean` options omit as soon as it is fitted, so a multiple estimation
@@ -199,7 +202,7 @@ def run_estimation(
     keep the default; refits turn it off and get complete fitted models.
     """
     plan = _plan_formulas(config)
-    model_cls = _resolve_model_class(
+    estimate = _resolve_estimator(
         method=config.method,
         is_iv=plan.is_iv,
         fits_quantile_process=config.quantile_process is not None,
@@ -218,7 +221,7 @@ def run_estimation(
 
     specs = _expand_specs(
         config=config,
-        model_cls=model_cls,
+        estimate=estimate,
         formula_dict=plan.formula_dict,
         data=data,
         splits=all_splits,

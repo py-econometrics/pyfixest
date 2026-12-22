@@ -23,7 +23,12 @@ from pyfixest.estimation.internals.model_state import (
     VcovSpec,
 )
 from pyfixest.estimation.models.feiv_ import Feiv
-from pyfixest.estimation.plan_ import MODEL_REGISTRY, ModelSpec, fit_spec
+from pyfixest.estimation.plan_ import (
+    MODEL_REGISTRY,
+    ModelSpec,
+    _estimate_in_steps,
+    fit_spec,
+)
 from pyfixest.utils.utils import Ssc
 
 _SHARED_OPTIONS = dict(
@@ -334,7 +339,7 @@ def test_fit_spec_uses_the_structural_lifecycle_contract():
     formula = Formula.parse("Y ~ X1")[0]
     spec = ModelSpec(
         method="quantreg",
-        model_cls=StubModel,
+        estimate=partial(_estimate_in_steps, StubModel),
         formula=formula,
         fixef_key=None,
         data=pf.get_data(),
