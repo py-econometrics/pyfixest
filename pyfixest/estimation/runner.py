@@ -7,11 +7,10 @@ from typing import Any
 
 import pandas as pd
 
-from pyfixest.core.demean import Preconditioner
 from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.formula.parse import Formula
-from pyfixest.estimation.internals.demean_ import DemeanedData
+from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.literals import EstimationMethod
 from pyfixest.estimation.internals.model_state import SampleSplit
 from pyfixest.estimation.models.feiv_ import Feiv
@@ -152,8 +151,8 @@ def _expand_specs(
     We iterate splits, then fixed-effect keys, then formulas. The order is
     by design: specs that share a cache key
     end up next to each other in the list, so the runner can
-    reuse its demean and preconditioner caches across them and
-    drop them as soon as the cache key changes. Every spec shares
+    reuse its demean cache across them and
+    drop it as soon as the cache key changes. Every spec shares
     the one options value the estimation function built.
     """
     entry = MODEL_REGISTRY[config.method]
@@ -188,8 +187,8 @@ def run_estimation(
     """Fit every model in `config` and unwrap a single fitted model.
 
     Groups the model formulas, picks the model class, prepares the data and
-    sample splits, fits each spec (sharing the demeaning and preconditioner
-    caches within each `cache_key` block), and returns either a `FixestMulti`
+    sample splits, fits each spec (sharing the demean cache within each
+    `cache_key` block), and returns either a `FixestMulti`
     container or the single fitted model. An IV formula for an estimator
     without an IV model class raises `NotImplementedError` before the data is
     converted.
@@ -227,23 +226,16 @@ def run_estimation(
 
     _NO_CACHE_KEY: Any = object()
     prev_cache_key: Any = _NO_CACHE_KEY
-    lookup_demeaned_data: dict[frozenset[int], DemeanedData] = {}
-    lookup_preconditioner: dict[frozenset[int], Preconditioner] = {}
+    demean_cache = DemeanCache()
     duplicate_model_names: list[str] = []
 
     for spec in specs:
         if spec.cache_key != prev_cache_key:
-            lookup_demeaned_data = {}
-            lookup_preconditioner = {}
+            demean_cache = DemeanCache()
             prev_cache_key = spec.cache_key
 
         try:
-            FIT = fit_spec(
-                spec,
-                lookup_demeaned_data=lookup_demeaned_data,
-                lookup_preconditioner=lookup_preconditioner,
-                vcov=config.vcov,
-            )
+            FIT = fit_spec(spec, demean_cache=demean_cache, vcov=config.vcov)
         except Exception as exc:
             split = spec.sample_split
             if split is not None:

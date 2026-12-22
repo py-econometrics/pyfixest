@@ -10,7 +10,7 @@ from scipy.linalg import cho_factor, solve_triangular
 
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
-from pyfixest.estimation.internals.demean_ import DemeanedData
+from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import QuantileVcovInputs
 from pyfixest.estimation.internals.literals import QuantregMethodOptions
@@ -113,14 +113,14 @@ class Quantreg(Feols):
         data: pd.DataFrame,
         *,
         options: QuantregEstimationOptions,
-        lookup_demeaned_data: dict[frozenset[int], DemeanedData],
+        demean_cache: DemeanCache,
         sample_split: SampleSplit | None = None,
     ) -> None:
         super().__init__(
             FixestFormula=FixestFormula,
             data=data,
             options=options,
-            lookup_demeaned_data=lookup_demeaned_data,
+            demean_cache=demean_cache,
             sample_split=sample_split,
         )
 

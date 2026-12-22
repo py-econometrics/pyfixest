@@ -15,6 +15,7 @@ import pytest
 import pyfixest as pf
 from pyfixest.demeaners import MapDemeaner
 from pyfixest.estimation.formula.parse import Formula
+from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.model_state import (
     EstimationOptions,
     GlmEstimationOptions,
@@ -338,12 +339,7 @@ def test_fit_spec_uses_the_structural_lifecycle_contract():
         sample_split=None,
     )
 
-    fit_spec(
-        spec,
-        lookup_demeaned_data={},
-        lookup_preconditioner={},
-        vcov=iid,
-    )
+    fit_spec(spec, demean_cache=DemeanCache(), vcov=iid)
 
     assert events == [
         "validate",

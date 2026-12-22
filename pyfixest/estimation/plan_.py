@@ -5,11 +5,10 @@ from typing import Any
 
 import pandas as pd
 
-from pyfixest.core.demean import Preconditioner
 from pyfixest.estimation.config import QuantileProcess
 from pyfixest.estimation.formula.model_matrix import ModelMatrix, create_model_matrix
 from pyfixest.estimation.formula.parse import Formula
-from pyfixest.estimation.internals.demean_ import DemeanedData
+from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.literals import EstimationMethod
 from pyfixest.estimation.internals.model_state import (
     DroppedRowCounts,
@@ -47,8 +46,6 @@ class ModelEntry:
         The model class to use instead when the formula has an IV part.
     quantile_process_model_cls
         The model class to use instead when the call fits a quantile process.
-    accepts_preconditioner
-        Whether the model can reuse the runner's shared preconditioner cache.
     """
 
     model_cls: ModelFactory
@@ -56,9 +53,6 @@ class ModelEntry:
     options_cls: type[EstimationOptions] = EstimationOptions
     iv_model_cls: ModelFactory | None = None
     quantile_process_model_cls: ModelFactory | None = None
-    # Quantile regression does not absorb fixed effects, so it neither
-    # demeans nor shares the runner's preconditioner cache.
-    accepts_preconditioner: bool = True
 
 
 MODEL_REGISTRY: dict[EstimationMethod, ModelEntry] = {
@@ -82,7 +76,6 @@ MODEL_REGISTRY: dict[EstimationMethod, ModelEntry] = {
         estimator="quantile regression",
         options_cls=QuantregEstimationOptions,
         quantile_process_model_cls=QuantregMulti,
-        accepts_preconditioner=False,
     ),
 }
 
@@ -104,11 +97,9 @@ class ModelSpec:
     """A single model to fit, with everything the runner needs to do it.
 
     The fields are the constructor inputs that don't change over the
-    course of the run; `fit_spec` passes them to `model_cls`. The cache
-    dicts (`lookup_demeaned_data` and, for non-quantreg methods,
-    `lookup_preconditioner`) are deliberately *not* in here — the runner
-    injects them at fit time so that specs sharing the same `cache_key`
-    can share the cache.
+    course of the run; `fit_spec` passes them to `model_cls`. The demean cache
+    is deliberately *not* in here: the runner passes it at fit time, so that
+    specs sharing the same `cache_key` can share it.
     """
 
     method: EstimationMethod
@@ -122,7 +113,7 @@ class ModelSpec:
 
     @property
     def cache_key(self) -> tuple[SampleSplit | None, str | None]:
-        """Specs with the same key can share demean / preconditioner caches."""
+        """Specs with the same key can share a demean cache."""
         return (self.sample_split, self.fixef_key)
 
 
@@ -148,8 +139,7 @@ def _model_matrix_of(model: Feols) -> ModelMatrix:
 def fit_spec(
     spec: ModelSpec,
     *,
-    lookup_demeaned_data: dict[frozenset[int], DemeanedData],
-    lookup_preconditioner: dict[frozenset[int], Preconditioner],
+    demean_cache: DemeanCache,
     vcov: VcovSpec,
 ) -> FittedModel:
     """Run the full fit pipeline for one model spec.
@@ -160,21 +150,18 @@ def fit_spec(
     options when its caller asks for it.
     `vcov` was parsed at the API boundary; the model rejects an estimator it
     does not support before fitting.
-    The two per-cache-block dicts are injected here so they're shared
-    across every spec in the block.
+    The demean cache is injected here so that every spec in a cache block
+    shares it.
 
     Returns the fitted model.
     """
-    entry = MODEL_REGISTRY[spec.method]
     model_kwargs: dict[str, Any] = {
         "FixestFormula": spec.formula,
         "data": spec.data,
         "options": spec.options,
         "sample_split": spec.sample_split,
-        "lookup_demeaned_data": lookup_demeaned_data,
+        "demean_cache": demean_cache,
     }
-    if entry.accepts_preconditioner:
-        model_kwargs["lookup_preconditioner"] = lookup_preconditioner
     if spec.quantile_process is not None:
         model_kwargs["quantile"] = spec.quantile_process.quantiles
         model_kwargs["multi_method"] = spec.quantile_process.multi_method
