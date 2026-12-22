@@ -1,24 +1,22 @@
-import warnings
-from collections.abc import Callable
+from __future__ import annotations
+
 from dataclasses import replace
-from functools import partial
-from typing import Any, ClassVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 import numpy as np
-import pandas as pd
 
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
-from pyfixest.estimation.formula.parse import Formula as FixestFormula
-from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
-from pyfixest.estimation.internals.inference import QuantileVcovInputs
+from pyfixest.estimation.internals.inference import (
+    InferenceUpdate,
+    QuantileVcovInputs,
+)
 from pyfixest.estimation.internals.literals import QuantregMethodOptions
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
     FittedValues,
     ModelDescription,
     QuantregEstimationOptions,
-    SampleSplit,
     VcovSpec,
     WithinLinearData,
 )
@@ -29,7 +27,9 @@ from pyfixest.estimation.quantreg.frisch_newton_ip import (
     fit_qreg_fn,
     fit_qreg_pfn,
 )
-from pyfixest.utils.dev_utils import _find_stack_level
+
+if TYPE_CHECKING:
+    from pyfixest.estimation.estimators.quantile import QuantileComponents
 
 
 class Quantreg(Feols):
@@ -108,59 +108,16 @@ class Quantreg(Feols):
     solution: QuantregSolution
 
     def __init__(
-        self,
-        FixestFormula: FixestFormula,
-        data: pd.DataFrame,
-        *,
-        options: QuantregEstimationOptions,
-        demean_cache: DemeanCache,
-        sample_split: SampleSplit | None = None,
+        self, components: QuantileComponents, inference: InferenceUpdate
     ) -> None:
-        self._init_in_steps(
-            FixestFormula=FixestFormula,
-            data=data,
-            options=options,
-            demean_cache=demean_cache,
-            sample_split=sample_split,
-        )
-
-        warnings.warn(
-            """
-           The Quantile Regression implementation is experimental and may change in future releases.
-           But mostly, we expect the API to remain unchanged.
-           """,
-            FutureWarning,
-            stacklevel=_find_stack_level(),
-        )
-
-        quantile = options.quantile
-        method = options.method
-
-        self._method_map: dict[str, Callable[..., QuantregSolution]] = {
-            "fn": partial(
-                self.fit_qreg_fn,
-                q=quantile,
-                tol=options.quantile_tol,
-                maxiter=options.quantile_maxiter,
-                beta_init=None,
-            ),
-            "pfn": partial(
-                self.fit_qreg_pfn,
-                q=quantile,
-                rng=np.random.default_rng(options.seed),
-                tol=options.quantile_tol,
-                maxiter=options.quantile_maxiter,
-                beta_init=None,
-            ),
-        }
-
-        try:
-            self._fit = self._method_map[method]
-        except KeyError as exc:
-            valid = ", ".join(self._method_map)
-            raise ValueError(
-                f"`method` must be one of {{{valid}}}; got {method!r}."
-            ) from exc
+        self._init_components(components, inference)
+        self.within_data = components.within_data
+        self._u_hat = components.residuals
+        self._method_map = components.solver_by_method
+        self._fit = components.solver_by_method[components.options.method]
+        # "cfm2" solves only the central quantile; elsewhere the attribute is absent.
+        if components.solution is not None:
+            self.solution = components.solution
 
     def _describe_model(self, **kwargs: Any) -> ModelDescription:
         """Name the quantile solver and append the quantile to the model name."""

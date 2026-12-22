@@ -6,6 +6,10 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
+from pyfixest.estimation.estimators.quantile import (
+    quantile_solvers,
+    warn_experimental,
+)
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.literals import QuantregMultiOptions
@@ -17,6 +21,29 @@ from pyfixest.estimation.internals.model_state import (
 )
 from pyfixest.estimation.internals.vcov_quantile_ import get_hall_sheather_bandwidth
 from pyfixest.estimation.quantreg.quantreg_ import Quantreg
+
+
+def _quantreg_in_steps(
+    FixestFormula: FixestFormula,
+    data: pd.DataFrame,
+    *,
+    options: QuantregEstimationOptions,
+    demean_cache: DemeanCache,
+    sample_split: SampleSplit | None,
+) -> Quantreg:
+    """Start the fit of one quantile, which `QuantregMulti` completes step by step."""
+    quantreg = Quantreg.__new__(Quantreg)
+    quantreg._init_in_steps(
+        FixestFormula=FixestFormula,
+        data=data,
+        options=options,
+        demean_cache=demean_cache,
+        sample_split=sample_split,
+    )
+    warn_experimental()
+    quantreg._method_map = quantile_solvers(options)
+    quantreg._fit = quantreg._method_map[options.method]
+    return quantreg
 
 
 class QuantregMulti:
@@ -38,7 +65,7 @@ class QuantregMulti:
         self.options = options
         self.quantiles = quantile
         self.all_quantregs = {
-            q: Quantreg(
+            q: _quantreg_in_steps(
                 FixestFormula=FixestFormula,
                 data=data,
                 options=replace(options, quantile=q),
