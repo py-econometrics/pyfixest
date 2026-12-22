@@ -66,6 +66,9 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `fit.ritest()` now counts every draw that ties with the sample statistic.
+  Before, rounding could make a tied draw look less extreme, so p-values were too
+  small with few units of random assignment, such as six clusters.
 - `fit.objective_value` of `quantreg()` now returns the check loss that the fit
   minimizes, as `rho` in R `quantreg`. Before, it used the absolute residuals,
   understated the loss, and could be negative
