@@ -456,8 +456,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             response, design, _ = self._demean_cache.demean_yx(
                 response,
                 design,
-                y_keys=self.model_matrix.column_keys("dependent"),
-                x_keys=self.model_matrix.column_keys("independent"),
+                y_keys=self.model_matrix.storage_positions("dependent"),
+                x_keys=self.model_matrix.storage_positions("independent"),
                 fe=self._fixed_effects_for_demeaning(),
                 weights=self.observation_weights.values,
                 na_index=self.sample_info.dropped_row_index,

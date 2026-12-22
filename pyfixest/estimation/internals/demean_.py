@@ -52,6 +52,9 @@ class DemeanCache:
     operate on the same fixed effects / data structure. One cache serves the
     models of one estimation call that share a sample split and fixed effects,
     and so the same observation weights; never share it across those blocks.
+    The demeaned columns are looked up by the keys their models pass, so
+    `lookup_demeaned_data` serves only models whose equal keys mean equal
+    values: the models of one batch, which pass storage positions.
 
     OLS/IV models call :meth:`demean_yx`. GLMs call :meth:`demean_array` to
     recompute each weighted projection while reusing the preconditioner.
@@ -173,7 +176,8 @@ class DemeanCache:
 
         New columns are appended to the cache in their requested order. Returned
         arrays always follow ``y_keys`` and ``x_keys``, independently of the
-        cache's insertion order.
+        cache's insertion order. A column whose key is cached is not demeaned
+        again, so two columns with one key must hold the same values.
 
         Parameters
         ----------

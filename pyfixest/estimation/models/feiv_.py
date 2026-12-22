@@ -157,8 +157,8 @@ class Feiv(Feols):
             endogenous, instruments, _ = self._demean_cache.demean_yx(
                 endogenous,
                 instruments,
-                y_keys=self.model_matrix.column_keys("endogenous"),
-                x_keys=self.model_matrix.column_keys("instruments"),
+                y_keys=self.model_matrix.storage_positions("endogenous"),
+                x_keys=self.model_matrix.storage_positions("instruments"),
                 fe=self._fixed_effects_for_demeaning(),
                 weights=self.observation_weights.values,
                 na_index=self.sample_info.dropped_row_index,

@@ -106,18 +106,26 @@ class ModelMatrixBatch:
         """Hand out the model matrix of one model of the batch.
 
         Each call returns a model matrix with arrays of its own, so that no
-        two fitted models share them. While the union is the first model's
+        two fitted models share them. The model matrix knows the positions of
+        its columns in the union. While the union is the first model's
         frame, the first model that takes all of it gets that frame, so a
         single fit makes no copy.
         """
         metadata, positions, names = self._matrix_parts_by_model[model]
+        position_by_name = dict(zip(names, positions, strict=True))
         if self._first_model_arrays_available and positions == tuple(
             self.columns.columns
         ):
             self._first_model_arrays_available = False
-            return metadata._with_data(_relabeled(self.columns, names))
+            return metadata._with_data(
+                _relabeled(self.columns, names),
+                position_in_batch_by_column=position_by_name,
+            )
         columns = self.columns[list(positions)]
-        return metadata._with_data(_relabeled(columns, names).copy())
+        return metadata._with_data(
+            _relabeled(columns, names).copy(),
+            position_in_batch_by_column=position_by_name,
+        )
 
 
 class ModelMatrixBatcher:
