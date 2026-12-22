@@ -33,12 +33,9 @@ from pyfixest.estimation.internals.fit_statistics import (
     poisson_fit_statistics,
 )
 from pyfixest.estimation.internals.inference import (
-    BreadOnly,
-    RefitCRV3,
-    ResidualVariance,
-    SandwichVcovInputs,
     compute_inference,
     empty_inference,
+    glm_vcov_inputs,
     vcov_columns,
 )
 from pyfixest.estimation.internals.model_checks import (
@@ -216,9 +213,14 @@ def estimate_glm(
     # Inference
     inference = empty_inference(vcov)
     if has_regressors:
-        crv3 = None
-        if capabilities.crv3_inference:
-            crv3 = RefitCRV3(
+        inference = compute_inference(
+            vcov,
+            inputs=glm_vcov_inputs(
+                family=family,
+                working_state=working_state,
+                coefficients=coefficients,
+                sandwich=fit.sandwich,
+                observation_weights=observation_weights,
                 leave_cluster_out=partial(
                     leave_cluster_out_coefficients,
                     method=spec.method,
@@ -226,20 +228,8 @@ def estimate_glm(
                     options=options,
                     data=data,
                 )
-            )
-        inference = compute_inference(
-            vcov,
-            inputs=SandwichVcovInputs(
-                sandwich=fit.sandwich,
-                coefficients=coefficients,
-                design=working_state.design_within,
-                iid=ResidualVariance(residuals=working_state.working_residuals)
-                if family.name == "gaussian"
-                else BreadOnly(),
-                observation_weights=observation_weights,
-                # They already contain the observation weights.
-                normal_equation_weights=working_state.working_weights,
-                crv3=crv3,
+                if capabilities.crv3_inference
+                else None,
             ),
             columns=vcov_columns(spec=vcov, data=data),
             model=model,

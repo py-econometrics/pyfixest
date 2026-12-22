@@ -25,12 +25,9 @@ from pyfixest.estimation.internals.fit_statistics import (
     linear_fit_statistics,
 )
 from pyfixest.estimation.internals.inference import (
-    ClosedFormCRV3,
-    RefitCRV3,
-    ResidualVariance,
-    SandwichVcovInputs,
     compute_inference,
     empty_inference,
+    linear_vcov_inputs,
     vcov_columns,
 )
 from pyfixest.estimation.internals.literals import EstimationMethod
@@ -214,31 +211,24 @@ def estimate_ols(
     # Inference
     inference = empty_inference(vcov)
     if sandwich is not None:
-        crv3: ClosedFormCRV3 | RefitCRV3 | None = None
-        if capabilities.crv3_inference:
-            crv3 = (
-                RefitCRV3(
-                    leave_cluster_out=partial(
-                        leave_cluster_out_coefficients,
-                        method="feols",
-                        formula=formula,
-                        options=options,
-                        data=data,
-                    )
-                )
-                if model.has_fixef
-                else ClosedFormCRV3(response=response_within)
-            )
         inference = compute_inference(
             vcov,
-            inputs=SandwichVcovInputs(
-                sandwich=sandwich,
+            inputs=linear_vcov_inputs(
+                model=model,
+                within_data=within_data,
                 coefficients=coefficients,
-                design=design_within,
-                iid=ResidualVariance(residuals=residuals),
+                residuals=residuals,
+                sandwich=sandwich,
                 observation_weights=observation_weights,
-                normal_equation_weights=weights,
-                crv3=crv3,
+                leave_cluster_out=partial(
+                    leave_cluster_out_coefficients,
+                    method=spec.method,
+                    formula=formula,
+                    options=options,
+                    data=data,
+                )
+                if capabilities.crv3_inference
+                else None,
             ),
             columns=vcov_columns(spec=vcov, data=data),
             model=model,

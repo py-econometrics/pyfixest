@@ -7,9 +7,9 @@ import pandas as pd
 
 from pyfixest.estimation.internals.families import GlmFamily
 from pyfixest.estimation.internals.inference import (
-    BreadOnly,
     InferenceUpdate,
     SandwichVcovInputs,
+    glm_vcov_inputs,
 )
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
@@ -141,16 +141,18 @@ class Feglm(Feols):
 
     def _vcov_inputs(self) -> SandwichVcovInputs:
         "Pass the final IWLS iteration to the sandwich variance estimators."
-        # The IWLS design is unpremultiplied, so the HC2/HC3 leverage takes the
-        # final IWLS weights, which already contain the observation weights.
         require_retained(
             self, "vcov", "working_state", "sandwich", "observation_weights"
         )
-        working_state = self.working_state
-        return self._sandwich_inputs(
-            design=working_state.design_within,
-            iid=BreadOnly(),
-            normal_equation_weights=working_state.working_weights,
+        return glm_vcov_inputs(
+            family=self._family,
+            working_state=self.working_state,
+            coefficients=self._beta_hat,
+            sandwich=self.sandwich,
+            observation_weights=self.observation_weights,
+            leave_cluster_out=self._leave_cluster_out_coefficients
+            if self.capabilities.crv3_inference
+            else None,
         )
 
     def resid(self, type: str = "response") -> np.ndarray:

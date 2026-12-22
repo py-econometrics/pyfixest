@@ -34,9 +34,8 @@ from pyfixest.estimation.internals.fit_ import fit_iv, project_onto_design
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
     InferenceUpdate,
-    ResidualVariance,
-    SandwichVcovInputs,
     compute_inference,
+    linear_vcov_inputs,
     vcov_columns,
 )
 from pyfixest.estimation.internals.model_checks import (
@@ -192,6 +191,7 @@ def estimate_iv(
     design_within, collinearity = drop_multicollinear_variables(
         design_within, design.columns.tolist(), options.collin_tol
     )
+    within_data = replace(within_data, design=design_within)
 
     # Two-stage least squares
     fit = fit_iv(
@@ -208,14 +208,14 @@ def estimate_iv(
     # Inference
     inference = compute_inference(
         vcov,
-        inputs=SandwichVcovInputs(
-            sandwich=fit.sandwich,
+        inputs=linear_vcov_inputs(
+            model=model,
+            within_data=within_data,
             coefficients=fit.beta,
-            design=design_within,
-            iid=ResidualVariance(residuals=fit.residuals),
+            residuals=fit.residuals,
+            sandwich=fit.sandwich,
             observation_weights=observation_weights,
-            normal_equation_weights=weights,
-            crv3=None,
+            leave_cluster_out=None,
         ),
         columns=vcov_columns(spec=vcov, data=data),
         model=model,
@@ -256,7 +256,7 @@ def estimate_iv(
         coefficients=fit.beta,
         fitted_values=FittedValues(link=fitted, response=fitted),
         fitstat=FitStatistics(),
-        within_data=replace(within_data, design=design_within),
+        within_data=within_data,
         residuals=fit.residuals,
         sandwich=fit.sandwich,
     )
