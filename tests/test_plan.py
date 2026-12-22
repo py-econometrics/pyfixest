@@ -304,6 +304,19 @@ def test_multiple_estimation_keeps_formula_order_across_batches():
     ]
 
 
+def test_multiple_estimation_keeps_preconditioners_of_fixed_effects_apart():
+    """Give each set of fixed effects its own preconditioner on one sample.
+
+    Both models use the same rows, but their fixed effects differ in their
+    number of levels, so the preconditioner of one does not fit the other.
+    """
+    data = pf.get_data(N=500, seed=17).dropna()
+    data["few"] = np.arange(len(data)) % 5
+    multi = pf.feols("Y ~ X1 | sw(f1 + f2, f1 + few)", data=data)
+    alone = pf.feols("Y ~ X1 | f1 + few", data=data)
+    np.testing.assert_allclose(multi.to_list()[1].coef(), alone.coef(), rtol=1e-10)
+
+
 def test_multiple_estimation_keeps_columns_of_mixed_dtypes_apart():
     """Give a later model of a batch its own columns when their dtypes differ.
 
