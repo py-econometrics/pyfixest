@@ -36,10 +36,7 @@ from pyfixest.estimation.internals.inference import (
     InferenceUpdate,
     ResidualVariance,
     SandwichVcovInputs,
-    compute_variance_covariance,
-    degrees_of_freedom_counts,
-    derive_inference,
-    fixed_effects_with_intercepts,
+    compute_inference,
     vcov_columns,
 )
 from pyfixest.estimation.internals.model_checks import (
@@ -209,35 +206,23 @@ def estimate_iv(
     fitted = dependent.to_numpy().flatten() - fit.residuals
 
     # Inference
-    counts = degrees_of_freedom_counts(
+    inference = compute_inference(
+        vcov,
+        inputs=SandwichVcovInputs(
+            sandwich=fit.sandwich,
+            coefficients=fit.beta,
+            design=design_within,
+            iid=ResidualVariance(residuals=fit.residuals),
+            observation_weights=observation_weights,
+            normal_equation_weights=weights,
+            crv3=None,
+        ),
+        columns=vcov_columns(spec=vcov, data=data),
+        model=model,
         sample_info=sample_info,
         fixef_counts=fixef_counts,
-        n_coefficients=len(fit.beta),
-    )
-    inference = derive_inference(
-        coefficients=fit.beta,
-        variance_covariance=compute_variance_covariance(
-            spec=vcov,
-            inputs=SandwichVcovInputs(
-                sandwich=fit.sandwich,
-                coefficients=fit.beta,
-                design=design_within,
-                iid=ResidualVariance(residuals=fit.residuals),
-                observation_weights=observation_weights,
-                normal_equation_weights=weights,
-                crv3=None,
-                fixef_with_intercepts=fixed_effects_with_intercepts(
-                    names=model.fixed_effects,
-                    fixef_counts=fixef_counts,
-                    fixed_effects=lambda: model_matrix.fixed_effects,
-                ),
-            ),
-            counts=counts,
-            columns=vcov_columns(spec=vcov, data=data),
-            ssc_options=options.ssc,
-        ),
-        counts=counts,
-        inference_dist=model.inference_dist,
+        fixed_effects=lambda: model_matrix.fixed_effects,
+        ssc_options=options.ssc,
     )
 
     # First stage. Free the projection first: memory use peaks in this fit.

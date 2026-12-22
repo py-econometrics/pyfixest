@@ -25,6 +25,7 @@ from pyfixest.estimation.internals.model_state import (
     EstimationSample,
     FirstStage,
     FixedEffectCounts,
+    ModelDescription,
     ObservationWeights,
     SandwichComponents,
     VarianceCovariance,
@@ -203,8 +204,6 @@ class SandwichVcovInputs:
         observation weights for OLS, the final IWLS weights for GLMs.
     crv3 : ClosedFormCRV3 or RefitCRV3 or None
         Leave-one-cluster-out method, or ``None`` for unsupported fits.
-    fixef_with_intercepts : FixedEffectsWithIntercepts or None
-        Fixed effects with level-specific intercepts, if any.
     """
 
     sandwich: SandwichComponents
@@ -214,7 +213,6 @@ class SandwichVcovInputs:
     observation_weights: ObservationWeights
     normal_equation_weights: NDArray[np.float64] | None
     crv3: ClosedFormCRV3 | RefitCRV3 | None
-    fixef_with_intercepts: FixedEffectsWithIntercepts | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -261,6 +259,7 @@ def compute_variance_covariance(
     inputs: VcovInputs,
     counts: DegreesOfFreedomCounts,
     columns: VcovColumns,
+    fixef_with_intercepts: FixedEffectsWithIntercepts | None,
     ssc_options: Ssc,
 ) -> VarianceCovariance:
     """Compute the variance-covariance matrix of the variance estimator `spec`.
@@ -280,6 +279,8 @@ def compute_variance_covariance(
         cluster and time-period counts are set here.
     columns : VcovColumns
         The estimation-sample columns `spec` names, from `vcov_columns`.
+    fixef_with_intercepts : FixedEffectsWithIntercepts or None
+        Fixed effects with level-specific intercepts, if any.
     ssc_options : Ssc
         The small-sample correction options.
     """
@@ -293,10 +294,7 @@ def compute_variance_covariance(
         cluster = prepare_cluster_state(
             cluster_df=columns.clusters,
             ssc=ssc_options,
-            # quantile regression has no fixed effects
-            fixef=None
-            if isinstance(inputs, QuantileVcovInputs)
-            else inputs.fixef_with_intercepts,
+            fixef=fixef_with_intercepts,
         )
         G = tuple(int(g) for g in cluster.G)
         correction = get_ssc(
@@ -937,6 +935,48 @@ class InferenceUpdate:
     coeftable: CoefficientTable
     wald: WaldTest
     first_stage: FirstStage | None = None
+
+
+def compute_inference(
+    spec: VcovSpec,
+    *,
+    inputs: VcovInputs,
+    columns: VcovColumns,
+    model: ModelDescription,
+    sample_info: EstimationSample,
+    fixef_counts: FixedEffectCounts,
+    fixed_effects: Callable[[], pd.DataFrame | None],
+    ssc_options: Ssc,
+) -> InferenceUpdate:
+    """Compute the inference components of a model with coefficients under `spec`.
+
+    Estimation and `vcov()` both call it. `columns` holds the columns that
+    `spec` names, from `vcov_columns`. `fixed_effects` returns the model's
+    fixed-effect codes; only clustered inference can read them, so fits
+    without stored data can pass it too.
+    """
+    counts = degrees_of_freedom_counts(
+        sample_info=sample_info,
+        fixef_counts=fixef_counts,
+        n_coefficients=len(inputs.coefficients),
+    )
+    return derive_inference(
+        coefficients=inputs.coefficients,
+        variance_covariance=compute_variance_covariance(
+            spec=spec,
+            inputs=inputs,
+            counts=counts,
+            columns=columns,
+            fixef_with_intercepts=fixed_effects_with_intercepts(
+                names=model.fixed_effects,
+                fixef_counts=fixef_counts,
+                fixed_effects=fixed_effects,
+            ),
+            ssc_options=ssc_options,
+        ),
+        counts=counts,
+        inference_dist=model.inference_dist,
+    )
 
 
 def derive_inference(
