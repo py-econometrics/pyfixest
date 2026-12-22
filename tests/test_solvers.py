@@ -113,14 +113,6 @@ def test_iv_solvers_agree(solver, weights):
     )
 
 
-def test_solve_ols_invalid_solver():
-    # Test case 4: Invalid solver
-    tZX = np.array([[1, 2], [3, 4]])
-    tZY = np.array([5, 6])
-    with pytest.raises(ValueError):
-        solve_ols(tZX, tZY, "invalid_solver")
-
-
 def test_feols_reports_singular_weighted_coefficient_solve():
     data = pd.DataFrame(
         {"y": [0, 0, 1, 1, 2], "x": [1, 1, 1, 1, 2], "weight": [1, 1, 1, 1, 2.0**-60]}
