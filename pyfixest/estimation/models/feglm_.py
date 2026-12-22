@@ -1,25 +1,24 @@
 from __future__ import annotations
 
-from dataclasses import replace
-from typing import Any, ClassVar, cast
+from typing import TYPE_CHECKING, ClassVar, cast
 
 import numpy as np
 import pandas as pd
 from within import Effect
 
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
-from pyfixest.estimation.formula.parse import Formula as FixestFormula
-from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.families import GlmFamily
-from pyfixest.estimation.internals.fit_glm_ import check_iwls_options, fit_glm_irls
+from pyfixest.estimation.internals.fit_glm_ import fit_glm_irls
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
-from pyfixest.estimation.internals.inference import BreadOnly, SandwichVcovInputs
+from pyfixest.estimation.internals.inference import (
+    BreadOnly,
+    InferenceUpdate,
+    SandwichVcovInputs,
+)
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
     FittedValues,
     GlmEstimationOptions,
-    ModelDescription,
-    SampleSplit,
 )
 from pyfixest.estimation.internals.retention import require_retained
 from pyfixest.estimation.internals.separation import check_for_separation
@@ -29,6 +28,9 @@ from pyfixest.estimation.models.feols_ import (
     PredictionType,
 )
 from pyfixest.utils.dev_utils import DataFrameType
+
+if TYPE_CHECKING:
+    from pyfixest.estimation.estimators.glm import GlmComponents
 
 
 class Feglm(Feols):
@@ -110,34 +112,12 @@ class Feglm(Feols):
     )
 
     def __init__(
-        self,
-        FixestFormula: FixestFormula,
-        data: pd.DataFrame,
-        *,
-        options: GlmEstimationOptions,
-        demean_cache: DemeanCache,
-        sample_split: SampleSplit | None = None,
+        self, components: GlmComponents, inference: InferenceUpdate | None
     ) -> None:
-        self._init_in_steps(
-            FixestFormula=FixestFormula,
-            data=data,
-            options=options,
-            demean_cache=demean_cache,
-            sample_split=sample_split,
-        )
-
-        check_iwls_options(
-            tol=options.tol,
-            maxiter=options.maxiter,
-        )
-
-    def _describe_model(self, **kwargs: Any) -> ModelDescription:
-        """Describe a GLM fit by its family's method and inference distribution."""
-        return replace(
-            super()._describe_model(**kwargs),
-            method=self._family.method,
-            inference_dist=self._family.inference_dist,
-        )
+        self._init_components(components, inference)
+        self.working_state = components.working_state
+        self.sandwich = components.sandwich
+        self.convergence = components.convergence
 
     def prepare_model_matrix(self, model_matrix: ModelMatrix) -> None:
         "Publish the model matrix, then drop the rows a separation check finds."
@@ -418,11 +398,3 @@ class Feglm(Feols):
             )
         else:
             return yhat
-
-    def _validate_response(self) -> None:
-        """Validate the prepared response against the family's constraints."""
-        try:
-            self._family.check_y(self.model_matrix.dependent.to_numpy())
-        except ValueError as exc:
-            exc.add_note(f"Dependent variable {self.model.depvar!r}.")
-            raise
