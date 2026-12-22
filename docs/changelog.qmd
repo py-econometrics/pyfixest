@@ -66,6 +66,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `C(x, levels=...)` now drops the rows whose value of `x` is not in `levels`,
+  warns, and counts them under `missing` in `fit.sample_info.dropped_by_stage`,
+  as R `fixest` does with `factor(x, levels = ...)`. Before, they stayed in the
+  sample as members of the reference level, which changed the estimates
+  ([#1773](https://github.com/py-econometrics/pyfixest/issues/1773)).
 - `fit.objective_value` of `quantreg()` now returns the check loss that the fit
   minimizes, as `rho` in R `quantreg`. Before, it used the absolute residuals,
   understated the loss, and could be negative
