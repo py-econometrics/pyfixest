@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from functools import partial
 from importlib import import_module
-from typing import ClassVar, Literal, NoReturn, cast, overload
+from typing import TYPE_CHECKING, ClassVar, Literal, NoReturn, cast, overload
 
 import numpy as np
 import pandas as pd
@@ -113,6 +113,9 @@ from pyfixest.utils.dev_utils import (
     _find_stack_level,
     _narwhals_to_pandas,
 )
+
+if TYPE_CHECKING:
+    from pyfixest.estimation.estimators.ols import EstimationComponents, OlsComponents
 
 decomposition_type = Literal["gelbach"]
 prediction_type = Literal["response", "link"]
@@ -252,8 +255,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     # the fast ritest algorithm apply. Subclasses with other fits override it.
     _closed_form_ols: bool = True
 
-    # Features this model class supports; __init__ copies them to
-    # `capabilities`. Each subclass declares its own value in full.
+    # Features this model class supports; `capabilities` holds those that the
+    # options and the formula leave. Each subclass declares its value in full.
     _declared_capabilities: ClassVar[Capabilities] = Capabilities(
         covariance_update=True,
         crv3_inference=True,
@@ -271,23 +274,44 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     )
 
     def __init__(
-        self,
-        FixestFormula: FixestFormula,
-        data: pd.DataFrame,
-        *,
-        options: EstimationOptions,
-        demean_cache: DemeanCache,
-        sample_split: SampleSplit | None = None,
+        self, components: OlsComponents, inference: InferenceUpdate | None
     ) -> None:
-        self._init_in_steps(
-            FixestFormula=FixestFormula,
-            data=data,
-            options=options,
-            demean_cache=demean_cache,
-            sample_split=sample_split,
-        )
+        self._init_components(components, inference)
+        self.within_data = components.within_data
+        self._u_hat = components.residuals
+        # Without regressors the attribute stays absent.
+        if components.sandwich is not None:
+            self.sandwich = components.sandwich
 
-    # From here to `_iter_models()`: the steps that `_estimate_in_steps()` runs.
+    def _init_components(
+        self, components: EstimationComponents, inference: InferenceUpdate | None
+    ) -> None:
+        """Assign the components every fitted model has, and its inference.
+
+        Without regressors there is no inference, and its attributes stay absent.
+        """
+        self._options = components.options
+        self.model = components.model
+        self._model_name_plot = components.model.model_name
+        self.capabilities = components.capabilities
+        self._data = components.data
+        self._demean_cache = components.demean_cache
+        self.model_matrix = components.model_matrix
+        self.sample_info = components.sample_info
+        self.observation_weights = components.observation_weights
+        self.fixef_counts = components.fixef_counts
+        self.collinearity = components.collinearity
+        self._coefnames = list(components.collinearity.coefnames)
+        self._k = len(self._coefnames)
+        self._X_is_empty = self._k == 0
+        self._beta_hat = components.coefficients
+        self.fitted_values = components.fitted_values
+        self.fitstat = components.fitstat
+        if inference is not None:
+            self._publish_inference(inference)
+
+    # From here to `_iter_models()`: the steps of the estimators that
+    # `_estimate_in_steps()` still fits. `estimate_ols()` uses none of them.
 
     def _init_in_steps(
         self,
