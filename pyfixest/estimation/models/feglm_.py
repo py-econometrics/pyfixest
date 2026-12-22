@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from numbers import Integral
 from typing import Any, ClassVar, cast
 
 import numpy as np
@@ -12,7 +11,7 @@ from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.families import GlmFamily
-from pyfixest.estimation.internals.fit_glm_ import fit_glm_irls
+from pyfixest.estimation.internals.fit_glm_ import check_iwls_options, fit_glm_irls
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import BreadOnly, SandwichVcovInputs
 from pyfixest.estimation.internals.model_state import (
@@ -127,7 +126,7 @@ class Feglm(Feols):
             sample_split=sample_split,
         )
 
-        _glm_input_checks(
+        check_iwls_options(
             tol=options.tol,
             maxiter=options.maxiter,
         )
@@ -427,16 +426,3 @@ class Feglm(Feols):
         except ValueError as exc:
             exc.add_note(f"Dependent variable {self.model.depvar!r}.")
             raise
-
-
-def _glm_input_checks(tol: float, maxiter: int) -> None:
-    if not isinstance(tol, (int, float)):
-        raise TypeError(f"iwls_tol must be numeric; got {tol!r}.")
-    if not 0 < tol < 1:
-        raise ValueError(
-            f"iwls_tol must be greater than 0 and less than 1; got {tol!r}."
-        )
-    if isinstance(maxiter, bool) or not isinstance(maxiter, Integral):
-        raise TypeError(f"iwls_maxiter must be an integer; got {maxiter!r}.")
-    if maxiter <= 0:
-        raise ValueError(f"iwls_maxiter must be greater than 0; got {maxiter!r}.")
