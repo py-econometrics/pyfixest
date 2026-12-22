@@ -6,7 +6,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from functools import partial
 from importlib import import_module
-from itertools import compress
 from typing import ClassVar, Literal, NoReturn, cast, overload
 
 import numpy as np
@@ -45,7 +44,6 @@ from pyfixest.estimation.internals.inference import (
     BreadOnly,
     ClosedFormCRV3,
     DegreesOfFreedomCounts,
-    FixedEffectsWithIntercepts,
     InferenceUpdate,
     RefitCRV3,
     ResidualVariance,
@@ -53,7 +51,9 @@ from pyfixest.estimation.internals.inference import (
     VcovColumns,
     VcovInputs,
     compute_variance_covariance,
+    degrees_of_freedom_counts,
     derive_inference,
+    fixed_effects_with_intercepts,
     vcov_columns,
     wald_test_from_covariance,
 )
@@ -749,17 +749,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         self.wald = update.wald
 
     def _dof_counts(self) -> DegreesOfFreedomCounts:
-        """Bundle the model counts that enter get_ssc().
-
-        The group counts and the nested fixed-effect counts depend on the
-        variance estimator; `compute_variance_covariance` sets them.
-        """
-        return DegreesOfFreedomCounts(
-            N=self.sample_info.n_obs,
-            k=self._k,
-            k_fe=self.fixef_counts.n_levels,
-            n_fe=self.fixef_counts.n_fixef,
-            k_slopes=self.fixef_counts.n_slope_coefficients,
+        """Bundle the model counts that enter get_ssc()."""
+        return degrees_of_freedom_counts(
+            sample_info=self.sample_info,
+            fixef_counts=self.fixef_counts,
+            n_coefficients=self._k,
         )
 
     def _vcov_inputs(self) -> VcovInputs:
@@ -796,25 +790,12 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             observation_weights=self.observation_weights,
             normal_equation_weights=normal_equation_weights,
             crv3=crv3,
-            fixef_with_intercepts=self._fixef_with_intercepts(),
-        )
-
-    def _fixef_with_intercepts(self) -> FixedEffectsWithIntercepts | None:
-        "Describe the fixed effects with level intercepts, which clusters can nest."
-        has_intercept = self.fixef_counts.has_intercept_by_fe
-        if not any(has_intercept):
-            return None
-
-        def codes() -> pd.DataFrame | None:
-            fixed_effects = self.model_matrix.fixed_effects
-            if fixed_effects is None:
-                return None
-            return fixed_effects.loc[:, list(has_intercept)]
-
-        return FixedEffectsWithIntercepts(
-            names=tuple(compress(self.model.fixed_effects, has_intercept)),
-            n_levels=tuple(compress(self.fixef_counts.n_levels_by_fe, has_intercept)),
-            codes=codes,
+            fixef_with_intercepts=fixed_effects_with_intercepts(
+                names=self.model.fixed_effects,
+                fixef_counts=self.fixef_counts,
+                # Read only when needed: `store_data=False` drops the matrix.
+                fixed_effects=lambda: self.model_matrix.fixed_effects,
+            ),
         )
 
     def _leave_cluster_out_coefficients(
