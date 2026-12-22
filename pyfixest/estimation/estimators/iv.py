@@ -2,14 +2,27 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import replace
+
 import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
 from pyfixest.core.collinear import find_collinear_variables
+from pyfixest.core.demean import Preconditioner
 from pyfixest.errors import IVIdentificationError
+from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.fit_ import project_onto_design
-from pyfixest.estimation.internals.model_state import EstimationOptions, WithinIvData
+from pyfixest.estimation.internals.model_state import (
+    EstimationOptions,
+    EstimationSample,
+    FirstStage,
+    VcovSpec,
+    WithinIvData,
+)
+from pyfixest.estimation.models.feiv_ import _instrument_positions, first_stage_f_test
+from pyfixest.estimation.refit import _with_preconditioner, refit_model
 
 
 def check_iv_identification(
@@ -90,3 +103,62 @@ def check_iv_identification(
                 "predict this regressor after accounting for exogenous regressors and "
                 "any fixed effects. See https://pyfixest.org/tutorials/instrumental-variables.html"
             )
+
+
+def fit_first_stage(
+    *,
+    formula: Formula,
+    options: EstimationOptions,
+    preconditioner: Preconditioner | None,
+    data: pd.DataFrame,
+    sample_info: EstimationSample,
+    vcov: VcovSpec,
+    coefnames: Sequence[str],
+    coefnames_instruments: Sequence[str],
+) -> FirstStage:
+    """Fit the first stage on the rows and with the options of the second stage.
+
+    `formula`, `options`, `sample_info` and `coefnames` are those of the second
+    stage, `data` is its estimation sample, and `preconditioner` the one it was
+    demeaned with. `coefnames_instruments` names the retained columns of the
+    instrument matrix.
+    """
+    model = refit_model(
+        method="feols",
+        formula=formula.as_first_stage(),
+        options=replace(
+            options,
+            # do not drop singletons again (they are already dropped)
+            drop_singletons=False,
+            demeaner=_with_preconditioner(options.demeaner, preconditioner),
+        ),
+        data=data,
+        vcov=vcov,
+    )
+    # A term such as a lag loses rows when it is evaluated on the sample again.
+    if model.sample_info.n_obs != sample_info.n_obs:
+        raise ValueError(
+            f"A refit on the fit's sample kept {model.sample_info.n_obs} of its "
+            f"{sample_info.n_obs} observations."
+        )
+
+    # The excluded instruments are the instrument-matrix columns that are
+    # not also second-stage regressors, kept in instrument-matrix order.
+    exogenous = set(coefnames)
+    instruments = tuple(
+        str(name) for name in coefnames_instruments if name not in exogenous
+    )
+    return FirstStage(
+        coefficients=model._beta_hat,
+        # note that model.within_data.design is demeaned
+        fitted_values=model.within_data.design @ model._beta_hat,
+        residuals=model._u_hat,
+        model=model,
+        instruments=instruments,
+        diagnostics=first_stage_f_test(
+            model=model,
+            instrument_positions=_instrument_positions(
+                model=model, instruments=instruments
+            ),
+        ),
+    )

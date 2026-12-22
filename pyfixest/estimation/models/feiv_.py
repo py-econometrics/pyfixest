@@ -34,7 +34,6 @@ from pyfixest.estimation.internals.model_state import (
 from pyfixest.estimation.internals.retention import require_retained
 from pyfixest.estimation.internals.vcov_ import meat_hetero
 from pyfixest.estimation.models.feols_ import Feols
-from pyfixest.estimation.refit import refit
 
 
 class Feiv(Feols):
@@ -235,36 +234,19 @@ class Feiv(Feols):
 
     def _fit_first_stage(self) -> None:
         """Fit the first-stage regression and publish it as `first_stage`."""
+        # lazy loading to avoid circular import
+        from pyfixest.estimation.estimators.iv import fit_first_stage
+
         require_retained(self, "_fit_first_stage", "_data")
-        # The excluded instruments are the instrument-matrix columns that are
-        # not also second-stage regressors, kept in instrument-matrix order.
-        exogenous = set(self._coefnames)
-        instruments = tuple(
-            str(name) for name in self._coefnames_z if name not in exogenous
-        )
-
-        # The first stage uses the second stage's rows and options.
-        model1 = refit(
-            self,
-            formula=self.model.parsed_formula.as_first_stage(),
+        self.first_stage = fit_first_stage(
+            formula=self.model.parsed_formula,
+            options=self.options,
+            preconditioner=self.preconditioner,
             data=self._data,
+            sample_info=self.sample_info,
             vcov=self.variance_covariance.spec,
-            same_sample=True,
-        )
-
-        self.first_stage = FirstStage(
-            coefficients=model1._beta_hat,
-            # note that model1.within_data.design is demeaned
-            fitted_values=model1.within_data.design @ model1._beta_hat,
-            residuals=model1._u_hat,
-            model=model1,
-            instruments=instruments,
-            diagnostics=first_stage_f_test(
-                model=model1,
-                instrument_positions=_instrument_positions(
-                    model=model1, instruments=instruments
-                ),
-            ),
+            coefnames=self._coefnames,
+            coefnames_instruments=self._coefnames_z,
         )
 
     def _finalize_fit(self) -> None:
