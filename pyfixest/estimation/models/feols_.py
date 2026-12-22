@@ -1093,6 +1093,29 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Install the optional package with `pip install wildboottest`. Leaves
         the fitted model's stored inference unchanged.
         """
+        return self._run_wildboottest(
+            reps=reps,
+            cluster_variable=self._wildboottest_cluster_variable(
+                param=param, cluster=cluster
+            ),
+            param=param,
+            weights_type=weights_type,
+            impose_null=impose_null,
+            bootstrap_type=bootstrap_type,
+            seed=seed,
+            k_adj=k_adj,
+            G_adj=G_adj,
+            parallel=parallel,
+            return_bootstrapped_t_stats=return_bootstrapped_t_stats,
+        )
+
+    def _wildboottest_cluster_variable(
+        self, *, param: str | None, cluster: str | list[str] | None = None
+    ) -> str | None:
+        """Check that the wild bootstrap supports this fit and name its cluster variable.
+
+        `None` selects the heteroskedastic wild bootstrap.
+        """
         if param is not None and param not in self._coefnames:
             raise ValueError(
                 f"wildboottest() param={param!r} is absent from the model's coefficients. "
@@ -1150,6 +1173,30 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 "estimation sample. Pass an existing cluster variable or refit with it included."
             )
 
+        return None if run_heteroskedastic else cluster_list[0]
+
+    def _run_wildboottest(
+        self,
+        *,
+        reps: int,
+        cluster_variable: str | None,
+        param: str,
+        weights_type: str = "rademacher",
+        impose_null: bool = True,
+        bootstrap_type: str = "11",
+        seed: int | np.random.Generator | None = None,
+        k_adj: bool = True,
+        G_adj: bool = True,
+        parallel: bool = False,
+        return_bootstrapped_t_stats: bool = False,
+        cluster_weights: np.ndarray | None = None,
+    ):
+        """Run the wild bootstrap on a fit that passed the support checks.
+
+        `cluster_weights` replaces the drawn bootstrap weights of the cluster
+        bootstrap: one row per cluster, in sorted order, and one column per
+        replication.
+        """
         try:
             from wildboottest.wildboottest import WildboottestCL, WildboottestHC
         except ImportError as exc:
@@ -1164,7 +1211,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         R[_xnames.index(param)] = 1
         r = 0
 
-        if run_heteroskedastic:
+        if cluster_variable is None:
             inference = "HC"
 
             boot = WildboottestHC(X=_X, Y=_Y, R=R, r=r, B=reps, seed=seed)
@@ -1177,9 +1224,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             ssc_value = boot.small_sample_correction
 
         else:
-            inference = f"CRV({cluster_list[0]})"
+            inference = f"CRV({cluster_variable})"
 
-            cluster_array = self._data[cluster_list[0]].to_numpy().flatten()
+            cluster_array = self._data[cluster_variable].to_numpy().flatten()
 
             boot = WildboottestCL(
                 X=_X,
@@ -1196,7 +1243,13 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 adj=k_adj,
                 cluster_adj=G_adj,
             )
-            _, _, full_enumeration_warn = boot.get_weights(weights_type=weights_type)
+            if cluster_weights is None:
+                _, _, full_enumeration_warn = boot.get_weights(
+                    weights_type=weights_type
+                )
+            else:
+                boot.v, boot.B = cluster_weights, cluster_weights.shape[1]
+                full_enumeration_warn = False
             boot.get_numer()
             boot.get_denom()
             boot.get_tboot()

@@ -1,4 +1,7 @@
 import warnings
+from functools import reduce
+from itertools import product
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -141,10 +144,16 @@ def rwolf(
 
     Notes
     -----
-    Use compatible observations, row order, and one-way cluster variables
-    across models; `rwolf()` does not align samples automatically. Wild
-    bootstrap requires the optional `wildboottest` package and supports at most
-    one cluster variable. With `sampling_method="ri"`, `param` is the variable
+    The wild bootstrap gives a cluster the same bootstrap weights in every model
+    that shares the cluster variable, also when models drop different rows or
+    order them differently. Without clustering, it matches observations by
+    their row position in `data`: fit the models on the same data frame, in the
+    same row order. Bootstrap weights are not matched between models with
+    different cluster variables, or, without clustering, between sample splits
+    and for fits with `store_data=False`. With `sampling_method="ri"`,
+    `rwolf()` does not align samples: use the same observations in the same row
+    order. The wild bootstrap requires the optional `wildboottest` package and
+    supports at most one cluster variable. With `sampling_method="ri"`, `param` is the variable
     permuted by `fit.ritest()`, so that assignment mechanism must match the
     study design.
 
@@ -275,10 +284,16 @@ def wyoung(
 
     Notes
     -----
-    Use compatible observations, row order, and one-way cluster variables
-    across models; `wyoung()` does not align samples automatically. Wild
-    bootstrap requires the optional `wildboottest` package and supports at most
-    one cluster variable. With `sampling_method="ri"`, `param` is the variable
+    The wild bootstrap gives a cluster the same bootstrap weights in every model
+    that shares the cluster variable, also when models drop different rows or
+    order them differently. Without clustering, it matches observations by
+    their row position in `data`: fit the models on the same data frame, in the
+    same row order. Bootstrap weights are not matched between models with
+    different cluster variables, or, without clustering, between sample splits
+    and for fits with `store_data=False`. With `sampling_method="ri"`,
+    `wyoung()` does not align samples: use the same observations in the same row
+    order. The wild bootstrap requires the optional `wildboottest` package and
+    supports at most one cluster variable. With `sampling_method="ri"`, `param` is the variable
     permuted by `fit.ritest()`, so that assignment mechanism must match the
     study design.
 
@@ -337,6 +352,117 @@ def _get_wyoung_pval(p_vals, boot_p_vals):
     return pval
 
 
+class _SharedObservationSigns(np.random.Generator):
+    """Draw Rademacher weights for the rows of all models, return those of one.
+
+    `WildboottestHC` draws one weight per observation in each replication.
+    Models that start from the same seed and the same number of shared rows
+    thus see the same weight for the same row.
+    """
+
+    def __init__(self, seed: int, n_shared_rows: int, row_positions: np.ndarray):
+        super().__init__(np.random.PCG64(seed))
+        self._n_shared_rows = n_shared_rows
+        self._row_positions = row_positions
+
+    def choice(self, a, size=None, *args, **kwargs):
+        if size != len(self._row_positions):
+            raise RuntimeError(
+                f"The wild bootstrap requested {size} weights for "
+                f"{len(self._row_positions)} observations. "
+                "Please report this as a pyfixest bug."
+            )
+        signs = super().choice(a, self._n_shared_rows, *args, **kwargs)
+        return signs[self._row_positions]
+
+
+def _shared_bootstrap_weights(
+    models: list[Any], param: str, reps: int, seed: int
+) -> list[dict[str, Any]]:
+    """Give each cluster or observation the same bootstrap weights in every model.
+
+    Returns the arguments of `_run_wildboottest()` that set each model's
+    cluster variable, number of replications, and bootstrap weights. Models
+    share weights within a group: one cluster variable, or, without
+    clustering, one sample split. Across groups, clusters and rows have no
+    common identity, and each group draws from the same seed.
+    """
+    cluster_variables = [
+        model._wildboottest_cluster_variable(param=param) for model in models
+    ]
+    groups: list[Any] = []
+    unit_labels: list[pd.Index] = []
+    for i, (model, cluster_variable) in enumerate(
+        zip(models, cluster_variables, strict=True)
+    ):
+        if cluster_variable is not None:
+            groups.append(("cluster", cluster_variable))
+            unit_labels.append(
+                pd.Index(np.unique(model._data[cluster_variable].to_numpy()))
+            )
+        elif hasattr(model, "_data"):
+            groups.append(("rows", model.model.sample_split))
+            unit_labels.append(model._data.index)
+        else:
+            groups.append(("rows of model", i))
+            unit_labels.append(pd.RangeIndex(model.sample_info.n_obs))
+
+    shared_labels_by_group = {
+        group: reduce(
+            pd.Index.union,
+            [labels for g, labels in zip(groups, unit_labels, strict=True) if g == group],
+        )
+        for group in groups
+    }
+
+    # Enumerate only if every model then has the same number of replications.
+    n_sign_vectors = {
+        2 ** len(labels) if group[0] == "cluster" else reps
+        for group, labels in shared_labels_by_group.items()
+    }
+    full_enumeration = len(n_sign_vectors) == 1 and min(n_sign_vectors) < reps
+    if full_enumeration:
+        reps = min(n_sign_vectors)
+        warnings.warn(
+            f"""
+                              2^(the number of clusters) < the number of boot iterations for at least one model,
+                              setting full_enumeration to True and reps = {reps}.
+                              """,
+            UserWarning,
+            stacklevel=_find_stack_level(),
+        )
+
+    cluster_weights_by_group: dict[Any, np.ndarray] = {}
+    for group, labels in shared_labels_by_group.items():
+        if group[0] != "cluster":
+            continue
+        cluster_weights_by_group[group] = (
+            np.array(list(product([-1, 1], repeat=len(labels)))).T
+            if full_enumeration
+            else np.random.default_rng(seed)
+            .choice([-1, 1], size=len(labels) * reps)
+            .reshape(len(labels), reps)
+        )
+
+    arguments: list[dict[str, Any]] = []
+    for cluster_variable, group, labels in zip(
+        cluster_variables, groups, unit_labels, strict=True
+    ):
+        shared_labels = shared_labels_by_group[group]
+        positions = shared_labels.get_indexer(labels)
+        weights: dict[str, Any]
+        if cluster_variable is None:
+            weights = {
+                "seed": _SharedObservationSigns(seed, len(shared_labels), positions)
+            }
+        else:
+            weights = {"cluster_weights": cluster_weights_by_group[group][positions]}
+        arguments.append(
+            {"reps": reps, "cluster_variable": cluster_variable, **weights}
+        )
+    return arguments
+
+
 def _multcomp_resample(
     type: str,
     models: ModelInputType,
@@ -357,7 +483,6 @@ def _multcomp_resample(
         )
 
     all_model_stats = pd.DataFrame()
-    full_enumeration = False
 
     S = 0
     for model in models:
@@ -367,31 +492,15 @@ def _multcomp_resample(
                 "Choose a coefficient that appears in fit.coef().index for every fit."
             )
 
-        # Only the wild bootstrap enumerates sign vectors; randomization
-        # inference always returns `reps` draws.
-        if (
-            sampling_method == "wild-bootstrap"
-            and model.variance_covariance.spec.is_clustered
-        ):
-            # covariance.G has one entry per cluster dimension
-            G = min(model.variance_covariance.G)
-            if reps > 2**G:
-                warnings.warn(
-                    f"""
-                              2^(the number of clusters) < the number of boot iterations for at least one model,
-                              setting full_enumeration to True and reps = {2**G}.
-                              """,
-                    UserWarning,
-                    stacklevel=_find_stack_level(),
-                )
-                full_enumeration = True
-
         model_tidy = model.tidy().xs(param)
         all_model_stats = pd.concat([all_model_stats, model_tidy], axis=1)
         S += 1
 
     t_stats = np.zeros(S)
-    boot_t_stats = np.zeros((2**G, S)) if full_enumeration else np.zeros((reps, S))
+    if sampling_method == "wild-bootstrap":
+        bootstrap_weights = _shared_bootstrap_weights(models, param, reps, seed)
+        reps = bootstrap_weights[0]["reps"]
+    boot_t_stats = np.zeros((reps, S))
 
     _df = np.zeros_like(t_stats)
     p_vals = np.zeros_like(t_stats)
@@ -401,11 +510,8 @@ def _multcomp_resample(
         model = models[i]
 
         if sampling_method == "wild-bootstrap":
-            wildboot_res_df, bootstrapped_t_stats = model.wildboottest(
-                param=param,
-                reps=reps,
-                return_bootstrapped_t_stats=True,
-                seed=seed,  # all S iterations require the same bootstrap samples, hence seed needs to be reset
+            wildboot_res_df, bootstrapped_t_stats = model._run_wildboottest(
+                param=param, return_bootstrapped_t_stats=True, **bootstrap_weights[i]
             )
             t_stats[i] = wildboot_res_df["t value"]
             boot_t_stats[:, i] = bootstrapped_t_stats
