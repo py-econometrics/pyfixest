@@ -61,7 +61,6 @@ from pyfixest.estimation.internals.literals import (
     PredictionErrorOptions,
     PredictionType,
     WaldDistributionOptions,
-    WeightsTypeOptions,
     _validate_literal_argument,
 )
 from pyfixest.estimation.internals.model_checks import (
@@ -417,10 +416,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         if weights is None:
             return ObservationWeights.unweighted()
 
-        weights_type = cast(WeightsTypeOptions, self.options.weights_type)
         return ObservationWeights.from_values(
             weights.to_numpy().reshape(-1),
-            weights_type=weights_type,
+            weights_type=self.options.weights_type,
         )
 
     def _fixed_effects_for_demeaning(self) -> np.ndarray | list[Effect]:
