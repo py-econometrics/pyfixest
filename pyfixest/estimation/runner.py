@@ -235,7 +235,7 @@ def run_estimation(
             prev_cache_key = spec.cache_key
 
         try:
-            FIT = fit_spec(spec, demean_cache=demean_cache, vcov=config.vcov)
+            fits = fit_spec(spec, demean_cache=demean_cache, vcov=config.vcov)
         except Exception as exc:
             split = spec.sample_split
             if split is not None:
@@ -247,13 +247,13 @@ def run_estimation(
                 )
             raise
 
-        for fitted_result in FIT._iter_models():
+        for fit in fits:
             if apply_retention:
-                fitted_result._clear_attributes()
-            model_name = fitted_result.model.model_name
+                fit._clear_attributes()
+            model_name = fit.model.model_name
             if model_name in fixest.all_fitted_models:
                 duplicate_model_names.append(model_name)
-            fixest.all_fitted_models[model_name] = fitted_result
+            fixest.all_fitted_models[model_name] = fit
 
     if duplicate_model_names:
         # Formulaic drops repeated terms, so steps such as `csw(X1, X1)` or a

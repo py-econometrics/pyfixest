@@ -24,7 +24,7 @@ from pyfixest.estimation.models.felogit_ import Felogit
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
 from pyfixest.estimation.models.feprobit_ import Feprobit
-from pyfixest.estimation.protocols import FittedModel, ModelFactory
+from pyfixest.estimation.protocols import ModelFactory
 from pyfixest.estimation.quantreg.quantreg_ import Quantreg
 from pyfixest.estimation.quantreg.QuantregMulti import QuantregMulti
 
@@ -158,7 +158,7 @@ def fit_spec(
     *,
     demean_cache: DemeanCache,
     vcov: VcovSpec,
-) -> FittedModel:
+) -> tuple[Feols, ...]:
     """Run the full fit pipeline for one model spec.
 
     Selects the rows of the sample split and builds the model matrix of each
@@ -170,7 +170,7 @@ def fit_spec(
     The demean cache is injected here so that every spec in a cache block
     shares it.
 
-    Returns the fitted model.
+    Returns the fitted models: one, or one per quantile of a quantile process.
     """
     sample = _sample_of(spec.data, spec.sample_split).reset_index(drop=True)
     spec = replace(spec, data=sample)
@@ -187,7 +187,7 @@ def fit_spec(
         model_kwargs["quantile"] = spec.quantile_process.quantiles
         model_kwargs["multi_method"] = spec.quantile_process.multi_method
 
-    FIT: FittedModel = spec.model_cls(**model_kwargs)
+    FIT = spec.model_cls(**model_kwargs)
 
     if model_matrices is None:
         # Constructed first, so that the model names itself in the error.
@@ -205,4 +205,4 @@ def fit_spec(
         FIT._vcov_from_spec(vcov)
         FIT._finalize_fit()
 
-    return FIT
+    return tuple(FIT._iter_models())
