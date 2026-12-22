@@ -83,10 +83,9 @@ def test_multcomp_shares_weights_when_samples_differ(clustered_data, multcomp, v
     # Zero rows change the t statistics only through a constant scale that
     # is common to the bootstrapped and the original statistic.
     single = _adjusted_pvalues(multcomp, [full])
-    np.testing.assert_allclose(
+    np.testing.assert_array_equal(
         _adjusted_pvalues(multcomp, [full, missing]),
         np.repeat(single, 2),
-        atol=0.02,
         err_msg="adjusted p-values",
     )
 
