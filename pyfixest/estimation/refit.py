@@ -2,8 +2,8 @@
 
 Leave-one-cluster-out covariances (CRV3), randomization inference, the causal
 cluster variance, and the IV first stage all rerun a fitted model's estimator.
-`refit` is their single entry point, so every refit replays the estimation
-options of the fit it starts from.
+`refit` is their entry point, or `refit_model` when the fitted model does not
+exist yet, so every refit replays the estimation options of the original fit.
 """
 
 from __future__ import annotations
@@ -22,7 +22,8 @@ from pyfixest.estimation.internals.retention import require_retained
 if TYPE_CHECKING:
     import pandas as pd
 
-    from pyfixest.estimation.internals.model_state import VcovSpec
+    from pyfixest.estimation.internals.literals import EstimationMethod
+    from pyfixest.estimation.internals.model_state import EstimationOptions, VcovSpec
     from pyfixest.estimation.models.feols_ import Feols
 
 
@@ -68,9 +69,7 @@ def refit(
         The fitted model, of the same estimator as `fit`.
     """
     # lazy loading to avoid circular import
-    from pyfixest.estimation.models.feols_ import Feols
     from pyfixest.estimation.plan_ import estimation_method_of
-    from pyfixest.estimation.runner import run_estimation
 
     require_retained(fit, "refit", "_data")
     # `run_estimation` resets the index, so compare it before fitting
@@ -79,21 +78,64 @@ def refit(
             "`same_sample=True` requires `data` to have the same index as "
             "the data the model was fit on."
         )
+    result = refit_model(
+        method=estimation_method_of(type(fit)),
+        formula=fit.model.parsed_formula if formula is None else formula,
+        options=fit.options,
+        data=data,
+        vcov=vcov,
+        same_sample=same_sample,
+        preconditioner=fit.preconditioner,
+    )
+    if same_sample and result.sample_info.n_obs != fit.sample_info.n_obs:
+        raise ValueError(
+            f"A refit on the fit's sample kept {result.sample_info.n_obs} of its "
+            f"{fit.sample_info.n_obs} observations."
+        )
+    return result
+
+
+def refit_model(
+    *,
+    method: EstimationMethod,
+    formula: Formula,
+    options: EstimationOptions,
+    data: pd.DataFrame,
+    vcov: VcovSpec,
+    same_sample: bool = False,
+    preconditioner: Preconditioner | None = None,
+) -> Feols:
+    """Refit a model from its formula and options, before its fitted model exists.
+
+    See `refit()` for `data`, `same_sample` and the returned model. It also
+    checks the rows of a same-sample refit against the fitted model, which
+    this function cannot do.
+
+    Parameters
+    ----------
+    options : EstimationOptions
+        The options of the original fit, unchanged.
+    preconditioner : Preconditioner, optional
+        The preconditioner of the original fit. It is tied to the rows it was
+        built on, so it is reused only with `same_sample`.
+    """
+    # lazy loading to avoid circular import
+    from pyfixest.estimation.models.feols_ import Feols
+    from pyfixest.estimation.runner import run_estimation
+
     if same_sample:
         options = replace(
-            fit.options,
+            options,
             # do not drop singletons again (they are already dropped)
             drop_singletons=False,
-            demeaner=_with_preconditioner(fit.options.demeaner, fit.preconditioner),
+            demeaner=_with_preconditioner(options.demeaner, preconditioner),
         )
     else:
         options = replace(
-            fit.options,
-            demeaner=_without_prebuilt_preconditioner(fit.options.demeaner),
+            options, demeaner=_without_prebuilt_preconditioner(options.demeaner)
         )
-    formula = fit.model.parsed_formula if formula is None else formula
     config = EstimationConfig(
-        method=estimation_method_of(type(fit)),
+        method=method,
         data=data,
         formulas=(formula,),
         # the runner does not modify `data`, so it need not copy it
@@ -104,11 +146,6 @@ def refit(
     result = run_estimation(config, apply_retention=False)
     if not isinstance(result, Feols):
         raise TypeError(f"A refit must return a single model, not {result!r}.")
-    if same_sample and result.sample_info.n_obs != fit.sample_info.n_obs:
-        raise ValueError(
-            f"A refit on the fit's sample kept {result.sample_info.n_obs} of its "
-            f"{fit.sample_info.n_obs} observations."
-        )
     return result
 
 
