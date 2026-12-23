@@ -44,16 +44,9 @@ class EstimatorCallable(Protocol):
     ) -> tuple[Feols, ...]:
         """Fit the models of `spec`: one, or one per quantile of a quantile process.
 
-        `model_matrices` holds one model matrix per model. It is `None` if the
-        sample split of `spec` has no rows, because no formula can be evaluated
-        on zero rows; the estimator then raises the error that names its model.
-        The caller passes the same `demean_cache` for all specs with the same
-        `cache_key`, so that they share their demeaned columns and
-        preconditioners. `vcov` was parsed at the API boundary; the estimator
-        rejects one it does not support before fitting.
-
-        The fitted models keep all their state; `run_estimation` applies
-        retention when its caller asks for it.
+        `model_matrices` is `None` if the sample split has no rows; the estimator
+        then raises the error that names its model. It rejects an unsupported
+        `vcov` before fitting. The fitted models keep all their state.
         """
         ...
 
@@ -66,11 +59,7 @@ def _estimate_in_steps(
     demean_cache: DemeanCache,
     vcov: VcovSpec,
 ) -> tuple[Feols, ...]:
-    """Construct `model_cls` and run its fit step by step.
-
-    With `model_cls` bound, this is the `EstimatorCallable` of every estimator
-    that is not yet one function from its inputs to complete state.
-    """
+    """Construct `model_cls` and run its fit step by step."""
     model_kwargs: dict[str, Any] = {
         "FixestFormula": spec.formula,
         "data": spec.data,
@@ -106,21 +95,10 @@ def _estimate_in_steps(
 class ModelEntry:
     """How to fit the models of one estimation method.
 
-    Attributes
-    ----------
-    estimate
-        The callable that fits the models of a spec.
-    model_classes
-        The classes of the fitted models, by which a refit finds the method.
-    estimator
-        The name of the estimator in messages, e.g. "Poisson regression".
-    options_cls
-        The type of options the model expects, e.g. `GlmEstimationOptions`
-        for GLMs.
-    estimate_iv
-        The callable to use instead when the formula has an IV part.
-    estimate_quantile_process
-        The callable to use instead when the call fits a quantile process.
+    `estimate_iv` and `estimate_quantile_process` replace `estimate` for an IV
+    formula and for a quantile process. `model_classes` are the classes of the
+    fitted models (see `estimation_method_of`). `estimator` is the name used in
+    messages.
     """
 
     estimate: EstimatorCallable
@@ -186,13 +164,10 @@ def estimation_method_of(model_cls: type) -> EstimationMethod:
 
 @dataclass(frozen=True)
 class ModelSpec:
-    """A single model to fit, with everything the runner needs to do it.
+    """One formula to fit on one sample, with everything the runner needs.
 
-    The fields are the inputs that don't change over the course of the run;
-    `fit_spec` passes them to `estimate`. The demean cache is deliberately
-    *not* in here: the runner passes it at fit time, so that specs sharing the
-    same `cache_key` can share it. `data` holds all rows of the call until
-    `fit_spec` selects those of `sample_split`.
+    `data` holds all rows of the call until `fit_spec` selects those of
+    `sample_split`.
     """
 
     method: EstimationMethod
@@ -211,14 +186,13 @@ class ModelSpec:
 
     @property
     def n_models(self) -> int:
-        """The number of models the spec fits: one per quantile of a quantile process."""
+        """One, or one per distinct quantile of a quantile process."""
         if self.quantile_process is None:
             return 1
         return len(set(self.quantile_process.quantiles))
 
 
 def _sample_of(data: pd.DataFrame, sample_split: SampleSplit | None) -> pd.DataFrame:
-    """Return the rows of `data` that belong to `sample_split`."""
     if sample_split is None:
         return data
     if sample_split.value is None:

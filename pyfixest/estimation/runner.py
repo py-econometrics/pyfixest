@@ -92,13 +92,7 @@ def _plan_formulas(config: EstimationConfig) -> _FormulaPlan:
 def _resolve_estimator(
     method: EstimationMethod, *, is_iv: bool, fits_quantile_process: bool
 ) -> EstimatorCallable:
-    """Pick the callable that fits the models of `method`.
-
-    IV formulas dispatch to the registry entry's `estimate_iv` and raise
-    `NotImplementedError` when the estimator has none. A quantile process
-    dispatches to `estimate_quantile_process` and raises `TypeError` when the
-    entry has none.
-    """
+    """Pick the callable that fits the models of `method`."""
     entry = MODEL_REGISTRY[method]
     if is_iv:
         if entry.estimate_iv is None:
@@ -152,12 +146,8 @@ def _expand_specs(
 ) -> list[ModelSpec]:
     """Build one `ModelSpec` per model the user's call expands into.
 
-    We iterate splits, then fixed-effect keys, then formulas. The order is
-    by design: specs that share a cache key
-    end up next to each other in the list, so the runner can
-    reuse its demean cache across them and
-    drop it as soon as the cache key changes. Every spec shares
-    the one options value the estimation function built.
+    Specs with the same `cache_key` must be adjacent, because the runner holds
+    one demean cache at a time.
     """
     entry = MODEL_REGISTRY[config.method]
     if not isinstance(config.options, entry.options_cls):
@@ -189,12 +179,6 @@ def run_estimation(
     apply_retention: bool = True,
 ) -> Feols | Fepois | Feiv | FixestMulti:
     """Fit every model in `config` and unwrap a single fitted model.
-
-    Groups the model formulas, picks the estimator, prepares the data and
-    sample splits, fits each spec (sharing the demean cache within each
-    `cache_key` block), and returns either a `FixestMulti` container or the
-    single fitted model. An IV formula for an estimator without IV support
-    raises `NotImplementedError` before the data is converted.
 
     With `apply_retention`, each fitted model drops the state its `store_data`
     and `lean` options omit as soon as it is fitted, so a multiple estimation
