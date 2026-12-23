@@ -7,18 +7,21 @@ from typing import Any
 
 import pandas as pd
 
-from pyfixest.core.demean import Preconditioner
 from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.formula.parse import Formula
-from pyfixest.estimation.internals.demean_ import DemeanedData
+from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.literals import EstimationMethod
 from pyfixest.estimation.internals.model_state import SampleSplit
 from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
-from pyfixest.estimation.plan_ import MODEL_REGISTRY, ModelSpec, fit_spec
-from pyfixest.estimation.protocols import ModelFactory
+from pyfixest.estimation.plan_ import (
+    MODEL_REGISTRY,
+    EstimatorCallable,
+    ModelSpec,
+    fit_spec,
+)
 from pyfixest.utils.dev_utils import _find_stack_level, _narwhals_to_pandas
 
 
@@ -86,30 +89,24 @@ def _plan_formulas(config: EstimationConfig) -> _FormulaPlan:
     )
 
 
-def _resolve_model_class(
+def _resolve_estimator(
     method: EstimationMethod, *, is_iv: bool, fits_quantile_process: bool
-) -> ModelFactory:
-    """Pick the model class to instantiate for `method`.
-
-    IV formulas dispatch to the registry entry's `iv_model_cls` and raise
-    `NotImplementedError` when the estimator has none. A quantile process
-    dispatches to `quantile_process_model_cls` and raises `TypeError` when the
-    entry has none.
-    """
+) -> EstimatorCallable:
+    """Pick the callable that fits the models of `method`."""
     entry = MODEL_REGISTRY[method]
     if is_iv:
-        if entry.iv_model_cls is None:
+        if entry.estimate_iv is None:
             raise NotImplementedError(
                 f"IV estimation is not supported for {entry.estimator}. "
                 "Use feols() if the intended model is linear IV. "
                 "See https://pyfixest.org/tutorials/instrumental-variables.html"
             )
-        return entry.iv_model_cls
+        return entry.estimate_iv
     if fits_quantile_process:
-        if entry.quantile_process_model_cls is None:
+        if entry.estimate_quantile_process is None:
             raise TypeError(f"{method!r} models cannot fit a quantile process.")
-        return entry.quantile_process_model_cls
-    return entry.model_cls
+        return entry.estimate_quantile_process
+    return entry.estimate
 
 
 def _build_all_splits(
@@ -142,19 +139,15 @@ def _build_all_splits(
 def _expand_specs(
     *,
     config: EstimationConfig,
-    model_cls: ModelFactory,
+    estimate: EstimatorCallable,
     formula_dict: Mapping[str | None, list[Formula]],
     data: pd.DataFrame,
     splits: list[SampleSplit | None],
 ) -> list[ModelSpec]:
     """Build one `ModelSpec` per model the user's call expands into.
 
-    We iterate splits, then fixed-effect keys, then formulas. The order is
-    by design: specs that share a cache key
-    end up next to each other in the list, so the runner can
-    reuse its demean and preconditioner caches across them and
-    drop them as soon as the cache key changes. Every spec shares
-    the one options value the estimation function built.
+    Specs with the same `cache_key` must be adjacent, because the runner holds
+    one demean cache at a time.
     """
     entry = MODEL_REGISTRY[config.method]
     if not isinstance(config.options, entry.options_cls):
@@ -166,7 +159,7 @@ def _expand_specs(
     return [
         ModelSpec(
             method=config.method,
-            model_cls=model_cls,
+            estimate=estimate,
             formula=formula,
             fixef_key=fixef_key,
             data=data,
@@ -187,20 +180,13 @@ def run_estimation(
 ) -> Feols | Fepois | Feiv | FixestMulti:
     """Fit every model in `config` and unwrap a single fitted model.
 
-    Groups the model formulas, picks the model class, prepares the data and
-    sample splits, fits each spec (sharing the demeaning and preconditioner
-    caches within each `cache_key` block), and returns either a `FixestMulti`
-    container or the single fitted model. An IV formula for an estimator
-    without an IV model class raises `NotImplementedError` before the data is
-    converted.
-
     With `apply_retention`, each fitted model drops the state its `store_data`
     and `lean` options omit as soon as it is fitted, so a multiple estimation
     never holds every fitted model's full state at once. Estimation functions
     keep the default; refits turn it off and get complete fitted models.
     """
     plan = _plan_formulas(config)
-    model_cls = _resolve_model_class(
+    estimate = _resolve_estimator(
         method=config.method,
         is_iv=plan.is_iv,
         fits_quantile_process=config.quantile_process is not None,
@@ -219,7 +205,7 @@ def run_estimation(
 
     specs = _expand_specs(
         config=config,
-        model_cls=model_cls,
+        estimate=estimate,
         formula_dict=plan.formula_dict,
         data=data,
         splits=all_splits,
@@ -227,23 +213,16 @@ def run_estimation(
 
     _NO_CACHE_KEY: Any = object()
     prev_cache_key: Any = _NO_CACHE_KEY
-    lookup_demeaned_data: dict[frozenset[int], DemeanedData] = {}
-    lookup_preconditioner: dict[frozenset[int], Preconditioner] = {}
+    demean_cache = DemeanCache()
     duplicate_model_names: list[str] = []
 
     for spec in specs:
         if spec.cache_key != prev_cache_key:
-            lookup_demeaned_data = {}
-            lookup_preconditioner = {}
+            demean_cache = DemeanCache()
             prev_cache_key = spec.cache_key
 
         try:
-            FIT = fit_spec(
-                spec,
-                lookup_demeaned_data=lookup_demeaned_data,
-                lookup_preconditioner=lookup_preconditioner,
-                vcov=config.vcov,
-            )
+            fits = fit_spec(spec, demean_cache=demean_cache, vcov=config.vcov)
         except Exception as exc:
             split = spec.sample_split
             if split is not None:
@@ -255,13 +234,13 @@ def run_estimation(
                 )
             raise
 
-        for fitted_result in FIT._iter_models():
+        for fit in fits:
             if apply_retention:
-                fitted_result._clear_attributes()
-            model_name = fitted_result.model.model_name
+                fit._clear_attributes()
+            model_name = fit.model.model_name
             if model_name in fixest.all_fitted_models:
                 duplicate_model_names.append(model_name)
-            fixest.all_fitted_models[model_name] = fitted_result
+            fixest.all_fitted_models[model_name] = fit
 
     if duplicate_model_names:
         # Formulaic drops repeated terms, so steps such as `csw(X1, X1)` or a

@@ -7,7 +7,7 @@ from dataclasses import replace
 from functools import partial
 from importlib import import_module
 from itertools import compress
-from typing import ClassVar, Literal, cast, overload
+from typing import ClassVar, Literal, NoReturn, cast, overload
 
 import numpy as np
 import pandas as pd
@@ -36,7 +36,7 @@ from pyfixest.estimation.formula.model_spec import (
 )
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
-from pyfixest.estimation.internals.demean_ import DemeanCache, DemeanedData
+from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.families import T_DIST
 from pyfixest.estimation.internals.fit_ import fit_ols
 from pyfixest.estimation.internals.fit_statistics import (
@@ -273,8 +273,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         data: pd.DataFrame,
         *,
         options: EstimationOptions,
-        lookup_demeaned_data: dict[frozenset[int], DemeanedData],
-        lookup_preconditioner: dict[frozenset[int], Preconditioner] | None = None,
+        demean_cache: DemeanCache,
         sample_split: SampleSplit | None = None,
     ) -> None:
         self._options = options
@@ -285,17 +284,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             self._check_varying_slopes_support()
         self._model_name_plot = self.model.model_name
 
-        if sample_split is None:
-            pass
-        elif sample_split.value is None:
-            data = data.loc[data[sample_split.var].notnull()]
-        else:
-            data = data.loc[data[sample_split.var] == sample_split.value]
-
         data = data.reset_index(drop=True)
 
         self._data = data.copy() if options.copy_data else data
-        self._demean_cache = DemeanCache(lookup_demeaned_data, lookup_preconditioner)
+        self._demean_cache = demean_cache
 
         self.capabilities = self._declared_capabilities
         if self.options.has_weights:
@@ -394,7 +386,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             dropped_by_stage=model_matrix.dropped_by_stage,
         )
 
-    def _raise_empty_sample(self, *, dropped: DroppedRowCounts) -> None:
+    def _raise_empty_sample(self, *, dropped: DroppedRowCounts) -> NoReturn:
         if dropped.total:
             stages = {
                 "missing values": dropped.missing,
