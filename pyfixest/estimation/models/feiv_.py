@@ -11,7 +11,6 @@ from pyfixest.errors import FeatureDeprecationError
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
 from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.fit_ import fit_iv, project_onto_design
-from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
     InferenceUpdate,
     get_ssc,
@@ -121,7 +120,7 @@ class Feiv(Feols):
         self.collinearity_instruments = components.collinearity_instruments
         self._coefnames_z = list(components.collinearity_instruments.coefnames)
 
-    # From here to `_fit_first_stage()`: what the public steps
+    # From here to `get_fit()`: what the public steps
     # `prepare_model_matrix()` and `get_fit()` need. `estimate_iv()` uses none
     # of it, and it goes with the steps of `Feols`.
 
@@ -220,27 +219,6 @@ class Feiv(Feols):
         # contribution, which `design @ beta_hat` alone would omit.
         fitted = self.model_matrix.dependent.to_numpy().flatten() - self.resid()
         self.fitted_values = FittedValues(link=fitted, response=fitted)
-
-    def _fit_statistics(self) -> FitStatistics:
-        """Leave the goodness-of-fit measures of a 2SLS fit undefined."""
-        return FitStatistics()
-
-    def _fit_first_stage(self) -> None:
-        """Fit the first-stage regression and publish it as `first_stage`."""
-        # lazy loading to avoid circular import
-        from pyfixest.estimation.estimators.iv import fit_first_stage
-
-        require_retained(self, "_fit_first_stage", "_data")
-        self.first_stage = fit_first_stage(
-            formula=self.model.parsed_formula,
-            options=self.options,
-            preconditioner=self.preconditioner,
-            data=self._data,
-            n_obs=self.sample_info.n_obs,
-            vcov=self.variance_covariance.spec,
-            coefnames=self._coefnames,
-            coefnames_instruments=self._coefnames_z,
-        )
 
     def _compute_inference(self, spec: VcovSpec) -> InferenceUpdate:
         """Add the first stage under `spec` to the second-stage inference."""

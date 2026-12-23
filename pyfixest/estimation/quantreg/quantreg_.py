@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING, ClassVar, cast
 import numpy as np
 
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
-from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
     InferenceUpdate,
     QuantileVcovInputs,
@@ -161,10 +160,6 @@ class Quantreg(Feols):
             self.within_data.response.flatten()
             - self.within_data.design @ self._beta_hat
         )
-
-    def _fit_statistics(self) -> FitStatistics:
-        """Leave the goodness-of-fit measures of a quantile fit undefined."""
-        return FitStatistics()
 
     def fit_qreg_fn(
         self,

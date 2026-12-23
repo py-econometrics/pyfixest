@@ -10,7 +10,6 @@ from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.families import GlmFamily
 from pyfixest.estimation.internals.fit_glm_ import fit_glm_irls
-from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
     BreadOnly,
     InferenceUpdate,
@@ -208,18 +207,6 @@ class Feglm(Feols):
         self._beta_hat = fit.beta
         self.sandwich = fit.sandwich
         self.convergence = fit.converged
-
-    def _fit_statistics(self) -> FitStatistics:
-        """Compute the deviance of the final IWLS iteration.
-
-        Families with further measures extend this in their subclass.
-        """
-        deviance = self._family.deviance(
-            self.model_matrix.dependent.to_numpy().flatten(),
-            self.working_state.mu,
-            self.observation_weights.values,
-        )
-        return FitStatistics(deviance=deviance)
 
     def _prediction_design(self) -> np.ndarray:
         """Supply the final IWLS design to the inherited predict() method.

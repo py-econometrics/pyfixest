@@ -31,14 +31,11 @@ from pyfixest.estimation.formula.model_spec import (
     replay_fixed_effect_codes,
     replay_offset,
 )
-from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
 from pyfixest.estimation.internals.demean_ import DemeanCache
-from pyfixest.estimation.internals.families import T_DIST
 from pyfixest.estimation.internals.fit_ import fit_ols
 from pyfixest.estimation.internals.fit_statistics import (
     FitStatistics,
-    linear_fit_statistics,
 )
 from pyfixest.estimation.internals.inference import (
     BreadOnly,
@@ -65,7 +62,6 @@ from pyfixest.estimation.internals.literals import (
     _validate_literal_argument,
 )
 from pyfixest.estimation.internals.model_checks import (
-    check_varying_slopes_support,
     check_vcov_support,
     describe_fits,
     raise_empty_sample,
@@ -74,14 +70,11 @@ from pyfixest.estimation.internals.model_state import (
     Capabilities,
     CollinearityCheck,
     DroppedRowCounts,
-    EstimationOptions,
     EstimationSample,
     FittedValues,
     FixedEffectCounts,
-    ModelDescription,
     ObservationWeights,
     RitestStatistics,
-    SampleSplit,
     SandwichComponents,
     VarianceCovariance,
     VcovSpec,
@@ -322,79 +315,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         self._publish_inference(inference)
         return omitted
 
-    # From here to `_iter_models()`: the steps that once built a fit. No
-    # estimator runs them.
-
-    def _init_in_steps(
-        self,
-        FixestFormula: FixestFormula,
-        data: pd.DataFrame,
-        *,
-        options: EstimationOptions,
-        demean_cache: DemeanCache,
-        sample_split: SampleSplit | None = None,
-    ) -> None:
-        """Set what is known before the model matrix is built."""
-        self._options = options
-        self.model = self._describe_model(
-            parsed_formula=FixestFormula, sample_split=sample_split
-        )
-        if FixestFormula.has_varying_slopes:
-            self._check_varying_slopes_support()
-        self._model_name_plot = self.model.model_name
-
-        data = data.reset_index(drop=True)
-
-        self._data = data.copy() if options.copy_data else data
-
-        self.capabilities = self._declared_capabilities
-        if self.options.has_weights:
-            self.capabilities = replace(self.capabilities, wildboottest=False)
-        if FixestFormula.has_varying_slopes:
-            # These methods rebuild or reuse plain fixed-effect codes.
-            self.capabilities = replace(
-                self.capabilities,
-                crv3_inference=False,
-                hac_inference=False,
-                wildboottest=False,
-                decomposition=False,
-                prediction=False,
-                fixed_effect_recovery=False,
-                randomization_inference=False,
-            )
-
-    def _check_varying_slopes_support(self) -> None:
-        """Reject estimators and demeaners that cannot absorb varying slopes."""
-        check_varying_slopes_support(self.options.demeaner)
-
-    def _describe_model(
-        self,
-        *,
-        parsed_formula: FixestFormula,
-        sample_split: SampleSplit | None,
-    ) -> ModelDescription:
-        """Describe the model this class fits, before its model matrix exists.
-
-        Subclasses override this to name their estimation function and its
-        inference distribution. The matrix-time fields stay empty until
-        `_publish_model_matrix()` republishes the description with them. An
-        unsplit fit publishes ``None`` as its split variable and value.
-        """
-        model_name = parsed_formula.render()
-        if sample_split is not None:
-            sample_label = (
-                "all" if sample_split.value is None else repr(sample_split.value)
-            )
-            model_name += f" (Sample: {sample_split.var} = {sample_label})"
-
-        return ModelDescription(
-            parsed_formula=parsed_formula,
-            method="feols",
-            is_iv=False,
-            model_name=model_name,
-            sample_split=sample_split,
-            inference_dist=T_DIST,
-        )
+    # From here to `get_fit()`: the public steps that once built a fit, and what
+    # they need. No estimator runs them.
 
     def prepare_model_matrix(self, model_matrix: ModelMatrix) -> None:
         """Publish the model matrix built for this model and drop its dropped rows."""
@@ -439,9 +361,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
     def _raise_empty_sample(self, *, dropped: DroppedRowCounts) -> NoReturn:
         raise_empty_sample(model_name=self.model.model_name, dropped=dropped)
-
-    def _validate_response(self) -> None:
-        """Validate estimator-specific response constraints, if any."""
 
     def _set_observation_weights(self) -> ObservationWeights:
         """Build canonical user-scale observation weights for this row sample."""
@@ -557,41 +476,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         # contribution, which `design @ beta_hat` alone would omit.
         fitted = self.model_matrix.dependent.to_numpy().flatten() - self.resid()
         self.fitted_values = FittedValues(link=fitted, response=fitted)
-
-    def _publish_fit_statistics(self) -> None:
-        """Publish `_fit_statistics()` as `fitstat`."""
-        self.fitstat = self._fit_statistics()
-
-    def _fit_statistics(self) -> FitStatistics:
-        """Compute the goodness-of-fit measures of the fitted model.
-
-        `_publish_fit_statistics()` stores the result as `fitstat` right after
-        `get_fit()`, before `lean=True` clears the arrays read here.
-        Subclasses override this hook to compute their own measures; an
-        override returns ``FitStatistics()`` where the estimator defines none.
-        """
-        # Empty designs are used only for demeaning and may have no residual
-        # degrees of freedom. Leave their fit statistics undefined.
-        if self._X_is_empty:
-            return FitStatistics()
-        return linear_fit_statistics(
-            Y=self.model_matrix.dependent.to_numpy(),
-            Y_within=self.within_data.response,
-            residuals=self._u_hat,
-            weights=self.observation_weights.values,
-            N=self.sample_info.n_obs,
-            k=self._k,
-            k_fe=self.fixef_counts.fixef_dof,
-            has_intercept=not self.options.drop_intercept,
-            has_fixef=self.model.has_fixef,
-        )
-
-    def _finalize_fit(self) -> None:
-        """Run the steps that need the fit's inference; only IV fits have one."""
-
-    def _iter_models(self) -> tuple[Feols, ...]:
-        """Yield this model, the only one it fits."""
-        return (self,)
 
     def _prediction_design(self) -> np.ndarray:
         """Return the coefficient-ordered design for the shared predict() method.
