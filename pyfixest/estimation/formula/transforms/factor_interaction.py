@@ -165,6 +165,23 @@ def _get_series_name(data: Any, default: str = "var") -> str:
     return default
 
 
+def evaluated_i_variables(values: Any) -> dict[str, pd.Series]:
+    """Return the evaluated variables of an `i()` term by contrast state name.
+
+    `i(k + 1)` maps `k` to the values of `k + 1`, because arithmetic keeps the
+    name of the source column.
+    """
+    values = unwrap_factor_values(values)
+    if isinstance(values, dict):
+        named = [(values["__data__"], "factor"), (values["__var2__"], "var")]
+    else:
+        named = [(values, "factor")]
+    return {
+        _get_series_name(value, default=default): pd.Series(unwrap_factor_values(value))
+        for value, default in named
+    }
+
+
 def _encode_i(
     values: Any,
     factor_name: str,
