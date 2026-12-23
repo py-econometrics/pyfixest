@@ -591,7 +591,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
         )
 
         se = self.coeftable.se
-        if inference_type == "regular":
+        if inference_type == "regular" or not coefnames:
             crit_val = self.model.inference_dist.crit_val(
                 alpha, self.variance_covariance.df_t
             )

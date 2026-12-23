@@ -903,10 +903,15 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         The result is returned and not stored. `fit.wald` holds the joint test
         that estimation runs and `fit.vcov()` recomputes.
+
+        A fit without coefficients, such as `Y ~ 1 | f1`, has nothing to test:
+        the statistic and the p-value are NaN, whatever `R` and `q` are.
         """
         _validate_literal_argument(
             distribution, WaldDistributionOptions, name="distribution"
         )
+        if self._X_is_empty:
+            return replace(self.wald, distribution=distribution)
 
         R = np.eye(self._k) if R is None else np.atleast_2d(np.asarray(R, dtype=float))
         q = _normalize_q(q=q, n_restrictions=R.shape[0])
@@ -2510,6 +2515,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 "returned coefficients instead."
             )
         require_retained(self, "update", "within_data")
+        if self._X_is_empty:
+            raise ValueError(
+                "update() updates coefficients, and this fit has none: the formula "
+                f"{self.model.formula!r} has no regressors."
+            )
         if not np.all(X_new[:, 0] == 1):
             X_new = np.column_stack((np.ones(len(X_new)), X_new))
         X_n_plus_1 = np.vstack((self.within_data.design, X_new))
