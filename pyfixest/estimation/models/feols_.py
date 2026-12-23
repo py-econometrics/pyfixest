@@ -322,8 +322,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         self._publish_inference(inference)
         return omitted
 
-    # From here to `_iter_models()`: the steps of the estimators that
-    # `_estimate_in_steps()` still fits. `estimate_ols()` uses none of them.
+    # From here to `_iter_models()`: the steps that once built a fit. No
+    # estimator runs them.
 
     def _init_in_steps(
         self,
@@ -748,8 +748,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def _vcov_from_spec(self, spec: VcovSpec) -> Feols:
         """Compute the inference for `spec`, then publish all of it.
 
-        Callers pass a spec that is already parsed and checked: the estimation
-        pipeline, and an IV fit for its first-stage model.
+        An IV fit calls this on its first-stage model, with a spec that is already
+        parsed and checked.
         """
         self._publish_inference(self._compute_inference(spec))
         return self
