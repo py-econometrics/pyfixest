@@ -173,17 +173,12 @@ def _expand_specs(
     ]
 
 
-def run_estimation(
-    config: EstimationConfig,
-    *,
-    apply_retention: bool = True,
-) -> Feols | Fepois | Feiv | FixestMulti:
+def run_estimation(config: EstimationConfig) -> Feols | Fepois | Feiv | FixestMulti:
     """Fit every model in `config` and unwrap a single fitted model.
 
-    With `apply_retention`, each fitted model drops the state its `store_data`
-    and `lean` options omit as soon as it is fitted, so a multiple estimation
-    never holds every fitted model's full state at once. Estimation functions
-    keep the default; refits turn it off and get complete fitted models.
+    Each fitted model drops the state its `store_data` and `lean` options omit
+    as soon as it is fitted, so a multiple estimation never holds every fitted
+    model's full state at once.
     """
     plan = _plan_formulas(config)
     estimate = _resolve_estimator(
@@ -235,8 +230,7 @@ def run_estimation(
             raise
 
         for fit in fits:
-            if apply_retention:
-                fit._clear_attributes()
+            fit._clear_attributes()
             model_name = fit.model.model_name
             if model_name in fixest.all_fitted_models:
                 duplicate_model_names.append(model_name)

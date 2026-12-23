@@ -15,6 +15,7 @@ from pyfixest.core.demean import Preconditioner
 from pyfixest.errors import IVIdentificationError
 from pyfixest.estimation.estimators.ols import (
     EstimationComponents,
+    OlsComponents,
     collect_observation_weights,
     describe_model,
     describe_sample,
@@ -32,6 +33,7 @@ from pyfixest.estimation.internals.families import T_DIST
 from pyfixest.estimation.internals.fit_ import fit_iv, project_onto_design
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
+    InferenceUpdate,
     ResidualVariance,
     SandwichVcovInputs,
     compute_variance_covariance,
@@ -53,12 +55,13 @@ from pyfixest.estimation.internals.model_state import (
     VcovSpec,
     WithinIvData,
 )
+from pyfixest.estimation.internals.retention import RetentionPolicy
 from pyfixest.estimation.models.feiv_ import (
     Feiv,
     _instrument_positions,
     first_stage_f_test,
 )
-from pyfixest.estimation.models.feols_ import _fixed_effect_counts
+from pyfixest.estimation.models.feols_ import Feols, _fixed_effect_counts
 from pyfixest.estimation.refit import refit_model
 
 if TYPE_CHECKING:
@@ -370,7 +373,8 @@ def fit_first_stage(
     `formula`, `options`, `n_obs` and `coefnames` are those of the second
     stage, `data` is its estimation sample, and `preconditioner` the one it was
     demeaned with. `coefnames_instruments` names the retained columns of the
-    instrument matrix.
+    instrument matrix. The fitted model omits what `options` omit; the arrays of
+    the first stage itself are always kept.
     """
     model = refit_model(
         method="feols",
@@ -399,7 +403,7 @@ def fit_first_stage(
         # note that model.within_data.design is demeaned
         fitted_values=model.within_data.design @ model._beta_hat,
         residuals=model._u_hat,
-        model=model,
+        model=with_retention(model, retention=options.retention),
         instruments=instruments,
         diagnostics=first_stage_f_test(
             model=model,
@@ -408,3 +412,33 @@ def fit_first_stage(
             ),
         ),
     )
+
+
+def with_retention(fit: Feols, *, retention: RetentionPolicy) -> Feols:
+    """Construct a complete OLS fit anew under the storage options `retention`."""
+    components = OlsComponents(
+        model=fit.model,
+        options=replace(
+            fit.options, store_data=retention.store_data, lean=retention.lean
+        ),
+        capabilities=fit.capabilities,
+        data=fit._data,
+        demean_cache=fit._demean_cache,
+        model_matrix=fit.model_matrix,
+        sample_info=fit.sample_info,
+        observation_weights=fit.observation_weights,
+        fixef_counts=fit.fixef_counts,
+        collinearity=fit.collinearity,
+        coefficients=fit._beta_hat,
+        fitted_values=fit.fitted_values,
+        fitstat=fit.fitstat,
+        within_data=fit.within_data,
+        residuals=fit._u_hat,
+        sandwich=fit.sandwich,
+    )
+    inference = InferenceUpdate(
+        variance_covariance=fit.variance_covariance,
+        coeftable=fit.coeftable,
+        wald=fit.wald,
+    )
+    return Feols(components, inference)
