@@ -14,6 +14,7 @@ from pyfixest.estimation.models.fepois_ import Fepois
 from pyfixest.estimation.quantreg.quantreg_ import Quantreg
 from pyfixest.report.utils import (
     _check_label_keys_in_covars,
+    _plot_model_labels,
     _post_processing_input_checks,
     _relabel_expvar,
 )
@@ -176,9 +177,8 @@ def iplot(
     [qplot()](/reference/report.qplot.qmd) : Plot coefficient paths across quantiles.
     [Fitted models](/reference-guide/fitted-models.qmd) : Inspect and compare fitted models.
     """
-    models = _post_processing_input_checks(
-        models, check_duplicate_model_names=True, rename_models=rename_models
-    )
+    models = _post_processing_input_checks(models)
+    plot_labels = _plot_model_labels(models, rename_models=rename_models)
     if joint not in [False, None] and len(models) > 1:
         raise ValueError(
             "The 'joint' parameter is only available for a single model. "
@@ -194,20 +194,23 @@ def iplot(
     if drop is None:
         drop = []
 
-    if rename_models is None:
-        rename_models = {}
-
-    for x, fxst in enumerate(list(models)):
+    for model_index, (fxst, plot_label) in enumerate(
+        zip(models, plot_labels, strict=True)
+    ):
         if not fxst.model.interacted_covariates:
             raise ValueError(
-                f"Model {x + 1} cannot be plotted with `iplot` because it does not "
+                f"Model {model_index + 1} cannot be plotted with `iplot` because it does not "
                 f"use the `i` syntax: {fxst.model.formula!r}. Use coefplot() for ordinary "
                 "regressors. See https://pyfixest.org/tutorials/formula-syntax.html"
             )
         all_icovars += fxst.model.interacted_covariates
 
         df_model = _get_model_df(
-            fxst=fxst, alpha=alpha, joint=joint, seed=seed, rename_models=rename_models
+            fxst=fxst,
+            model_label=plot_label,
+            alpha=alpha,
+            joint=joint,
+            seed=seed,
         )
         df_all.append(df_model)
 
@@ -370,9 +373,8 @@ def coefplot(
     [qplot()](/reference/report.qplot.qmd) : Plot coefficient paths across quantiles.
     [Fitted models](/reference-guide/fitted-models.qmd) : Inspect and compare fitted models.
     """
-    models = _post_processing_input_checks(
-        models, check_duplicate_model_names=True, rename_models=rename_models
-    )
+    models = _post_processing_input_checks(models)
+    plot_labels = _plot_model_labels(models, rename_models=rename_models)
     if joint not in [False, None] and len(models) > 1:
         raise ValueError(
             "The 'joint' parameter is only available for a single model. "
@@ -385,13 +387,14 @@ def coefplot(
     if drop is None:
         drop = []
 
-    if rename_models is None:
-        rename_models = {}
-
     df_all = []
-    for fxst in models:
+    for fxst, plot_label in zip(models, plot_labels, strict=True):
         df_model = _get_model_df(
-            fxst=fxst, alpha=alpha, joint=joint, seed=seed, rename_models=rename_models
+            fxst=fxst,
+            model_label=plot_label,
+            alpha=alpha,
+            joint=joint,
+            seed=seed,
         )
         df_all.append(df_model)
 
@@ -482,18 +485,14 @@ def qplot(
     [pf.coefplot()](/reference/report.coefplot.qmd) : Compare coefficients across models.
     [Quantile regression tutorial](/tutorials/quantile-regression.qmd) : Estimation and inference examples.
     """
-    if rename_models is None:
-        rename_models = {}
-
     if figsize is None:
         figsize = (10, 6)
 
-    models = _post_processing_input_checks(
-        models, check_duplicate_model_names=True, rename_models=rename_models
-    )
+    models = _post_processing_input_checks(models)
+    plot_labels = _plot_model_labels(models, rename_models=rename_models)
 
     df_all = pd.DataFrame()
-    for model in models:
+    for model, plot_label in zip(models, plot_labels, strict=True):
         if not isinstance(model, Quantreg):
             raise TypeError(
                 f"qplot() needs quantreg() fits; got {type(model).__name__}. "
@@ -502,7 +501,7 @@ def qplot(
 
         df = model.tidy()
         df["quantile"] = model.options.quantile
-        df["model"] = model._model_name_plot
+        df["model"] = plot_label
 
         df_all = pd.concat([df_all, df], axis=0)
 
@@ -873,8 +872,9 @@ def _get_model_df(
     fxst: Feols | Fepois | Feiv,
     alpha: float,
     joint: str | bool | None,
+    *,
+    model_label: str,
     seed: int | None = None,
-    rename_models: dict[str, str] | None = None,
 ) -> pd.DataFrame:
     """
     Prepare a coefficient table for `_coefplot`.
@@ -889,23 +889,19 @@ def _get_model_df(
         Whether to plot simultaneous confidence intervals for the coefficients. If `True`, simultaneous confidence intervals
         are plotted. If `False`, "standard" confidence intervals are plotted. If `both`, both are plotted in
         one figure. Default is `None`, which returns the standard confidence intervals.
+    model_label : str
+        The final display label computed for `fxst` in the plot.
     seed : int, optional
         The seed for the random number generator. Default is `None`. Only used when `joint` is `True` or `both`.
-    rename_models : dict, optional
-        A dictionary to rename the models. The keys are the original model names and the values the new names.
 
     Returns
     -------
     pd.DataFrame
         The coefficient table prepared for plotting.
     """
-    if rename_models is None:
-        rename_models = {}
-
     df_model = fxst.tidy(alpha=alpha).reset_index()
 
-    df_model["fml"] = fxst._model_name_plot
-    df_model["fml"] = df_model["fml"].apply(lambda x: rename_models.get(x, x))
+    df_model["fml"] = model_label
 
     if joint in ["both", True]:
         lb, ub = f"{alpha / 2 * 100:.1f}%", f"{(1 - alpha / 2) * 100:.1f}%"

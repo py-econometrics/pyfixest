@@ -49,7 +49,6 @@ def test_iv_glm_and_quantile_descriptions_record_the_fitted_method():
     quantile = pf.quantreg("Y ~ X1", data, quantile=0.25, method="pfn")
     assert quantile.model.method == "quantreg_pfn"
     assert quantile.model.model_name == "Y ~ 1 + X1 (q = 0.25)"
-    assert quantile._model_name_plot == quantile.model.model_name
     assert quantile.model.inference_dist is T_DIST
 
 

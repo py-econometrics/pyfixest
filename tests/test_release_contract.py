@@ -518,6 +518,7 @@ def test_quantreg(data_quantreg, fml, quantile, method, vcov, baseline):
 ALIAS_EXACT = {
     "Feols": (
         "_fml",
+        "_model_name_plot",
         "_method",
         "_fixef",
         "_has_fixef",
@@ -636,13 +637,14 @@ FORMULA_SPELLING = (
 # Differences from the release for retained aliases.
 ALIAS_CHANGES = {
     **{
-        (case, "_fml"): FORMULA_SPELLING
+        (case, name): FORMULA_SPELLING
         for case in (
             "feols_collinear_no_fe",
             "feiv",
             "feiv_weighted_collinear_z",
             "quantreg",
         )
+        for name in ("_fml", "_model_name_plot")
     },
     ("feols_i_twoway", "_fixef"): "fit.model.fixef joins terms with '+' and no spaces.",
     ("feols_weighted", "_rmse"): "Weighted RMSE divides by the sum of weights (#1883).",

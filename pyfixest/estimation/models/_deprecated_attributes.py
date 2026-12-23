@@ -363,6 +363,10 @@ DEPRECATED_ATTRIBUTES: tuple[DeprecatedAttributeSpec, ...] = (
         Feols=_alias("fit.model.formula", lambda fit: fit.model.formula),
     ),
     _attribute_spec(
+        "_model_name_plot",
+        Feols=_alias("fit.model.model_name", lambda fit: fit.model.model_name),
+    ),
+    _attribute_spec(
         "_method",
         silent=True,
         Feols=_alias("fit.model.method", lambda fit: fit.model.method),

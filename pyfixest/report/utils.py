@@ -1,7 +1,7 @@
 import re
 import warnings
 from collections import Counter
-from collections.abc import ValuesView
+from collections.abc import Mapping, Sequence, ValuesView
 
 from pyfixest.errors import PyfixestDeprecationWarning
 from pyfixest.estimation.FixestMulti_ import FixestMulti
@@ -220,36 +220,25 @@ def rename_event_study_coefs(coef_names_list: list):
 
 def _post_processing_input_checks(
     models: ModelInputType,
-    check_duplicate_model_names: bool = False,
-    rename_models: dict[str, str] | None = None,
 ) -> list[Feols | Fepois | Feiv]:
-    """
-    Perform input checks for post-processing models.
+    """Validate and normalize fitted model inputs to a non-empty list.
 
     Parameters
     ----------
-        models : Union[List[Union[Feols, Fepois, Feiv]], FixestMulti]
-                The models to be checked. This can either be a list of models
-                (Feols, Fepois, Feiv) or a single FixestMulti object.
-        check_duplicate_model_names : bool, optional
-                Whether to check for duplicate model names. Default is False.
-                Mostly used to avoid overlapping models in plots created via
-                pf.coefplot() and pf.iplot().
-        rename_models : dict, optional
-                A dictionary to rename the models. The keys are the original model names
-                and the values are the new model names.
+    models : Feols, Fepois, Feiv, FixestMulti, or list
+        Fitted model, `FixestMulti`, or list of fitted models.
 
     Returns
     -------
-        List[Union[Feols, Fepois]]
-            A list of checked and validated models. The returned list contains only
-            Feols and Fepois types.
+    list[Feols | Fepois | Feiv]
+        Validated non-empty list of fitted models.
 
     Raises
     ------
-        TypeError: If the models argument is not of the expected type.
-        ValueError: If the models argument contains no models.
-
+    TypeError
+        If `models` or an element of `models` is not a fitted model.
+    ValueError
+        If `models` contains no fitted models.
     """
     models_list: list[Feols | Fepois | Feiv] = []
 
@@ -276,42 +265,55 @@ def _post_processing_input_checks(
             "Pass the result of a call such as feols()."
         )
 
-    if check_duplicate_model_names or rename_models is not None:
-        all_model_names = [model.model.model_name for model in models_list]
-
-    if check_duplicate_model_names:
-        # create model_name_plot attribute to differentiate between models with the
-        # same model_name / model formula
-        for model in models_list:
-            model._model_name_plot = model.model.model_name
-
-        counter = Counter(all_model_names)
-        duplicate_model_names = [item for item, count in counter.items() if count > 1]
-
-        for duplicate_model in duplicate_model_names:
-            duplicates = [
-                model
-                for model in models_list
-                if model.model.model_name == duplicate_model
-            ]
-            for i, model in enumerate(duplicates):
-                model._model_name_plot = f"Model {i}: {model.model.model_name}"
-                warnings.warn(
-                    f"The model name '{model.model.model_name}' is duplicated for models in the `models` you provided. To avoid overlapping model names / plots, the _model_name_plot attribute has been changed to '{model._model_name_plot}'.",
-                    UserWarning,
-                    stacklevel=_find_stack_level(),
-                )
-
-        if rename_models is not None:
-            model_name_diff = set(rename_models.keys()) - set(all_model_names)
-            if model_name_diff:
-                warnings.warn(
-                    f"""
-                    The following model names specified in rename_models are not found in the models:
-                    {model_name_diff}
-                    """,
-                    UserWarning,
-                    stacklevel=_find_stack_level(),
-                )
-
     return models_list
+
+
+def _plot_model_labels(
+    models: Sequence[Feols | Fepois | Feiv],
+    *,
+    rename_models: Mapping[str, str] | None = None,
+) -> list[str]:
+    """Compute final plot labels in model order.
+
+    Duplicate model names are disambiguated as ``"Model {i}: {name}"`` with a
+    warning. ``rename_models`` is then applied to the disambiguated labels, with
+    a warning for keys that are neither a model name nor such a label.
+    """
+    model_names = [model.model.model_name for model in models]
+    count_by_model_name = Counter(model_names)
+    seen_by_model_name: Counter[str] = Counter()
+    disambiguated_labels: list[str] = []
+
+    for model_name in model_names:
+        if count_by_model_name[model_name] > 1:
+            duplicate_index = seen_by_model_name[model_name]
+            seen_by_model_name[model_name] += 1
+            disambiguated_label = f"Model {duplicate_index}: {model_name}"
+            warnings.warn(
+                f"The model name '{model_name}' is duplicated in `models`; "
+                f"distinguishing this model as '{disambiguated_label}'. "
+                f"Use '{disambiguated_label}' as the key in `rename_models` to rename it.",
+                UserWarning,
+                stacklevel=_find_stack_level(),
+            )
+        else:
+            disambiguated_label = model_name
+        disambiguated_labels.append(disambiguated_label)
+
+    if rename_models is None:
+        return disambiguated_labels
+
+    unknown_model_names = (
+        set(rename_models) - set(model_names) - set(disambiguated_labels)
+    )
+    if unknown_model_names:
+        warnings.warn(
+            f"""
+                    The following model names specified in rename_models are not found in the models:
+                    {unknown_model_names}
+                    """,
+            UserWarning,
+            stacklevel=_find_stack_level(),
+        )
+
+    return [rename_models.get(label, label) for label in disambiguated_labels]

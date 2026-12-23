@@ -371,3 +371,88 @@ def test_rename_models_matplotlib():
         joint="both",
         plot_backend="matplotlib",
     )
+
+
+def _snapshot_attrs(fit) -> dict[str, object]:
+    return dict(vars(fit))
+
+
+def _assert_attrs_unchanged(fit, before: dict[str, object]) -> None:
+    after = vars(fit)
+    assert after.keys() == before.keys()
+    for name, value in before.items():
+        assert after[name] is value
+
+
+@pytest.mark.parametrize("same_fit", [False, True], ids=["distinct_fits", "same_fit"])
+@pytest.mark.parametrize("plot_fn", ["coefplot", "iplot", "qplot"])
+def test_plots_do_not_mutate_fits_with_duplicate_names(data, plot_fn, same_fit):
+    if plot_fn == "coefplot":
+        fit_a = feols("Y ~ X1", data=data)
+        fit_b = fit_a if same_fit else feols("Y ~ X1", data=data.iloc[:500])
+    elif plot_fn == "iplot":
+        fit_a = feols("Y ~ i(f2)", data=data)
+        fit_b = fit_a if same_fit else feols("Y ~ i(f2)", data=data.iloc[:500])
+    else:
+        qdata = get_data(N=300, seed=123).dropna()
+        with pytest.warns(FutureWarning, match="experimental"):
+            fit_a = pf.quantreg("Y ~ X1", data=qdata, quantile=0.5, method="fn")
+            fit_b = (
+                fit_a
+                if same_fit
+                else pf.quantreg(
+                    "Y ~ X1", data=qdata.iloc[:200], quantile=0.5, method="fn"
+                )
+            )
+
+    models = [fit_a, fit_b]
+    before = [_snapshot_attrs(fit) for fit in models]
+
+    with pytest.warns(UserWarning):
+        if plot_fn == "coefplot":
+            fig = coefplot(models, plot_backend="matplotlib")
+        elif plot_fn == "iplot":
+            fig = iplot(models, plot_backend="matplotlib")
+        else:
+            fig, _ = pf.qplot(models)
+
+    for fit, attrs in zip(models, before, strict=True):
+        _assert_attrs_unchanged(fit, attrs)
+
+    if plot_fn == "qplot":
+        import matplotlib.pyplot as plt
+
+        plt.close(fig)
+    else:
+        name = fit_a.model.model_name
+        legend_labels = [t.get_text() for t in fig.axes[0].get_legend().get_texts()]
+        assert legend_labels == [f"Model 0: {name}", f"Model 1: {name}"]
+
+
+def test_rename_models_labels_for_duplicate_models(data):
+    fit_a = feols("Y ~ X1", data=data)
+    fit_dup = feols("Y ~ X1", data=data.iloc[:500])
+    name = fit_a.model.model_name
+
+    # Keys matching the disambiguated labels rename them and count as known.
+    with pytest.warns(UserWarning) as record:
+        fig_renamed_dups = coefplot(
+            [fit_a, fit_dup],
+            rename_models={f"Model 0: {name}": "First", f"Model 1: {name}": "Second"},
+            plot_backend="matplotlib",
+        )
+    assert [
+        t.get_text() for t in fig_renamed_dups.axes[0].get_legend().get_texts()
+    ] == ["First", "Second"]
+    assert all("not found in the models" not in str(w.message) for w in record)
+
+    # Keys matching the original duplicate name leave the disambiguated labels unchanged.
+    with pytest.warns(UserWarning):
+        fig_unrenamed_dups = coefplot(
+            [fit_a, fit_dup],
+            rename_models={name: "Ignored"},
+            plot_backend="matplotlib",
+        )
+    assert [
+        t.get_text() for t in fig_unrenamed_dups.axes[0].get_legend().get_texts()
+    ] == [f"Model 0: {name}", f"Model 1: {name}"]

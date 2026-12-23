@@ -54,3 +54,18 @@ def test_removed_names_do_not_shadow_current_internal_state():
     assert iv._coefnames_z
     with pytest.raises(AttributeError, match="has no attribute 'not_a_legacy_name'"):
         getattr(fit, "not_a_legacy_name")  # noqa: B009
+
+
+def test_model_name_plot_is_deprecated_alias():
+    data = pf.get_data(N=500, seed=2026).dropna()
+    fit = pf.feols("Y ~ X1", data)
+    with pytest.warns(FutureWarning, match="experimental"):
+        qfit = pf.quantreg("Y ~ X1", data, quantile=0.25, method="fn")
+
+    for model in (fit, qfit):
+        assert "_model_name_plot" not in vars(model)
+        with pytest.warns(
+            pf.errors.PyfixestDeprecationWarning,
+            match=r"`fit\._model_name_plot` is deprecated.*`fit\.model\.model_name`",
+        ):
+            assert model._model_name_plot == model.model.model_name

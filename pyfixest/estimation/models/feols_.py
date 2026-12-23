@@ -282,7 +282,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         )
         if FixestFormula.has_varying_slopes:
             self._check_varying_slopes_support()
-        self._model_name_plot = self.model.model_name
 
         data = data.reset_index(drop=True)
 

@@ -114,6 +114,12 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   instead of raising `ZeroDivisionError`; the identified coefficients and R²
   are preserved
   ([#1536](https://github.com/py-econometrics/pyfixest/issues/1536)).
+- `coefplot()`, `iplot()`, and `qplot()` no longer modify fitted models.
+  Passing the same fit twice to `coefplot()` or `iplot()` now labels the two
+  entries `"Model 0: ..."` and `"Model 1: ..."` instead of overwriting both
+  with the last label. Renaming those entries through `rename_models` no longer
+  warns that the keys are unknown
+  ([#1612](https://github.com/py-econometrics/pyfixest/issues/1612)).
 
 ### Deprecations
 
@@ -121,6 +127,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   It now returns the coefficient table and no longer changes `fit.coeftable`,
   which `fit.vcov()` keeps up to date. Use `fit.tidy(alpha=...)` or
   `fit.confint(alpha=...)` for other significance levels.
+- `fit._model_name_plot` is deprecated and will be removed in a future release;
+  use `fit.model.model_name` instead. When a model name is duplicated in a
+  plot, `rename_models` expects the disambiguated key `"Model {i}: {name}"`
+  ([#1612](https://github.com/py-econometrics/pyfixest/issues/1612)).
 
 ### Bug Fixes
 
