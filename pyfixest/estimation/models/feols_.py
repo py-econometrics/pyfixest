@@ -847,7 +847,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             if self._closed_form_ols and not self.model.has_fixef:
                 crv3 = ClosedFormCRV3(response=self.within_data.response)
             else:
-                crv3 = RefitCRV3(leave_cluster_out=self._leave_cluster_out_coefficients)
+                crv3 = RefitCRV3(
+                    leave_cluster_out=self._leave_cluster_out_coefficients,
+                    coefnames=tuple(self._coefnames),
+                )
 
         return SandwichVcovInputs(
             sandwich=self.sandwich,
@@ -878,17 +881,15 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             codes=codes,
         )
 
-    def _leave_cluster_out_coefficients(
-        self, keep: NDArray[np.bool_]
-    ) -> NDArray[np.float64]:
-        "Refit on the rows `keep` selects and return the coefficients."
+    def _leave_cluster_out_coefficients(self, keep: NDArray[np.bool_]) -> pd.Series:
+        "Refit on the rows `keep` selects and return the named coefficients."
         fit = refit(
             self,
             data=self._data[keep],
             # inference not needed, iid fastest to compute
             vcov=VcovSpec(vcov_type="iid", vcov_type_detail="iid"),
         )
-        return fit.coef().to_numpy()
+        return fit.coef()
 
     def _clear_attributes(self):
         """Apply the configured fitted-model retention policy.

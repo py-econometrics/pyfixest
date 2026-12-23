@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 import pytest
 
 from pyfixest.estimation import feols, fepois
@@ -233,29 +234,49 @@ def test_crv3_poisson_fixef(weights):
     )
 
 
-@pytest.mark.xfail(
-    raises=ValueError,
-    strict=True,
-    reason=(
-        "Known bug: the refit-based CRV3 jackknife assumes every "
-        "leave-one-cluster-out fit has the full coefficient vector; a dummy "
-        "level observed in only one cluster drops out and the shapes differ."
-    ),
+@pytest.mark.parametrize(
+    ("estimator", "fml"),
+    [
+        # one coefficient is left, which NumPy could broadcast to both
+        (feols, "y ~ x + C(z) | f"),
+        (feols, "y ~ C(z) + x + x2 | f"),
+        (fepois, "y ~ x + C(z)"),
+    ],
 )
+@pytest.mark.parametrize("vcov", [{"CRV3": "g"}, {"CRV3": "h + g"}])
+def test_crv3_rejects_coefficients_a_refit_drops(estimator, fml, vcov):
+    """CRV3 names a coefficient that only one cluster identifies and the cluster."""
+    rng = np.random.default_rng(0)
+    data = pd.DataFrame({"g": np.repeat(list("abcdefghij"), 20)})
+    data["h"] = np.tile(np.arange(4), 50)
+    data["f"] = np.tile(np.arange(5), 40)
+    data["x"] = rng.normal(size=200)
+    data["x2"] = rng.normal(size=200)
+    data["z"] = ((data["g"] == "d") & (data.index % 2 == 0)).astype(int)
+    data["y"] = rng.poisson(np.exp(0.3 * data["x"] + data["z"]))
+    fit = estimator(fml, data=data)
+    se_iid = fit.se()
+
+    match = r"refit without g=d does not identify 'C\(z\)\[T.1\]'\."
+    with pytest.raises(ValueError, match=match):
+        fit.vcov(vcov)
+    # the failed update leaves the inference of the fit unchanged
+    pd.testing.assert_series_equal(fit.se(), se_iid)
+
+
 def test_crv3_poisson_cluster_exclusive_dummy():
-    """CRV3 for `fepois` handles a dummy level confined to one cluster."""
+    """CRV3 for `fepois` rejects a dummy level confined to one cluster."""
     data = get_data(
         N=1000, seed=1234, beta_type="1", error_type="1", model="Fepois"
     ).dropna()
     clusters_per_level = data.groupby("f2")["f1"].nunique()
     assert (clusters_per_level == 1).any()
 
-    fepois(
-        "Y ~ X1 + C(f2)",
-        data=data,
-        vcov={"CRV3": "f1"},
-        ssc=ssc(k_adj=False, G_adj=False),
-    )
+    with pytest.raises(ValueError, match=r"does not identify 'C\(f2\)\[T.30.0\]'"):
+        fepois("Y ~ X1 + C(f2)", data=data, vcov={"CRV3": "f1"})
+    # the absorbed level has no coefficient, and X1 stays identified
+    absorbed = fepois("Y ~ X1 | f2", data=data, vcov={"CRV3": "f1"})
+    assert np.isfinite(absorbed.se()["X1"])
 
 
 @pytest.mark.parametrize("vcov", ["NW", "DK"])

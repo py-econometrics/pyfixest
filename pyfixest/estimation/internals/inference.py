@@ -144,9 +144,13 @@ class ClosedFormCRV3:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RefitCRV3:
-    """Refit on the rows selected by a Boolean mask and return the coefficients."""
+    """Refit on the rows selected by a Boolean mask and return the coefficients.
 
-    leave_cluster_out: Callable[[NDArray[np.bool_]], NDArray[np.float64]]
+    The refit may drop coefficients, so both sides are matched by name.
+    """
+
+    leave_cluster_out: Callable[[NDArray[np.bool_]], pd.Series]
+    coefnames: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -285,9 +289,12 @@ def compute_variance_covariance(
                 inputs=inputs,
                 clustid=clustid,
                 cluster_col=cluster_col,
+                cluster_values=cluster.cluster_df[cluster_name],
                 vcov_type_detail=spec.vcov_type_detail,
             )
-            for clustid, cluster_col in cluster.dimensions()
+            for cluster_name, (clustid, cluster_col) in zip(
+                cluster.cluster_df.columns, cluster.dimensions(), strict=True
+            )
         ]
     else:
         time_periods: tuple[int, ...] = ()
@@ -463,9 +470,14 @@ def cluster_term(
     inputs: VcovInputs,
     clustid: np.ndarray,
     cluster_col: np.ndarray,
+    cluster_values: pd.Series,
     vcov_type_detail: str,
 ) -> VcovTerm:
-    "Compute the CRV1 or CRV3 term of one cluster combination."
+    """Compute the CRV1 or CRV3 term of one cluster combination.
+
+    `cluster_col` holds the integer codes of `cluster_values`, the named column
+    of the cluster combination.
+    """
     if isinstance(inputs, QuantileVcovInputs):
         if vcov_type_detail != "CRV1":
             raise ValueError(
@@ -503,11 +515,37 @@ def cluster_term(
             "CRV3 inference needs a leave-one-cluster-out method. "
             "Please report this pyfixest bug."
         )
-    beta_jack = np.zeros((len(clustid), inputs.coefficients.shape[0]))
+    coefnames = list(inputs.crv3.coefnames)
+    beta_jack = np.zeros((len(clustid), len(coefnames)))
     for ixg, g in enumerate(clustid):
-        beta_jack[ixg, :] = inputs.crv3.leave_cluster_out(cluster_col != g)
+        refit_coef = inputs.crv3.leave_cluster_out(cluster_col != g)
+        dropped = [name for name in coefnames if name not in refit_coef.index]
+        if dropped:
+            omitted_cluster = cluster_values.iloc[np.argmax(cluster_col == g)]
+            raise ValueError(
+                _describe_unidentified_crv3(
+                    dropped=dropped,
+                    cluster_name=str(cluster_values.name),
+                    omitted_cluster=omitted_cluster,
+                )
+            )
+        beta_jack[ixg, :] = refit_coef.loc[coefnames]
     vcov = jackknife_vcov(beta_jack=beta_jack, beta_center=inputs.coefficients)
     return VcovTerm(vcov=vcov, meat=None)
+
+
+def _describe_unidentified_crv3(
+    *, dropped: list[str], cluster_name: str, omitted_cluster: object
+) -> str:
+    "Name the coefficients that a leave-one-cluster-out refit dropped."
+    listed = ", ".join(map(repr, dropped[:5])) + (", ..." if len(dropped) > 5 else "")
+    return (
+        "CRV3 inference refits the model without each cluster, but the refit without "
+        f"{cluster_name}={omitted_cluster} does not identify {listed}. A common cause "
+        "is a dummy variable or category level that varies in a single cluster. Drop "
+        "these terms, absorb them as fixed effects, or use CRV1 if it is appropriate "
+        "for the sampling design."
+    )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
