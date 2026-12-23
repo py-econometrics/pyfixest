@@ -176,8 +176,8 @@ def _expand_specs(
 def run_estimation(config: EstimationConfig) -> Feols | Fepois | Feiv | FixestMulti:
     """Fit every model in `config` and unwrap a single fitted model.
 
-    Each fitted model drops the state its `store_data` and `lean` options omit
-    as soon as it is fitted, so a multiple estimation never holds every fitted
+    Each fitted model is constructed without the state its `store_data` and
+    `lean` options omit, so a multiple estimation never holds every fitted
     model's full state at once.
     """
     plan = _plan_formulas(config)
@@ -230,7 +230,6 @@ def run_estimation(config: EstimationConfig) -> Feols | Fepois | Feiv | FixestMu
             raise
 
         for fit in fits:
-            fit._clear_attributes()
             model_name = fit.model.model_name
             if model_name in fixest.all_fitted_models:
                 duplicate_model_names.append(model_name)
