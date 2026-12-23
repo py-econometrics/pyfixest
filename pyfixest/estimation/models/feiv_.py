@@ -122,9 +122,8 @@ class Feiv(Feols):
         self._coefnames_z = list(components.collinearity_instruments.coefnames)
 
     # From here to `_fit_first_stage()`: what the public steps
-    # `prepare_model_matrix()` and `get_fit()` and the deprecated
-    # `get_performance()` need. `estimate_iv()` uses none of it, and it goes
-    # with the steps of `Feols`.
+    # `prepare_model_matrix()` and `get_fit()` need. `estimate_iv()` uses none
+    # of it, and it goes with the steps of `Feols`.
 
     def _publish_model_matrix(self, model_matrix):
         """Publish the base model-matrix state plus the instrument names."""

@@ -11,9 +11,8 @@ exception no longer occurs, so whoever fixes one deletes its entry.
 import io
 import pickle
 import warnings
-from contextlib import nullcontext, suppress
+from contextlib import suppress
 from copy import deepcopy
-from dataclasses import astuple
 from inspect import getmembers, isfunction
 from types import FunctionType, MethodType
 
@@ -277,17 +276,9 @@ def test_only_vcov_changes_a_fit(fits, data, method):
 @pytest.mark.parametrize("retention", RETENTION)
 @pytest.mark.parametrize("case", CASES)
 def test_deprecated_get_performance_keeps_the_fit_statistics(fits, case, retention):
-    """The alias computes `fitstat` again and stores it, so it must be the same."""
+    """The deprecated alias warns and leaves the fit unchanged."""
     fit = deepcopy(fits[case, retention][0])
     before = _state(fit)
-    # Computing statistics reads state that the retention options omit. IV, quantile
-    # and fixed-effects-only fits have none to compute, so the call always works.
-    has_statistics = np.isfinite(astuple(fit.fitstat)).any()
-    may_fail = retention != "default" and has_statistics
-    with (
-        suppress(AttributeError) if may_fail else nullcontext(),
-        pytest.warns(PyfixestDeprecationWarning, match="get_performance"),
-    ):
-        fit.get_performance()
-    after = _state(fit)
-    assert [name for name in after if after[name][1] != before[name][1]] == []
+    with pytest.warns(PyfixestDeprecationWarning, match="get_performance"):
+        assert fit.get_performance() is None
+    assert _state(fit) == before
