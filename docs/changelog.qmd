@@ -66,6 +66,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `center()` and `scale()` in formulas now ignore missing values when they
+  compute the mean and standard deviation, as R does, and only the rows with
+  missing values are dropped. Before, a single missing value removed the whole
+  sample ([#1790](https://github.com/py-econometrics/pyfixest/issues/1790)).
 - `fit.objective_value` of `quantreg()` now returns the check loss that the fit
   minimizes, as `rho` in R `quantreg`. Before, it used the absolute residuals,
   understated the loss, and could be negative

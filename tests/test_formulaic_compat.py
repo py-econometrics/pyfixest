@@ -768,3 +768,39 @@ def test_create_model_matrix_ignores_caller_locals_by_default():
         FactorEvaluationError, match="name 'secret_local' is not defined"
     ):
         internal_caller()
+
+
+@pytest.mark.parametrize(
+    "term, moments",
+    [
+        ("center(X1)", lambda x: (x.mean(), 1.0)),
+        ("scale(X1)", lambda x: (x.mean(), x.std(ddof=1))),
+        ("scale(X1, scale=False)", lambda x: (x.mean(), 1.0)),
+        ("scale(X1, ddof=0)", lambda x: (x.mean(), x.std(ddof=0))),
+        (
+            "scale(X1, center=False)",
+            lambda x: (0.0, np.sqrt((x**2).sum() / (x.count() - 1))),
+        ),
+    ],
+)
+@pytest.mark.parametrize("dtype", ["float64", "Float64"])
+def test_center_and_scale_ignore_missing_values(term, moments, dtype):
+    """#1790: a missing value drops its own row only, and predict reuses the moments."""
+    data = pf.get_data()
+    data.loc[data.index[:3], "X1"] = np.nan
+    mean, sd = moments(data["X1"])
+    expected = pf.feols("Y ~ Z", data=data.assign(Z=(data["X1"] - mean) / sd))
+
+    data["X1"] = data["X1"].astype(dtype)
+    fit = pf.feols(f"Y ~ {term}", data=data)
+
+    assert fit.sample_info.n_obs == expected.sample_info.n_obs > 990
+    np.testing.assert_allclose(fit.coef(), expected.coef(), rtol=1e-10)
+    np.testing.assert_allclose(fit.se(), expected.se(), rtol=1e-10)
+
+    newdata = data.iloc[10:15]
+    np.testing.assert_allclose(
+        fit.predict(newdata=newdata),
+        pf.feols("Y ~ X1", data=data).predict(newdata=newdata),
+        rtol=1e-8,
+    )
