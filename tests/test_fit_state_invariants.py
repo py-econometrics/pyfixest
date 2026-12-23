@@ -1,6 +1,7 @@
 """Two invariants of a fitted model, whatever its estimator and retention options.
 
-1. Every component the model declares is present, or the retention options omit it.
+1. Every component the model declares is present, or the retention options omit it,
+   and it stores no public attribute beyond those.
 2. `vcov()` is the only public method that changes the fit (ADR 0008).
 
 `MISSING_COMPONENTS` and `WRITERS` list today's exceptions. A test also fails when
@@ -38,7 +39,9 @@ from pyfixest.estimation.quantreg.quantreg_ import Quantreg
 
 matplotlib.use("Agg")  # Use a non-interactive backend
 
+# `_data` and `_u_hat` are private, but the retention options omit them too.
 SHARED = {
+    "_data",
     "capabilities",
     "coeftable",
     "collinearity",
@@ -53,10 +56,10 @@ SHARED = {
     "variance_covariance",
     "wald",
 }
-OLS = SHARED | {"within_data", "sandwich"}
-IV = SHARED | {"within_data", "sandwich", "first_stage", "collinearity_instruments"}
+OLS = SHARED | {"_u_hat", "within_data", "sandwich"}
+IV = OLS | {"first_stage", "collinearity_instruments"}
 GLM = SHARED | {"working_state", "sandwich", "convergence"}
-QUANTILE = SHARED | {"within_data", "solution"}
+QUANTILE = SHARED | {"_u_hat", "within_data", "solution"}
 
 # case -> (estimation function, formula, its options, declared components)
 CASES = {
@@ -65,7 +68,14 @@ CASES = {
     "fixed effects only": (pf.feols, "y ~ 1 | group", {}, OLS - {"sandwich"}),
     "IV": (pf.feols, "y ~ x + [endog ~ z] | group", {}, IV),
     "separated Poisson": (pf.fepois, "count ~ treat + x | group", {}, GLM),
+    "Poisson, fixed effects only": (pf.fepois, "count ~ 1 | group", {}, GLM),
     "logit": (pf.feglm, "treat ~ x + z | group", {"family": "logit"}, GLM),
+    "logit, fixed effects only": (
+        pf.feglm,
+        "treat ~ 1 | group",
+        {"family": "logit"},
+        GLM,
+    ),
     "Gaussian GLM": (pf.feglm, "y ~ x | group", {"family": "gaussian"}, GLM),
     "quantile regression": (pf.quantreg, "y ~ x", {}, QUANTILE),
     "quantile process": (pf.quantreg, "y ~ x", {"quantile": [0.3, 0.7]}, QUANTILE),
@@ -73,10 +83,12 @@ CASES = {
 # retention -> (its options, components they omit)
 RETENTION = {
     "default": ({}, set()),
-    "store_data=False": ({"store_data": False}, {"model_matrix"}),
+    "store_data=False": ({"store_data": False}, {"_data", "model_matrix"}),
     "lean=True": (
         {"lean": True},
         {
+            "_data",
+            "_u_hat",
             "fitted_values",
             "model_matrix",
             "observation_weights",
@@ -90,7 +102,9 @@ RETENTION = {
 
 # Goes once fits without coefficients carry empty inference components.
 MISSING_COMPONENTS = {
-    "fixed effects only": {"variance_covariance", "coeftable", "wald"}
+    case: {"variance_covariance", "coeftable", "wald"}
+    for case in CASES
+    if case.endswith("fixed effects only")
 }
 
 # Steps that build a fit rather than use one. They go once each estimator returns
@@ -121,7 +135,7 @@ CALLS = {
     "decompose": lambda fit, data: fit.decompose(decomp_var="treat", only_coef=True),
     "etable": lambda fit, data: fit.etable(type="df"),
     "plot_ritest": lambda fit, data: fit.plot_ritest(plot_backend="matplotlib"),
-    "predict": lambda fit, data: fit.predict(newdata=data),
+    "predict": lambda fit, data: (fit.predict(newdata=data), fit.predict()),
     "ritest": lambda fit, data: fit.ritest(
         "treat", reps=3, choose_algorithm="slow", store_ritest_statistics=True
     ),
@@ -204,6 +218,8 @@ def test_declared_components_are_present_or_omitted_by_retention_options(
                 missing.add(component)
         assert omitted == declared & RETENTION[retention][-1]
         assert missing == MISSING_COMPONENTS.get(case, set())
+        public = {name for name in vars(fit) if not name.startswith("_")}
+        assert public <= declared, "declare the new component for its estimators"
 
 
 class _ValuePickler(pickle.Pickler):
