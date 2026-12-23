@@ -443,6 +443,8 @@ def construct_quantreg(
         capabilities=Quantreg._declared_capabilities,
         data=data,
         demean_cache=demean_cache,
+        # Quantile regression has no fixed effects to demean.
+        preconditioner=None,
         model_matrix=model_matrix,
         sample_info=sample_info,
         observation_weights=observation_weights,

@@ -12,6 +12,7 @@ import pandas as pd
 from numpy.typing import NDArray
 from within import Effect
 
+from pyfixest.core.demean import Preconditioner
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.model_spec import i_columns
 from pyfixest.estimation.formula.parse import Formula
@@ -78,6 +79,8 @@ class EstimationComponents:
     ----------
     data : pd.DataFrame
         The estimation sample, with every column of the input data.
+    preconditioner : Preconditioner or None
+        The one the fixed effects were demeaned with, see `Feols.preconditioner`.
     coefficients : NDArray[np.float64]
         Estimated coefficients, in the order of `collinearity.coefnames`.
     """
@@ -87,6 +90,7 @@ class EstimationComponents:
     capabilities: Capabilities
     data: pd.DataFrame
     demean_cache: DemeanCache
+    preconditioner: Preconditioner | None
     model_matrix: ModelMatrix
     sample_info: EstimationSample
     observation_weights: ObservationWeights
@@ -266,6 +270,9 @@ def estimate_ols(
         capabilities=capabilities,
         data=data,
         demean_cache=demean_cache,
+        preconditioner=demean_cache.lookup_preconditioner.get(
+            sample_info.dropped_row_index
+        ),
         model_matrix=model_matrix,
         sample_info=sample_info,
         observation_weights=observation_weights,

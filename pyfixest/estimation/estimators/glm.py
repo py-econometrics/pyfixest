@@ -270,6 +270,9 @@ def estimate_glm(
         capabilities=capabilities,
         data=data,
         demean_cache=demean_cache,
+        preconditioner=demean_cache.lookup_preconditioner.get(
+            sample_info.dropped_row_index
+        ),
         model_matrix=model_matrix,
         sample_info=sample_info,
         observation_weights=observation_weights,
