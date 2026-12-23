@@ -738,7 +738,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
     def _check_vcov_columns(self, spec: VcovSpec) -> None:
         """Reject cluster and HAC columns absent from a retained estimation sample."""
-        if not hasattr(self, "_data"):
+        if "_data" in omitted_attributes(self.options.retention):
             return
         columns = (*spec.clustervar, spec.time_id, spec.panel_id)
         missing = [

@@ -39,8 +39,8 @@ class Alias:
         try:
             return self.read(fit)
         except AttributeError as exc:
-            # Keep `hasattr` and `require_retained` working: state that is not
-            # published yet, or was dropped by `lean=True`, stays missing.
+            # Keep `hasattr` working: state that is not published yet, or was
+            # dropped by `lean=True`, stays missing.
             raise AttributeError(
                 f"`fit.{name}` is not available on this fit: {exc}. "
                 f"`fit.{name}` is deprecated; use `{self.replacement}` instead."
