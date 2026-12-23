@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING, ClassVar, cast
 
 import numpy as np
 
-from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.internals.inference import (
     InferenceUpdate,
     QuantileVcovInputs,
@@ -12,18 +11,12 @@ from pyfixest.estimation.internals.inference import (
 from pyfixest.estimation.internals.literals import QuantregMethodOptions
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
-    FittedValues,
     QuantregEstimationOptions,
     VcovSpec,
-    WithinLinearData,
 )
 from pyfixest.estimation.internals.retention import require_retained
 from pyfixest.estimation.models.feols_ import Feols
-from pyfixest.estimation.quantreg.frisch_newton_ip import (
-    QuantregSolution,
-    fit_qreg_fn,
-    fit_qreg_pfn,
-)
+from pyfixest.estimation.quantreg.frisch_newton_ip import QuantregSolution
 
 if TYPE_CHECKING:
     from pyfixest.estimation.estimators.quantile import QuantileComponents
@@ -117,95 +110,6 @@ class Quantreg(Feols):
         # "cfm2" solves only the central quantile; elsewhere the attribute is absent.
         if components.solution is not None and "solution" not in omitted:
             self.solution = components.solution
-
-    def to_array(self):
-        "Publish quantile-regression arrays from the formula state."
-        response = self.model_matrix.dependent.to_numpy(dtype=np.float64)
-        design = self.model_matrix.independent.to_numpy(dtype=np.float64)
-        self.within_data = WithinLinearData(response=response, design=design)
-
-    def drop_multicol_vars(self):
-        """Remove collinear regressors using the same rank check as OLS.
-
-        Quantile models do not support fixed effects, so `within_data` holds
-        the original response and regressor arrays without demeaning.
-        """
-        self._set_within_data(self._drop_multicollinear_within_data(self.within_data))
-
-    def prepare_model_matrix(self, model_matrix: ModelMatrix) -> None:
-        "Publish the model matrix and reject fixed effects."
-        super().prepare_model_matrix(model_matrix)
-
-        if self.model_matrix.fixed_effects is not None:
-            raise NotImplementedError(
-                "Fixed effects are not yet supported for Quantile Regression. "
-                "Remove the fixed-effects part after '|' from the quantreg() "
-                "formula. See https://pyfixest.org/tutorials/quantile-regression.html"
-            )
-
-    def get_fit(self) -> None:
-        """Fit a quantile regression model using the interior point method."""
-        self.to_array()
-        self.drop_multicol_vars()
-
-        self.solution = self._fit(
-            X=self.within_data.design, Y=self.within_data.response
-        )
-        self._beta_hat = self.solution.beta
-
-        fitted = self.within_data.design @ self._beta_hat
-        self.fitted_values = FittedValues(link=fitted, response=fitted)
-
-        self._u_hat = (
-            self.within_data.response.flatten()
-            - self.within_data.design @ self._beta_hat
-        )
-
-    def fit_qreg_fn(
-        self,
-        X: np.ndarray,
-        Y: np.ndarray,
-        q: float,
-        tol: float | None = None,
-        maxiter: int | None = None,
-        beta_init: np.ndarray | None = None,
-    ) -> QuantregSolution:
-        """Fit a quantile regression model using the Frisch-Newton Interior Point Solver."""
-        return fit_qreg_fn(
-            X=X,
-            Y=Y,
-            q=q,
-            tol=tol,
-            maxiter=maxiter,
-            beta_init=beta_init,
-            reported_quantile=self.options.quantile,
-        )
-
-    def fit_qreg_pfn(
-        self,
-        X: np.ndarray,
-        Y: np.ndarray,
-        q: float,
-        m: float | None = None,
-        tol: float | None = None,
-        maxiter: int | None = None,
-        beta_init: np.ndarray | None = None,
-        rng: np.random.Generator | None = None,
-        eta: float | None = None,
-    ) -> QuantregSolution:
-        """Fit a quantile regression model using the Frisch-Newton Interior Point Solver with pre-processing."""
-        return fit_qreg_pfn(
-            X=X,
-            Y=Y,
-            q=q,
-            m=m,
-            tol=tol,
-            maxiter=maxiter,
-            beta_init=beta_init,
-            rng=rng,
-            eta=eta,
-            reported_quantile=self.options.quantile,
-        )
 
     def _vcov_inputs(self) -> QuantileVcovInputs:
         "Pass the fit's stored values to the quantile variance estimators."

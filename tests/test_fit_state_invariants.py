@@ -103,24 +103,12 @@ RETENTION = {
 # are `None` if the solve built or used none.
 MAY_BE_NONE = {"preconditioner"}
 
-# Steps that build a fit rather than use one. They go once each estimator returns
-# complete state and the fit is constructed from it.
-ESTIMATION_STEPS = {
-    "prepare_model_matrix",
-    "get_fit",
-    "residualize",
-    "to_array",
-    "drop_multicol_vars",
-    "fit_qreg_fn",
-    "fit_qreg_pfn",
-}
 PUBLIC_METHODS = {
     name
     for estimator in (Feols, Feiv, Fepois, Quantreg)
     for name, _ in getmembers(estimator, isfunction)
     if not name.startswith("_")
 }
-assert ESTIMATION_STEPS <= PUBLIC_METHODS, "drop the removed estimation step"
 
 # Calls of the methods that need arguments, or that only write with some.
 CALLS = {
@@ -239,7 +227,7 @@ def _state(fit: Feols) -> dict[str, tuple[object, bytes]]:
 
 
 @pytest.mark.filterwarnings("ignore")
-@pytest.mark.parametrize("method", sorted(PUBLIC_METHODS - ESTIMATION_STEPS - {"vcov"}))
+@pytest.mark.parametrize("method", sorted(PUBLIC_METHODS - {"vcov"}))
 def test_only_vcov_changes_a_fit(fits, data, method):
     call = CALLS.get(method, lambda fit, data: getattr(fit, method)())
     written = {}

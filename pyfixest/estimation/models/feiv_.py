@@ -8,9 +8,6 @@ import numpy as np
 from numpy.typing import NDArray
 
 from pyfixest.errors import FeatureDeprecationError
-from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
-from pyfixest.estimation.internals.demean_ import DemeanCache
-from pyfixest.estimation.internals.fit_ import fit_iv, project_onto_design
 from pyfixest.estimation.internals.inference import (
     InferenceUpdate,
     get_ssc,
@@ -21,9 +18,7 @@ from pyfixest.estimation.internals.model_state import (
     CollinearityCheck,
     FirstStage,
     FirstStageDiagnostics,
-    FittedValues,
     VcovSpec,
-    WithinIvData,
 )
 from pyfixest.estimation.internals.retention import require_retained
 from pyfixest.estimation.internals.vcov_ import meat_hetero
@@ -119,106 +114,6 @@ class Feiv(Feols):
             self.sandwich = components.sandwich
         self.collinearity_instruments = components.collinearity_instruments
         self._coefnames_z = list(components.collinearity_instruments.coefnames)
-
-    # From here to `get_fit()`: what the public steps
-    # `prepare_model_matrix()` and `get_fit()` need. `estimate_iv()` uses none
-    # of it, and it goes with the steps of `Feols`.
-
-    def _publish_model_matrix(self, model_matrix):
-        """Publish the base model-matrix state plus the instrument names."""
-        super()._publish_model_matrix(model_matrix)
-        self._coefnames_z = model_matrix.instruments.columns.tolist()
-
-    def _demean(self, demean_cache: DemeanCache) -> WithinIvData:
-        """Return second-stage and full instrument arrays on within scale."""
-        linear_data = super()._demean(demean_cache)
-        endogenous_frame = self.model_matrix.endogenous
-        instrument_frame = self.model_matrix.instruments
-        assert endogenous_frame is not None
-        assert instrument_frame is not None
-        endogenous = endogenous_frame.to_numpy(dtype=np.float64)
-        instruments = instrument_frame.to_numpy(dtype=np.float64)
-        fixed_effects = self.model_matrix.fixed_effects
-        if fixed_effects is not None:
-            endogenous, instruments, _ = demean_cache.demean_yx(
-                endogenous,
-                instruments,
-                y_keys=self.model_matrix.column_keys("endogenous"),
-                x_keys=self.model_matrix.column_keys("instruments"),
-                fe=self._fixed_effects_for_demeaning(),
-                weights=self.observation_weights.values,
-                na_index=self.sample_info.dropped_row_index,
-                demeaner=self.options.demeaner,
-            )
-        return WithinIvData(
-            response=linear_data.response,
-            design=linear_data.design,
-            instruments=instruments,
-            endogenous=endogenous,
-        )
-
-    def get_fit(self) -> None:
-        """Fit a IV model using a 2SLS estimator."""
-        # lazy loading to avoid circular import
-        from pyfixest.estimation.estimators.iv import check_iv_identification
-
-        demean_cache = DemeanCache()
-        within_data = self._demean(demean_cache)
-        instruments, instrument_collinearity = drop_multicollinear_variables(
-            X=within_data.instruments,
-            names=self._coefnames_z,
-            collin_tol=self.options.collin_tol,
-            matrix="instrument",
-        )
-        self.collinearity_instruments = instrument_collinearity
-        self._coefnames_z = list(instrument_collinearity.coefnames)
-
-        weights = self.observation_weights.values
-        sqrt_weights = (
-            None if weights is None else np.sqrt(weights.reshape(-1))[:, None]
-        )
-        projected_design = project_onto_design(
-            response=within_data.design,
-            design=instruments,
-            sqrt_weights=sqrt_weights,
-            solver=self.options.solver,
-        )
-
-        # Validate identification using first-stage projection
-        # before collinearity removal can drop the endogenous regressor
-        endogenous_frame = self.model_matrix.endogenous
-        assert endogenous_frame is not None
-        check_iv_identification(
-            within_data,
-            projected_design=projected_design,
-            design_names=self.model_matrix.independent.columns,
-            endogenous_names=endogenous_frame.columns,
-            sqrt_weights=sqrt_weights,
-            options=self.options,
-            model_name=self.model.model_name,
-        )
-
-        structural_data = self._drop_multicollinear_within_data(within_data)
-        assert isinstance(structural_data, WithinIvData)
-        within_data = replace(structural_data, instruments=instruments)
-        self._set_within_data(within_data)
-
-        fit = fit_iv(
-            X=within_data.design,
-            X_hat=self.collinearity.select(projected_design),
-            Y=within_data.response,
-            weights=self.observation_weights.values,
-            solver=self.options.solver,
-        )
-
-        self._beta_hat = fit.beta
-        self._u_hat = fit.residuals
-        self.sandwich = fit.sandwich
-
-        # The response minus the residual carries the fixed-effect
-        # contribution, which `design @ beta_hat` alone would omit.
-        fitted = self.model_matrix.dependent.to_numpy().flatten() - self.resid()
-        self.fitted_values = FittedValues(link=fitted, response=fitted)
 
     def _compute_inference(self, spec: VcovSpec) -> InferenceUpdate:
         """Add the first stage under `spec` to the second-stage inference."""

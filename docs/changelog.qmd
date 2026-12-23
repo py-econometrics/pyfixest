@@ -63,6 +63,15 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   in the caller's frame are no longer visible inside formulas unless passed via
   `context`. Pass `context=0` or a mapping to restore the previous behavior
   ([#1816](https://github.com/py-econometrics/pyfixest/issues/1816)).
+- Removed the methods of fitted models that were internal steps of the
+  estimation: `prepare_model_matrix()` and `get_fit()` on every fit,
+  `residualize()` on GLM fits, and `to_array()`, `drop_multicol_vars()`,
+  `fit_qreg_fn()` and `fit_qreg_pfn()` on quantile regression fits. They were
+  not part of the documented API. To estimate a model again, call its estimation
+  function, such as `feols()`. Use `quantreg()` in place of `fit_qreg_fn()` and
+  `fit_qreg_pfn()`, and `pyfixest.estimation.demean()` in place of
+  `residualize()`. The deprecated `fit.get_performance()` now leaves the fit
+  unchanged under every retention option; `fit.fitstat` holds the statistics.
 
 ### Bug Fixes
 
