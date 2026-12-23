@@ -25,6 +25,7 @@ from pyfixest.errors import (
     VcovTypeNotSupportedError,
 )
 from pyfixest.estimation import feols, fepois
+from pyfixest.estimation.internals.wald import _wald_statistic
 from pyfixest.estimation.post_estimation.multcomp import rwolf
 from pyfixest.report.summarize import etable, summary
 from pyfixest.utils.dgps import gelbach_data
@@ -1347,6 +1348,42 @@ def test_wald_test_invalid_distribution():
 
     with pytest.raises(ValueError):
         fit.wald_test(R=np.array([[1, -1]]), distribution="abc")
+
+
+def test_wald_test_is_undefined_for_a_singular_vcov():
+    "Three clusters identify at most two restrictions."
+    data = pf.get_data(N=1_000).assign(g=lambda d: d.index % 3)
+    fit = pf.feols("Y ~ X1 + X2 + Z1", data=data, vcov={"CRV1": "g"})
+
+    assert np.isnan([fit.wald.stat, fit.wald.pvalue, fit.wald.wald_statistic]).all()
+    with pytest.raises(ValueError, match=r"undefined .* singular or not finite"):
+        fit.wald_test()
+
+    # a restriction whose own variance is regular is still tested
+    single = fit.wald_test(R=np.array([[0, 1, 0, 0]]), distribution="chi2")
+    np.testing.assert_allclose(single.stat, fit.tstat()["X1"] ** 2)
+
+    # the test is defined again under a regular variance estimator
+    fit.vcov("hetero")
+    assert np.isfinite(fit.wald.stat)
+    assert fit.wald == fit.wald_test()
+
+
+def test_wald_test_singularity_does_not_depend_on_units():
+    data = pf.get_data(N=1_000).assign(X2=lambda d: d["X2"] * 1e4)
+    fit = pf.feols("Y ~ X1 + X2", data=data, vcov="hetero")
+    rescaled = pf.feols(
+        "Y ~ X1 + X2", data=data.assign(X2=data["X2"] / 1e4), vcov="hetero"
+    )
+    np.testing.assert_allclose(fit.wald.stat, rescaled.wald.stat, rtol=1e-6)
+
+
+@pytest.mark.parametrize("value", [np.nan, np.inf])
+def test_wald_statistic_is_nan_for_a_nonfinite_vcov(value):
+    vcov = np.array([[value, 0.0], [0.0, 1.0]])
+    statistic, df1 = _wald_statistic(np.ones(2), vcov, np.eye(2))
+    assert np.isnan(statistic)
+    assert df1 == 2
 
 
 def test_wald_test_R_q_column_consistency():

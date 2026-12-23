@@ -66,6 +66,12 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- The joint Wald test in `fit.wald` is now NaN, and `fit.wald_test()` raises a
+  `ValueError`, when the variance-covariance matrix of the tested restrictions
+  is singular or not finite, for example with 4 coefficients and 3 clusters.
+  Before, the statistic was set by rounding noise, or the fit failed with a
+  `LinAlgError`
+  ([#2348](https://github.com/py-econometrics/pyfixest/issues/2348)).
 - `fit.objective_value` of `quantreg()` now returns the check loss that the fit
   minimizes, as `rho` in R `quantreg`. Before, it used the absolute residuals,
   understated the loss, and could be negative

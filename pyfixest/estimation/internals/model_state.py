@@ -1158,7 +1158,10 @@ class WaldTest:
     ```
 
     Every fit with coefficients runs the joint test automatically, and
-    `fit.vcov()` recomputes it under the new variance estimator.
+    `fit.vcov()` recomputes it under the new variance estimator. Its statistics
+    and p-value are NaN when the variance-covariance matrix is singular, as with
+    fewer clusters than coefficients, or not finite; `wald_test()` raises a
+    `ValueError` then.
     `wald_test()` returns a test without storing it:
 
     ```{python}

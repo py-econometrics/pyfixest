@@ -934,6 +934,12 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             both scalings of the Wald quadratic form, and the degrees of
             freedom. See [WaldTest](/reference/estimation.state.WaldTest.qmd).
 
+        Raises
+        ------
+        ValueError
+            If the variance-covariance matrix of the tested restrictions is
+            singular or not finite, which leaves the test undefined.
+
         Examples
         --------
         ```{python}
@@ -985,7 +991,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             )
             distribution = "chi2"
 
-        return wald_test_from_covariance(
+        wald = wald_test_from_covariance(
             coefficients=self._beta_hat,
             variance_covariance=self.variance_covariance,
             counts=self._dof_counts(),
@@ -993,6 +999,14 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             q=q,
             distribution=distribution,
         )
+        if np.isnan(wald.stat):
+            raise ValueError(
+                "The Wald test is undefined because the variance-covariance matrix of "
+                f"the {wald.df1} tested restriction(s) is singular or not finite. With "
+                "clustered inference, this happens when there are too few clusters: "
+                "test fewer restrictions or use another variance estimator."
+            )
+        return wald
 
     def wildboottest(
         self,

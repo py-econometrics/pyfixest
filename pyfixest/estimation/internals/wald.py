@@ -39,13 +39,38 @@ def _normalize_q(q: float | np.ndarray | None, n_restrictions: int) -> np.ndarra
     return q_array
 
 
+# A regular covariance matrix keeps its smallest eigenvalue on the correlation
+# scale well above this share of the largest one, and rounding noise in a rank
+# deficient one stays well below it.
+_SINGULAR_VCOV_RTOL = 1e-12
+
+
+def _has_full_rank(vcov: np.ndarray) -> bool:
+    """Whether a covariance matrix is finite and numerically nonsingular.
+
+    The eigenvalues are taken on the correlation scale, so the answer does not
+    depend on the units of the coefficients. Their absolute values are compared
+    because multiway clustering can give an indefinite matrix of full rank.
+    """
+    variances = np.abs(np.diag(vcov))
+    if not np.isfinite(vcov).all() or not (variances > 0).all():
+        return False
+    se = np.sqrt(variances)
+    eigenvalues = np.abs(np.linalg.eigvalsh(vcov / np.outer(se, se)))
+    return bool(eigenvalues.min() > _SINGULAR_VCOV_RTOL * eigenvalues.max())
+
+
 def _wald_statistic(
     beta_hat: np.ndarray,
     vcov: np.ndarray,
     R: np.ndarray,
     q: float | np.ndarray | None = None,
 ) -> tuple[float, int]:
-    """Compute a Wald quadratic form and its numerator degrees of freedom."""
+    """Compute a Wald quadratic form and its numerator degrees of freedom.
+
+    The quadratic form is NaN when the covariance matrix of the restrictions is
+    singular or not finite.
+    """
     beta_hat = np.asarray(beta_hat, dtype=float)
     vcov = np.asarray(vcov, dtype=float)
     R = np.asarray(R, dtype=float)
@@ -78,7 +103,10 @@ def _wald_statistic(
     q_array = _normalize_q(q, R.shape[0])
 
     bread = R @ beta_hat - q_array
-    meat = np.linalg.pinv(R @ vcov @ R.T)
+    restriction_vcov = R @ vcov @ R.T
+    if not _has_full_rank(restriction_vcov):
+        return float("nan"), R.shape[0]
+    meat = np.linalg.pinv(restriction_vcov)
     wald_statistic = float(bread.T @ meat @ bread)
     return wald_statistic, R.shape[0]
 
@@ -118,7 +146,9 @@ def wald_test(
     -------
     WaldTest
         The statistic of `distribution`, its p-value, both scalings of the
-        quadratic form, and the degrees of freedom.
+        quadratic form, and the degrees of freedom. The statistics and the
+        p-value are NaN when the test is undefined because the covariance
+        matrix of the restrictions is singular or not finite.
     """
     W, df1 = _wald_statistic(beta_hat=beta_hat, vcov=vcov, R=R, q=q)
     f_statistic = W / df1
