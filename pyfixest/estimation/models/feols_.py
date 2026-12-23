@@ -53,6 +53,7 @@ from pyfixest.estimation.internals.inference import (
     compute_variance_covariance,
     degrees_of_freedom_counts,
     derive_inference,
+    empty_inference,
     fixed_effects_with_intercepts,
     vcov_columns,
     wald_test_from_covariance,
@@ -201,7 +202,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     wald : WaldTest
         Joint Wald test that every coefficient is zero, under the current
         variance estimator, as `wald_test()` returns it by default. Estimation
-        runs it and `vcov()` recomputes it. Absent on fits without
+        runs it and `vcov()` recomputes it. Its statistic is NaN on fits without
         coefficients. `wald_test()` returns its result without storing it.
     fixef_estimates : FixedEffectEstimates
         Populated by `fixef()`: fixed-effect estimates and their per-row
@@ -280,9 +281,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         anytime_valid_inference=True,
     )
 
-    def __init__(
-        self, components: OlsComponents, inference: InferenceUpdate | None
-    ) -> None:
+    def __init__(self, components: OlsComponents, inference: InferenceUpdate) -> None:
         omitted = self._init_components(components, inference)
         if "within_data" not in omitted:
             self.within_data = components.within_data
@@ -293,12 +292,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             self.sandwich = components.sandwich
 
     def _init_components(
-        self, components: EstimationComponents, inference: InferenceUpdate | None
+        self, components: EstimationComponents, inference: InferenceUpdate
     ) -> tuple[str, ...]:
         """Assign the components every fitted model has, and its inference.
 
         The attributes that the options omit stay absent; their names are returned.
-        Without regressors there is no inference, and its attributes stay absent.
         """
         omitted = omitted_attributes(components.options.retention)
         self._options = components.options
@@ -321,8 +319,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         if "fitted_values" not in omitted:
             self.fitted_values = components.fitted_values
         self.fitstat = components.fitstat
-        if inference is not None:
-            self._publish_inference(inference)
+        self._publish_inference(inference)
         return omitted
 
     # From here to `_iter_models()`: the steps of the estimators that
@@ -624,7 +621,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Returns the same fitted model without refitting coefficients, updating
         `variance_covariance`, `coeftable`, the joint Wald test `wald`, and
-        the `first_stage` of IV fits.
+        the `first_stage` of IV fits. On a fit without coefficients, such as
+        `Y ~ 1 | f1`, they stay empty and only record the variance estimator.
 
         Parameters
         ----------
@@ -693,21 +691,18 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 "model. Call `vcov()` without `data`. To cluster on a variable "
                 "missing from the estimation data, refit with it included."
             )
-        update = self._compute_vcov_update(vcov, vcov_kwargs)
-        if update is not None:
-            self._publish_inference(update)
+        self._publish_inference(self._compute_vcov_update(vcov, vcov_kwargs))
         return self
 
     def _compute_vcov_update(
         self,
         vcov: str | dict[str, str],
         vcov_kwargs: dict[str, str | int] | None,
-    ) -> InferenceUpdate | None:
+    ) -> InferenceUpdate:
         """Check the user's variance estimator and compute its inference.
 
         Changes nothing on the fit, so a caller can compute the updates of
-        several fits before publishing any. Returns `None` for a fit without
-        coefficients, which has no inference to update.
+        several fits before publishing any.
         """
         self._require_capability(
             capability="covariance_update",
@@ -716,11 +711,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         )
         spec = VcovSpec.from_user_input(vcov, vcov_kwargs)
         if self._X_is_empty:
-            # Fixed-effects-only model: no coefficients, so there is no
-            # covariance to compute; estimation skips this step as well, after
-            # rejecting cluster and HAC columns that are not in the data.
+            # Nothing is computed, so every variance estimator is accepted.
+            # Estimation, too, rejects only columns that are not in the data.
             self._check_vcov_columns(spec)
-            return None
+            return empty_inference(spec)
         self._check_vcov_support(spec)
         return self._compute_inference(spec)
 

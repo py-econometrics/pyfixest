@@ -964,6 +964,8 @@ class VarianceCovariance:
     """Variance-covariance estimate of the coefficients and its building blocks.
 
     Access as ``fit.variance_covariance``. Published by estimation and ``vcov()``.
+    A fit without coefficients, such as ``Y ~ 1 | f1``, has a 0 x 0 matrix and
+    NaN degrees of freedom; only `spec` says which estimator was requested.
 
     Parameters
     ----------

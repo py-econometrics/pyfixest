@@ -112,9 +112,7 @@ class Feglm(Feols):
         anytime_valid_inference=False,
     )
 
-    def __init__(
-        self, components: GlmComponents, inference: InferenceUpdate | None
-    ) -> None:
+    def __init__(self, components: GlmComponents, inference: InferenceUpdate) -> None:
         omitted = self._init_components(components, inference)
         if "working_state" not in omitted:
             self.working_state = components.working_state

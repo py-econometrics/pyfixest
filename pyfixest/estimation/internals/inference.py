@@ -977,3 +977,41 @@ def derive_inference(
         ),
         wald=wald,
     )
+
+
+def empty_inference(spec: VcovSpec) -> InferenceUpdate:
+    """Return the inference of a fit without coefficients.
+
+    Nothing is computed: the components record `spec` and are otherwise empty,
+    and their degrees of freedom are NaN.
+    """
+    empty = np.empty(0)
+    return InferenceUpdate(
+        variance_covariance=VarianceCovariance(
+            vcov=np.empty((0, 0)),
+            meat=None,
+            ssc=empty,
+            df_k=0,
+            df_t=np.nan,
+            spec=spec,
+            G=(),
+        ),
+        coeftable=CoefficientTable(
+            estimate=empty,
+            se=empty,
+            tstat=empty,
+            pvalue=empty,
+            conf_int=np.empty((2, 0)),
+            alpha=0.05,
+        ),
+        wald=WaldTest(
+            stat=np.nan,
+            pvalue=np.nan,
+            df1=0,
+            df2=np.nan,
+            distribution="F",
+            vcov_type=spec.vcov_type_detail,
+            wald_statistic=np.nan,
+            f_statistic=np.nan,
+        ),
+    )
