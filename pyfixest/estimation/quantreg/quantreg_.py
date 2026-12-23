@@ -13,7 +13,6 @@ from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import QuantileVcovInputs
-from pyfixest.estimation.internals.literals import QuantregMethodOptions
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
     FittedValues,
@@ -396,7 +395,7 @@ class Quantreg(Feols):
             coefficients=self._beta_hat,
             quantile=self.options.quantile,
             n_rows=self.sample_info.n_rows,
-            method=cast(QuantregMethodOptions, self.model.method),
+            method=self.options.method,
             fit=self._fit,
         )
 
