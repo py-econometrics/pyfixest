@@ -317,7 +317,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         self.collinearity = components.collinearity
         self._coefnames = list(components.collinearity.coefnames)
         self._k = len(self._coefnames)
-        self._X_is_empty = self._k == 0
         self._beta_hat = components.coefficients
         if "fitted_values" not in omitted:
             self.fitted_values = components.fitted_values
@@ -421,8 +420,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             interacted_covariates=i_columns(model_matrix.model_spec),
             model_spec=model_matrix.model_spec,
         )
-        self._X_is_empty = independent.shape[1] == 0
-
         self._coefnames = independent.columns.tolist()
 
         self.fixef_counts = _fixed_effect_counts(model_matrix=model_matrix)
@@ -527,7 +524,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def _set_within_data(self, within_data: WithinLinearData) -> None:
         """Publish canonical demeaned data after column selection."""
         self.within_data = within_data
-        self._X_is_empty = within_data.design.shape[1] == 0
         self._k = within_data.design.shape[1]
 
     def get_fit(self) -> None:

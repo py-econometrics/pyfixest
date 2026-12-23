@@ -205,7 +205,6 @@ class Feglm(Feols):
             link=working_state.eta, response=working_state.mu
         )
         design_within = working_state.design_within
-        self._X_is_empty = design_within.shape[1] == 0
         self._k = design_within.shape[1]
 
         self._beta_hat = fit.beta

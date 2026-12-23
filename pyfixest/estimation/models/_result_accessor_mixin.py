@@ -170,6 +170,11 @@ class ResultAccessorMixin(TidyColumnAccessors):
     _k: int
 
     @property
+    def _X_is_empty(self) -> bool:
+        """Whether the fit has no coefficients, as `Y ~ 1 | f1`."""
+        return not self._coefnames
+
+    @property
     def options(self) -> "EstimationOptions":
         """Estimation options and retention policy of the fit (read-only)."""
         return self._options
@@ -316,7 +321,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
             PyfixestDeprecationWarning,
             stacklevel=_find_stack_level(),
         )
-        if self._k == 0:
+        if self._X_is_empty:
             raise EmptyVcovError()
         return coefficient_table(
             coefficients=self._beta_hat,
@@ -396,7 +401,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
             )
 
         ub, lb = 1 - alpha / 2, alpha / 2
-        if self._k > 0:
+        if not self._X_is_empty:
             table = coefficient_table(
                 coefficients=self._beta_hat,
                 variance_covariance=self.variance_covariance,
