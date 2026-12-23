@@ -18,8 +18,8 @@ from pyfixest.estimation.formula.transforms.fixed_effects_encoding import (
 class FixedEffect:
     """Columnar coefficient data belonging to one fixed effect.
 
-    Populated by `fit.fixef()` and stored in `fit.fixef_estimates.fixed_effects`,
-    keyed by Formulaic column name.
+    Exposed in `fit.fixef_estimates.fixed_effects`, keyed by Formulaic column
+    name.
 
     Attributes
     ----------
@@ -63,15 +63,14 @@ class FixedEffect:
 
 @dataclass(kw_only=True, frozen=True, slots=True)
 class FixedEffectEstimates:
-    """Fixed-effect estimates recovered by `fixef()`.
+    """Fixed-effect estimates recovered from a fitted model.
 
-    Populated by `fit.fixef()` and stored on the fitted model as
-    `fit.fixef_estimates`.
+    Returned by the read-only `fit.fixef_estimates` property.
 
-    `fixef()` solves the least-squares problem in `alpha` under treatment
-    coding, which drops a reference level of the second and every further
-    fixed effect. With more than one fixed effect the individual levels are
-    therefore identified only up to that normalization, while `sumFE` and
+    Fixed-effect recovery solves the least-squares problem in `alpha` under
+    treatment coding, which drops a reference level of the second and every
+    further fixed effect. With more than one fixed effect the individual levels
+    are therefore identified only up to that normalization, while `sumFE` and
     contrasts within one fixed effect are invariant to it.
 
     Parameters
@@ -94,10 +93,6 @@ class FixedEffectEstimates:
     import pyfixest as pf
 
     fit = pf.feols("Y ~ X1 | f1", pf.get_data())
-    fit.fixef().head()
-    ```
-
-    ```{python}
     estimates = fit.fixef_estimates
     estimates.sumFE[:5]
     ```

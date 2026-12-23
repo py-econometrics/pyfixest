@@ -43,12 +43,10 @@ def test_ols_prediction_internally(data, fml, weights):
     """
     # predict via pf.feols, without fixed effect
     mod = pf.feols(fml=fml, data=data, vcov="iid", weights=weights)
-    if mod.model.has_fixef:
-        # predict(newdata=...) adds fixed effects recovered by fixef(); solve
-        # them tightly so the comparison is not limited by lsqr's default 1e-6.
-        mod.fixef(atol=1e-12, btol=1e-12)
     original_prediction = mod.predict()
-    updated_prediction = mod.predict(newdata=mod._data)
+    # Solve fixed effects tightly so the comparison is not limited by lsqr's
+    # default 1e-6 stopping tolerance.
+    updated_prediction = mod.predict(newdata=mod._data, atol=1e-12, btol=1e-12)
     np.testing.assert_allclose(original_prediction, updated_prediction, rtol=1e-6)
     assert mod._data.shape[0] == original_prediction.shape[0]
     assert mod._data.shape[0] == updated_prediction.shape[0]
@@ -82,7 +80,10 @@ def test_recovery_preserves_codes_after_levels_are_removed(fixed_effects, weight
         recovered.loc[recovered.variable == "f1", "level"]
     )
     np.testing.assert_allclose(
-        fit.predict(newdata=fit._data), fit.predict(), rtol=0, atol=1e-10
+        fit.predict(newdata=fit._data, atol=1e-12, btol=1e-12),
+        fit.predict(),
+        rtol=0,
+        atol=1e-10,
     )
     assert np.isnan(fit.predict(newdata=data.loc[removed].iloc[:1])).all()
     assert np.isnan(fit.predict(newdata=data.loc[[singleton]])).all()
@@ -92,10 +93,8 @@ def test_recovery_preserves_codes_after_levels_are_removed(fixed_effects, weight
 @pytest.mark.parametrize("weights", ["weights"])
 def test_poisson_prediction_internally(data, weights, fml):
     mod = pf.fepois(fml=fml, data=data, vcov="hetero", weights=weights)
-    if mod.model.has_fixef:
-        mod.fixef(atol=1e-12, btol=1e-12)
     original_prediction = mod.predict()
-    updated_prediction = mod.predict(newdata=mod._data)
+    updated_prediction = mod.predict(newdata=mod._data, atol=1e-12, btol=1e-12)
     np.testing.assert_allclose(original_prediction, updated_prediction, rtol=1e-6)
     assert mod._data.shape[0] == original_prediction.shape[0]
     assert mod._data.shape[0] == updated_prediction.shape[0]
@@ -156,9 +155,6 @@ def fits_vs_fixest(fixest_data, estimator, fml, weights):
             **r_weights,
         )
 
-    # predict(newdata=...) adds the fixed effects recovered by fixef(); solve
-    # them tightly so the comparison is not limited by lsqr's default 1e-6.
-    fit.fixef(atol=1e-12, btol=1e-12)
     return fit, fit_r
 
 
@@ -188,7 +184,11 @@ def test_vs_fixest(fits_vs_fixest, fixest_data, estimator, fml):
     if len(fit.coef()) > 0:
         np.testing.assert_allclose(fit.coef(), fit_r.rx2("coefficients"), **tol)
 
-    np.testing.assert_allclose(fit.fixef_estimates.sumFE, fit_r.rx2("sumFE"), **tol)
+    np.testing.assert_allclose(
+        fit._recover_fixed_effects(atol=1e-12, btol=1e-12).sumFE,
+        fit_r.rx2("sumFE"),
+        **tol,
+    )
     np.testing.assert_allclose(
         fit.predict(type="response"), fit_r.rx2("fitted.values"), **tol
     )
@@ -197,7 +197,7 @@ def test_vs_fixest(fits_vs_fixest, fixest_data, estimator, fml):
     newdata = fixest_data.iloc[1:500]
     for prediction_type in ["link", "response"]:
         np.testing.assert_allclose(
-            fit.predict(newdata=newdata, type=prediction_type),
+            fit.predict(newdata=newdata, type=prediction_type, atol=1e-12, btol=1e-12),
             stats.predict(fit_r, newdata=newdata, type=prediction_type),
             equal_nan=True,
             **tol,
@@ -299,12 +299,9 @@ def test_weighted_fixef_is_on_response_scale(data, fml, weights_name, weights_ty
     # With two fixed effects, iterative demeaning and the lsqr fixed-effect
     # solve agree with fixest to about 1e-8.
     tol = {"rtol": 1e-7, "atol": 1e-7}
-    np.testing.assert_allclose(
-        fit.fixef_estimates.sumFE, response_scale_fixed_effect, **tol
-    )
-    np.testing.assert_allclose(
-        fit.fixef_estimates.sumFE, np.asarray(fit_r.rx2("sumFE")), **tol
-    )
+    sum_fe = fit._recover_fixed_effects(atol=1e-12, btol=1e-12).sumFE
+    np.testing.assert_allclose(sum_fe, response_scale_fixed_effect, **tol)
+    np.testing.assert_allclose(sum_fe, np.asarray(fit_r.rx2("sumFE")), **tol)
 
     # With two fixed effects the per-level values depend on the normalization
     # of the second effect, so compare levels only for the single-FE model.
@@ -328,7 +325,7 @@ def test_weighted_fixef_is_on_response_scale(data, fml, weights_name, weights_ty
     )
     newdata = weighted_data.iloc[:100]
     np.testing.assert_allclose(
-        fit.predict(newdata=newdata),
+        fit.predict(newdata=newdata, atol=1e-12, btol=1e-12),
         np.asarray(stats.predict(fit_r, newdata=newdata)),
         **tol,
     )

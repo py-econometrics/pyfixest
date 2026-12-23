@@ -361,10 +361,12 @@ class Feglm(Feols):
             A Narwhals-compatible DataFrame for out-of-sample prediction. If
             `None` (default), returns fitted values on the estimation sample.
         atol : float, default 1e-6
-            Stopping tolerance for `scipy.sparse.linalg.lsqr()`.
+            Stopping tolerance for `scipy.sparse.linalg.lsqr()` when
+            recovering the fixed-effect estimates used to predict on `newdata`.
             See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
         btol : float, default 1e-6
-            Second stopping tolerance for `scipy.sparse.linalg.lsqr()`.
+            Second stopping tolerance for `scipy.sparse.linalg.lsqr()` when
+            recovering the fixed-effect estimates used to predict on `newdata`.
             See https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.lsqr.html
         type : str, optional
             Prediction scale: `"link"` (default) or `"response"`. `"link"`
@@ -401,8 +403,10 @@ class Feglm(Feols):
 
         Notes
         -----
-        Retention options limit which predictions remain available; see
-        [data retention](/reference-guide/model-retention.qmd).
+        Each call with `newdata` on a model with absorbed fixed effects solves
+        for the fixed-effect estimates again, so predict all rows in one call
+        when possible. Retention options limit which predictions remain
+        available; see [data retention](/reference-guide/model-retention.qmd).
         """
         yhat = super().predict(
             newdata=newdata,

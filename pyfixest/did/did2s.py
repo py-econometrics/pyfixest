@@ -265,8 +265,6 @@ def _did2s_estimate(
         ),
     )  # iid as it might be faster than CRV
 
-    fit1.fixef()
-
     Y_hat = fit1.predict(newdata=data)
     missing_predictions = int(np.isnan(Y_hat).sum())
     if missing_predictions:

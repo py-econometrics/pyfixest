@@ -63,9 +63,21 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   in the caller's frame are no longer visible inside formulas unless passed via
   `context`. Pass `context=0` or a mapping to restore the previous behavior
   ([#1816](https://github.com/py-econometrics/pyfixest/issues/1816)).
+- `fit.fixef()` and `fit.predict(newdata=...)` no longer store fixed-effect
+  estimates on the fitted model, so `atol` and `btol` passed to `fixef()` no
+  longer carry over. Pass `atol` and `btol` directly to `predict(newdata=...)`
+  when custom tolerances are needed there. `fit.fixef_estimates` (`sumFE`,
+  `alpha`) is now a read-only property recomputed on access at the default
+  tolerances (`1e-6`), regardless of any earlier `fixef()` call, and raises
+  `AttributeError` when fixed-effect recovery is unavailable
+  ([#2304](https://github.com/py-econometrics/pyfixest/issues/2304)).
 
 ### Bug Fixes
 
+- `fit.predict(newdata=...)` now solves for the fixed-effect estimates at the
+  `atol` and `btol` passed to that call instead of reusing cached estimates
+  from an earlier `fixef()` or `predict()` call
+  ([#2304](https://github.com/py-econometrics/pyfixest/issues/2304)).
 - `fit.objective_value` of `quantreg()` now returns the check loss that the fit
   minimizes, as `rho` in R `quantreg`. Before, it used the absolute residuals,
   understated the loss, and could be negative

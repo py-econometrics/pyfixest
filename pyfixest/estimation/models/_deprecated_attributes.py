@@ -152,11 +152,15 @@ class DeprecatedAttributes:
         def __getattr__(self, name: str) -> Any:
             """Explain missing 0.60 private attributes without shadowing live state."""
             # Python calls __getattr__ after a descriptor raises AttributeError;
-            # re-run our descriptor to preserve its specific migration message.
+            # re-run the descriptor to preserve its message and cause.
             for cls in type(self).__mro__:
-                descriptor = cls.__dict__.get(name)
-                if isinstance(descriptor, _DeprecatedAttributeDescriptor):
-                    return descriptor.__get__(self, type(self))
+                if name in cls.__dict__:
+                    descriptor = cls.__dict__[name]
+                    if isinstance(
+                        descriptor, (_DeprecatedAttributeDescriptor, property)
+                    ):
+                        return descriptor.__get__(self, type(self))
+                    break
             if name in REMOVED_PRIVATE_ATTRIBUTES:
                 raise AttributeError(
                     f"`fit.{name}` was a private attribute in pyfixest 0.60 and "
@@ -169,8 +173,6 @@ class DeprecatedAttributes:
                     f"; the pyfixest spelling of `{name}` is "
                     f"`{STATSMODELS_SPELLINGS[name]}`."
                 )
-            # An unrelated property's internal AttributeError is replaced by this
-            # fallback too; properties should avoid raising AttributeError internally.
             raise AttributeError(message)
 
 

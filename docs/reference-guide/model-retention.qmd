@@ -54,9 +54,10 @@ print(pd.DataFrame(rows).set_index("Retention").T.to_markdown())
   `fit.decompose()`.
 - With `lean=True`, `fit.predict(newdata=...)` still works for linear models
   without fixed effects, using the saved model formula and coefficients.
-- Out-of-sample prediction with fixed effects needs `fit.fixef_estimates`, which
-  cannot be recovered after `store_data=False` or `lean=True`; keep both at
-  their defaults if you need fixed-effect predictions.
+- Out-of-sample prediction with fixed effects recovers the fixed-effect
+  estimates from retained data, which is unavailable after `store_data=False`
+  or `lean=True`; keep both at their defaults if you need fixed-effect
+  predictions.
 - Set your final `vcov=` at estimation time when dropping data: after
   `store_data=False`, `fit.vcov()` supports only variance estimators that read
   no column (`"iid"`, `"hetero"`, `"HC1"`–`"HC3"`, `"nid"`); clustered and HAC
@@ -74,7 +75,7 @@ estimators or after specific calls:
 | --- | --- |
 | `fit.coeftable`, `fit.variance_covariance` | Fits with estimated coefficients and inference (absent on fixed-effects-only OLS fits) |
 | `fit.first_stage` | IV fits |
-| `fit.fixef_estimates` | After calling `fit.fixef()` |
+| `fit.fixef_estimates` | Fits with absorbed fixed effects that support recovery, when `store_data=True` and `lean=False` |
 | `fit.ritest_statistics` | After calling `fit.ritest(..., store_ritest_statistics=True)` |
 | `fit.wald` | Fits with estimated coefficients and a finite variance-covariance matrix; `fit.wald_test()` returns its result without storing it |
 | `fit.solution` | Quantile fits (removed by `lean=True`) |

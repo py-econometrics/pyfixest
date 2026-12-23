@@ -467,7 +467,10 @@ def test_fixef_returns_tidy_coefficients():
     # predict(newdata=fit data) must reproduce in-sample predictions,
     # exercising the internal tidy table used for FE mapping
     np.testing.assert_allclose(
-        fit.predict(), fit.predict(newdata=df), rtol=1e-6, atol=1e-8
+        fit.predict(),
+        fit.predict(newdata=df, atol=1e-12, btol=1e-12),
+        rtol=1e-6,
+        atol=1e-8,
     )
 
 
@@ -496,7 +499,10 @@ def test_fixef_interacted_labels():
     assert levels == observed
 
     np.testing.assert_allclose(
-        fit.predict(), fit.predict(newdata=df), rtol=1e-6, atol=1e-8
+        fit.predict(),
+        fit.predict(newdata=df, atol=1e-12, btol=1e-12),
+        rtol=1e-6,
+        atol=1e-8,
     )
 
     newdata = df.iloc[:2].copy()
@@ -528,3 +534,61 @@ def test_fixef_excludes_singleton_levels_from_prediction():
     assert np.isfinite(prediction[:-1]).all()
     assert np.isnan(prediction[-1])
     assert set(fixed_effects["level"]) == {"a,u", "b,v"}
+
+
+_FIXEF_ESTIMATORS = pytest.mark.parametrize(
+    ("estimator", "model_name"),
+    [(feols, "Feols"), (fepois, "Fepois")],
+)
+
+
+@_FIXEF_ESTIMATORS
+def test_predict_solves_at_its_own_tolerances(estimator, model_name):
+    """predict(newdata=...) must use its own tolerances, not prior calls'."""
+    data = get_data(model=model_name)
+    expected_default = estimator("Y ~ X1 | f1 + f2", data=data).predict(newdata=data)
+    expected_loose = estimator("Y ~ X1 | f1 + f2", data=data).predict(
+        newdata=data, atol=1e-2, btol=1e-2
+    )
+    assert np.nanmax(np.abs(expected_loose - expected_default)) > 1e-3
+
+    # Loose fixef() followed by default predict(newdata=...)
+    fit_after_fixef = estimator("Y ~ X1 | f1 + f2", data=data)
+    fit_after_fixef.fixef(atol=1e-2, btol=1e-2)
+    np.testing.assert_array_equal(
+        fit_after_fixef.predict(newdata=data),
+        expected_default,
+        err_msg="default predict(newdata) reused loose tolerances from fixef()",
+    )
+
+    # Loose predict(newdata=...) followed by default predict(newdata=...)
+    fit_after_predict = estimator("Y ~ X1 | f1 + f2", data=data)
+    loose_prediction = fit_after_predict.predict(newdata=data, atol=1e-2, btol=1e-2)
+    np.testing.assert_array_equal(
+        loose_prediction,
+        expected_loose,
+        err_msg="loose predict(newdata) did not match fresh fit at same tolerances",
+    )
+    np.testing.assert_array_equal(
+        fit_after_predict.predict(newdata=data),
+        expected_default,
+        err_msg="default predict(newdata) reused loose tolerances from prior predict()",
+    )
+
+
+@_FIXEF_ESTIMATORS
+def test_fixef_and_predict_leave_fit_vars_unchanged(estimator, model_name):
+    """fixef(), predict(newdata=...), and fixef_estimates store nothing on the fit."""
+    data = get_data(model=model_name)
+    fit = estimator("Y ~ X1 | f1 + f2", data=data)
+    vars_before = {key: id(value) for key, value in vars(fit).items()}
+    assert "fixef_estimates" not in vars_before
+
+    fit.fixef()
+    fit.fixef(atol=1e-2, btol=1e-2)
+    fit.predict(newdata=data)
+    fit.predict(newdata=data, atol=1e-2, btol=1e-2)
+    _ = fit.fixef_estimates
+
+    vars_after = {key: id(value) for key, value in vars(fit).items()}
+    assert vars_after == vars_before

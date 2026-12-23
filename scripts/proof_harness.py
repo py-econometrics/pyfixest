@@ -335,7 +335,7 @@ def predict_cases(pf: Any, data: pd.DataFrame, cases: dict[str, Record]) -> None
 
 
 def fixef_cases(pf: Any, data: pd.DataFrame, cases: dict[str, Record]) -> None:
-    """`fixef()` and the estimates it stores on the fit."""
+    """`fixef()` and `fit.fixef_estimates`."""
     fits = {
         "ols fe": lambda: pf.feols("y ~ x1 + x2 | group", data),
         "ols two fe": lambda: pf.feols("y ~ x1 + x2 | group + period", data),

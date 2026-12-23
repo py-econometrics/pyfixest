@@ -133,10 +133,11 @@ fixed_effects = fit.fixef()
 fixed_effects.head()
 ```
 
-`fit.fixef()` also populates `fit.fixef_estimates`, whose `sumFE` array holds
-the fixed-effect contribution for each estimation-sample row. With two or more
-fixed effects, individual level intercepts depend on the normalization
-described in [`fit.fixef()`](/reference/estimation.models.feols_.Feols.fixef.qmd).
+For the fixed-effect contribution `sumFE` (one value per estimation-sample
+row) and the dummy-coded solution `alpha`, read `fit.fixef_estimates`. With
+two or more fixed effects, individual level intercepts depend on the
+normalization described in
+[`fit.fixef()`](/reference/estimation.models.feols_.Feols.fixef.qmd).
 
 ## Change inference after fitting
 

@@ -49,7 +49,8 @@ contents may also differ from the 0.60 private attributes. See the [API
 reference](/reference/index.qmd) for each component's contract. In particular,
 `fit.resid()` returns response residuals; the old `_u_hat` on weighted linear
 and IV fits was multiplied by the square root of the observation weights.
-`fit.fixef_estimates` is available after calling `fit.fixef()`.
+`fit.fixef_estimates` is a read-only property available without calling
+`fit.fixef()` first.
 
 ## Compatibility names
 
