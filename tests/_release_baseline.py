@@ -116,16 +116,6 @@ def fingerprint() -> str:
     return digest.hexdigest()[:16]
 
 
-def data_digest(data: pd.DataFrame) -> str:
-    """Digest a data set independently of the pandas version that built it."""
-    digest = hashlib.sha256()
-    for column in sorted(data.columns):
-        values = pd.to_numeric(data[column], errors="coerce").to_numpy(np.float64)
-        digest.update(str(column).encode())
-        digest.update(np.ascontiguousarray(values).tobytes())
-    return digest.hexdigest()[:16]
-
-
 def _label(value: Any) -> str:
     if isinstance(value, tuple):
         return ":".join(str(part) for part in value)
@@ -211,6 +201,14 @@ class Baseline:
             f"{name} differs from pyfixest {RELEASE_VERSION}: "
             f"{entry[name]!r} != {expected[name]!r}"
         )
+
+    def check_data(self, name: str, data: pd.DataFrame) -> None:
+        """Compare a data set by column, up to the rounding of the BLAS builds."""
+        self.check_exact(f"{name}_columns", sorted(data.columns))
+        self.check_exact(f"{name}_n_rows", len(data))
+        for column in data.columns:
+            values = pd.to_numeric(data[column], errors="coerce").to_numpy(np.float64)
+            self.check(f"{name}[{column}]", values)
 
     def record_or_read_release_value(self, name: str, value: Any) -> Any:
         """Record a release value without comparing it, and return the release's value."""

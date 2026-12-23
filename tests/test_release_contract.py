@@ -36,7 +36,6 @@ from tests._feols_test_cases import (
 from tests._release_baseline import (
     RELEASE_VERSION,
     Baseline,
-    data_digest,
     newest_release_tag,
     release_number,
 )
@@ -226,10 +225,10 @@ def test_release_pin_is_current():
 
 def test_release_data_is_unchanged(data_feols, data_fepois, ssc_data, baseline):
     """Guard against a change to the shared DGP silently rebasing the suite."""
-    baseline.check_exact("data_feols", data_digest(data_feols))
-    baseline.check_exact("data_fepois", data_digest(data_fepois))
-    baseline.check_exact("ssc_feols", data_digest(ssc_data[("feols", False)]))
-    baseline.check_exact("ssc_fepois", data_digest(ssc_data[("fepois", False)]))
+    baseline.check_data("data_feols", data_feols)
+    baseline.check_data("data_fepois", data_fepois)
+    baseline.check_data("ssc_feols", ssc_data[("feols", False)])
+    baseline.check_data("ssc_fepois", ssc_data[("fepois", False)])
 
 
 @pytest.mark.parametrize(
