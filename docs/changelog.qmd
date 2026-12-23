@@ -66,6 +66,9 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `coefplot()` and `iplot()` now apply `labels` when `cat_template` is not set.
+  Before, the labels were ignored
+  ([#1658](https://github.com/py-econometrics/pyfixest/issues/1658)).
 - `fit.objective_value` of `quantreg()` now returns the check loss that the fit
   minimizes, as `rho` in R `quantreg`. Before, it used the absolute residuals,
   understated the loss, and could be negative
