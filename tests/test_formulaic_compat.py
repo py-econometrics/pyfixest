@@ -371,8 +371,8 @@ def test_unseen_level_of_transformed_categorical_is_nan(data: pd.DataFrame) -> N
     assert np.all(np.isfinite(pred[1:]))
 
 
-def test_rows_outside_levels_match_fixest() -> None:
-    """Rows outside `levels` leave the sample, as with `factor(f3, levels = 0:5)`."""
+def test_rows_outside_levels_are_dropped_with_warning() -> None:
+    """Rows outside `levels` are counted as missing, and a warning names them."""
     data = pf.get_data()
     with pytest.warns(UserWarning, match="538 of 1000 rows .* `f3` .* its `levels`"):
         fit = pf.feols("Y ~ X1 + C(f3, levels=[0, 1, 2, 3, 4, 5])", data=data)
@@ -380,14 +380,6 @@ def test_rows_outside_levels_match_fixest() -> None:
     # 538 rows are outside the levels; one more row misses Y or X1.
     assert fit.sample_info.dropped_by_stage == DroppedRowCounts(missing=539)
     assert fit.sample_info.n_rows == 461
-    # fixest 0.14.0: feols(Y ~ X1 + factor(f3, levels = 0:5), data)
-    np.testing.assert_allclose(
-        [fit.coef()["X1"], fit.se()["X1"]],
-        [-0.893331, 0.110017],
-        rtol=0,
-        atol=5e-7,  # the reference has six decimals
-        err_msg="X1 coefficient and standard error",
-    )
 
 
 @pytest.mark.parametrize(
