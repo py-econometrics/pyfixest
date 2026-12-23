@@ -75,7 +75,7 @@ estimators or after specific calls:
 | `fit.coeftable`, `fit.variance_covariance` | Fits with estimated coefficients and inference (absent on fixed-effects-only OLS fits) |
 | `fit.first_stage` | IV fits |
 | `fit.fixef_estimates` | After calling `fit.fixef()` |
-| `fit.ritest_statistics` | After calling `fit.ritest(..., store_ritest_statistics=True)` |
+| `fit.ritest_statistics` | Set only by the deprecated `fit.ritest(..., store_ritest_statistics=True)` |
 | `fit.wald` | Fits with estimated coefficients and a finite variance-covariance matrix; `fit.wald_test()` returns its result without storing it |
 | `fit.solution` | Quantile fits (removed by `lean=True`) |
 

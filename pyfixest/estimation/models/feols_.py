@@ -201,8 +201,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Populated by `fixef()`: fixed-effect estimates and their per-row
         contribution `sumFE`.
     ritest_statistics : RitestStatistics
-        Populated by `ritest(store_ritest_statistics=True)` for inspection or
-        plotting with `plot_ritest()`.
+        Set only by the deprecated `ritest(..., store_ritest_statistics=True)`.
     preconditioner : Preconditioner or None
         Within-backend preconditioner used in demeaning, when available. Can
         be reused on a later fit over the same design.
@@ -2165,6 +2164,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         else:
             return y_hat
 
+    @overload
     def ritest(
         self,
         resampvar: str,
@@ -2175,7 +2175,50 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         choose_algorithm: str = "auto",
         store_ritest_statistics: bool = False,
         level: float = 0.95,
-    ) -> pd.Series:
+        return_ritest_statistics: Literal[False] = False,
+    ) -> pd.Series: ...
+
+    @overload
+    def ritest(
+        self,
+        resampvar: str,
+        cluster: str | None = None,
+        reps: int = 100,
+        type: str = "randomization-c",
+        rng: np.random.Generator | None = None,
+        choose_algorithm: str = "auto",
+        store_ritest_statistics: bool = False,
+        level: float = 0.95,
+        *,
+        return_ritest_statistics: Literal[True],
+    ) -> tuple[pd.Series, RitestStatistics]: ...
+
+    @overload
+    def ritest(
+        self,
+        resampvar: str,
+        cluster: str | None = None,
+        reps: int = 100,
+        type: str = "randomization-c",
+        rng: np.random.Generator | None = None,
+        choose_algorithm: str = "auto",
+        store_ritest_statistics: bool = False,
+        level: float = 0.95,
+        return_ritest_statistics: bool = False,
+    ) -> pd.Series | tuple[pd.Series, RitestStatistics]: ...
+
+    def ritest(
+        self,
+        resampvar: str,
+        cluster: str | None = None,
+        reps: int = 100,
+        type: str = "randomization-c",
+        rng: np.random.Generator | None = None,
+        choose_algorithm: str = "auto",
+        store_ritest_statistics: bool = False,
+        level: float = 0.95,
+        return_ritest_statistics: bool = False,
+    ) -> pd.Series | tuple[pd.Series, RitestStatistics]:
         """Run a randomization inference test for one coefficient.
 
         Supported for unweighted `feols()` fits (without IV, varying slopes,
@@ -2213,19 +2256,25 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             `fepois()` fits, and formulas where other terms or the dependent
             variable reference `resampvar` always use the slow path.
         store_ritest_statistics : bool, optional
-            If `True`, store the permutation draws, centered sample statistic,
-            and p-value on `fit.ritest_statistics` (`RitestStatistics`) for
-            plotting with `plot_ritest()`. Defaults to `False`.
+            Deprecated. If `True`, emits `PyfixestDeprecationWarning` and stores
+            the permutation draws, centered sample statistic, and p-value on
+            `fit.ritest_statistics` (`RitestStatistics`). Pass
+            `return_ritest_statistics=True` instead to receive
+            `RitestStatistics` without modifying the fit. Defaults to `False`.
         level : float, optional
             Confidence level for the confidence interval around the
             randomization inference p-value. Defaults to `0.95`.
+        return_ritest_statistics : bool, optional
+            If `True`, also return the `RitestStatistics` object as the second
+            element of `(result, RitestStatistics)`. Defaults to `False`.
 
         Returns
         -------
-        pd.Series
+        pd.Series or tuple[pd.Series, RitestStatistics]
             Null hypothesis (`H0`), test type, estimated coefficient on
             `resampvar`, randomization p-value, its standard error and
-            confidence interval, and `Cluster` if `cluster` was given.
+            confidence interval, and `Cluster` if `cluster` was given. Returns
+            `(result, RitestStatistics)` when `return_ritest_statistics=True`.
 
         Examples
         --------
@@ -2245,21 +2294,19 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         fit.ritest("X1", reps=99, type="randomization-t", rng=np.random.default_rng(1))
         ```
 
-        Store the statistics for `plot_ritest()`:
+        Return the statistics for inspection or `plot_ritest()`:
 
         ```{python}
-        fit.ritest(
-            "X1", reps=99, store_ritest_statistics=True, rng=np.random.default_rng(1)
+        res, stats = fit.ritest(
+            "X1", reps=99, rng=np.random.default_rng(1), return_ritest_statistics=True
         )
-        fit.ritest_statistics.pvalue
+        stats.pvalue
         ```
 
         Notes
         -----
         Requires the retained estimation sample (`store_data=True, lean=False`).
-        Leaves the fit's stored inference unchanged; with
-        `store_ritest_statistics=True`, also saves draws on
-        `fit.ritest_statistics` for `plot_ritest()`.
+        Leaves the fit unchanged unless `store_ritest_statistics=True`.
 
         See Also
         --------
@@ -2272,6 +2319,15 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             _get_ritest_stats_fast,
             _get_ritest_stats_slow,
         )
+
+        if store_ritest_statistics:
+            warnings.warn(
+                "`store_ritest_statistics=True` is deprecated and will be removed "
+                "in a future release. Pass `return_ritest_statistics=True` instead "
+                "and pass the returned `RitestStatistics` to `plot_ritest()`.",
+                PyfixestDeprecationWarning,
+                stacklevel=_find_stack_level(),
+            )
 
         if not isinstance(resampvar, str):
             raise TypeError(
@@ -2425,13 +2481,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             level=level,
         )
 
-        if store_ritest_statistics:
-            self.ritest_statistics = RitestStatistics(
-                statistics=ri_stats,
-                sample_stat=float(sample_stat),
-                pvalue=float(ri_pvalue),
-            )
-
         res = pd.Series(
             {
                 "H0": hypothesis,
@@ -2451,15 +2500,33 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         if cluster is not None:
             res["Cluster"] = cluster
 
+        if store_ritest_statistics or return_ritest_statistics:
+            ritest_statistics = RitestStatistics(
+                statistics=ri_stats,
+                sample_stat=float(sample_stat),
+                pvalue=float(ri_pvalue),
+            )
+            if store_ritest_statistics:
+                self.ritest_statistics = ritest_statistics
+            if return_ritest_statistics:
+                return res, ritest_statistics
+
         return res
 
-    def plot_ritest(self, plot_backend="lets_plot"):
-        """Plot the distribution of stored randomization inference statistics.
+    def plot_ritest(
+        self,
+        plot_backend: str = "lets_plot",
+        ritest_statistics: RitestStatistics | None = None,
+    ):
+        """Plot the distribution of randomization inference statistics.
 
         Parameters
         ----------
         plot_backend : str, optional
             Plotting backend: `"lets_plot"` (default) or `"matplotlib"`.
+        ritest_statistics : RitestStatistics, optional
+            Statistics returned by `ritest(..., return_ritest_statistics=True)`.
+            When `None`, reads `fit.ritest_statistics` if present.
 
         Returns
         -------
@@ -2473,15 +2540,19 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         import pyfixest as pf
 
         fit = pf.feols("Y ~ X1 + X2", pf.get_data(N=100))
-        fit.ritest("X1", reps=99, rng=np.random.default_rng(1),
-                   store_ritest_statistics=True)
-        fit.plot_ritest(plot_backend="matplotlib")
+        _, stats = fit.ritest(
+            "X1",
+            reps=99,
+            rng=np.random.default_rng(1),
+            return_ritest_statistics=True,
+        )
+        fit.plot_ritest(plot_backend="matplotlib", ritest_statistics=stats)
         ```
 
         Notes
         -----
-        Call `ritest(..., store_ritest_statistics=True)` first; otherwise this
-        method raises `ValueError`.
+        Raises `ValueError` when `ritest_statistics` is `None` and
+        `fit.ritest_statistics` is absent.
 
         See Also
         --------
@@ -2489,20 +2560,19 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """
         from pyfixest.estimation.post_estimation.ritest import _plot_ritest_pvalue
 
-        if not hasattr(self, "ritest_statistics"):
-            raise ValueError(
-                """
-                            The randomization inference statistics have not been stored
-                            in the model object. Please set `store_ritest_statistics=True`
-                            when calling `ritest()`
-                            """
-            )
-
-        stored = self.ritest_statistics
+        if ritest_statistics is None:
+            if not hasattr(self, "ritest_statistics"):
+                raise ValueError(
+                    "No randomization inference statistics were provided or stored on "
+                    "this fit. Call `result, stats = fit.ritest(..., "
+                    "return_ritest_statistics=True)` and pass `ritest_statistics=stats` "
+                    "to `plot_ritest()`."
+                )
+            ritest_statistics = self.ritest_statistics
 
         return _plot_ritest_pvalue(
-            ri_stats=stored.statistics,
-            sample_stat=stored.sample_stat,
+            ri_stats=ritest_statistics.statistics,
+            sample_stat=ritest_statistics.sample_stat,
             plot_backend=plot_backend,
         )
 

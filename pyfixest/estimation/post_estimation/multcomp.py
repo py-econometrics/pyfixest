@@ -149,10 +149,9 @@ def rwolf(
     study design.
 
     Both resampling procedures require retained model data (see
-    [data retention](/reference-guide/model-retention.qmd)). With
-    `sampling_method="ri"`, permutation draws are stored on each fit's
-    `ritest_statistics` attribute. Only p-values are adjusted; coefficient
-    estimates and confidence intervals are left unchanged.
+    [data retention](/reference-guide/model-retention.qmd)) and leave the
+    supplied fits unchanged. Only p-values are adjusted; coefficient estimates
+    and confidence intervals are left unchanged.
 
     See Also
     --------
@@ -283,10 +282,9 @@ def wyoung(
     study design.
 
     Both resampling procedures require retained model data (see
-    [data retention](/reference-guide/model-retention.qmd)). With
-    `sampling_method="ri"`, permutation draws are stored on each fit's
-    `ritest_statistics` attribute. Only p-values are adjusted; coefficient
-    estimates and confidence intervals are left unchanged.
+    [data retention](/reference-guide/model-retention.qmd)) and leave the
+    supplied fits unchanged. Only p-values are adjusted; coefficient estimates
+    and confidence intervals are left unchanged.
 
     See Also
     --------
@@ -412,17 +410,16 @@ def _multcomp_resample(
 
         elif sampling_method == "ri":
             rng = np.random.default_rng(seed)
-            model.ritest(
+            _, ritest_statistics = model.ritest(
                 resampvar=param,
                 rng=rng,
                 reps=reps,
                 type="randomization-t",
-                store_ritest_statistics=True,
+                return_ritest_statistics=True,
             )
 
-            stored = model.ritest_statistics
-            t_stats[i] = stored.sample_stat
-            boot_t_stats[:, i] = stored.statistics
+            t_stats[i] = ritest_statistics.sample_stat
+            boot_t_stats[:, i] = ritest_statistics.statistics
 
         if type == "wyoung":
             _df[i] = (

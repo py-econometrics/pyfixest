@@ -39,7 +39,7 @@ Use the component that owns the information your code needs:
 | Sandwich components, when available | `fit.sandwich` |
 | IV first stage and diagnostics | `fit.first_stage` |
 | Wald test results (`_dfn`, `_dfd`, `_f_statistic`, etc.) | the return value of `fit.wald_test()`; `fit.wald` for the joint test |
-| Randomization inference results (`_ritest_*`) | `fit.ritest_statistics` |
+| Randomization inference results (`_ritest_*`) | the second return value of `fit.ritest(..., return_ritest_statistics=True)` |
 | Saturated event-study design (`_yname`, `_att`, etc.) | `fit.event_study_design` |
 | Fixed-effect estimates (`_fixef_dict`) | `fit.fixef()`, `fit.fixef_estimates` |
 

@@ -29,6 +29,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   still need the retained estimation sample, and fits made with `lean=True`
   support no update. See
   [data retention](/reference-guide/model-retention.qmd).
+- `fit.ritest()` accepts `return_ritest_statistics=True` to return
+  `(result, RitestStatistics)` without modifying the fit, and
+  `fit.plot_ritest()` accepts `ritest_statistics=` to plot returned statistics
+  directly ([#2303](https://github.com/py-econometrics/pyfixest/issues/2303)).
 
 ### Breaking Changes
 
@@ -63,6 +67,13 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   in the caller's frame are no longer visible inside formulas unless passed via
   `context`. Pass `context=0` or a mapping to restore the previous behavior
   ([#1816](https://github.com/py-econometrics/pyfixest/issues/1816)).
+- `pf.rwolf()` and `pf.wyoung()` with `sampling_method="ri"` no longer write or
+  overwrite `fit.ritest_statistics` on the supplied fits. Code that read
+  `fit.ritest_statistics` after `rwolf()` or `wyoung()` now fails; to reproduce
+  those draws on a fit, call
+  `fit.ritest(param, reps=reps, type="randomization-t", rng=np.random.default_rng(seed), return_ritest_statistics=True)`
+  with the same `reps` and `seed`
+  ([#1665](https://github.com/py-econometrics/pyfixest/issues/1665)).
 
 ### Bug Fixes
 
@@ -121,6 +132,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   It now returns the coefficient table and no longer changes `fit.coeftable`,
   which `fit.vcov()` keeps up to date. Use `fit.tidy(alpha=...)` or
   `fit.confint(alpha=...)` for other significance levels.
+- `fit.ritest(..., store_ritest_statistics=True)` is deprecated and emits
+  `PyfixestDeprecationWarning`. Pass `return_ritest_statistics=True` and pass
+  the returned `RitestStatistics` to `fit.plot_ritest()` instead
+  ([#2303](https://github.com/py-econometrics/pyfixest/issues/2303)).
 
 ### Bug Fixes
 

@@ -1272,8 +1272,8 @@ class Capabilities:
 class RitestStatistics:
     """Randomization-inference draws, sample statistic, and p-value.
 
-    Stored as `fit.ritest_statistics` when `ritest(..., store_ritest_statistics=True)`
-    is called, for inspection or plotting with `plot_ritest()`.
+    Returned as the second element of `ritest(..., return_ritest_statistics=True)`
+    for inspection or plotting with `plot_ritest(ritest_statistics=...)`.
 
     Parameters
     ----------
@@ -1292,10 +1292,10 @@ class RitestStatistics:
     import pyfixest as pf
 
     fit = pf.feols("Y ~ X1 + X2", pf.get_data())
-    fit.ritest(
-        "X1", reps=100, rng=np.random.default_rng(1), store_ritest_statistics=True
+    _, stats = fit.ritest(
+        "X1", reps=100, rng=np.random.default_rng(1), return_ritest_statistics=True
     )
-    fit.ritest_statistics.pvalue
+    stats.pvalue
     ```
 
     See Also

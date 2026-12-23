@@ -1,13 +1,18 @@
 from __future__ import annotations
 
+import warnings
+
 import matplotlib
 import numpy as np
 import pandas as pd
 import pytest
 
 import pyfixest as pf
+from pyfixest.errors import PyfixestDeprecationWarning
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.post_estimation.ritest import _assignment_units
+from pyfixest.estimation.state import RitestStatistics
+from pyfixest.report.visualize import _HAS_LETS_PLOT
 
 matplotlib.use("Agg")  # Use a non-interactive backend
 
@@ -47,15 +52,15 @@ def test_ritest_rebuilds_treatment_dependencies(fml, algorithm):
         draw = data.assign(D=rng.permutation(data.D.to_numpy()))
         expected.append(pf.feols(fml, data=draw).coef().loc["D"])
 
-    fit.ritest(
+    _, ritest_statistics = fit.ritest(
         "D",
         reps=reps,
         choose_algorithm=algorithm,
         rng=np.random.default_rng(31),
-        store_ritest_statistics=True,
+        return_ritest_statistics=True,
     )
     np.testing.assert_allclose(
-        fit.ritest_statistics.statistics,
+        ritest_statistics.statistics,
         expected,
         rtol=0,
         atol=1e-9,
@@ -113,7 +118,7 @@ def test_algos_internally(data, fml, resampvar, reps, cluster):
         "resampvar": resampvar,
         "reps": reps,
         "type": "randomization-c",
-        "store_ritest_statistics": True,
+        "return_ritest_statistics": True,
         "cluster": cluster,
     }
 
@@ -125,15 +130,17 @@ def test_algos_internally(data, fml, resampvar, reps, cluster):
     kwargs2["choose_algorithm"] = "fast"
     kwargs2["rng"] = rng2
 
-    res1 = fit.ritest(**kwargs1)
-    ritest_stats1 = fit.ritest_statistics.statistics.copy()
-
-    res2 = fit.ritest(**kwargs2)
-    ritest_stats2 = fit.ritest_statistics.statistics.copy()
+    res1, ritest_statistics1 = fit.ritest(**kwargs1)
+    res2, ritest_statistics2 = fit.ritest(**kwargs2)
 
     assert np.allclose(res1.Estimate, res2.Estimate, atol=1e-8, rtol=1e-8)
     assert np.allclose(res1["Pr(>|t|)"], res2["Pr(>|t|)"], atol=1e-8, rtol=1e-8)
-    assert np.allclose(ritest_stats1, ritest_stats2, atol=1e-8, rtol=1e-8)
+    assert np.allclose(
+        ritest_statistics1.statistics,
+        ritest_statistics2.statistics,
+        atol=1e-8,
+        rtol=1e-8,
+    )
 
 
 @pytest.mark.extended
@@ -152,26 +159,26 @@ def test_randomization_t_vs_c(fml, resampvar, cluster):
     rng1 = np.random.default_rng(12354)
     rng2 = np.random.default_rng(12354)
 
-    fit1.ritest(
+    _, ritest_statistics1 = fit1.ritest(
         resampvar="X1",
         type="randomization-c",
         rng=rng1,
         cluster=cluster,
-        store_ritest_statistics=True,
+        return_ritest_statistics=True,
         reps=100,
     )
-    fit2.ritest(
+    _, ritest_statistics2 = fit2.ritest(
         resampvar="X1",
         type="randomization-t",
         rng=rng2,
         cluster=cluster,
-        store_ritest_statistics=True,
+        return_ritest_statistics=True,
         reps=100,
     )
 
     # just weak test that both are somewhat close
     assert (
-        np.abs(fit1.ritest_statistics.pvalue - fit2.ritest_statistics.pvalue) < 0.03
+        np.abs(ritest_statistics1.pvalue - ritest_statistics2.pvalue) < 0.03
         if cluster is None
         else 0.06
     ), (
@@ -252,11 +259,13 @@ def test_vs_r(data, fml, resampvar, cluster, ritest_results):
 def test_fepois_ritest():
     data = pf.get_data(model="Fepois")
     fit = pf.fepois("Y ~ X1*f3", data=data)
-    fit.ritest(resampvar="f3", reps=2000, store_ritest_statistics=True)
+    _, ritest_statistics = fit.ritest(
+        resampvar="f3", reps=2000, return_ritest_statistics=True
+    )
 
-    assert fit.ritest_statistics.statistics is not None
+    assert ritest_statistics.statistics is not None
     assert np.allclose(
-        fit.pvalue().xs("f3"), fit.ritest_statistics.pvalue, rtol=0.01, atol=0.01
+        fit.pvalue().xs("f3"), ritest_statistics.pvalue, rtol=0.01, atol=0.01
     )
 
 
@@ -294,15 +303,15 @@ def test_ritest_preserves_treatment_names(estimator, statistic, monkeypatch):
     )
     assert fit.model.formula == fit._fml == "descriptive text, not a formula"
     monkeypatch.setattr(Formula, "parse", _fail_on_reparse)
-    fit.ritest(
+    _, ritest_statistics = fit.ritest(
         "D",
         reps=reps,
         type=statistic,
         choose_algorithm="slow",
         rng=np.random.default_rng(31),
-        store_ritest_statistics=True,
+        return_ritest_statistics=True,
     )
-    np.testing.assert_allclose(fit.ritest_statistics.statistics, expected, rtol=1e-10)
+    np.testing.assert_allclose(ritest_statistics.statistics, expected, rtol=1e-10)
     pd.testing.assert_frame_equal(fit._data, original)
 
 
@@ -328,13 +337,13 @@ def test_ritest_nonzero_null_scale(h0, statistic, algorithm):
     expected_sample = fit.coef().loc["D"] - h0
     if statistic == "randomization-t":
         expected_sample /= fit.se().loc["D"]
-    result = fit.ritest(
+    result, ritest_statistics = fit.ritest(
         f"D={h0}",
         type=statistic,
         choose_algorithm=algorithm,
         reps=7,
         rng=np.random.default_rng(1),
-        store_ritest_statistics=True,
+        return_ritest_statistics=True,
     )
     draw_rng = np.random.default_rng(1)
     expected_draws = []
@@ -348,14 +357,14 @@ def test_ritest_nonzero_null_scale(h0, statistic, algorithm):
         expected_draws.append(values.loc["D"])
     # Fast and direct solvers differ by less than 1e-10 on this two-column design.
     np.testing.assert_allclose(
-        fit.ritest_statistics.statistics,
+        ritest_statistics.statistics,
         expected_draws,
         rtol=1e-9,
         atol=1e-10,
         err_msg="Permutation statistics changed with the null hypothesis",
     )
     np.testing.assert_allclose(
-        fit.ritest_statistics.sample_stat,
+        ritest_statistics.sample_stat,
         expected_sample,
         rtol=1e-9,
         atol=1e-10,
@@ -403,29 +412,139 @@ def test_ritest_cluster_override_preserves_fit(initial_vcov, statistic, h0):
         reference(data.assign(D=np.repeat(draw_rng.permutation(assignments), 10)))
         for _ in range(5)
     ]
-    fit.ritest(
+    _, ritest_statistics = fit.ritest(
         f"D={h0}",
         cluster="g1",
         type=statistic,
         choose_algorithm="slow",
         reps=5,
         rng=np.random.default_rng(1),
-        store_ritest_statistics=True,
+        return_ritest_statistics=True,
     )
     assert fit.variance_covariance is covariance
     pd.testing.assert_frame_equal(fit.tidy(), original)
     # The same estimator and rows differ only by cluster-score accumulation rounding.
     np.testing.assert_allclose(
-        fit.ritest_statistics.statistics,
+        ritest_statistics.statistics,
         expected,
         rtol=0,
         atol=1e-10,
         err_msg="Cluster override permutation statistics differ from direct CRV1 fits",
     )
     np.testing.assert_allclose(
-        fit.ritest_statistics.sample_stat,
+        ritest_statistics.sample_stat,
         reference(data, null=h0),
         rtol=0,
         atol=1e-10,
         err_msg="Cluster override observed statistic differs from the direct CRV1 fit",
     )
+
+
+def _assert_fit_unchanged(fit: object, before: dict[str, object]) -> None:
+    after = vars(fit)
+    assert set(after) == set(before)
+    assert all(after[k] is before[k] for k in before)
+
+
+@pytest.mark.parametrize("statistic", ["randomization-c", "randomization-t"])
+def test_ritest_return_statistics_leaves_fit_unchanged(statistic):
+    """Returning RI statistics leaves the fitted model untouched."""
+    fit = pf.feols("Y ~ X1 + X2", data=pf.get_data(N=100, seed=7))
+    before = dict(vars(fit))
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", PyfixestDeprecationWarning)
+        res_default = fit.ritest(
+            "X1", reps=15, type=statistic, rng=np.random.default_rng(7)
+        )
+        assert isinstance(res_default, pd.Series)
+        _assert_fit_unchanged(fit, before)
+
+        res_with_stats, ritest_statistics = fit.ritest(
+            "X1",
+            reps=15,
+            type=statistic,
+            rng=np.random.default_rng(7),
+            return_ritest_statistics=True,
+        )
+
+    _assert_fit_unchanged(fit, before)
+    assert not hasattr(fit, "ritest_statistics")
+    assert isinstance(ritest_statistics, RitestStatistics)
+    assert ritest_statistics.statistics.shape == (15,)
+    pd.testing.assert_series_equal(res_with_stats, res_default)
+    assert ritest_statistics.pvalue == res_with_stats["Pr(>|t|)"]
+
+
+def test_ritest_store_statistics_deprecated(monkeypatch):
+    """store_ritest_statistics=True warns, stores on the fit, and feeds plot_ritest()."""
+    monkeypatch.setattr("matplotlib.pyplot.show", lambda: None)
+    fit = pf.feols("Y ~ X1 + X2", data=pf.get_data(N=100, seed=1))
+    rng = np.random.default_rng(5)
+    rng_state = rng.bit_generator.state
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", PyfixestDeprecationWarning)
+        with pytest.raises(
+            PyfixestDeprecationWarning, match="return_ritest_statistics=True"
+        ):
+            fit.ritest("X1", reps=15, rng=rng, store_ritest_statistics=True)
+    assert rng.bit_generator.state == rng_state
+    assert not hasattr(fit, "ritest_statistics")
+
+    with pytest.warns(
+        PyfixestDeprecationWarning, match="return_ritest_statistics=True"
+    ) as record:
+        fit.ritest("X1", reps=15, rng=rng, store_ritest_statistics=True)
+
+    assert record[0].filename == __file__
+    assert isinstance(fit.ritest_statistics, RitestStatistics)
+
+    # Positional plot_backend still works with the stored fallback.
+    fit.plot_ritest("matplotlib")
+
+
+@pytest.mark.parametrize("plot_backend", ["lets_plot", "matplotlib"])
+def test_plot_ritest_with_passed_statistics(plot_backend, monkeypatch):
+    """plot_ritest() accepts returned RitestStatistics without a stored attribute."""
+    if plot_backend == "lets_plot" and not _HAS_LETS_PLOT:
+        pytest.skip("lets-plot is not installed")
+    monkeypatch.setattr("matplotlib.pyplot.show", lambda: None)
+
+    fit = pf.feols("Y ~ X1 + X2", data=pf.get_data(N=100, seed=2))
+    _, ritest_statistics = fit.ritest(
+        "X1", reps=15, rng=np.random.default_rng(3), return_ritest_statistics=True
+    )
+    before = dict(vars(fit))
+    assert not hasattr(fit, "ritest_statistics")
+
+    fit.plot_ritest(plot_backend, ritest_statistics=ritest_statistics)
+
+    _assert_fit_unchanged(fit, before)
+
+
+@pytest.mark.parametrize(
+    ("multcomp", "pval_row"),
+    [(pf.rwolf, "RW Pr(>|t|)"), (pf.wyoung, "WY Pr(>|t|)")],
+)
+def test_multcomp_ri_leaves_fits_unchanged(multcomp, pval_row):
+    """rwolf() and wyoung() with sampling_method='ri' do not mutate fits or warn."""
+    data = pf.get_data(N=120, seed=11).dropna()
+    fit1 = pf.feols("Y ~ X1", data=data)
+    fit2 = pf.feols("Y ~ X1 + X2", data=data)
+    fit3 = pf.feols("Y ~ X1 + f1", data=data)
+    with pytest.warns(PyfixestDeprecationWarning):
+        fit3.ritest(
+            "X1", reps=10, rng=np.random.default_rng(42), store_ritest_statistics=True
+        )
+
+    before = [dict(vars(fit)) for fit in (fit1, fit2, fit3)]
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", PyfixestDeprecationWarning)
+        res = multcomp([fit1, fit2, fit3], "X1", reps=20, seed=7, sampling_method="ri")
+
+    for fit, snap in zip([fit1, fit2, fit3], before, strict=True):
+        _assert_fit_unchanged(fit, snap)
+    pvals = res.loc[pval_row].to_numpy(dtype=float)
+    assert pvals.shape == (3,)
+    assert np.all((pvals >= 0) & (pvals <= 1))

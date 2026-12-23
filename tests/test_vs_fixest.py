@@ -2220,27 +2220,27 @@ def test_no_intercept_ritest_against_fixest(data_feols, statistic):
             else np.asarray(fixest.coeftable(reference))[0, 2]
         )
         expected.append(value)
-    fit.ritest(
+    _, ritest_statistics = fit.ritest(
         "D",
         reps=5,
         type=statistic,
         choose_algorithm="slow",
         rng=np.random.default_rng(71),
-        store_ritest_statistics=True,
+        return_ritest_statistics=True,
     )
     np.testing.assert_allclose(
-        fit.ritest_statistics.statistics, expected, rtol=0, atol=1e-8
+        ritest_statistics.statistics, expected, rtol=0, atol=1e-8
     )
     if statistic == "randomization-c":
-        fit.ritest(
+        _, ritest_statistics_fast = fit.ritest(
             "D",
             reps=5,
             choose_algorithm="fast",
             rng=np.random.default_rng(71),
-            store_ritest_statistics=True,
+            return_ritest_statistics=True,
         )
         np.testing.assert_allclose(
-            fit.ritest_statistics.statistics, expected, rtol=0, atol=1e-8
+            ritest_statistics_fast.statistics, expected, rtol=0, atol=1e-8
         )
 
 
