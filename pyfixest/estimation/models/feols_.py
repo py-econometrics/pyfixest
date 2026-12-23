@@ -476,7 +476,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         assert fixed_effects is not None
         return fixed_effects.to_numpy()
 
-    def _demean(self) -> WithinLinearData:
+    def _demean(self, demean_cache: DemeanCache) -> WithinLinearData:
         """Convert the dependent variable and regressors to arrays and demean them.
 
         The returned arrays are in the units of the data; they are not
@@ -489,7 +489,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         fixed_effects = self.model_matrix.fixed_effects
         if fixed_effects is not None:
-            response, design, _ = self._demean_cache.demean_yx(
+            response, design, _ = demean_cache.demean_yx(
                 response,
                 design,
                 y_keys=self.model_matrix.column_keys("dependent"),
@@ -540,7 +540,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         -------
         None
         """
-        within_data = self._drop_multicollinear_within_data(self._demean())
+        # A fit does not hold the demean cache it was estimated with: demean again.
+        demean_cache = DemeanCache()
+        within_data = self._drop_multicollinear_within_data(self._demean(demean_cache))
         self._set_within_data(within_data)
 
         if self._X_is_empty:

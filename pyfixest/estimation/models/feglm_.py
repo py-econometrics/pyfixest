@@ -7,6 +7,7 @@ import pandas as pd
 from within import Effect
 
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
+from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.families import GlmFamily
 from pyfixest.estimation.internals.fit_glm_ import fit_glm_irls
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
@@ -312,13 +313,19 @@ class Feglm(Feols):
             return v, X
 
         effective_demeaner = self.options.demeaner.with_tol(tol)
-        vX_tilde = self._demean_cache.demean_array(
+        # A fit does not hold the demean cache it was estimated with. The one of
+        # this call starts with the fit's preconditioner, which a solve can replace.
+        dropped_row_index = self.sample_info.dropped_row_index
+        demean_cache = DemeanCache()
+        demean_cache.seed_preconditioner(dropped_row_index, self.preconditioner)
+        vX_tilde = demean_cache.demean_array(
             x=np.c_[v, X],
             flist=flist,
             weights=weights.flatten(),
-            na_index=self.sample_info.dropped_row_index,
+            na_index=dropped_row_index,
             demeaner=effective_demeaner,
         )
+        self.preconditioner = demean_cache.lookup_preconditioner.get(dropped_row_index)
         return vX_tilde[:, 0], vX_tilde[:, 1:]
 
     def predict(

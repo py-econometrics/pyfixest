@@ -9,6 +9,7 @@ from numpy.typing import NDArray
 
 from pyfixest.errors import FeatureDeprecationError
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
+from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.fit_ import fit_iv, project_onto_design
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
@@ -130,9 +131,9 @@ class Feiv(Feols):
         super()._publish_model_matrix(model_matrix)
         self._coefnames_z = model_matrix.instruments.columns.tolist()
 
-    def _demean(self) -> WithinIvData:
+    def _demean(self, demean_cache: DemeanCache) -> WithinIvData:
         """Return second-stage and full instrument arrays on within scale."""
-        linear_data = super()._demean()
+        linear_data = super()._demean(demean_cache)
         endogenous_frame = self.model_matrix.endogenous
         instrument_frame = self.model_matrix.instruments
         assert endogenous_frame is not None
@@ -141,7 +142,7 @@ class Feiv(Feols):
         instruments = instrument_frame.to_numpy(dtype=np.float64)
         fixed_effects = self.model_matrix.fixed_effects
         if fixed_effects is not None:
-            endogenous, instruments, _ = self._demean_cache.demean_yx(
+            endogenous, instruments, _ = demean_cache.demean_yx(
                 endogenous,
                 instruments,
                 y_keys=self.model_matrix.column_keys("endogenous"),
@@ -163,7 +164,8 @@ class Feiv(Feols):
         # lazy loading to avoid circular import
         from pyfixest.estimation.estimators.iv import check_iv_identification
 
-        within_data = self._demean()
+        demean_cache = DemeanCache()
+        within_data = self._demean(demean_cache)
         instruments, instrument_collinearity = drop_multicollinear_variables(
             X=within_data.instruments,
             names=self._coefnames_z,
