@@ -117,7 +117,7 @@ def estimation_config(
     Parameters
     ----------
     method : EstimationMethod
-        Key in `MODEL_REGISTRY` selecting the estimator's model class, such as
+        Key in `MODEL_REGISTRY` selecting the estimator, such as
         `"feols"` or `"fepois"`.
     fml : str
         Formula passed to the estimation function.

@@ -15,6 +15,7 @@ import pytest
 import pyfixest as pf
 from pyfixest.demeaners import MapDemeaner
 from pyfixest.estimation.formula.parse import Formula
+from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.model_state import (
     EstimationOptions,
     GlmEstimationOptions,
@@ -22,7 +23,12 @@ from pyfixest.estimation.internals.model_state import (
     VcovSpec,
 )
 from pyfixest.estimation.models.feiv_ import Feiv
-from pyfixest.estimation.plan_ import MODEL_REGISTRY, ModelSpec, fit_spec
+from pyfixest.estimation.plan_ import (
+    MODEL_REGISTRY,
+    ModelSpec,
+    _estimate_in_steps,
+    fit_spec,
+)
 from pyfixest.utils.utils import Ssc
 
 _SHARED_OPTIONS = dict(
@@ -300,6 +306,9 @@ def test_fit_spec_uses_the_structural_lifecycle_contract():
         def __init__(self, **kwargs):
             self.events = events
 
+        def prepare_model_matrix(self, model_matrix):
+            self.events.append("model matrix")
+
         def _validate_response(self):
             self.events.append("validate")
 
@@ -324,13 +333,13 @@ def test_fit_spec_uses_the_structural_lifecycle_contract():
             self.events.append("clear")
 
         def _iter_models(self):
-            return ()
+            return (self,)
 
     iid = VcovSpec.from_user_input("iid")
     formula = Formula.parse("Y ~ X1")[0]
     spec = ModelSpec(
         method="quantreg",
-        model_cls=StubModel,
+        estimate=partial(_estimate_in_steps, StubModel),
         formula=formula,
         fixef_key=None,
         data=pf.get_data(),
@@ -338,14 +347,10 @@ def test_fit_spec_uses_the_structural_lifecycle_contract():
         sample_split=None,
     )
 
-    fit_spec(
-        spec,
-        lookup_demeaned_data={},
-        lookup_preconditioner={},
-        vcov=iid,
-    )
+    fit_spec(spec, demean_cache=DemeanCache(), vcov=iid)
 
     assert events == [
+        "model matrix",
         "validate",
         "check vcov",
         "fit",
