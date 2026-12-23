@@ -169,17 +169,19 @@ def evaluated_i_variables(values: Any) -> dict[str, pd.Series]:
     """Return the evaluated variables of an `i()` term by contrast state name.
 
     `i(k + 1)` maps `k` to the values of `k + 1`, because arithmetic keeps the
-    name of the source column.
+    name of the source column. If both variables have the same name, as in
+    `i(k, C(k % 2))`, their shared state holds the levels of the first one.
     """
     values = unwrap_factor_values(values)
     if isinstance(values, dict):
         named = [(values["__data__"], "factor"), (values["__var2__"], "var")]
     else:
         named = [(values, "factor")]
-    return {
-        _get_series_name(value, default=default): pd.Series(unwrap_factor_values(value))
-        for value, default in named
-    }
+    variables: dict[str, pd.Series] = {}
+    for value, default in named:
+        name = _get_series_name(value, default=default)
+        variables.setdefault(name, pd.Series(unwrap_factor_values(value)))
+    return variables
 
 
 def _encode_i(

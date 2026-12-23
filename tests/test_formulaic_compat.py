@@ -386,6 +386,7 @@ def test_unseen_level_of_transformed_categorical_is_nan(data: pd.DataFrame) -> N
         "Y ~ X1 + i(a.str.upper())",
         "Y ~ X1 + i(a + b)",
         "Y ~ X1 + i(k + 1, a + b)",
+        "Y ~ X1 + i(k, C(k % 2))",
     ],
 )
 def test_unseen_level_of_transformed_i_is_nan(fml: str) -> None:
