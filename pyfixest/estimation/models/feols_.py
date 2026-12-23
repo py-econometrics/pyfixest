@@ -307,7 +307,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         self.capabilities = components.capabilities
         if "_data" not in omitted:
             self._data = components.data
-        self._demean_cache = components.demean_cache
         self.preconditioner = components.preconditioner
         if "model_matrix" not in omitted:
             self.model_matrix = components.model_matrix
@@ -351,7 +350,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         data = data.reset_index(drop=True)
 
         self._data = data.copy() if options.copy_data else data
-        self._demean_cache = demean_cache
 
         self.capabilities = self._declared_capabilities
         if self.options.has_weights:

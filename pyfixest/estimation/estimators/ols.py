@@ -89,7 +89,6 @@ class EstimationComponents:
     options: EstimationOptions
     capabilities: Capabilities
     data: pd.DataFrame
-    demean_cache: DemeanCache
     preconditioner: Preconditioner | None
     model_matrix: ModelMatrix
     sample_info: EstimationSample
@@ -269,7 +268,6 @@ def estimate_ols(
         options=options,
         capabilities=capabilities,
         data=data,
-        demean_cache=demean_cache,
         preconditioner=demean_cache.lookup_preconditioner.get(
             sample_info.dropped_row_index
         ),
