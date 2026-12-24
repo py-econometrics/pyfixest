@@ -4,7 +4,6 @@ import warnings
 from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any
 
 import pandas as pd
 
@@ -13,7 +12,7 @@ from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.literals import EstimationMethod
-from pyfixest.estimation.internals.model_state import SampleSplit
+from pyfixest.estimation.internals.model_state import SampleSplit, VcovSpec
 from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
@@ -153,12 +152,11 @@ def _expand_specs(
     formula_dict: Mapping[str | None, list[Formula]],
     data: pd.DataFrame,
     splits: list[SampleSplit | None],
-) -> Iterator[ModelSpec]:
-    """Yield one `ModelSpec` per model the user's call expands into.
+) -> Iterator[list[ModelSpec]]:
+    """Yield the `ModelSpec`s of the call, one list per sample split and fixed effects.
 
-    Specs with the same `cache_key` must be adjacent, because the runner holds
-    one demean cache at a time. The specs of one sample split share its rows,
-    which are selected when the first of them is requested.
+    The specs of one sample split share its rows, which are selected when the
+    first of them is requested.
     """
     entry = MODEL_REGISTRY[config.method]
     if not isinstance(config.options, entry.options_cls):
@@ -169,18 +167,19 @@ def _expand_specs(
 
     for sample_split in splits:
         sample = _sample_of(data, sample_split)
-        for fixef_key, formulas in formula_dict.items():
-            for formula in formulas:
-                yield ModelSpec(
+        for formulas in formula_dict.values():
+            yield [
+                ModelSpec(
                     method=config.method,
                     estimate=estimate,
                     formula=formula,
-                    fixef_key=fixef_key,
                     data=sample,
                     options=config.options,
                     sample_split=sample_split,
                     quantile_process=config.quantile_process,
                 )
+                for formula in formulas
+            ]
 
 
 @contextmanager
@@ -202,6 +201,16 @@ def _naming_model(
                 f"{sample_split.var!r} = {sample}."
             )
         raise
+
+
+def _fit_specs(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
+    """Fit the models of one sample split that have the same fixed effects."""
+    demean_cache = DemeanCache()
+    fits: list[Feols] = []
+    for spec in specs:
+        with _naming_model(spec.formula, sample_split=spec.sample_split):
+            fits.extend(fit_spec(spec, demean_cache=demean_cache, vcov=vcov))
+    return fits
 
 
 def run_estimation(config: EstimationConfig) -> Feols | Fepois | Feiv | FixestMulti:
@@ -229,28 +238,16 @@ def run_estimation(config: EstimationConfig) -> Feols | Fepois | Feiv | FixestMu
         data=data,
     )
 
-    specs = _expand_specs(
+    duplicate_model_names: list[str] = []
+
+    for specs in _expand_specs(
         config=config,
         estimate=estimate,
         formula_dict=plan.formula_dict,
         data=data,
         splits=all_splits,
-    )
-
-    _NO_CACHE_KEY: Any = object()
-    prev_cache_key: Any = _NO_CACHE_KEY
-    demean_cache = DemeanCache()
-    duplicate_model_names: list[str] = []
-
-    for spec in specs:
-        if spec.cache_key != prev_cache_key:
-            demean_cache = DemeanCache()
-            prev_cache_key = spec.cache_key
-
-        with _naming_model(spec.formula, sample_split=spec.sample_split):
-            fits = fit_spec(spec, demean_cache=demean_cache, vcov=config.vcov)
-
-        for fit in fits:
+    ):
+        for fit in _fit_specs(specs, vcov=config.vcov):
             model_name = fit.model.model_name
             if model_name in fixest.all_fitted_models:
                 duplicate_model_names.append(model_name)
