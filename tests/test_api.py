@@ -234,7 +234,7 @@ def test_within_preconditioner_reuse_across_estimators(data_fn, fit_fn):
 
 
 @pytest.mark.parametrize("estimator", [pf.feols, pf.fepois])
-def test_fixest_multi_shares_preconditioners_by_na_index(estimator):
+def test_fixest_multi_shares_preconditioners_by_batch(estimator):
     data = pf.get_data(model="Fepois" if estimator is pf.fepois else "Feols").copy()
     data["X3"] = data["X2"] ** 2 + 0.1 * data["X1"]
     complete = data[["Y", "X1", "X2", "X3", "f1", "f2"]].notna().all(axis=1)

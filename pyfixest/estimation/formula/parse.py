@@ -472,7 +472,7 @@ class Formula:
 
     @property
     def fixed_effects_key(self) -> str | None:
-        """Rendered fixed effects, grouping models that share demeaning caches."""
+        """Rendered fixed effects, equal for all models of a batch."""
         if not self.is_fixed_effects:
             return None
         return _render_formula_part(self.fixed_effects)

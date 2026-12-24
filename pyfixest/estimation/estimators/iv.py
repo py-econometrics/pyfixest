@@ -147,7 +147,6 @@ def estimate_iv(
         x_keys=model_matrix.storage_positions("independent"),
         fe=fixed_effects,
         weights=weights,
-        dropped_row_index=sample_info.dropped_row_index,
         demeaner=options.demeaner,
     )
     endogenous_within, instruments_within, _ = batch.demean_yx(
@@ -157,7 +156,6 @@ def estimate_iv(
         x_keys=model_matrix.storage_positions("instruments"),
         fe=fixed_effects,
         weights=weights,
-        dropped_row_index=sample_info.dropped_row_index,
         demeaner=options.demeaner,
     )
 

@@ -168,7 +168,6 @@ def estimate_ols(
         x_keys=model_matrix.storage_positions("independent"),
         fe=fixed_effects_for_demeaning(model_matrix, formula=formula),
         weights=weights,
-        dropped_row_index=sample_info.dropped_row_index,
         demeaner=options.demeaner,
     )
 

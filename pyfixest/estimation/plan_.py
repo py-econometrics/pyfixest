@@ -49,9 +49,10 @@ class EstimatorCallable(Protocol):
         """Fit the models of `spec`: one, or one per quantile of a quantile process.
 
         `model_matrices` is `None` if the sample split has no rows; the estimator
-        then raises the error that names its model. It rejects an unsupported
-        `vcov` before fitting. The fitted models are constructed without the
-        state that the options of `spec` omit.
+        then raises the error that names its model. The models of a batch get the
+        same `batch`, so that they share their work. The estimator rejects an
+        unsupported `vcov` before fitting. The fitted models are constructed
+        without the state that the options of `spec` omit.
         """
         ...
 

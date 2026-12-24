@@ -214,16 +214,17 @@ def _check_for_separation_ir(
     # must not be reevaluated after the outer fit filters its rows.
     response = (~is_interior).to_numpy(dtype=np.float64)[:, None]
     weights = np.where(is_interior, is_interior.sum() / tol**2, 1.0)
-    cache = EstimationBatch()
-    sample = frozenset()
+    # The check demeans with weights of its own, so it shares nothing with the
+    # batch of the model it runs for.
+    own_batch = EstimationBatch()
     design = X.to_numpy(dtype=np.float64)
     has_regressors = design.shape[1] > 0
     if has_regressors:
-        design = cache.demean_array(
+        design = own_batch.demean_array(
             x=design,
             flist=effects,
             weights=weights,
-            dropped_row_index=sample,
+            dropped_row_index=own_batch.dropped_row_index,
             demeaner=demeaner,
         )
         design, _ = drop_multicollinear_variables(
@@ -237,11 +238,11 @@ def _check_for_separation_ir(
     has_converged = False
     while iteration < maxiter:
         iteration += 1
-        response_demeaned = cache.demean_array(
+        response_demeaned = own_batch.demean_array(
             x=response,
             flist=effects,
             weights=weights,
-            dropped_row_index=sample,
+            dropped_row_index=own_batch.dropped_row_index,
             demeaner=demeaner,
         )
         if has_regressors:

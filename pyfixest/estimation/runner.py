@@ -250,9 +250,7 @@ def _fit_sample_split(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
         context=options.context,
         naming_model=partial(_naming_model, sample_split=sample_split),
     ):
-        # A model names its columns by their positions in the batch's union, so
-        # the demeaned columns of one batch mean nothing to another.
-        estimation_batch = EstimationBatch()
+        estimation_batch = EstimationBatch(batch.dropped_row_index)
         for model_position in batch.model_positions:
             unfitted_model_matrix_by_position[model_position] = batch.model_matrix(
                 model_position
