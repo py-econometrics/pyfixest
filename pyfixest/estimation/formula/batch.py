@@ -92,10 +92,10 @@ class ModelMatrixBatch:
             # The first model's frame becomes the union as it is.
             self.columns = _relabeled(data, union_column_positions)
         elif new_column_indices:
-            # No copy: every column has a buffer of its own, so the union keeps
-            # none of the model's other columns alive.
+            # Copy: the model matrix stores its columns in one block, so a view of
+            # one would keep the model's other columns in memory.
             new_columns = _relabeled(
-                data.iloc[:, new_column_indices],
+                data.iloc[:, new_column_indices].copy(),
                 range(n_stored_columns, n_stored_columns + len(new_column_indices)),
             )
             self.columns = pd.concat([self.columns, new_columns], axis=1)

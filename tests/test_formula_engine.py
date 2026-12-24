@@ -4,6 +4,7 @@ import gc
 import re
 import tracemalloc
 import warnings
+from contextlib import nullcontext
 
 import numpy as np
 import pandas as pd
@@ -12,6 +13,8 @@ import pytest
 import pyfixest as pf
 from pyfixest.errors import FactorEvaluationError, FormulaSyntaxError
 from pyfixest.estimation.FixestMulti_ import FixestMulti
+from pyfixest.estimation.formula.batch import create_model_matrix_batches
+from pyfixest.estimation.formula.parse import Formula
 
 
 @pytest.fixture(scope="module")
@@ -446,3 +449,28 @@ def test_fit_does_not_keep_the_columns_of_the_engine():
         tracemalloc.stop()
     assert fit.model_matrix is not None
     assert kept < 1.6 * data.memory_usage().sum()
+
+
+def test_batch_stores_only_the_new_columns_of_a_model():
+    """Hold the union of the columns, not the whole matrix of every model."""
+    rng = np.random.default_rng(0)
+    data = pd.DataFrame(rng.normal(size=(20_000, 11))).add_prefix("x")
+    regressors = [f"x{i}" for i in range(1, 11)]
+    formulas = Formula.parse(f"x0 ~ csw({', '.join(regressors)})")
+    tracemalloc.start()
+    try:
+        (batch,) = create_model_matrix_batches(
+            formulas,
+            data,
+            weights=None,
+            offset=None,
+            drop_singletons=True,
+            drop_intercept=False,
+            naming_model=lambda formula: nullcontext(),
+        )
+        gc.collect()
+        kept, _ = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert batch.columns.shape[1] == 12
+    assert kept < 1.5 * batch.columns.memory_usage().sum()
