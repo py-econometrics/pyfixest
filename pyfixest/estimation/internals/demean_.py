@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Hashable, Sequence
 from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import NDArray
@@ -12,6 +13,9 @@ from pyfixest.core.demean import (
     within_preconditioner_name,
 )
 from pyfixest.demeaners import AnyDemeaner, LsmrDemeaner, MapDemeaner
+
+if TYPE_CHECKING:
+    from pyfixest.estimation.formula.batch import ModelMatrixBatch
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -47,9 +51,11 @@ class EstimationBatch:
     its models, which are fitted one after the other; a model reuses what
     the models before it computed.
 
-    OLS and IV models call :meth:`demean_yx`, which keeps the demeaned
-    columns. GLMs call :meth:`demean_array`, because their working weights
-    change in every IWLS iteration; they share only the preconditioner.
+    OLS and IV models call :meth:`demean_yx`. The first call demeans the
+    dependent variables and regressors of all models of the batch at once,
+    and every model takes its columns from the result. GLMs call
+    :meth:`demean_array`, because their working weights change in every IWLS
+    iteration; they share only the preconditioner.
 
     Attributes
     ----------
@@ -65,8 +71,15 @@ class EstimationBatch:
         so a batch can hold more than one.
     """
 
-    def __init__(self, dropped_row_index: frozenset[int] = frozenset()) -> None:
+    def __init__(
+        self,
+        dropped_row_index: frozenset[int] = frozenset(),
+        *,
+        model_matrices: ModelMatrixBatch | None = None,
+    ) -> None:
         self.dropped_row_index = dropped_row_index
+        # Set until the columns of all models are demeaned.
+        self._model_matrices = model_matrices
         self.demeaned: DemeanedData | None = None
         self.preconditioners: dict[frozenset[int], Preconditioner] = {}
 
@@ -174,6 +187,11 @@ class EstimationBatch:
     ]:
         """Demean the response and design columns the batch has not demeaned yet.
 
+        If the batch was given model matrices, the first call demeans the
+        dependent variables and regressors of all its models in one demeaner
+        call. Other columns, such as instruments, are demeaned when a model
+        asks for them.
+
         New columns are stored in their requested order. Returned arrays always
         follow ``y_keys`` and ``x_keys``, independently of the order in which the
         columns were stored. A column whose key is stored is not demeaned again,
@@ -214,8 +232,22 @@ class EstimationBatch:
         x_keys_tuple = tuple(x_keys)
         yx_keys = y_keys_tuple + x_keys_tuple
 
-        cached = self.demeaned
         used_preconditioner: Preconditioner | None = None
+        if self._model_matrices is not None:
+            columns = self._model_matrices.regression_columns()
+            values, used_preconditioner = self._run_or_raise(
+                x=columns.to_numpy(dtype=np.float64),
+                flist=fe,
+                weights=weights,
+                dropped_row_index=self.dropped_row_index,
+                demeaner=demeaner,
+            )
+            values.setflags(write=False)
+            self.demeaned = DemeanedData(
+                values=values, column_keys=tuple(columns.columns)
+            )
+            self._model_matrices = None
+        cached = self.demeaned
         if cached is None:
             YX = np.concatenate((Y_array, X_array), axis=1)
             YX_demeaned, used_preconditioner = self._run_or_raise(
