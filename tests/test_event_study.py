@@ -323,9 +323,11 @@ def test_event_study_unsupported_estimator(data):
         )
 
 
-@pytest.mark.parametrize("missing_periods", [[5], [5, 6, 7, 8]])
-def test_saturated_event_study_takes_cohorts_from_gname(missing_periods):
-    """A unit stays in its `gname` cohort when its first or all treated rows miss."""
+@pytest.mark.parametrize(
+    "units, periods", [([0], [5]), ([0], [5, 6]), (range(20), [5])]
+)
+def test_saturated_event_study_takes_cohorts_from_gname(units, periods):
+    """Treated units stay in their `gname` cohort when their first rows miss."""
     panel = pd.DataFrame(
         [(unit, time) for unit in range(40) for time in range(1, 9)],
         columns=["unit", "time"],
@@ -334,7 +336,7 @@ def test_saturated_event_study_takes_cohorts_from_gname(missing_periods):
     event_time = (panel["time"] - panel["g"]).where(panel["g"] > 0)
     effect = 2.0 * (event_time >= 0) + 1.0 * (event_time == -2)
     panel["y"] = 0.5 * panel["unit"] + panel["time"] + effect
-    missing = (panel["unit"] == 0) & panel["time"].isin(missing_periods)
+    missing = panel["unit"].isin(units) & panel["time"].isin(periods)
 
     fit = event_study(
         panel[~missing],
@@ -347,10 +349,10 @@ def test_saturated_event_study_takes_cohorts_from_gname(missing_periods):
 
     estimates = fit.aggregate()["Estimate"].astype(float)
     estimates.index = estimates.index.astype(float)
-    expected = {-4: 0, -3: 0, -2: 1, 0: 2, 1: 2, 2: 2, 3: 2}
-    np.testing.assert_allclose(
-        estimates.loc[list(expected)], [*expected.values()], atol=1e-8
-    )
+    observed = event_time[~missing & (event_time.notna()) & (event_time != -1)]
+    assert estimates.index.tolist() == sorted(observed.unique())
+    expected = [2.0 if e >= 0 else float(e == -2) for e in estimates.index]
+    np.testing.assert_allclose(estimates, expected, atol=1e-8)
 
 
 def test_saturated_event_study_cohort_without_treated_rows():

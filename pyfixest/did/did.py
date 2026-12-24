@@ -66,19 +66,20 @@ class DID(ABC):
         self._data["is_treated"] = (
             self._data[self._tname] >= self._data[self._gname]
         ) * (self._data[self._gname] > 0)
-        # `gname` defines a cohort when some unit is observed before and at `gname`.
-        # Its other units may miss the row at `t == gname`.
-        observed_before = (
-            self._data.groupby(self._idname)["is_treated"].transform("min") == 0
+        # A treated unit may miss its row at `t == gname`. Its cohort is still `gname`
+        # if some unit of that cohort is observed both in the reference period
+        # `gname - 1` and after treatment.
+        observed_treated = (
+            self._data.groupby(self._idname)["is_treated"].transform("max") == 1
         )
-        at_onset = self._data[self._tname] == self._data[self._gname]
-        onset_cohorts = self._data.loc[observed_before & at_onset, self._gname].unique()
+        at_reference = self._data[self._tname] == self._data[self._gname] - 1
+        cohorts = self._data.loc[observed_treated & at_reference, self._gname].unique()
+        treated_since = self._data[self._tname].mask(
+            self._data[self._gname].isin(cohorts), self._data[self._gname]
+        )
         self._data = self._data.merge(
             self._data.assign(
-                first_treated_period=self._data[self._gname].where(
-                    self._data[self._gname].isin(onset_cohorts),
-                    self._data[self._tname] * self._data["is_treated"],
-                )
+                first_treated_period=treated_since * self._data["is_treated"]
             )
             .groupby(self._idname)["first_treated_period"]
             .apply(lambda x: x[x > 0].min()),
