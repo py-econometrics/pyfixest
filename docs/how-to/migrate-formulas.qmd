@@ -50,9 +50,10 @@ These change without an error.
 - **A binned level takes the place of its first member.** It was the last level
   before. In `i(g, bin={'low': ['a', 'b']})` the bin `low` can therefore become
   the reference level.
-- **`scale()`, `center()` and `poly()` learn from the rows of the estimation
-  sample**, before singleton fixed effects are dropped. Before, they also used
-  rows in which another variable was missing. Fitted values agree.
+- **`scale()`, `center()` and `poly()` learn from the rows in which every variable
+  is present.** Before, they also used rows in which another variable was missing.
+  Rows that are dropped for another reason, such as `log(0)` or a singleton fixed
+  effect, still count. Fitted values agree.
 - **Stepwise functions with an empty step:** the first model of `0 + sw0(x, z)`
   has no regressor, before it had an intercept. The first model of
   `csw0(x, z):w` has only an intercept, before it also had `w`.
