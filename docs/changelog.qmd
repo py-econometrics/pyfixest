@@ -66,6 +66,12 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `event_study(estimator="saturated")` now keeps units with missing rows in
+  their `gname` cohort when another unit of the cohort is observed before and at
+  `gname`. Before, it used the first treated period observed for each unit, so
+  such panels could gain cohorts that are not in `gname`, and `fit.aggregate()`
+  raised a `KeyError`. Units without any treated row were counted as never
+  treated.
 - `fit.objective_value` of `quantreg()` now returns the check loss that the fit
   minimizes, as `rho` in R `quantreg`. Before, it used the absolute residuals,
   understated the loss, and could be negative

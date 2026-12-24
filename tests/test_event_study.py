@@ -321,3 +321,59 @@ def test_event_study_unsupported_estimator(data):
             gname="g",
             estimator="unsupported",  # Unsupported estimator
         )
+
+
+@pytest.mark.parametrize("missing_periods", [[5], [5, 6, 7, 8]])
+def test_saturated_event_study_takes_cohorts_from_gname(missing_periods):
+    """A unit stays in its `gname` cohort when its first or all treated rows miss."""
+    panel = pd.DataFrame(
+        [(unit, time) for unit in range(40) for time in range(1, 9)],
+        columns=["unit", "time"],
+    )
+    panel["g"] = np.where(panel["unit"] < 20, 5, 0)
+    event_time = (panel["time"] - panel["g"]).where(panel["g"] > 0)
+    effect = 2.0 * (event_time >= 0) + 1.0 * (event_time == -2)
+    panel["y"] = 0.5 * panel["unit"] + panel["time"] + effect
+    missing = (panel["unit"] == 0) & panel["time"].isin(missing_periods)
+
+    fit = event_study(
+        panel[~missing],
+        yname="y",
+        idname="unit",
+        tname="time",
+        gname="g",
+        estimator="saturated",
+    )
+
+    estimates = fit.aggregate()["Estimate"].astype(float)
+    estimates.index = estimates.index.astype(float)
+    expected = {-4: 0, -3: 0, -2: 1, 0: 2, 1: 2, 2: 2, 3: 2}
+    np.testing.assert_allclose(
+        estimates.loc[list(expected)], [*expected.values()], atol=1e-8
+    )
+
+
+def test_saturated_event_study_cohort_without_treated_rows():
+    """A cohort that leaves the panel before treatment stays never treated."""
+    panel = pd.DataFrame(
+        [(unit, time) for unit in range(40) for time in range(1, 9)],
+        columns=["unit", "time"],
+    )
+    panel["g"] = np.select([panel["unit"] < 15, panel["unit"] < 20], [5, 7], 0)
+    treated = (panel["g"] > 0) & (panel["time"] >= panel["g"])
+    panel["y"] = 0.5 * panel["unit"] + panel["time"] + 2.0 * treated
+
+    fit = event_study(
+        panel[~((panel["g"] == 7) & treated)],
+        yname="y",
+        idname="unit",
+        tname="time",
+        gname="g",
+        estimator="saturated",
+    )
+
+    estimates = fit.aggregate()["Estimate"].astype(float)
+    event_time = estimates.index.astype(float)
+    np.testing.assert_allclose(
+        estimates, np.where(event_time >= 0, 2.0, 0.0), atol=1e-8
+    )
