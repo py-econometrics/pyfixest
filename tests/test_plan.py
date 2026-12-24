@@ -14,6 +14,7 @@ import pytest
 
 import pyfixest as pf
 from pyfixest.demeaners import MapDemeaner
+from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.internals.model_state import (
     EstimationOptions,
     GlmEstimationOptions,
@@ -293,6 +294,35 @@ def test_multiple_estimation_keeps_preconditioners_of_fixed_effects_apart():
     multi = pf.feols("Y ~ X1 | sw(f1 + f2, f1 + few)", data=data)
     alone = pf.feols("Y ~ X1 | f1 + few", data=data)
     np.testing.assert_allclose(multi.to_list()[1].coef(), alone.coef(), rtol=1e-10)
+
+
+def test_multiple_estimation_builds_a_set_of_fixed_effects_after_fitting_the_last(
+    monkeypatch,
+):
+    """Fit the models of one set of fixed effects before building the next.
+
+    Only the model matrices of one set are then in memory at a time.
+    """
+    events: list[str] = []
+    demean = MapDemeaner.demean
+    build = ModelMatrix.__init__
+
+    def record_build(self, *args, **kwargs):
+        events.append("build")
+        build(self, *args, **kwargs)
+
+    def record_demean(self, *args, **kwargs):
+        events.append("demean")
+        return demean(self, *args, **kwargs)
+
+    monkeypatch.setattr(ModelMatrix, "__init__", record_build)
+    monkeypatch.setattr(MapDemeaner, "demean", record_demean)
+    pf.feols(
+        "Y ~ X1 | sw(f1, f2)",
+        data=pf.get_data(N=200, seed=17),
+        demeaner=MapDemeaner(),
+    )
+    assert events == ["build", "demean", "build", "demean"]
 
 
 def test_multiple_estimation_keeps_columns_of_mixed_dtypes_apart():

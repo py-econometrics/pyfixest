@@ -12,6 +12,11 @@ with others can differ in its last bits. A GLM solved with the preconditioner of
 another model of its batch differs more: its standard errors were up to `7e-9`
 from those of its independent fit in our checks.
 
+The tolerance does not hold for a quantile process, which shares no work through
+a batch. Its quantiles are solved from their neighbours: `"cfm1"` agrees with the
+independent fits to the tolerance of its solver, and `"cfm2"` replaces the solve
+by one Newton step, which only approximates them.
+
 The independent fit starts from the rows that every formula of the call can use
 within the model's sample split, not from the rows of its batch. All formulas are
 fitted together on these rows, so a model also loses the rows that only another
