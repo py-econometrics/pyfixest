@@ -25,7 +25,7 @@ from pyfixest.estimation.formula.model_matrix import (
 )
 from pyfixest.estimation.formula.model_spec import (
     fixed_effect_encodings,
-    replay_design_matrix_with_unseen_levels,
+    replay_design_matrix,
     replay_fixed_effect_codes,
     replay_offset,
 )
@@ -1122,7 +1122,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """
         if self.model.has_fixef:
             Y, X, xnames = create_design_with_fixed_effects_as_regressors(
-                self.model.formula,
+                self.model.parsed_formula,
                 self._data,
                 output=output,
             )
@@ -1742,12 +1742,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             assert model_spec is not None, (
                 "predict() runs after the model matrix is built"
             )
-            X_mm, unseen = replay_design_matrix_with_unseen_levels(model_spec, newdata)
+            # Rows with a level of C() or i() that the fit did not see are left
+            # out, as rows with an unseen fixed-effect level are below.
+            X_mm = replay_design_matrix(model_spec, newdata)
             valid_idx = X_mm.index.to_numpy()
-            # rows with a categorical level unseen during fitting (in C()/i()) would
-            # be silently encoded as the reference level -> drop them to NaN instead,
-            # matching how unseen fixed-effect levels are handled below.
-            valid_idx = valid_idx[~unseen[valid_idx]]
             if self.model.has_fixef:
                 # unseen-level rows are kept, as NaN codes
                 fe_mm = replay_fixed_effect_codes(

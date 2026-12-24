@@ -2,16 +2,26 @@
 
 from __future__ import annotations
 
-from formulaic.errors import FactorEvaluationError
+
+class FactorEvaluationError(ValueError):
+    """
+    A term of the formula could not be evaluated on the data.
+
+    See Also
+    --------
+    [Errors and remedies](/reference-guide/errors.qmd) : Common errors and fixes.
+    """
+
+    # Users import the class from `pyfixest.errors`; tracebacks name that path.
+    __module__ = "pyfixest.errors"
 
 
 class FixedEffectEvaluationError(FactorEvaluationError):
     r"""
     A fixed-effect column could not be encoded.
 
-    Check that the column exists in `data`, does not have an `object` dtype
-    (convert to `"string"` or categorical first), and keeps the same dtype
-    when passed to `predict()`.
+    Check that the column exists in `data` and keeps the same dtype when
+    passed to `predict()`.
 
     See Also
     --------
@@ -19,5 +29,4 @@ class FixedEffectEvaluationError(FactorEvaluationError):
     [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model formulas.
     """
 
-    # Users import the class from `pyfixest.errors`; tracebacks name that path.
     __module__ = "pyfixest.errors"

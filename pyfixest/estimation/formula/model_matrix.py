@@ -4,78 +4,35 @@ import copy
 import warnings
 from collections import Counter
 from collections.abc import Hashable, Mapping
-from dataclasses import dataclass, replace
-from types import MappingProxyType
-from typing import Final, Literal, TypeAlias, cast
+from dataclasses import replace
+from typing import Literal, TypeAlias, cast
 
-import formulaic
 import numpy as np
 import pandas as pd
-from formulaic.model_matrix import ModelMatrices
-from formulaic.parser import DefaultFormulaParser
-from formulaic.parser.types import Factor, Term
 from numpy.typing import NDArray
-from scipy.sparse import csc_matrix
+from scipy.sparse import csc_matrix, hstack
 from within import Effect
 
 from pyfixest.core.detect_singletons import detect_singletons
 from pyfixest.errors import FormulaSyntaxError
-from pyfixest.estimation.formula import FORMULAIC_FEATURE_FLAG, FORMULAIC_TRANSFORMS
-from pyfixest.estimation.formula.formulaic_compat import (
-    flatten_model_matrix,
-    get_fixed_effect_encoding,
-    unwrap_model_matrix,
-)
-from pyfixest.estimation.formula.parse import (
+from pyfixest.estimation.formula.labels import INTERCEPT
+from pyfixest.estimation.formula.model_spec import (
+    DesignColumns,
+    FittedDesign,
+    FittedSample,
     FixedEffectSpecification,
-    Formula,
-    render_term,
+    LabeledColumn,
 )
-from pyfixest.estimation.formula.utils import _get_weights
+from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.literals import DropStageOptions
 from pyfixest.estimation.internals.model_state import DroppedRowCounts
 
-_ModelSpecMapping: TypeAlias = Mapping[str, formulaic.ModelSpec]
-_ModelMatrixRole: TypeAlias = Literal[
-    "dependent",
-    "independent",
-    "fixed_effects",
-    "fixed_effect_slopes",
-    "endogenous",
-    "instruments",
-    "weights",
-    "offset",
-]
 ColumnKey: TypeAlias = tuple[str, str]
-
-
-@dataclass(frozen=True, kw_only=True)
-class _ModelMatrixKey:
-    main: str = "second_stage"
-    fixed_effects: str = "fe"
-    fixed_effect_slopes: str = "fe_slopes"
-    instrumental_variable: str = "first_stage"
-    weights: str = "weights"
-    offset: str = "offset"
-
-
-_ROLE_PATHS: Final[Mapping[_ModelMatrixRole, tuple[str, ...]]] = MappingProxyType(
-    {
-        "dependent": (_ModelMatrixKey.main, "lhs"),
-        "independent": (_ModelMatrixKey.main, "rhs"),
-        "fixed_effects": (_ModelMatrixKey.fixed_effects,),
-        "fixed_effect_slopes": (_ModelMatrixKey.fixed_effect_slopes,),
-        "endogenous": (_ModelMatrixKey.instrumental_variable, "lhs"),
-        "instruments": (_ModelMatrixKey.instrumental_variable, "rhs"),
-        "weights": (_ModelMatrixKey.weights,),
-        "offset": (_ModelMatrixKey.offset,),
-    }
-)
 
 
 class ModelMatrix:
     r"""
-    Filter and organize the model matrix produced by Formulaic by input role.
+    Filter and organize the columns of one fitted formula by input role.
 
     The model matrix contains the dependent variable, regressors, fixed-effect
     levels and varying-slope variables, instruments, observation weights, and
@@ -95,19 +52,15 @@ class ModelMatrix:
 
     Parameters
     ----------
-    model_matrix : formulaic.model_matrix.ModelMatrices
-        Formulaic matrices containing the dependent variable, regressors,
-        and any fixed effects, instruments, weights, or offsets.
-    drop_rows : frozenset[int]
-        Row positions already removed when constructing the model matrix.
+    sample : FittedSample
+        The fitted formulas of one sample split with their common sample.
+    formula : Formula
+        The formula of this model, one of those fitted on `sample`.
     drop_singletons : bool, default True
         Whether to drop rows in singleton levels.
     drop_intercept : bool, default False
         Whether to remove the intercept column after encoding, so categorical
         regressors still omit their reference level.
-    fixed_effect_specifications : tuple[FixedEffectSpecification, ...], default ()
-        Parsed fixed effects, which say whether each effect has an intercept
-        and which varying slopes it has.
 
     Examples
     --------
@@ -142,8 +95,8 @@ class ModelMatrix:
         Numeric observation weights for weighted estimation.
     offset : pd.DataFrame or None
         The evaluated numeric offset column, or `None` without an offset.
-    model_spec : Mapping[str, formulaic.ModelSpec]
-        The underlying formulaic model specifications keyed by role.
+    model_spec : FittedDesign
+        The fitted state of the formula, which replays the design on new data.
     n_rows : int
         Number of rows that survived every filtering stage.
     dropped_row_index : frozenset[int]
@@ -162,163 +115,93 @@ class ModelMatrix:
 
     def __init__(
         self,
-        model_matrix: ModelMatrices,
-        drop_rows: frozenset[int],
+        sample: FittedSample,
+        formula: Formula,
+        *,
         drop_singletons: bool = True,
         drop_intercept: bool = False,
-        fixed_effect_specifications: tuple[FixedEffectSpecification, ...] = (),
     ) -> None:
+        design = sample.columns_of(formula)
         self._drop_intercept = drop_intercept
-        self._fixed_effect_specifications = fixed_effect_specifications
-        self._model_spec = cast(_ModelSpecMapping, model_matrix.model_spec)
-        self._collect_columns(model_matrix)
-        self._collect_data(model_matrix)
+        self._model_spec = design.state
+        self._fixed_effect_specifications = design.state.fixed_effects
         # Set by the batch that hands this model matrix out.
         self._position_in_batch_by_column: Mapping[Hashable, int] | None = None
-        # formulaic's `na_action="drop"` removed `drop_rows` for missing values;
-        # the later stages add the rows they drop.
-        self._dropped_row_index = drop_rows
-        self._dropped_by_stage = DroppedRowCounts(missing=len(drop_rows))
+
+        self._columns_by_label: dict[str, LabeledColumn] = {}
+        self._dependent_column_names = self._collect(design.dependent)
+        self._independent_column_names = self._collect(design.independent)
+        self._endogenous_column_names = self._collect(design.endogenous)
+        self._instruments_column_names = self._collect(design.instruments)
+        self._weights_column_names = self._collect(design.weights)
+        self._offset_column_names = self._collect(design.offset)
+        self._require_one_numeric_column(design)
+
+        fixed_effect_columns = self._collect(design.fixed_effects) or []
+        codes = {spec.column for spec in self._fixed_effect_specifications}
+        dtypes = dict.fromkeys(codes, np.dtype(np.int32))
+        dtypes |= dict.fromkeys(self._weights_column_names or [], sample.weights_dtype)
+        self._data = pd.DataFrame(
+            {
+                label: sample.values(column.data, dtype=dtypes.get(label, np.float64))
+                for label, column in self._columns_by_label.items()
+            },
+            index=sample.rows,
+        )
+        self._fixed_effects_column_names = [
+            column for column in fixed_effect_columns if column in codes
+        ] or None
+        self._dropped_row_index = sample.dropped_row_index
+        self._dropped_by_stage = DroppedRowCounts(
+            missing=sample.n_missing, infinite=sample.n_not_finite
+        )
         self._process(drop_singletons=drop_singletons)
 
-    @staticmethod
-    def _get_columns(mm: ModelMatrices, *, role: _ModelMatrixRole) -> list[str] | None:
-        """Extract a role's column names, or None if its matrix is missing."""
-        path = _ROLE_PATHS[role]
-        try:
-            result = mm
-            for k in path:
-                result = result[k]
-            return result.columns.tolist()
-        except KeyError:
+    def _collect(self, columns: list[LabeledColumn] | None) -> list[str] | None:
+        """Store the columns of one role and return their labels."""
+        if columns is None:
             return None
-
-    def _collect_columns(self, model_matrix: ModelMatrices) -> None:
-        self._dependent_column_names = self._get_columns(model_matrix, role="dependent")
-        self._independent_column_names = self._get_columns(
-            model_matrix, role="independent"
-        )
-        self._fixed_effects_column_names = self._get_columns(
-            model_matrix, role="fixed_effects"
-        )
-        specification_by_levels = {
-            specification.levels: specification
-            for specification in self._fixed_effect_specifications
-        }
-        self._fixed_effect_specification_by_column = {
-            column: specification_by_levels[
-                get_fixed_effect_encoding(
-                    transform_state=self._model_spec[
-                        _ModelMatrixKey.fixed_effects
-                    ].transform_state,
-                    column=column,
-                ).term
-            ]
-            for column in self._fixed_effects_column_names or []
-        }
-        self._slope_column_by_term = self._collect_slope_columns(model_matrix)
-        self._endogenous_column_names = self._get_columns(
-            model_matrix, role="endogenous"
-        )
-        self._instruments_column_names = self._get_columns(
-            model_matrix, role="instruments"
-        )
-        self._weights_column_names = self._get_columns(model_matrix, role="weights")
-        self._offset_column_names = self._get_columns(model_matrix, role="offset")
-
-    @staticmethod
-    def _collect_slope_columns(model_matrix: ModelMatrices) -> dict[Term, str]:
-        """Map each varying-slope term to its single numeric column."""
-        try:
-            slopes = model_matrix[_ModelMatrixKey.fixed_effect_slopes]
-        except KeyError:
-            return {}
-        slope_spec = slopes.model_spec
-        column_by_term: dict[Term, str] = {}
-        for term, _, columns in slope_spec.structure:
-            is_categorical = any(
-                str(factor) in slope_spec.factor_contrasts for factor in term.factors
+        labels = [column.label for column in columns]
+        duplicated = sorted(name for name, n in Counter(labels).items() if n > 1)
+        if duplicated:
+            raise FormulaSyntaxError(
+                f"The formula produces duplicate column names {duplicated}, so "
+                "some columns would be silently dropped. Remove or rename the "
+                "repeated terms."
             )
-            if is_categorical or len(columns) != 1:
-                raise FormulaSyntaxError(
-                    f"Varying slope `{term}` must evaluate to one numeric column. "
-                    "Convert categorical slopes to a numeric column before "
-                    "estimation."
-                )
-            column_by_term[term] = columns[0]
-        return column_by_term
+        for column in columns:
+            self._columns_by_label.setdefault(column.label, column)
+        return labels
 
-    def _collect_data(self, model_matrix: ModelMatrices) -> None:
-        datas = flatten_model_matrix(model_matrix)
-        for data in datas:
-            # formulaic keeps only the last of several equally named columns.
-            counts = Counter(data.model_spec.column_names)
-            duplicated = sorted(name for name, count in counts.items() if count > 1)
-            if duplicated:
-                raise FormulaSyntaxError(
-                    f"The formula produces duplicate column names {duplicated}, so "
-                    "some columns would be silently dropped. Remove or rename the "
-                    "repeated terms."
-                )
-        if not all(datas[0].index.identical(other.index) for other in datas[1:]):
-            raise ValueError("All design matrix data must have the same index.")
-        data = pd.concat(datas, ignore_index=False, axis=1)
-        self._data = data.loc[:, ~data.columns.duplicated()]
-        # Of several equally named columns the first is stored, so its term
-        # is the one that identifies the stored column.
-        self._term_by_column: dict[str, str] = {}
-        for data in datas:
-            for term, _, columns in data.model_spec.structure:
-                for column in columns:
-                    self._term_by_column.setdefault(column, render_term(term))
+    def _require_one_numeric_column(self, design: DesignColumns) -> None:
+        """Reject models whose outcome, endogenous regressor or offset is not one number."""
+        for columns, message in (
+            (
+                design.dependent,
+                "The model must contain exactly one numeric dependent variable. "
+                "The formula produced columns {labels!r}. "
+                "Use one numeric dependent expression per model.",
+            ),
+            (
+                design.endogenous,
+                "The model must contain exactly one numeric endogenous regressor. "
+                "The instrument block produced columns {labels!r}. "
+                "Use one numeric endogenous expression.",
+            ),
+            (
+                design.offset,
+                "The offset must be numeric and evaluate to exactly one column. "
+                "It produced {labels!r}. "
+                "Pass a numeric column or expression such as offset='log(exposure)'.",
+            ),
+        ):
+            if columns is None:
+                continue
+            if len(columns) != 1 or columns[0].is_categorical:
+                labels = [column.label for column in columns]
+                raise TypeError(message.format(labels=labels))
 
     def _process(self, drop_singletons: bool = False) -> None:
-        if self.model_spec[_ModelMatrixKey.main].lhs.factor_contrasts:
-            terms = list(self.model_spec[_ModelMatrixKey.main].lhs.factor_contrasts)
-            raise TypeError(
-                f"The dependent variable must be numeric; got categorical terms {terms!r}. "
-                "Use one numeric column or a transform that produces one."
-            )
-        elif (
-            self._dependent_column_names is None
-            or len(self._dependent_column_names) != 1
-        ):
-            raise TypeError(
-                "The model must contain exactly one dependent variable. "
-                f"The formula produced columns {self._dependent_column_names!r}. "
-                "Use one numeric dependent expression per model."
-            )
-
-        if self._endogenous_column_names is not None:
-            if self.model_spec[
-                _ModelMatrixKey.instrumental_variable
-            ].lhs.factor_contrasts:
-                terms = list(
-                    self.model_spec[
-                        _ModelMatrixKey.instrumental_variable
-                    ].lhs.factor_contrasts
-                )
-                raise TypeError(
-                    f"The endogenous regressor must be numeric; got categorical terms {terms!r}. "
-                    "Use one numeric regressor in the instrument block."
-                )
-            elif len(self._endogenous_column_names) != 1:
-                raise TypeError(
-                    "The model must contain exactly one endogenous regressor. "
-                    f"The instrument block produced columns {self._endogenous_column_names!r}. "
-                    "Use one numeric endogenous expression."
-                )
-
-        # integer and boolean columns are finite by construction
-        maybe_infinite = self._data.select_dtypes(exclude=["integer", "bool"])
-        is_finite_row = cast(
-            "NDArray[np.bool_]", np.isfinite(maybe_infinite.to_numpy()).all(axis=1)
-        )
-        self._drop(
-            ~is_finite_row,
-            "with an infinite value.",
-            stage="infinite",
-        )
         if self._weights_column_names is not None:
             # Zero-weight rows go first, so they cannot keep a singleton level.
             is_zero_weight = (
@@ -329,42 +212,23 @@ class ModelMatrix:
                 "with zero weight.",
                 stage="zero_weight",
             )
-        if self._fixed_effects_column_names is not None:
-            self._data[self._fixed_effects_column_names] = self._data[
-                self._fixed_effects_column_names
-            ].astype("int32")
-
-        if self._offset_column_names is not None:
-            if self.model_spec[_ModelMatrixKey.offset].factor_contrasts:
-                terms = list(self.model_spec[_ModelMatrixKey.offset].factor_contrasts)
-                raise TypeError(
-                    f"The offset must be numeric; got categorical terms {terms!r}. "
-                    "Pass a numeric column or expression such as offset='log(exposure)'."
-                )
-            elif len(self._offset_column_names) != 1:
-                raise ValueError(
-                    "The offset must evaluate to exactly one column. "
-                    f"It produced {self._offset_column_names!r}. "
-                    "Pass a column name or a single numeric expression to offset."
-                )
-
         absorbs_intercept = any(
             specification.intercept
-            for specification in self._fixed_effect_specification_by_column.values()
+            for specification in self._fixed_effect_specifications
         )
         if absorbs_intercept or self._drop_intercept:
             if self._independent_column_names is not None:
                 self._independent_column_names = [
-                    col for col in self._independent_column_names if col != "Intercept"
+                    col for col in self._independent_column_names if col != INTERCEPT
                 ]
             if self._instruments_column_names is not None:
                 self._instruments_column_names = [
-                    col for col in self._instruments_column_names if col != "Intercept"
+                    col for col in self._instruments_column_names if col != INTERCEPT
                 ]
         # Singleton detection only for fixed effects without slopes.
         intercept_columns = [
-            column
-            for column, specification in self._fixed_effect_specification_by_column.items()
+            specification.column
+            for specification in self._fixed_effect_specifications
             if specification.intercept
         ]
         if drop_singletons and intercept_columns:
@@ -396,8 +260,7 @@ class ModelMatrix:
             counts, **{stage: getattr(counts, stage) + n_dropped}
         )
         self._data = self._data.loc[~is_dropped]
-        rows = "row" if n_dropped == 1 else "rows"
-        warnings.warn(f"Dropped {n_dropped} {rows} {reason}")
+        _warn_dropped(n_dropped, reason)
 
     def without_rows(self, rows: list[int], *, stage: DropStageOptions) -> ModelMatrix:
         """Return a shallow copy without ``rows``, counted under ``stage``.
@@ -427,7 +290,8 @@ class ModelMatrix:
         can still differ between them, see `ModelMatrixBatch._add`.
         """
         return tuple(
-            (self._term_by_column[column], column) for column in self._data.columns
+            (self._columns_by_label[column].name, column)
+            for column in self._data.columns
         )
 
     def _with_data(
@@ -490,8 +354,7 @@ class ModelMatrix:
             return None
         return self._data.loc[:, self._fixed_effects_column_names].rename(
             columns={
-                column: specification.name
-                for column, specification in self._fixed_effect_specification_by_column.items()
+                spec.column: spec.name for spec in self._fixed_effect_specifications
             }
         )
 
@@ -507,10 +370,7 @@ class ModelMatrix:
             whether each effect has an intercept and which slopes it has.
             Empty without fixed effects.
         """
-        return tuple(
-            self._fixed_effect_specification_by_column[column]
-            for column in self._fixed_effects_column_names or []
-        )
+        return self._fixed_effect_specifications
 
     @property
     def effects(self) -> list[Effect] | None:
@@ -527,23 +387,19 @@ class ModelMatrix:
         """
         if self._fixed_effects_column_names is None:
             return None
-        effects = []
-        for column in self._fixed_effects_column_names:
-            specification = self._fixed_effect_specification_by_column[column]
-            effects.append(
-                Effect(
-                    levels=np.ascontiguousarray(self._data[column], dtype=np.uint32),
-                    intercept=specification.intercept,
-                    slopes=[
-                        np.ascontiguousarray(
-                            self._data[self._slope_column_by_term[slope]],
-                            dtype=np.float64,
-                        )
-                        for slope in specification.slopes
-                    ],
-                )
+        return [
+            Effect(
+                levels=np.ascontiguousarray(
+                    self._data[specification.column], dtype=np.uint32
+                ),
+                intercept=specification.intercept,
+                slopes=[
+                    np.ascontiguousarray(self._data[slope], dtype=np.float64)
+                    for slope in specification.slopes
+                ],
             )
-        return effects
+            for specification in self._fixed_effect_specifications
+        ]
 
     @property
     def endogenous(self) -> pd.DataFrame | None:
@@ -579,19 +435,11 @@ class ModelMatrix:
     def column_keys(
         self, role: Literal["dependent", "independent", "endogenous", "instruments"]
     ) -> tuple[ColumnKey, ...]:
-        """Key the columns of one frame by their rendered term and name.
-
-        Distinct terms can encode columns with equal names, e.g. ``i(f3, X2)``
-        and ``i(f3, np.exp(X2 / 5))``, so names alone cannot share cached
-        demeaned columns across models.
-        """
-        columns = self._column_names(role)
-        stage, side = _ROLE_PATHS[role]
-        term_by_column: dict[str, str] = {}
-        for term, _, encoded_columns in self._model_spec[stage][side].structure:
-            for column in encoded_columns:
-                term_by_column[column] = render_term(term)
-        return tuple((term_by_column[column], column) for column in columns)
+        """Key the columns of one frame by the engine's name and pyfixest's."""
+        return tuple(
+            (self._columns_by_label[column].name, column)
+            for column in self._column_names(role)
+        )
 
     def storage_positions(
         self, role: Literal["dependent", "independent", "endogenous", "instruments"]
@@ -657,15 +505,8 @@ class ModelMatrix:
         return self._data.loc[:, self._offset_column_names]
 
     @property
-    def model_spec(self) -> _ModelSpecMapping:
-        """
-        Get the underlying formulaic model specification.
-
-        Returns
-        -------
-        Mapping[str, formulaic.ModelSpec]
-            Formulaic specifications keyed by model-matrix role.
-        """
+    def model_spec(self) -> FittedDesign:
+        """The fitted state of the formula, without its training data."""
         return self._model_spec
 
     @property
@@ -688,6 +529,11 @@ class ModelMatrix:
         return self._dropped_by_stage
 
 
+def _warn_dropped(n_dropped: int, reason: str) -> None:
+    rows = "row" if n_dropped == 1 else "rows"
+    warnings.warn(f"Dropped {n_dropped} {rows} {reason}")
+
+
 def create_model_matrix(
     formula: Formula,
     data: pd.DataFrame,
@@ -700,7 +546,7 @@ def create_model_matrix(
     r"""
     Create a `ModelMatrix` from a formula and data.
 
-    This function constructs model matrices for econometric estimation by parsing
+    This function constructs model matrices for econometric estimation by fitting
     the formula and extracting the dependent variable, regressors, fixed effects,
     instruments, and observation weights from the provided data.
 
@@ -717,7 +563,7 @@ def create_model_matrix(
         Values must be nonnegative. Missing and zero-weight rows are removed;
         negative or nonnumeric weights raise ValueError. `None` omits weights.
     offset : str or None, default=None
-        Formulaic expression that evaluates to one numeric offset column. The
+        Expression that evaluates to one numeric offset column. The
         offset is added to the linear predictor with a fixed coefficient of 1.
         Rows with missing offset values are dropped together with missing rows
         in the rest of the formula.
@@ -731,10 +577,9 @@ def create_model_matrix(
         has level intercepts, regardless of this option; slope-only effects
         such as `f1[[z]]` keep it.
     ensure_full_rank : bool, default=True
-        If `True`, Formulaic selects contrast coding that avoids structural
-        redundancy, such as a complete set of category indicators plus an
-        intercept. It does not check empirical numerical rank: duplicate numeric
-        regressors or regressors absorbed by fixed effects can remain collinear.
+        If `True`, the engine omits columns that are redundant by the structure
+        of the formula, such as one category indicator next to an intercept, and
+        terms that the fixed effects absorb. It does not check numerical rank.
         Estimators perform their own numerical collinearity checks later.
 
     Returns
@@ -765,42 +610,32 @@ def create_model_matrix(
     [ModelMatrix](/reference/estimation.state.ModelMatrix.qmd) : Inspect frames, offsets, and dropped rows.
     [Formula syntax](/tutorials/formula-syntax.qmd) : Public formula interface.
     """
-    data = data.reset_index(drop=True)
-    n_observations: Final[int] = data.shape[0]
-    formula_formulaic = _get_formulaic_formula(
-        formula=formula, data=data, weights=weights, offset=offset
+    sample = FittedSample.fit(
+        [formula], data, weights=weights, offset=offset, full_rank=ensure_full_rank
     )
-    model_matrix = formula_formulaic.get_model_matrix(
-        data=data,
-        ensure_full_rank=ensure_full_rank,
-        na_action="drop",
-        output="pandas",
-        context=FORMULAIC_TRANSFORMS,
-    )
-    drop_rows = _dropped_rows(
-        kept=model_matrix[_ModelMatrixKey.main]["lhs"].index,
-        n_observations=n_observations,
-    )
+    sample.warn_about_dropped_rows([formula])
     return ModelMatrix(
-        model_matrix,
-        drop_rows=drop_rows,
+        sample,
+        formula,
         drop_singletons=drop_singletons,
         drop_intercept=drop_intercept,
-        fixed_effect_specifications=formula.fixed_effect_specifications,
     )
 
 
 def create_design_with_fixed_effects_as_regressors(
-    formula: str,
+    formula: Formula,
     data: pd.DataFrame,
     *,
     output: Literal["numpy", "sparse"],
 ) -> tuple[np.ndarray, np.ndarray | csc_matrix, tuple[str, ...]]:
-    """Build a design matrix with the fixed effects of `formula` as `C()` terms.
+    """Build a design matrix with the fixed effects of `formula` as dummies.
+
+    The engine has no sparse output, so the dummies are built from its
+    fixed-effect codes. Each fixed effect omits its first level.
 
     Parameters
     ----------
-    formula : str
+    formula : Formula
         A formula with fixed effects, as in `"Y ~ X1 | f1 + f2"`.
     data : pd.DataFrame
         The estimation sample.
@@ -812,63 +647,31 @@ def create_design_with_fixed_effects_as_regressors(
     tuple[np.ndarray, np.ndarray | csc_matrix, tuple[str, ...]]
         The dependent variable, the design matrix and its column names.
     """
-    regressors, fixed_effects = formula.split("|")
-    categorical = "+".join(f"C({term})" for term in fixed_effects.split("+"))
-    dependent, design_matrix = formulaic.Formula(
-        f"{regressors} + {categorical}"
-    ).get_model_matrix(data, output=output, context=FORMULAIC_TRANSFORMS)
-    column_names = design_matrix.model_spec.column_names
+    matrix = create_model_matrix(formula, data)
+    regressors = matrix.independent
+    n_rows = matrix.n_rows
+    blocks = [csc_matrix(np.ones((n_rows, 1))), csc_matrix(regressors.to_numpy())]
+    names = [INTERCEPT, *regressors.columns]
+    for specification in matrix.fixed_effect_specifications:
+        row_codes = matrix._data[specification.column].to_numpy()
+        # The engine numbers the levels in no particular order.
+        codes = specification.sorted_codes()
+        codes = codes[np.isin(codes, row_codes)]
+        position_by_code = np.empty(codes.max() + 1, dtype=np.intp)
+        position_by_code[codes] = np.arange(len(codes))
+        positions = position_by_code[row_codes]
+        kept = np.flatnonzero(positions > 0)
+        blocks.append(
+            csc_matrix(
+                (np.ones(len(kept)), (kept, positions[kept] - 1)),
+                shape=(n_rows, len(codes) - 1),
+            )
+        )
+        levels = zip(*specification.decode(codes=codes), strict=True)
+        labels = [":".join(map(str, level)) for level in levels]
+        names += [f"C({specification.name})[T.{label}]" for label in labels[1:]]
+    design = cast(csc_matrix, hstack(blocks, format="csc"))
+    dependent = matrix.dependent.to_numpy().flatten()
     if output == "sparse":
-        return dependent.toarray().flatten(), csc_matrix(design_matrix), column_names
-    return dependent.flatten(), unwrap_model_matrix(design_matrix), column_names
-
-
-def _dropped_rows(kept: pd.Index, n_observations: int) -> frozenset[int]:
-    """Row labels in `range(n_observations)` that `kept` does not contain.
-
-    `create_model_matrix` resets the data index beforehand, so row labels and
-    row positions coincide and the complement can be taken with a mask.
-    """
-    is_kept = np.zeros(n_observations, dtype=bool)
-    is_kept[kept.to_numpy()] = True
-    return frozenset(np.flatnonzero(~is_kept).tolist())
-
-
-def _get_formulaic_formula(
-    formula: Formula,
-    data: pd.DataFrame,
-    weights: str | None = None,
-    offset: str | None = None,
-) -> formulaic.Formula:
-    formula_kwargs: dict[str, formulaic.Formula] = {
-        _ModelMatrixKey.main: formula.second_stage
-    }
-    if formula.is_fixed_effects:
-        formula_kwargs.update(
-            {_ModelMatrixKey.fixed_effects: formula.formulaic_fixed_effects}
-        )
-    if formula.has_varying_slopes:
-        formula_kwargs[_ModelMatrixKey.fixed_effect_slopes] = (
-            formula.fixed_effect_slopes
-        )
-    if formula.is_instrumental_variable:
-        formula_kwargs.update(
-            {
-                _ModelMatrixKey.instrumental_variable: formula.as_first_stage().second_stage
-            }
-        )
-    if weights is not None:
-        data[weights] = _get_weights(data, weights)
-        formula_kwargs[_ModelMatrixKey.weights] = formulaic.formula.SimpleFormula(
-            [Term([Factor(weights, eval_method=Factor.EvalMethod.LOOKUP)])]
-        )
-    if offset is not None:
-        # Offsets accept expressions as well as column names. Parse this user
-        # input once; the model's already-parsed stages stay intact.
-        formula_kwargs[_ModelMatrixKey.offset] = formulaic.Formula(
-            offset,
-            _parser=DefaultFormulaParser(
-                feature_flags=FORMULAIC_FEATURE_FLAG, include_intercept=False
-            ),
-        )
-    return formulaic.Formula(formula_kwargs)
+        return dependent, design, tuple(names)
+    return dependent, design.toarray(), tuple(names)

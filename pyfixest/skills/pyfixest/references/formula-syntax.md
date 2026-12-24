@@ -3,7 +3,7 @@
 Every formula has the shape
 `"dependent ~ regressors + [endogenous ~ instruments] | fixed effects"`. The
 right-hand side of the main equation follows
-[formulaic](https://matthew.wardrop.casa/formulaic/) grammar plus the pyfixest
+[formula](https://github.com/py-econometrics/formula) grammar plus the pyfixest
 operators below. Every example runs as written;
 later blocks reuse `pf` and `data`. Full tutorial:
 https://pyfixest.org/tutorials/formula-syntax.html
@@ -24,23 +24,26 @@ formulas = [
     "Y ~ X1:X2",  # product only
     "Y ~ X1 * X2",  # X1 + X2 + X1:X2
     "Y ~ X1 + I(X1**2)",  # square: Python arithmetic inside I()
-    "Y ~ X1 + I(X1 * X2)",  # any Python expression inside I()
+    "Y ~ X1 + I(X1 * X2)",  # arithmetic inside I()
     "Y ~ poly(X1, 2)",  # orthogonal polynomial, columns poly(X1, 2)[1], [2]
-    "Y ~ np.exp(X2) + np.square(X2)",  # numpy is available as np
-    "Y ~ log(X2 + 10)",  # log() is np.log
+    "Y ~ exp(X2) + sqrt(exp(X1))",  # also log, center and scale; no numpy calls
+    "Y ~ log(X2 + 10)",  # natural logarithm
 ]
 for fml in formulas:
     pf.feols(fml, data)
 ```
 
-- Powers: write `I(X1**2)`. `^` is not a power operator, neither in the
-  formula nor inside `I()`.
+- Powers: write `I(X1**2)`. Outside `I()`, `^` and `**` expand interactions:
+  `X1^2` is `X1`, without an error.
 - `log()` of zero gives `-inf`; such rows are dropped with a warning and
   counted in `fit.sample_info.dropped_by_stage.infinite`.
 - Rows with missing values in any model variable are dropped
   (`dropped_by_stage.missing`).
-- Column names with spaces or dots go in backticks: ``"Y ~ `my var`"``. Fixed
-  effects cannot be quoted this way; rename those columns.
+- Column names with spaces or dots go in backticks: ``"Y ~ `my var`"``.
+- Not available: `abs`, `log2`, `log10`, `standardize` (use `scale`), splines
+  such as `bs()`, `Q('my var')` (use backticks), `x %in% g` (write `g + g:x`),
+  `C(g, Treatment('b'))` (write `C(g, ref='b')`) and `C(g, levels=[...])` (set
+  the order with a pandas `Categorical`).
 - A formula cannot call your own functions. Add the transformed column to
   the data:
 
@@ -53,25 +56,26 @@ pf.feols("Y ~ X2_w", data.assign(X2_w=winsorize(data["X2"])))
 
 ## Categorical variables: `C()` and `i()`
 
-`C(f3)` makes dummies with formulaic names such as `C(f3)[T.1.0]`; the first
+`C(f3)` makes dummies with names such as `C(f3)[T.1.0]`; the first
 level is the reference when the model has an intercept. `i()` makes dummies
 named `f3::1.0` and takes these keyword arguments:
 
 | Argument | Meaning |
 |---|---|
-| `ref=` | reference level of the first variable to leave out |
-| `ref2=` | reference level of a categorical second variable |
+| `omit=` | level or list of levels of the first variable to leave out |
+| `omit2=` | the same for a categorical second variable |
+| `ref=`, `ref2=` | the same as `omit=` and `omit2=`, as in fixest |
 | `bin=` | dict `{new_level: [old levels]}` merging levels of the first variable |
 | `bin2=` | the same for a categorical second variable |
 
 ```python
 pf.feols("Y ~ i(f3)", data)  # intercept present: first level (0.0) left out
 pf.feols("Y ~ 0 + i(f3)", data)  # no intercept: every level kept
-pf.feols("Y ~ i(f3, ref=5)", data)  # reference level 5.0 (5 matches the float code)
-pf.feols("Y ~ i(f3, bin={'low': [0, 1, 2]}, ref='low')", data)  # merge, then use as reference
+pf.feols("Y ~ i(f3, omit=5)", data)  # leave out level 5.0 (5 matches the float code)
+pf.feols("Y ~ i(f3, bin={'low': [0, 1, 2]}, omit='low')", data)  # merge, then leave out
 pf.feols("Y ~ i(f3, X2)", data)  # one X2 slope per f3 level: f3::0.0:X2, ...
-pf.feols("Y ~ i(f3, X2, ref=0)", data)  # slopes for every level except 0
-pf.feols("Y ~ i(f3, C(f2), ref=0, ref2=1)", data)  # f3-by-f2 dummies: f3::1.0:f2::0.0, ...
+pf.feols("Y ~ i(f3, X2, omit=0)", data)  # slopes for every level except 0
+pf.feols("Y ~ i(f3, C(f2), omit=0, omit2=1)", data)  # f3-by-f2 dummies: f3::1.0:f2::0.0, ...
 ```
 
 - The second argument decides the meaning: a numeric or boolean variable
@@ -80,7 +84,11 @@ pf.feols("Y ~ i(f3, C(f2), ref=0, ref2=1)", data)  # f3-by-f2 dummies: f3::1.0:f
 - `ref2=` and `bin2=` with a numeric second variable not wrapped in `C()`
   raise `ValueError`.
 - A `ref` that is not a level of the variable raises `ValueError`.
-- `i(f3) * X2` follows formulaic: `X2` is the slope of the reference level and
+- `C(f3, ref=5)` only picks the level to drop if one has to go; without an
+  intercept it keeps every level. `omit=` always leaves the level out.
+- `X2 + i(f3, X2)` leaves out the slope of the first level, with a warning; the
+  other slopes are differences from `X2`. Choose the level with `omit=`.
+- In `i(f3) * X2`, `X2` is the slope of the reference level and
   `f3::k:X2` are differences from it. `i(f3) + i(f3, X2)` gives one slope per
   level instead.
 - `keep=` is not an `i()` argument; filter rows or merge levels with `bin=`.

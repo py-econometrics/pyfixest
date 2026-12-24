@@ -5,7 +5,7 @@ import textwrap
 from pathlib import Path
 
 
-def test_only_the_formula_module_imports_formulaic():
+def test_only_the_formula_module_imports_the_engine():
     """The formula engine can be replaced in `pyfixest/estimation/formula/` alone."""
     package = Path(__file__).resolve().parents[1] / "pyfixest"
     formula_module = package / "estimation" / "formula"
@@ -23,11 +23,13 @@ def test_only_the_formula_module_imports_formulaic():
                 modules = [node.module or ""]
             else:
                 continue
-            if any(module.split(".")[0] == "formulaic" for module in modules):
+            if any(
+                module.split(".")[0] in ("formula", "formulaic") for module in modules
+            ):
                 offenders.append(f"{path.relative_to(package.parent)}:{node.lineno}")
 
     assert not offenders, (
-        "Import Formulaic only in pyfixest/estimation/formula/ and call a function "
+        "Import the formula engine only in pyfixest/estimation/formula/ and call a function "
         f"of that module elsewhere. Found: {offenders}"
     )
 

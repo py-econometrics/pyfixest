@@ -422,7 +422,7 @@ def test_categorical_covariate_predict():
 
     df_sub = df.query("x == 1 or x == 2 or x == 3").copy()
 
-    py_fit = pf.feols("y ~ C(x, contr.treatment(base=1))", df)
+    py_fit = pf.feols("y ~ C(x, ref=1)", df)
     py_predict = py_fit.predict(df_sub)
 
     r_predict = np.array(

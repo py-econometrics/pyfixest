@@ -66,7 +66,7 @@ formulas = [
     "Y ~ i(f1, ref=0)",  # dummies with reference level 0, named "f1::1.0", ...
     "Y ~ i(f1, X1)",  # one X1 slope per f1 level (X1 is numeric)
     "Y ~ i(f1, C(f2), ref2=1)",  # f1-by-f2 dummies; C() makes f2 a factor
-    "Y ~ X1 * X2 + I(X2**2) + np.exp(X2)",  # X1 + X2 + X1:X2; ** for powers; numpy as np
+    "Y ~ X1 * X2 + I(X2**2) + exp(X2)",  # X1 + X2 + X1:X2; ** for powers
 ]
 for fml in formulas:
     pf.feols(fml, data)

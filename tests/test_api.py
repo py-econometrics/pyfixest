@@ -248,15 +248,15 @@ def test_fixest_multi_shares_preconditioners_by_batch(estimator):
 
     assert len(models) == 3
 
+    # Only the third model reads `X3`, and all three drop its missing row.
     first, second, third = models
+    assert extra_na_index in first.sample_info.dropped_row_index
     assert first.sample_info.dropped_row_index == second.sample_info.dropped_row_index
-    assert extra_na_index not in first.sample_info.dropped_row_index
-    assert extra_na_index in third.sample_info.dropped_row_index
+    assert first.sample_info.dropped_row_index == third.sample_info.dropped_row_index
 
     assert isinstance(first.preconditioner, pf.Preconditioner)
     assert first.preconditioner is second.preconditioner
-    assert isinstance(third.preconditioner, pf.Preconditioner)
-    assert third.preconditioner is not first.preconditioner
+    assert first.preconditioner is third.preconditioner
 
 
 @pytest.mark.parametrize(("data_fn", "fit_fn"), _REUSE_ESTIMATORS)

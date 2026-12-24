@@ -16,6 +16,7 @@ from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.internals.model_state import VcovSpec
 from pyfixest.estimation.refit import refit
 from pyfixest.utils.utils import get_data, ssc
+from tests._common_sample import common_rows
 from tests._feols_test_cases import (
     FEOLS_FORMULA_F3_CASES,
     build_feols_data_variants,
@@ -1349,7 +1350,7 @@ def test_glm_vs_fixest(N, seed, dropna, fml, demeaner, weights, inference, famil
         ("Y~ I(X1**2) + csw(f1,f2)"),
         ("Y~ X1 + csw(f1, f2) | f3"),
         ("Y~ X1 + csw0(X2, f3)"),
-        # fixest doesn't recognise duplicates: `Y ~ X2 + X2`. TODO: Cover that this is correctly identified in tests/test_formula_parse
+        # fixest doesn't recognise duplicates: `Y ~ X2 + X2`.
         # ("Y~ csw0(X2, f3) + X2"),
         # ("Y~ X1 + csw0(X2, f3) + X2"),
         ("Y ~ X1 + csw0(f1, f2) | f3"),
@@ -1441,9 +1442,13 @@ def test_multi_fit(N, seed, beta_type, error_type, dropna, fml_multi):
         else:
             raise ValueError("Code fails with an uninformative error message.")
 
+    # fixest gives each model its own rows.
+    common = common_rows(data, fml_multi)
+    if "log(Y2)" in fml_multi:
+        common = common[common["Y2"] > 0]
     r_fixest = fixest.feols(
         ro.Formula(r_fml),
-        data=data,
+        data=common,
         ssc=fixest.ssc(True, "nonnested", False, True, "min", "min"),
     )
 
@@ -1519,7 +1524,8 @@ def test_split_fit(N, seed, beta_type, error_type, dropna, fml_multi, split, fsp
 
     r_fixest = fixest.feols(
         ro.Formula(r_fml),
-        data=data,
+        # fixest gives each model its own rows.
+        data=common_rows(data, fml_multi),
         ssc=fixest.ssc(True, "nonnested", False, True, "min", "min"),
         **({"split": ro.Formula("~" + split)} if split is not None else {}),
         **({"fsplit": ro.Formula("~" + fsplit)} if fsplit is not None else {}),

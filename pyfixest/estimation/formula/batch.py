@@ -9,15 +9,12 @@ from collections.abc import (
     Sequence,
 )
 from contextlib import AbstractContextManager
-from functools import partial
 
 import pandas as pd
 
-from pyfixest.estimation.formula.model_matrix import (
-    ColumnKey,
-    ModelMatrix,
-    create_model_matrix,
-)
+from pyfixest.estimation.formula.errors import FactorEvaluationError
+from pyfixest.estimation.formula.model_matrix import ColumnKey, ModelMatrix
+from pyfixest.estimation.formula.model_spec import FittedSample
 from pyfixest.estimation.formula.parse import Formula
 
 
@@ -73,9 +70,9 @@ class ModelMatrixBatch:
         """Store the columns of `model_matrix` that the union does not hold yet.
 
         The union holds a column when it stores equal values under the
-        column's key. Two models can encode different values under one key,
-        because a contrast depends on the levels in the rows without missing
-        values. Such a column is stored again, for its model alone.
+        column's key. The formulas of a sample split are fitted together, so
+        equal keys mean equal values; the comparison guards against a column
+        that the engine encodes differently in two formulas.
         """
         data = model_matrix._data
         n_stored_columns = self.columns.shape[1]
@@ -165,20 +162,20 @@ def create_model_matrix_batches(
 ) -> Iterator[ModelMatrixBatch]:
     """Build the model matrices of one sample split and yield them batch by batch.
 
-    Each model matrix is built on its own. Models whose model matrices drop
-    the same rows and whose formulas have the same fixed effects form one
-    batch. All models share the weights, so the models of a batch do too.
+    The engine fits all formulas in one call, on the rows that are valid in
+    every formula. Models with the same fixed effects that lose the same rows
+    afterwards, such as singletons, form one batch. All models share the
+    weights, so the models of a batch do too.
 
-    The batches of one set of fixed effects are built together, because the
-    rows a model drops decide its batch, and only when the first of them is
-    requested. A caller that fits each batch before it requests the next one
-    therefore holds the model matrices of one set of fixed effects at a time.
+    The model matrices of one set of fixed effects are copied out of the fitted
+    formulas only when the first of its batches is requested. The fitted
+    formulas of all sets stay in memory until the last batch is fitted.
 
     Parameters
     ----------
     formulas : Sequence[Formula]
         One formula per model. A batch names its models by their positions in
-        this sequence. A formula that occurs twice is evaluated twice.
+        this sequence.
     data : pd.DataFrame
         The rows of the sample split. It is not modified.
     weights, offset, drop_singletons, drop_intercept
@@ -193,14 +190,19 @@ def create_model_matrix_batches(
         The batches of the first set of fixed effects in `formulas`, then those
         of the next. Within a set they are in the order of their first models.
     """
-    build_model_matrix = partial(
-        create_model_matrix,
-        data=data,
-        weights=weights,
-        offset=offset,
-        drop_singletons=drop_singletons,
-        drop_intercept=drop_intercept,
+    sample = _fit_naming_model(
+        formulas, data, weights=weights, offset=offset, naming_model=naming_model
     )
+    sample.warn_about_dropped_rows(formulas)
+
+    def build_model_matrix(formula: Formula) -> ModelMatrix:
+        return ModelMatrix(
+            sample,
+            formula,
+            drop_singletons=drop_singletons,
+            drop_intercept=drop_intercept,
+        )
+
     model_positions_by_fixed_effects: dict[str | None, list[int]] = {}
     for model_position, formula in enumerate(formulas):
         model_positions_by_fixed_effects.setdefault(
@@ -212,6 +214,28 @@ def create_model_matrix_batches(
             build_model_matrix=build_model_matrix,
             naming_model=naming_model,
         )
+
+
+def _fit_naming_model(
+    formulas: Sequence[Formula],
+    data: pd.DataFrame,
+    *,
+    weights: str | None,
+    offset: str | None,
+    naming_model: Callable[[Formula], AbstractContextManager[None]],
+) -> FittedSample:
+    """Fit all formulas together, and name the formula that makes this fail.
+
+    The engine's error does not say which formula it concerns. After an error
+    the formulas are fitted one by one until one fails as well.
+    """
+    try:
+        return FittedSample.fit(formulas, data, weights=weights, offset=offset)
+    except FactorEvaluationError:
+        for formula in formulas:
+            with naming_model(formula):
+                FittedSample.fit([formula], data, weights=weights, offset=offset)
+        raise
 
 
 def _batches_by_dropped_rows(

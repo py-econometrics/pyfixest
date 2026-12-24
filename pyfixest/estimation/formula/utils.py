@@ -4,7 +4,6 @@ import re
 import warnings
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from enum import Enum
 from typing import Any, Final
 
 import pandas as pd
@@ -32,22 +31,6 @@ def tokenize(source: str) -> Iterator[tuple[int, str]]:
     """Yield the tokens of formula text with their positions."""
     for match in _TOKEN.finditer(source):
         yield match.start(), match.group()
-
-
-def split_top_level(source: str, separator: str) -> list[str]:
-    """Split formula text at separators outside brackets, quotes and strings."""
-    parts: list[str] = []
-    depth = start = 0
-    for position, token in tokenize(source):
-        if token in "([{":
-            depth += 1
-        elif token in ")]}":
-            depth -= 1
-        elif token == separator and depth == 0:
-            parts.append(source[start:position].strip())
-            start = position + 1
-    parts.append(source[start:].strip())
-    return parts
 
 
 def is_name(token: str) -> bool:
@@ -225,34 +208,25 @@ def convert_level_literals(source: str, convert: Callable[[str, str], str]) -> s
     return _replace_spans(source, replacements)
 
 
+def split_top_level(source: str, separator: str) -> list[str]:
+    """Split formula text at separators outside brackets, quotes and strings."""
+    parts: list[str] = []
+    depth = start = 0
+    for position, token in tokenize(source):
+        if token in "([{":
+            depth += 1
+        elif token in ")]}":
+            depth -= 1
+        elif token == separator and depth == 0:
+            parts.append(source[start:position].strip())
+            start = position + 1
+    parts.append(source[start:].strip())
+    return parts
+
+
 def split_factors(term: str) -> list[str]:
     """Split a term in the engine's spelling, such as `C(g):x`."""
     return split_top_level(term, ":")
-
-
-def _get_position_of_first_parenthesis_pair(string: str) -> tuple[int, int]:
-    """
-    Return ``(start, end)`` indices of the content inside the first matched
-    parenthesis pair, so that ``string[start:end]`` gives the inner content.
-
-    Example: ``"sw(X1, X2)"`` → ``(3, 9)`` and ``string[3:9] == "X1, X2"``.
-    """
-    position_open = string.find("(")
-    if position_open == -1:
-        raise ValueError(f"No parenthesis in `{string}`")
-    else:
-        position_open += 1
-    depth: int = 1
-    for position in range(position_open, len(string)):
-        if string[position] == "(":
-            depth += 1
-        elif string[position] == ")":
-            depth -= 1
-            if depth == 0:
-                return position_open, position
-    raise ValueError(
-        f"Unmatched '(' in `{string}`. Close the formula operator with ')'."
-    )
 
 
 def _get_weights(data: pd.DataFrame, weights: str) -> pd.Series:
@@ -273,31 +247,34 @@ def _get_weights(data: pd.DataFrame, weights: str) -> pd.Series:
     return w
 
 
-class _MultipleEstimationType(Enum):
-    sw = "sequential stepwise"
-    csw = "cumulative stepwise"
-    sw0 = "sequential stepwise with zero step"
-    csw0 = "cumulative stepwise with zero step"
-    mvsw = "multiverse stepwise"
-
-
-# Matches an operator call such as `csw(X1, X2)`, also when a space precedes the
-# parenthesis (`csw (X1, X2)`) or the arguments span lines.
-_MULTIPLE_ESTIMATION_PATTERN = re.compile(
-    rf"\b({'|'.join(me.name for me in _MultipleEstimationType)})\b\s*\(.+\)",
-    flags=re.DOTALL,
-)
-
-
 def _preprocess(formula: str) -> str:
+    formula = _preprocess_call_spacing(formula)
     formula = _preprocess_fixest_instrumental_variable(formula)
+    formula = _preprocess_empty_fixed_effects(formula)
     formula = _preprocess_fixed_effect_interactions(formula)
-    formula = _preprocess_fixest_multiple_dependents(formula)
-    return formula
+    return _preprocess_fixest_multiple_dependents(formula)
+
+
+def _preprocess_call_spacing(formula: str) -> str:
+    """Write `sw (x, z)` as `sw(x, z)`, which the engine requires."""
+    tokens = [token for _, token in tokenize(formula)]
+    return "".join(
+        token
+        for before, token, after in zip(
+            ["", *tokens], tokens, [*tokens[1:], ""], strict=False
+        )
+        if not (token.isspace() and before and is_name(before) and after == "(")
+    )
+
+
+def _preprocess_empty_fixed_effects(formula: str) -> str:
+    """Remove `| 0` and `| 1`, which declare no fixed effects."""
+    main_part, *fixed_effect_parts = split_top_level(formula, separator="|")
+    return main_part if fixed_effect_parts in (["0"], ["1"]) else formula
 
 
 def _preprocess_fixed_effect_interactions(formula: str) -> str:
-    """Translate legacy top-level fixed-effect interactions to Formulaic syntax."""
+    """Translate legacy top-level fixed-effect interactions `f1^f2` to `f1:f2`."""
     parts = split_top_level(formula, separator="|")
     if len(parts) < 2:
         return formula
@@ -395,7 +372,7 @@ def _preprocess_fixest_multiple_dependents(formula: str) -> str:
     dependents = split_top_level(dependent, separator="+")
     if len(dependents) > 1:
         formula_old = formula
-        formula = f"{_MultipleEstimationType.sw.name}({', '.join(dependents)}) ~ {rest}"
+        formula = f"sw({', '.join(dependents)}) ~ {rest}"
         warnings.warn(
             "Specifying multiple dependent variables with `+` is deprecated and will throw an error in a future version. "
             f"Instead of `{formula_old}` use `{formula}`",

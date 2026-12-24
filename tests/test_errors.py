@@ -9,11 +9,11 @@ from functools import partial
 import numpy as np
 import pandas as pd
 import pytest
-from formulaic.errors import FactorEvaluationError
 
 import pyfixest as pf
 from pyfixest.errors import (
     EmptyEstimationSampleError,
+    FactorEvaluationError,
     FeatureDeprecationError,
     FixedEffectEvaluationError,
     FormulaSyntaxError,
@@ -255,17 +255,17 @@ def test_depvar_numeric():
         (
             "poly(Y, 2) ~ X1",
             False,
-            "exactly one dependent variable",
+            "exactly one numeric dependent variable",
         ),
         (
             "Y ~ X1 + [X2 ~ Z1]",
             True,
-            "endogenous regressor must be numeric",
+            "exactly one numeric endogenous regressor",
         ),
         (
             "Y ~ X1 + [poly(X1, 2) ~ Z1]",
             False,
-            "exactly one endogenous regressor",
+            "exactly one numeric endogenous regressor",
         ),
     ],
 )
@@ -285,7 +285,6 @@ def test_dependent_and_endogenous_model_matrix_errors(
     [
         ("Y ~ center(X1) + [X1 ~ Z1]", "fully explained"),
         ("Y ~ poly(X1, 2) + [X1 ~ Z1]", "fully explained"),
-        ("Y ~ X1.fillna(0) + [X1 ~ Z1]", "fully explained"),
         ("Y ~ X1 + [center(X1) ~ Z1]", "fully explained"),
         ("Y ~ X1 + [center(X1) ~ Z1] | f1", "fully explained"),
         (
@@ -327,16 +326,13 @@ def test_iv_requires_instrument_before_materialization(fml):
         "X1 : [X2 ~ Z1]",
         "(X1 + [X2 ~ Z1]) : X3 + X2",
         "[X2 ~ Z1] / X1",
-        "X1 %in% [X2 ~ Z1]",
         "(X1 + [X2 ~ Z1])^2",
         "(X1 + [X2 ~ Z1])**2",
     ],
 )
 def test_iv_rejects_implicit_endogenous_interactions(rhs):
     """IV-block algebra must not silently make an endogenous interaction exogenous."""
-    with pytest.raises(
-        FormulaSyntaxError, match="Interactions around an instrumental-variable block"
-    ):
+    with pytest.raises(FormulaSyntaxError, match="operation is not supported"):
         feols(fml=f"Y ~ {rhs}", data=pd.DataFrame({"unused": [1.0, 2.0]}))
 
 
@@ -601,7 +597,7 @@ def test_poisson_offset_errors():
         pf.fepois("Y ~ X1", data=data_str, offset="offset_str")
 
     # offset expression must evaluate to one column
-    with pytest.raises(ValueError, match="exactly one column"):
+    with pytest.raises(TypeError, match="exactly one column"):
         pf.fepois("Y ~ X1", data=data, offset="X1 + X2")
 
     # predict(newdata=...) with offset variable missing in newdata
@@ -620,9 +616,7 @@ def test_poisson_offset_errors():
 
 def test_all_variables_multicollinear():
     data = get_data()
-    with pytest.raises(
-        ValueError, match=r"All regressors are collinear at collin_tol=.*f1"
-    ):
+    with pytest.raises(ValueError, match=r"All regressors are collinear: \['f1'\]"):
         feols("Y ~ f1 | f1", data=data)
 
 
@@ -1064,7 +1058,7 @@ def test_i_error():
     data = get_data()
     data["f2"] = pd.Categorical(data["f2"])
 
-    with pytest.raises(FactorEvaluationError):
+    with pytest.raises(FormulaSyntaxError, match="expected a scalar value"):
         # Incorrectly specified reference (a instead of 'a')
         feols("Y ~ i(f1, X1, ref=a)", data)
 
@@ -1077,31 +1071,28 @@ def test_i_error():
     "fml,match",
     [
         # Mistyped level, alone or next to a valid one.
-        ("Y ~ i(f_str, bin={'ax': 'a12'})", r"No match was found for \['a12'\]"),
+        ("Y ~ i(f_str, bin={'ax': 'a12'})", "'a12' is not among the fitted levels"),
         (
             "Y ~ i(f_str, bin={'ax': ['a1', 'a12', 'a99']})",
-            r"No match was found for \['a12', 'a99'\]",
+            "'a12' is not among the fitted levels",
         ),
         # String levels do not match a numeric variable.
-        ("Y ~ i(f1, bin={'pre': ['-5', '-4']})", r"No match was found for \['-5', "),
+        ("Y ~ i(f1, bin={'pre': ['-5', '-4']})", "'-5' has dtype String"),
         # The same level in two bins.
         (
             "Y ~ i(f_str, bin={'ax': ['a1', 'a2'], 'ay': 'a1'})",
-            r"assigns the values \['a1'\] of the variable `f_str` to more than one",
+            "level 'a1' is in bins 'ax' and 'ay'",
         ),
         # Empty mappings and empty bins.
-        ("Y ~ i(f_str, bin={})", r"for the variable `f_str` is empty"),
-        (
-            "Y ~ i(f_str, bin={'ax': []})",
-            r"assigns no values of the variable `f_str` to the bin 'ax'",
-        ),
+        ("Y ~ i(f_str, bin={})", r"The binning of `i\(f_str, bin=\{\}\)` is empty"),
+        ("Y ~ i(f_str, bin={'ax': []})", "bin 'ax' must name at least one level"),
         # Mistyped level of the second variable.
         (
             "Y ~ i(f1, f_str, bin2={'ax': 'a12'})",
-            r"do not occur in the variable `f_str`. No match was found for \['a12'\]",
+            r"C\(f_str, .*'a12' is not among the fitted levels",
         ),
         # A numeric second variable gives slopes; factor options need C().
-        ("Y ~ i(f_str, f1, ref2=1)", r"`f1` is numeric.*`i\(f_str, C\(f1\), ref2"),
+        ("Y ~ i(f_str, f1, ref2=1)", r"`f1` is numeric.*C\(f1\)"),
         ("Y ~ i(f_str, X1, bin2={'lo': [1]})", r"`X1` is numeric.*C\(X1\)"),
     ],
 )
@@ -1109,7 +1100,7 @@ def test_i_bin_invalid_values(fml, match):
     """Invalid i() bins and references raise instead of fitting another model."""
     data = get_data()
     data["f_str"] = np.random.default_rng(1).choice(["a1", "a2", "a3"], len(data))
-    with pytest.raises(ValueError, match=match):
+    with pytest.raises((ValueError, FormulaSyntaxError), match=match):
         feols(fml, data)
 
 

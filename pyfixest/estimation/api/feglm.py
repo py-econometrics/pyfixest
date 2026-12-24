@@ -119,7 +119,7 @@ def feglm(
         observations). See [this blog post](https://notstatschat.rbind.io/2020/08/04/weights-in-statistics/).
 
     offset : str | None, optional
-        Default is `None`. Formulaic expression that evaluates to one numeric
+        Default is `None`. Formula expression that evaluates to one numeric
         column in `data`. The offset is added to the linear predictor with its
         coefficient fixed at 1. Only Poisson models support an offset. This is
         useful for modeling rates when exposure differs across observations, e.g.

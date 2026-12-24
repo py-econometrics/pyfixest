@@ -163,7 +163,7 @@ def test_separation_preserves_response_and_auxiliary_columns(lhs):
 
 
 def test_separation_preserves_fitted_transform_state():
-    """IR uses the original transform state despite missing-response rows."""
+    """IR uses the transform state of the fit, learned on the rows with a response."""
     rng = np.random.default_rng(4)
     data = pd.DataFrame(
         {
@@ -173,7 +173,7 @@ def test_separation_preserves_fitted_transform_state():
         }
     )
     data["g"] = np.floor(data.c - data.c.mean())
-    data["transformed_x"] = np.sin(data.x - data.x.mean())
+    data["transformed_x"] = np.exp(data.x - data.x[data.y.notna()].mean())
     expected = pf.fepois(
         "y ~ transformed_x | g",
         data=data,
@@ -181,7 +181,7 @@ def test_separation_preserves_fitted_transform_state():
         separation_check=["ir"],
     )
     fit = pf.fepois(
-        "y ~ np.sin(center(x)) | g",
+        "y ~ exp(center(x)) | g",
         data=data,
         fixef_rm="none",
         separation_check=["ir"],
@@ -192,7 +192,7 @@ def test_separation_preserves_fitted_transform_state():
         expected.coef(),
         rtol=1e-8,
         atol=1e-10,
-        err_msg="IR changed the design learned before missing-response filtering",
+        err_msg="IR changed the design learned by the fit",
     )
     np.testing.assert_allclose(
         fit.se(),
