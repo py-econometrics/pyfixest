@@ -430,17 +430,6 @@ class ModelMatrix:
             (self._term_by_column[column], column) for column in self._data.columns
         )
 
-    def _fixed_effect_column_names(self) -> list[str]:
-        """Name the stored columns that `effects` is built from.
-
-        These are the level codes of the fixed effects, then the varying-slope
-        variables; none without fixed effects.
-        """
-        return [
-            *(self._fixed_effects_column_names or []),
-            *self._slope_column_by_term.values(),
-        ]
-
     def _with_data(
         self,
         data: pd.DataFrame,

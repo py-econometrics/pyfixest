@@ -1,9 +1,8 @@
 # Multiple estimations share work per batch
 
-The models of a batch have the same estimation sample, weights and fixed
-effects, with equal level codes and varying-slope values. Work that depends only
-on those is done once per batch, as in `fixest`, and each model takes the part it
-needs.
+The models of a batch have the same estimation sample, fixed effects and
+weights. Work that depends only on those is done once per batch, as in `fixest`,
+and each model takes the part it needs.
 
 Each model agrees with an independent fit that learns its formula state from the
 same rows and applies the same estimation rules: the same observations and
