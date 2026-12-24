@@ -45,7 +45,6 @@ urls.Documentation = "https://pyfixest.org"
 urls.Tracker = "https://github.com/py-econometrics/pyfixest/issues"
 
 dependencies = [
-    "formulaic>=1.2.2,<1.3",
     # Pinned until the engine is published on PyPI.
     "formula-py @ git+https://github.com/py-econometrics/formula@185dbf042677c4d98d6a314d067ca0de4f1e26f3",
     "polars>=1.43.2",
@@ -82,9 +81,6 @@ benchmarks = [
 module-name = "pyfixest.core._core_impl"
 features = ["pyo3/extension-module"]
 python-source = "."
-include = [
-    { path = "THIRD_PARTY_NOTICES.md", format = ["sdist", "wheel"] },
-]
 exclude = [
     "tests/**",
     "docs/**",
@@ -182,8 +178,6 @@ convention = "numpy"
 docstring-code-format = true
 docstring-code-line-length = 88
 
-[tool.ty.analysis]
-replace-imports-with-any = ["formulaic", "formulaic.**"]
 [tool.ty.src]
 # rpy2 is only available in the optional `r` pixi feature, not the `py312` env
 # ty runs in; this file exists solely to support against-R test fixtures.

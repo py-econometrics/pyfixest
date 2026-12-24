@@ -306,7 +306,7 @@ def test_syntax_hints_leave_quoted_names_and_sums_in_brackets(data):
     with pytest.raises(FormulaSyntaxError) as error:
         pf.feols("Y ~ X1 | (f1 + f2)/f3", data=data)
     assert "Use `" not in str(error.value)
-    # Formulaic takes the call and the name for one column.
+    # Earlier versions took the call and the name for one column.
     with pytest.raises(FormulaSyntaxError) as error:
         pf.feols("Y ~ np.log(Z1) + `np.log(Z1)`", data=data)
     assert "Use `" not in str(error.value)

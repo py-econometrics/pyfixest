@@ -102,8 +102,8 @@ def _reads_the_same(source: str) -> bool:
     """Whether a call reads the same without its prefix `np.`.
 
     Not if a quoted name spells the call, as in ``np.log(x) + `np.log(x)` ``:
-    Formulaic takes both for one column. And not if the call holds `^`, which
-    is a power to the engine and a bitwise operator to numpy.
+    earlier versions took both for one column. And not if the call holds `^`,
+    which is a power to the engine and a bitwise operator to numpy.
     """
     parts = _quoted_and_other_text(source)
     other = "".join(part for part in parts if part[0] not in "`'\"")

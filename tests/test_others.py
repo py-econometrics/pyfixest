@@ -311,7 +311,7 @@ def test_predict_newdata_unseen_category(fml):
     """
     Rows whose categorical level was not seen during fitting must predict NaN.
 
-    Otherwise formulaic/i() silently encode the unseen level as the reference
+    Otherwise i() silently encodes the unseen level as the reference
     level, yielding a finite-but-wrong prediction.
     """
     data = get_data(N=500, seed=42).dropna()
