@@ -231,7 +231,7 @@ pf.etable(
 
 ## Rename categorical variables
 
-By default, categorical variables are returned using the formulaic "C(variable)[T.value]" notation. Via the `cat_template` argument,
+By default, categorical variables are returned using the "C(variable)[T.value]" notation. Via the `cat_template` argument,
 you can rename categorical variables via a specified template *{variable}={value}*. This works when either the variable is categorical in the DataFrame, or the C() or i() operators are used in the regression formula.
 ```{python}
 

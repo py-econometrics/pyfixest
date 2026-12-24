@@ -3,7 +3,8 @@
 R `fixest` is the default behavioral reference for overlapping pyfixest
 features. Match its user-facing names, defaults, formula behavior, estimates,
 and inference unless there is a documented reason not to. Formula semantics
-follow Formulaic instead; see [ADR 0004](../adr/0004-wilkinson-formula-semantics.md).
+follow the `formula` engine instead; see
+[ADR 0011](../adr/0011-the-formula-engine-defines-semantics.md).
 
 An entry records a **decided difference**: for the same input, pyfixest and
 `fixest` give different results, names, or errors, and a maintainer chose the
@@ -41,15 +42,14 @@ that repeat it for the same reason. `fixest` 0.14.2 accepts distinct terms such
 as `Y ~ X2 | X2:Z2 ~ Z1`.
 
 **Rationale:** Applies ordinary formula term deduplication to IV declarations.
-See [ADR 0004](../adr/0004-wilkinson-formula-semantics.md).
+See [ADR 0011](../adr/0011-the-formula-engine-defines-semantics.md).
 
 **Tests:**
-`tests/test_formula_parse.py::TestEdgeCases::test_iv_semantic_deduplication`;
 `tests/test_iv.py::test_iv_generated_name_collision_against_fixest` compares
 redundant declarations against simplified live-R specifications;
 `tests/test_iv.py::test_iv_transformed_terms_against_fixest` covers valid
 transformed controls;
-`tests/test_formula_parse.py::test_duplicate_stepwise_models_warn` covers the
+`tests/test_formula_engine.py::test_steps_with_the_same_terms_warn` covers the
 stepwise warning.
 
 **Status:** Intentional; pending maintainer review
@@ -137,9 +137,7 @@ omits a level and changes the estimate; `::test_iv_categorical_coding_vs_fixest`
 covers matching cases with intercepts, categorical controls, fixed effects, and
 multiple estimation; `::test_iv_categorical_intercept_spellings_vs_fixest`
 crosses every spelling of `0`, `1`, and `-1` in the main formula and the IV
-block;
-`tests/test_formula_parse.py::TestEdgeCases::test_iv_first_stage_preserves_intercept_choice`
-covers the first-stage intercept in both IV syntaxes.
+block.
 
 **Status:** Intentional; pending maintainer review
 
@@ -170,7 +168,7 @@ with R's `i.k`.
 
 ### Covariate powers
 
-**pyfixest:** Follows Formulaic: outside Python expressions such as `I(...)`,
+**pyfixest:** Follows the engine: outside function calls such as `I(...)`,
 `^` and `**` expand interactions. `X1 + X1^2` reduces to `X1`; `(X1 + X2)^2`
 expands to `X1 + X2 + X1:X2`. Use `I(X1**2)` for arithmetic squares, including
 in models with fixed effects.
@@ -178,16 +176,16 @@ in models with fixed effects.
 **`fixest`:** `fixest` 0.14.0 rewrites covariate `X1^2` to `I(X1^2)` and `(X1 +
 X2)^2` to `I((X1 + X2)^2)`.
 
-**Rationale:** Prioritizes Formulaic's Wilkinson formula conventions over
+**Rationale:** Prioritizes the Wilkinson formula conventions over
 fixest's arithmetic-power convention; see
 [#1765](https://github.com/py-econometrics/pyfixest/issues/1765) and the
 [user-facing
 explanation](../explanation/compare-fixest-pyfixest.qmd#covariate-powers). See
-[ADR 0004](../adr/0004-wilkinson-formula-semantics.md).
+[ADR 0011](../adr/0011-the-formula-engine-defines-semantics.md).
 
 **Tests:**
-`tests/test_formula_parse.py::TestFixedEffectInteractions::test_formulaic_power_operators_match_outside_fixed_effects`;
-Formulaic 1.2.1 and `fixest` 0.14.0 observations recorded in #1765
+`tests/test_formula_engine.py::test_operators_expand_terms`; `fixest` 0.14.0
+observations recorded in #1765
 
 **Status:** Intentional; documented for 0.70.0
 
@@ -204,9 +202,8 @@ requested model; see
 [#1774](https://github.com/py-econometrics/pyfixest/issues/1774).
 
 **Tests:**
-`tests/test_formula_parse.py::TestMultipleEstimationExpansion::test_expand_all_multiple_estimation`;
-`tests/test_formula_parse.py::test_correct_number_of_models` verifies that all
-expanded models are fitted.
+`tests/test_formula_engine.py::test_operators_expand_terms` compares each step
+with its single fit.
 
 **Status:** Intentional extension for 0.70.0
 
@@ -261,7 +258,7 @@ the reference; see
 
 ### Implicit `i()` references without an intercept
 
-**pyfixest:** Uses Formulaic's intercept-span rule separately for each expanded
+**pyfixest:** Uses the engine's intercept-span rule separately for each expanded
 model. In `Y ~ 0 + i(f, x) + i(f, g)`, with numeric `x` and categorical `g`, the
 slope term does not span an intercept, so the factor interaction retains every
 cell. Earlier explicitly referenced `i()` terms likewise do not supply an
@@ -279,7 +276,7 @@ supply an intercept, rather than constraining a cell's effect to zero because of
 term order. This is a model-specification difference, not an equivalent
 parameterization; see
 [#1767](https://github.com/py-econometrics/pyfixest/issues/1767). See [ADR
-0004](../adr/0004-wilkinson-formula-semantics.md).
+0011](../adr/0011-the-formula-engine-defines-semantics.md).
 
 **Tests:**
 `tests/test_vs_fixest.py::test_parsed_stage_expressions_against_fixest` covers
@@ -292,7 +289,7 @@ full-level `keep` during development.
 ### `i()` levels in split samples
 
 **pyfixest:** With `split` or `fsplit`, selects levels and validates `ref` and
-`ref2` separately within each sample, before missing-row filtering. An explicit
+`ref2` separately within each sample, on the rows without missing values. An explicit
 reference absent from any split sample raises `ValueError`, even if present
 elsewhere in the supplied data.
 
@@ -332,7 +329,7 @@ ref="apple")` reproduces the `en_US.UTF-8` result. See
 
 ### `i(a)*X` slopes
 
-**pyfixest:** Follows formulaic's `C(a)*X` convention: `X` is the slope of the
+**pyfixest:** Follows the `C(a)*X` convention: `X` is the slope of the
 reference level, and `a::a2:X`, `a::a3:X` are differences from it.
 
 **`fixest`:** `fixest` 0.14.0 drops the last interaction `X:a::a3` as collinear,
@@ -340,10 +337,10 @@ so `X` is the slope of the last level, and `X:a::a1`, `X:a::a2` are differences
 from it.
 
 **Rationale:** Same fitted model; changing it would need custom scoping rules
-inside formulaic. `i(a) + X + i(a, X, ref="a3")` reproduces fixest's
+inside the engine. `i(a) + X + i(a, X, ref="a3")` reproduces fixest's
 coefficients, and `i(a) + i(a, X)` gives one slope per level in both packages.
 See [#1803](https://github.com/py-econometrics/pyfixest/issues/1803). See [ADR
-0004](../adr/0004-wilkinson-formula-semantics.md).
+0011](../adr/0011-the-formula-engine-defines-semantics.md).
 
 **Tests:** Confirmed with R 4.5.3 and `fixest` 0.14.0 on 2026-10-04
 
@@ -351,18 +348,19 @@ See [#1803](https://github.com/py-econometrics/pyfixest/issues/1803). See [ADR
 
 ### Fixed-effect dtypes
 
-**pyfixest:** Rejects `object` FE columns during fitting and prediction;
-prediction requires the original fitted dtype, including the categorical schema.
+**pyfixest:** Prediction requires the kind of dtype the fixed effect was fitted
+with: a column fitted with numbers rejects strings. A column that holds levels of
+different types with the same text, such as `1` and `"1"`, raises an error.
 
 **`fixest`:** `fixest` 0.14.0 matches prediction values against fitted level
 names; an integer FE accepts `1`, `1.0`, and `"1"`.
 
-**Rationale:** Explicit dtypes prevent ambiguous object labels and implicit
+**Rationale:** Explicit dtypes prevent ambiguous labels and implicit
 cross-dtype matching; users choose conversions.
 
 **Tests:**
-`tests/test_formulaic_compat.py::test_fe_prediction_requires_fitted_dtype`,
-`::test_fe_rejects_object_dtype`; R behavior recorded in
+`tests/test_formula_engine.py::test_new_data_names_levels_with_another_dtype`,
+`::test_levels_with_the_same_text_raise`; R behavior recorded in
 [#1900](https://github.com/py-econometrics/pyfixest/pull/1900)
 
 **Status:** Intentional; pending maintainer review
@@ -403,6 +401,88 @@ leaves the other coefficients unchanged but removes its observations from
 errors differ); R 4.5.3 and `fixest` 0.14.0 on 2026-10-26
 
 **Status:** Intentional; pending maintainer review
+
+### One sample for a multiple estimation
+
+**pyfixest:** All models of a multiple estimation use the same rows, within each
+split. A row that one model cannot use, because a variable is missing or not
+finite, is dropped from all of them. A warning names the models that lose rows.
+
+**`fixest`:** `fixest` 0.14.0 gives each model the rows it can use. In `y ~ sw(x,
+z)` with 120 rows and 3 missing values of `x`, it uses 117 and 120 rows, pyfixest
+117 and 117.
+
+**Rationale:** The engine fits the formulas of a call together. Models of one
+call are then comparable, and separate calls keep all rows.
+
+**Tests:**
+`tests/test_plan.py::test_multiple_estimation_fits_every_model_on_the_common_rows`,
+`tests/test_formula_engine.py::test_models_that_lose_rows_to_another_model_are_named`;
+R comparisons drop the rows first, with `common_rows` in
+`tests/_common_sample.py`
+
+**Status:** Intentional; accepted 2026-12-17
+
+### Slopes next to their main effect
+
+**pyfixest:** `x + i(g, x)` leaves out the slope of the first level of `g`, with a
+warning that names it. The other slopes are differences from it, and the
+coefficient on `x` is its slope.
+
+**`fixest`:** `fixest` 0.14.0 drops the slope of the last level as collinear.
+
+**Rationale:** `i()` is shorthand for `C()`, so the reference is the first level,
+as for dummies. The fit is the same; `omit` chooses the level.
+
+**Tests:** `tests/test_formula_engine.py::test_level_that_i_leaves_out_unasked_is_named`
+
+**Status:** Intentional; accepted 2026-12-19
+
+### Merged string levels
+
+**pyfixest:** A merged level takes the place of its first member. In `i(g,
+bin={'low': ['a', 'b']})` with the levels `a`, `b` and `c`, `low` is the
+reference.
+
+**`fixest`:** `fixest` 0.14.0 sorts the merged level by its name, so `c` is the
+reference.
+
+**Rationale:** The position does not depend on the name that the user picks, and
+is the same for numbers and strings. The fit is the same.
+
+**Tests:** `tests/test_i.py::test_binning_simple` compares merged levels whose
+names sort like their first member.
+
+**Status:** Intentional; accepted 2026-12-24
+
+### Rows that a transformation learns from
+
+**pyfixest:** `scale()`, `center()` and `poly()` learn their parameters from the
+rows in which every variable of the call is present.
+
+**`fixest`:** `fixest` 0.14.0 evaluates them on all rows in which their own
+variable is present.
+
+**Rationale:** The parameters describe the estimation sample. Fitted values
+agree, but the coefficients of `poly(x, 2)` differ if another variable is missing.
+
+**Tests:** None. Compared with R `fixest` 0.14.0 on 2026-12-17.
+
+**Status:** Intentional; accepted 2026-12-17
+
+### Predictions that are not finite
+
+**pyfixest:** `predict()` returns `NaN` for a row with an infinite value, or with a
+value that a transformation cannot evaluate, such as `log(0)`.
+
+**`fixest`:** `fixest` 0.14.0 returns an infinite prediction.
+
+**Rationale:** The estimation drops such rows, so prediction treats them like
+other rows without a usable value.
+
+**Tests:** `tests/test_others.py::test_log_drop_stages`
+
+**Status:** Intentional; accepted 2026-12-24
 
 ### Slope-only effects in multiple estimation
 

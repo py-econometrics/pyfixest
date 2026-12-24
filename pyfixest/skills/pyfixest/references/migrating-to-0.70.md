@@ -22,19 +22,21 @@ Y + Y2 ~ X1                   ->  sw(Y, Y2) ~ X1
 
 Rules that old code often breaks:
 
-- Squares are `I(X1**2)`; `^` is not a power.
-- `log()` is `np.log`: zeros give `-inf` and are dropped as infinite values
-  with a warning, not as missing values.
+- Squares are `I(X1**2)`; outside `I()`, `^` is not a power.
+- Rows where `log()` gets zero or a negative number are dropped with a warning
+  and count as infinite values, not as missing values.
+- Formulas cannot call numpy or other Python functions. Rewrites and formulas that
+  give other numbers: https://pyfixest.org/how-to/migrate-formulas.html
+- All models of a multiple estimation use the same rows, with a warning.
 - `i(f, k)` with a numeric `k` gives slopes; write `i(f, C(k))` for
   factor-by-factor dummies. `ref2=` or `bin2=` on a numeric `k` raise.
-- Fixed effects must be data columns or `:` interactions with identifier
-  names; `C(f1)` after `|` and `object` dtype columns raise.
+- Fixed effects must be data columns or `:` interactions of them; `C(f1)` after
+  `|` raises.
 - In IV models the main formula sets the intercept of both stages.
 - Multiple-estimation model names are canonical: `"Y ~ sw(X1, X2)"` gives
   keys `"Y ~ 1 + X1"` and `"Y ~ 1 + X2"`. Update `rename_models` mappings and
   lookups into `all_fitted_models`.
-- Some malformed formulas raise `formulaic.errors.FormulaSyntaxError`, a
-  different class from `pyfixest.errors.FormulaSyntaxError`; catch both.
+- Malformed formulas raise `pyfixest.errors.FormulaSyntaxError`.
 
 ## Fitted-model attributes
 

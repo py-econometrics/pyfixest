@@ -18,8 +18,20 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ## Unreleased
 
+::: {.callout-important}
+## Formulas are read by a new engine
+
+The [`formula`](https://github.com/py-econometrics/formula) package replaces
+`formulaic`. Most formulas keep their estimates and coefficient names. The first
+entries under Breaking Changes list what changes without an error.
+[Migrating Formulas](/how-to/migrate-formulas.qmd) has the full list and the new
+spellings.
+:::
+
 ### New Features
 
+- Formulas can use quoted names as fixed effects, `^` as a power inside `I()`, as
+  in `I(x^2)`, and `omit=` in `C()` and `i()` to leave out one or more levels.
 - IV, GLM, and quantile regression fits store the joint Wald test that every
   coefficient is zero in `fit.wald`, as OLS fits do, and `fit.vcov()`
   recomputes it. It equals `fit.wald_test()` with default arguments.
@@ -32,6 +44,31 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Breaking Changes
 
+- **These formulas give other numbers without an error:**
+    - All models of a multiple estimation use the same rows, within each split. A
+      row that one model cannot use is dropped from all of them. A warning names
+      the models that lose rows. Fit the models in separate calls to keep them.
+    - `x + i(g, x)` leaves out the slope of the first level of `g` instead of the
+      last, with a warning. The fit is the same, but the coefficient on `x`
+      changes. Choose the level with `i(g, x, omit=...)`.
+    - A level merged with `bin=` takes the place of its first member. It was the
+      last level before, so another level can be the reference.
+    - `scale()`, `center()` and `poly()` learn from the rows in which every
+      variable is present. Fitted values of `scale()` and `poly()` terms agree.
+    - The first model of `0 + sw0(x, z)` has no regressor, and that of
+      `csw0(x, z):w` has only an intercept.
+    - `predict()` returns `NaN` instead of an infinite value, and for a combination
+      of two factors that the estimation sample does not contain.
+- **These spellings raise an error that names the new one:** calls of `numpy` and
+  other Python functions, `abs()`, `log2()`, `log10()`, `standardize()`, `Q()`,
+  `Treatment()` and `contr.*`, `C(g, levels=...)`, `x %in% g`, and the splines
+  `bs()` and `cr()`.
+- The names or order of some coefficients change: in `0 + h + g`, the factor whose
+  name sorts first keeps all levels, and `g:h` without main effects has one
+  coefficient per cell. `fit.collinearity.dropped_coef_names` no longer lists the
+  columns that fixed effects absorb.
+- Rows with the logarithm of a negative number count as `infinite` in
+  `fit.sample_info.dropped_by_stage`, before as `missing`.
 - `feols()`, `fepois()`, `feglm()` and `quantreg()` no longer support
   `context=`, and raise a `FeatureDeprecationError` when it is passed. A formula
   can read the columns of `data` and call the built-in transformations. Add the

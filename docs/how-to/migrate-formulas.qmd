@@ -1,0 +1,77 @@
+---
+title: "Migrating Formulas"
+description: "Formulas that raise an error or give other results since PyFixest reads them with the formula package."
+categories: [migration, formulas]
+toc: true
+toc-title: "On this page"
+toc-location: left
+---
+
+PyFixest reads formulas with the
+[`formula`](https://github.com/py-econometrics/formula) package instead of
+`formulaic`. Most formulas keep their estimates and coefficient names. This page
+lists the ones that do not.
+
+## Formulas that raise an error
+
+The error names the new spelling.
+
+| Earlier spelling | Use instead |
+|---|---|
+| `np.log(x)`, `np.exp(x)`, `np.sqrt(x)` | `log(x)`, `exp(x)`, `sqrt(x)` |
+| another function, such as `np.sin(x)`, `abs(x)`, `log2(x)` or `log10(x)` | a column of the data |
+| `C(g, Treatment('b'))`, `C(g, contr.treatment(base='b'))` | `C(g, ref='b')` |
+| `C(g, levels=['b', 'a'])` | a pandas `Categorical` with the categories in this order |
+| `Q('my var')` | `` `my var` `` |
+| `x %in% g` | `g + g:x` |
+| `standardize(x)` | `scale(x)`. It divides by the standard deviation with n - 1 instead of n, so the coefficient is larger by the factor `sqrt(n / (n - 1))` |
+| `bs(x, df=4)`, `cr(x, df=4)` | the columns of the basis in the data. `predict()` then needs columns computed with the same knots |
+| sum contrasts, as in `C(g, contr.sum)` | columns of the data |
+| `bin={'low': list(range(10))}` | an f-string that inserts the list |
+| `sw(x, z):w + sw(x, z)`, the same stepwise call twice | one call with the terms that change together: `sw(x + x:w, z + z:w)` |
+| fixed effects `f*g` and `f/g` | `f + g + f:g` and `f + f:g` |
+| `2:x` | `I(2 * x)` |
+
+The `context` argument of the estimation functions is gone as well: add the
+result of your own function to the data.
+
+## Formulas that give other numbers
+
+These change without an error.
+
+- **Multiple estimation uses one sample.** All models of a call drop the rows
+  that any of them cannot use, within each split. Before, `Y ~ sw(X1, X2)` used
+  more rows for `X1` if only `X2` had missing values. PyFixest names the models
+  that lose rows this way. To use all rows, estimate the models one by one.
+- **`x + i(g, x)` leaves out the first slope** instead of the last. The fit is the
+  same, but the coefficient on `x` is now the slope of the first level. PyFixest
+  warns and names the level. Choose it with `omit`, as in `i(g, x, omit='c')`.
+  The same holds for the second term of `i(g, x) + i(h, x)`.
+- **A binned level takes the place of its first member.** It was the last level
+  before. In `i(g, bin={'low': ['a', 'b']})` the bin `low` can therefore become
+  the reference level.
+- **`scale()`, `center()` and `poly()` learn from the rows of the estimation
+  sample**, before singleton fixed effects are dropped. Before, they also used
+  rows in which another variable was missing. Fitted values agree.
+- **Stepwise functions with an empty step:** the first model of `0 + sw0(x, z)`
+  has no regressor, before it had an intercept. The first model of
+  `csw0(x, z):w` has only an intercept, before it also had `w`.
+- **Predictions that are not finite are `NaN`.** This holds for infinite values
+  in `newdata`, for `log(0)`, and for a combination of two factors that the
+  estimation sample does not contain.
+
+## Formulas that give other names
+
+Fitted values and the rows used agree in these cases.
+
+- In a model without an intercept, such as `Y ~ 0 + h + g`, the factor whose name
+  sorts first keeps all levels. Before, the factor written first did.
+- `g:h` without main effects has one coefficient per cell, except the first cell if
+  the model has an intercept. Before, it had differences within `h`.
+- A declared but unused level of a pandas `Categorical` is ignored. Before, it
+  could become the reference level.
+- `poly(x, 2, raw=True)` numbers its columns from 1.
+- When fixed effects absorb a term, the warning names the term, and
+  `fit.collinearity.dropped_coef_names` no longer lists its columns.
+- Rows with the logarithm of a negative number count as `infinite` in
+  `fit.sample_info.dropped_by_stage`, before as `missing`.

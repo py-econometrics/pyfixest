@@ -1,5 +1,7 @@
 # Wilkinson conventions win for formula semantics
 
+Superseded by [ADR 0011](0011-the-formula-engine-defines-semantics.md).
+
 Where the Wilkinson-formula conventions, as Formulaic defines them, differ
 from `fixest`'s formula rules, pyfixest follows the Wilkinson conventions,
 even though `fixest` is otherwise the behavioral reference. Matching `fixest`

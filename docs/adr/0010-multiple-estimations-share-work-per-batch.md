@@ -12,10 +12,14 @@ with others can differ in its last bits. A GLM solved with the preconditioner of
 another model of its batch differs more: its standard errors were up to `7e-9`
 from those of its independent fit in our checks.
 
-The independent fit starts from the rows of the model's sample split, not from
-the rows of its batch. A formula learns state, such as the mean and scale of
-`scale(x)`, from rows that are dropped later, so a fit on the batch's rows alone
-can give other coefficients.
+The independent fit starts from the rows that every formula of the call can use
+within the model's sample split, not from the rows of its batch. All formulas are
+fitted together on these rows, so a model also loses the rows that only another
+model cannot use. `fixest` gives each model its own rows; the
+[compatibility ledger](../developer/fixest-compatibility.md) records the
+difference. A formula learns state, such as the mean and scale of `scale(x)`,
+before singletons are dropped, so a fit on the batch's rows alone can give other
+coefficients.
 
 ## Consequences
 
@@ -23,8 +27,9 @@ can give other coefficients.
   of that batch. No result is shared between batches or between calls. The
   separation check demeans with weights of its own and uses a private one.
 - Models share a numerical result, such as a demeaned column, only for columns
-  at the same position of the batch's union of columns. Equal terms and names do
-  not imply equal values: a contrast can be encoded on other levels.
+  at the same position of the batch's union of columns. The batch
+  compares the values, because equal terms and names alone do not prove that they
+  are equal.
 - A GLM shares only the preconditioner, because its working weights change in
   every iteration. If its separation check drops rows, it shares the
   preconditioner only with models of its batch that drop the same rows.

@@ -128,7 +128,8 @@ Python and R:
 
 Here we list other foundational software without which a project like `PyFixest` would not be possible:
 
-- `formulaic`
+- `formula`
+- `polars`
 - `numpy`
 - `numba`
 - `pandas`
