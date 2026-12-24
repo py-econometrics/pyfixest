@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 import warnings
 from collections.abc import Mapping
 from enum import Enum
@@ -223,10 +224,16 @@ def _preprocess_fixest_multiple_dependents(formula: str) -> str:
     return formula
 
 
-def capture_context(context: int | Mapping[str, Any]) -> Mapping[str, Any]:
+def capture_context(
+    context: int | Mapping[str, Any], *expressions: str | None
+) -> dict[str, Any]:
     """
     Explicitly capture the context to be used by subsequent formula
     materialisations.
+
+    The result binds each name to its current value, so that a fitted model
+    keeps its names when the caller rebinds them, and does not keep the
+    caller's frame alive.
 
     Parameters
     ----------
@@ -245,14 +252,27 @@ def capture_context(context: int | Mapping[str, Any]) -> Mapping[str, Any]:
         When nesting in a library, and attempting to capture user-context,
         make sure you account for the extra frames introduced by your wrappers.
 
+    expressions: str | None
+        The formula and the other expressions to evaluate. When specified, only
+        the names that occur in them are captured from a frame: a fitted model
+        would otherwise keep all objects of the caller alive, earlier fitted
+        models included.
+
     Returns
     -------
-    Mapping[str, Any]
+    dict[str, Any]
         The context that should be later passed to the Formulaic materialization
         procedure like: `.get_model_matrix(..., context=<this object>)`.
     """
+    if not isinstance(context, int):
+        return {**context}
     # formulaic's `_capture_context` returns `None` when frame introspection
     # fails; callers rely on an empty mapping (not None) for "no context".
-    return (
-        (_capture_context(context + 2) or {}) if isinstance(context, int) else context
-    )
+    captured = _capture_context(context + 2) or {}
+    if not expressions:
+        return {**captured}
+    # Python looks up an identifier in its normalized spelling. `\w` misses the
+    # combining marks that an identifier can contain.
+    text = unicodedata.normalize("NFKC", " ".join(map(str, expressions)))
+    names = re.findall(r"(?:\w|[^\x00-\x7f\s])+", text)
+    return {name: captured[name] for name in names if name in captured}

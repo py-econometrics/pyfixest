@@ -88,7 +88,7 @@ class EstimationOptions:
         Whether the large fit products were dropped after estimation.
     context : Mapping[str, Any]
         Variables available to Formulaic when materializing the model
-        matrix, resolved from the public ``context`` argument.
+        matrix, resolved from the public ``context`` argument at fit time.
 
     Examples
     --------

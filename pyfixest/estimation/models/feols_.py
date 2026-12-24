@@ -2083,9 +2083,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 drop=True
             )
             n_observations = newdata.shape[0]
-            # Snapshot the context once so a custom regressor transform cannot
-            # rebind names used later by the fixed effects or offset.
-            context = dict(self.options.context)
+            context = self.options.context
             # Each role is replayed on its own because the dependent variable
             # may not be available in newdata; the row indices are then
             # intersected so a NaN in *any* variable (covariate or FE) marks
