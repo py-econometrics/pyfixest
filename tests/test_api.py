@@ -353,3 +353,11 @@ def test_duckdb_input():
     assert type(fit_pandas) is type(fit_duckdb)
     np.testing.assert_allclose(fit_pandas.coef(), fit_duckdb.coef(), rtol=1e-12)
     np.testing.assert_allclose(fit_pandas.se(), fit_duckdb.se(), rtol=1e-12)
+
+
+def test_quoted_names_may_contain_formula_operators():
+    data = pf.get_data()
+    renamed = data.rename(columns={"Y": "a + b", "X1": "c|d"})
+    fit = pf.feols("`a + b` ~ `c|d` | f1", data=renamed)
+    expected = pf.feols("Y ~ X1 | f1", data=data)
+    np.testing.assert_array_equal(fit.coef(), expected.coef())
