@@ -321,3 +321,34 @@ def test_event_study_unsupported_estimator(data):
             gname="g",
             estimator="unsupported",  # Unsupported estimator
         )
+
+
+@pytest.mark.parametrize("att", [False, True])
+@pytest.mark.parametrize("dropped_time", [4, 6])
+def test_lpdid_skipped_periods(att, dropped_time):
+    """Leads and lags follow periods, not rows, when units skip a period."""
+    panel = pd.DataFrame(
+        [(unit, time) for unit in range(60) for time in range(1, 9)],
+        columns=["unit", "time"],
+    )
+    panel["g"] = np.where(panel["unit"] < 30, 5, 0)
+    treated = (panel["g"] > 0) & (panel["time"] >= panel["g"])
+    panel["y"] = 0.5 * panel["unit"] + panel["time"] ** 2 + 2.0 * treated
+    skipped = (
+        (panel["g"] > 0) & (panel["unit"] % 2 == 0) & (panel["time"] == dropped_time)
+    )
+
+    fit = pf.lpdid(
+        panel[~skipped],
+        yname="y",
+        idname="unit",
+        tname="time",
+        gname="g",
+        att=att,
+        pre_window=-3,
+        post_window=2,
+    )
+
+    estimates = fit.tidy()["Estimate"].astype(float)
+    expected = 2.0 if att else [0.0, 0.0, 2.0, 2.0, 2.0]
+    np.testing.assert_allclose(estimates, expected, atol=1e-8)
