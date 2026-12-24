@@ -379,3 +379,24 @@ def test_saturated_event_study_cohort_without_treated_rows():
     np.testing.assert_allclose(
         estimates, np.where(event_time >= 0, 2.0, 0.0), atol=1e-8
     )
+
+
+def test_saturated_event_study_cohort_without_reference_period():
+    """A cohort without a reference period raises, also next to a valid cohort."""
+    panel = pd.DataFrame(
+        [(unit, time) for unit in range(60) for time in (1, 2, 3, 5, 6, 7, 8)],
+        columns=["unit", "time"],
+    )
+    panel["g"] = np.select([panel["unit"] < 15, panel["unit"] < 30], [4, 5], 0)
+    treated = (panel["g"] > 0) & (panel["time"] >= panel["g"])
+    panel["y"] = 0.5 * panel["unit"] + panel["time"] + 2.0 * treated
+
+    with pytest.raises(ValueError, match="`-1`"):
+        event_study(
+            panel,
+            yname="y",
+            idname="unit",
+            tname="time",
+            gname="g",
+            estimator="saturated",
+        )
