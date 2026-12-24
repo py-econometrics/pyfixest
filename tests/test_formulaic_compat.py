@@ -84,6 +84,14 @@ def test_multistage_iv_parse_structure(data: pd.DataFrame) -> None:
     )
 
 
+@pytest.mark.parametrize("role", ["endogenous", "instruments"])
+def test_column_keys_are_empty_for_a_frame_the_model_lacks(
+    role, data: pd.DataFrame
+) -> None:
+    """A model without instruments has no first stage to key columns of."""
+    assert pf.feols("Y ~ X1", data=data).model_matrix.column_keys(role) == ()
+
+
 @pytest.mark.parametrize(
     "formula, expected",
     [("1", []), ("X1", ["X1"]), ("0 + X1", ["X1"])],
