@@ -586,6 +586,9 @@ class ModelMatrix:
         demeaned columns across models.
         """
         columns = self._column_names(role)
+        if not columns:
+            # Only an IV formula has a first stage to look terms up in.
+            return ()
         stage, side = _ROLE_PATHS[role]
         term_by_column: dict[str, str] = {}
         for term, _, encoded_columns in self._model_spec[stage][side].structure:
