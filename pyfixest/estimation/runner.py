@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import warnings
-from collections import defaultdict
 from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -9,7 +8,6 @@ from functools import partial
 
 import pandas as pd
 
-from pyfixest.core.demean import Preconditioner
 from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.formula.batch import create_model_matrix_batches
@@ -213,11 +211,10 @@ def _fit_sample_split(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
     The formula module gets the formulas of all models in one call and hands
     back one batch at a time, so the models of one set of fixed effects are
     fitted before the model matrices of the next are built. The models of a
-    batch are fitted one after the other and share its demeaned columns; all
-    models with the same fixed effects share the preconditioners. A quantile
-    process has one model per quantile, each with a model matrix of its own,
-    and is fitted once it has all of them. The fitted models come back in the
-    order of `specs`.
+    batch are fitted one after the other and share one demean cache. A
+    quantile process has one model per quantile, each with a model matrix of
+    its own, and is fitted once it has all of them. The fitted models come
+    back in the order of `specs`.
     """
     first = specs[0]
     sample_split = first.sample_split
@@ -241,9 +238,6 @@ def _fit_sample_split(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
         for model_position in model_positions
     }
 
-    lookup_preconditioner_by_fixed_effects: defaultdict[
-        str | None, dict[frozenset[int], Preconditioner]
-    ] = defaultdict(dict)
     unfitted_model_matrix_by_position: dict[int, ModelMatrix] = {}
     fits_by_spec_index: dict[int, tuple[Feols, ...]] = {}
     for batch in create_model_matrix_batches(
@@ -258,12 +252,7 @@ def _fit_sample_split(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
     ):
         # A model names its columns by their positions in the batch's union, so
         # the demeaned columns of one batch mean nothing to another.
-        fixed_effects_key = formulas[batch.model_positions[0]].fixed_effects_key
-        demean_cache = DemeanCache(
-            lookup_preconditioner=lookup_preconditioner_by_fixed_effects[
-                fixed_effects_key
-            ]
-        )
+        demean_cache = DemeanCache()
         for model_position in batch.model_positions:
             unfitted_model_matrix_by_position[model_position] = batch.model_matrix(
                 model_position
