@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import warnings
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -182,6 +183,27 @@ def _expand_specs(
                 )
 
 
+@contextmanager
+def _naming_model(
+    formula: Formula, *, sample_split: SampleSplit | None
+) -> Generator[None]:
+    """Add the model and its sample split to an error raised for one split model."""
+    try:
+        yield
+    except Exception as exc:
+        if sample_split is not None:
+            sample = (
+                "all nonmissing rows"
+                if sample_split.value is None
+                else repr(sample_split.value)
+            )
+            exc.add_note(
+                f"While fitting {formula.render()!r} for "
+                f"{sample_split.var!r} = {sample}."
+            )
+        raise
+
+
 def run_estimation(config: EstimationConfig) -> Feols | Fepois | Feiv | FixestMulti:
     """Fit every model in `config` and unwrap a single fitted model.
 
@@ -225,18 +247,8 @@ def run_estimation(config: EstimationConfig) -> Feols | Fepois | Feiv | FixestMu
             demean_cache = DemeanCache()
             prev_cache_key = spec.cache_key
 
-        try:
+        with _naming_model(spec.formula, sample_split=spec.sample_split):
             fits = fit_spec(spec, demean_cache=demean_cache, vcov=config.vcov)
-        except Exception as exc:
-            split = spec.sample_split
-            if split is not None:
-                sample = (
-                    "all nonmissing rows" if split.value is None else repr(split.value)
-                )
-                exc.add_note(
-                    f"While fitting {spec.formula.render()!r} for {split.var!r} = {sample}."
-                )
-            raise
 
         for fit in fits:
             model_name = fit.model.model_name
