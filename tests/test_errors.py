@@ -253,7 +253,7 @@ def test_depvar_numeric():
     "fml,categorical_endogenous,error_message",
     [
         (
-            "two_columns(Y) ~ X1",
+            "poly(Y, 2) ~ X1",
             False,
             "exactly one dependent variable",
         ),
@@ -261,11 +261,6 @@ def test_depvar_numeric():
             "Y ~ X1 + [X2 ~ Z1]",
             True,
             "endogenous regressor must be numeric",
-        ),
-        (
-            "Y ~ X1 + [two_columns(X2) ~ Z1]",
-            False,
-            "exactly one endogenous regressor",
         ),
         (
             "Y ~ X1 + [poly(X1, 2) ~ Z1]",
@@ -281,11 +276,8 @@ def test_dependent_and_endogenous_model_matrix_errors(
     if categorical_endogenous:
         data["X2"] = pd.Categorical(data["X2"] > 0)
 
-    def two_columns(x):
-        return np.column_stack((x, x))
-
     with pytest.raises(TypeError, match=error_message):
-        feols(fml=fml, data=data, context={"two_columns": two_columns})
+        feols(fml=fml, data=data)
 
 
 @pytest.mark.parametrize(

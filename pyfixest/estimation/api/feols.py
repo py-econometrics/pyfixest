@@ -10,7 +10,7 @@ from pyfixest.estimation.api.utils import (
     estimation_config,
 )
 from pyfixest.estimation.FixestMulti_ import FixestMulti
-from pyfixest.estimation.formula.utils import capture_context
+from pyfixest.estimation.formula.utils import reject_context
 from pyfixest.estimation.internals.demeaner_options import (
     _resolve_demeaner,
     _warn_if_experimental_torch_demeaner,
@@ -44,7 +44,7 @@ def feols(
     weights_type: WeightsTypeOptions = "aweights",
     solver: SolverOptions = "scipy.linalg.solve",
     demeaner: AnyDemeaner | None = None,
-    context: int | Mapping[str, Any] | None = None,
+    context: None = None,
     split: str | None = None,
     fsplit: str | None = None,
 ) -> Feols | FixestMulti:
@@ -148,14 +148,10 @@ def feols(
         See [choosing a demeaner backend](/how-to/demeaner-backends.qmd) for
         the optional Numba and PyTorch demeaner backends.
 
-    context : int | Mapping[str, Any] | None, optional
-        Additional context variables to be used by formulaic during the
-        creation of the model matrix. This can include custom factorization
-        functions, transformations, or any other variables that need to be
-        available in the formula environment. An int is a frame offset
-        relative to the caller (`0` = the frame that calls `feols()`, so
-        all names visible there are available); a mapping supplies the names
-        directly.
+    context : None, optional
+        No longer supported; any other value raises `FeatureDeprecationError`.
+        Formulas can use the columns of `data` and the built-in transformations.
+        Add the result of any other function to `data` as a column.
 
     split : str | None, optional
         Column name for a sample split, e.g. `split="var"`: fits one model per
@@ -233,7 +229,7 @@ def feols(
     prediction, and post-estimation workflows.
     """
     ssc = _resolve_ssc(ssc)
-    context = {} if context is None else capture_context(context)
+    reject_context(context)
     demeaner = _resolve_demeaner(demeaner)
     _warn_if_experimental_torch_demeaner(demeaner)
 
@@ -252,7 +248,6 @@ def feols(
         store_data=store_data,
         copy_data=copy_data,
         lean=lean,
-        context=context,
     )
     config = estimation_config(
         method="feols",

@@ -1124,7 +1124,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             Y, X, xnames = create_design_with_fixed_effects_as_regressors(
                 self.model.formula,
                 self._data,
-                context=self.options.context,
                 output=output,
             )
 
@@ -1735,9 +1734,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 drop=True
             )
             n_observations = newdata.shape[0]
-            # Snapshot the context once so a custom regressor transform cannot
-            # rebind names used later by the fixed effects or offset.
-            context = dict(self.options.context)
             # Each role is replayed on its own because the dependent variable
             # may not be available in newdata; the row indices are then
             # intersected so a NaN in *any* variable (covariate or FE) marks
@@ -1746,9 +1742,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             assert model_spec is not None, (
                 "predict() runs after the model matrix is built"
             )
-            X_mm, unseen = replay_design_matrix_with_unseen_levels(
-                model_spec, newdata, context=context
-            )
+            X_mm, unseen = replay_design_matrix_with_unseen_levels(model_spec, newdata)
             valid_idx = X_mm.index.to_numpy()
             # rows with a categorical level unseen during fitting (in C()/i()) would
             # be silently encoded as the reference level -> drop them to NaN instead,
@@ -1759,7 +1753,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 fe_mm = replay_fixed_effect_codes(
                     model_spec,
                     newdata,
-                    context=context,
                     hint=(
                         f"While predicting from {self.model.model_name!r}, "
                         "include the fixed-effect columns used during fitting in newdata."
@@ -1787,7 +1780,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 offset_mm = replay_offset(
                     model_spec,
                     newdata,
-                    context=context,
                     hint=(
                         f"predict() could not evaluate offset={self.options.offset!r}. "
                         "Include the columns needed to calculate this offset in newdata."

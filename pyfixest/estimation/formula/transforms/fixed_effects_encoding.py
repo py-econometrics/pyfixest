@@ -151,10 +151,9 @@ def as_formulaic_fixed_effect_term(term: Term) -> Term:
 def encode_fixed_effect(*_columns, _state=None, _metadata=None, _context: Any = None):
     """Look up data columns and code their observed level combinations.
 
-    The column arguments expose dependencies to Formulaic. Read the columns
-    from its data layer to reject observation vectors captured in context.
-    Only fitted level mappings are retained for prediction; observation values
-    always come from data/newdata.
+    The column arguments expose dependencies to Formulaic. Only fitted level
+    mappings are retained for prediction; observation values always come from
+    data/newdata.
     """
     state = cast(MutableMapping[str, Any], _state)
     metadata = cast(Mapping[str, Any], _metadata)
@@ -162,13 +161,7 @@ def encode_fixed_effect(*_columns, _state=None, _metadata=None, _context: Any = 
     try:
         columns = []
         for factor in term.factors:
-            try:
-                column = _context.data[factor.expr]
-            except KeyError as exc:
-                raise FixedEffectEvaluationError(
-                    f"Column `{factor.expr}` required by fixed effect `{term}` "
-                    "is missing."
-                ) from exc
+            column = _context.data[factor.expr]
             if pd.api.types.is_object_dtype(column.dtype):
                 raise FixedEffectEvaluationError(  # noqa: TRY301
                     f"Fixed-effect column `{factor}` has unsupported object dtype. "

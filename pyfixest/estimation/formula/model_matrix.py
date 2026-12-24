@@ -6,7 +6,7 @@ from collections import Counter
 from collections.abc import Hashable, Mapping
 from dataclasses import dataclass, replace
 from types import MappingProxyType
-from typing import Any, Final, Literal, TypeAlias, cast
+from typing import Final, Literal, TypeAlias, cast
 
 import formulaic
 import numpy as np
@@ -31,7 +31,7 @@ from pyfixest.estimation.formula.parse import (
     Formula,
     render_term,
 )
-from pyfixest.estimation.formula.utils import _get_weights, capture_context
+from pyfixest.estimation.formula.utils import _get_weights
 from pyfixest.estimation.internals.literals import DropStageOptions
 from pyfixest.estimation.internals.model_state import DroppedRowCounts
 
@@ -707,7 +707,6 @@ def create_model_matrix(
     drop_singletons: bool = False,
     drop_intercept: bool = False,
     ensure_full_rank: bool = True,
-    context: int | Mapping[str, Any] | None = None,
 ) -> ModelMatrix:
     r"""
     Create a `ModelMatrix` from a formula and data.
@@ -748,11 +747,6 @@ def create_model_matrix(
         intercept. It does not check empirical numerical rank: duplicate numeric
         regressors or regressors absorbed by fixed effects can remain collinear.
         Estimators perform their own numerical collinearity checks later.
-    context : int, Mapping[str, Any], or None, default=None
-        Additional context variables for formulaic during model matrix creation.
-        `None` uses the data and pyfixest's own transforms only, and does not
-        read the caller's locals. An integer is a stack frame depth. A mapping
-        supplies names directly, such as custom transformations.
 
     Returns
     -------
@@ -787,14 +781,12 @@ def create_model_matrix(
     formula_formulaic = _get_formulaic_formula(
         formula=formula, data=data, weights=weights, offset=offset
     )
-    captured_context = {} if context is None else capture_context(context)
-    evaluation_context = FORMULAIC_TRANSFORMS | {**captured_context}
     model_matrix = formula_formulaic.get_model_matrix(
         data=data,
         ensure_full_rank=ensure_full_rank,
         na_action="drop",
         output="pandas",
-        context=evaluation_context,
+        context=FORMULAIC_TRANSFORMS,
     )
     drop_rows = _dropped_rows(
         kept=model_matrix[_ModelMatrixKey.main]["lhs"].index,
@@ -813,7 +805,6 @@ def create_design_with_fixed_effects_as_regressors(
     formula: str,
     data: pd.DataFrame,
     *,
-    context: Mapping[str, Any],
     output: Literal["numpy", "sparse"],
 ) -> tuple[np.ndarray, np.ndarray | csc_matrix, tuple[str, ...]]:
     """Build a design matrix with the fixed effects of `formula` as `C()` terms.
@@ -824,8 +815,6 @@ def create_design_with_fixed_effects_as_regressors(
         A formula with fixed effects, as in `"Y ~ X1 | f1 + f2"`.
     data : pd.DataFrame
         The estimation sample.
-    context : Mapping[str, Any]
-        The context the fit stores.
     output : {"numpy", "sparse"}
         Whether the design matrix is a NumPy array or a sparse matrix.
 
@@ -838,7 +827,7 @@ def create_design_with_fixed_effects_as_regressors(
     categorical = "+".join(f"C({term})" for term in fixed_effects.split("+"))
     dependent, design_matrix = formulaic.Formula(
         f"{regressors} + {categorical}"
-    ).get_model_matrix(data, output=output, context=FORMULAIC_TRANSFORMS | {**context})
+    ).get_model_matrix(data, output=output, context=FORMULAIC_TRANSFORMS)
     column_names = design_matrix.model_spec.column_names
     if output == "sparse":
         return dependent.toarray().flatten(), csc_matrix(design_matrix), column_names

@@ -38,33 +38,27 @@ one. See [formula syntax](/tutorials/formula-syntax.qmd) for cumulative
 stepwise operators, multiple dependent variables, sample splits, and
 interactions.
 
-## Supply a custom formula transform
+## Use a custom transformation
 
-Pass custom functions explicitly via `context`, or use `context=0` to expose
-names visible where you call the estimation function. Here is a continuous
-linear spline with a knot at zero and separate slopes on each side:
+Formulas cannot call your own functions. Add the transformed variable to the
+data instead. Here is a continuous linear spline with a knot at zero and
+separate slopes on each side:
 
 ```{python}
-def linear_spline(x):
-    return np.column_stack([np.minimum(x, 0), np.maximum(x, 0)])
+def with_linear_spline(df):
+    return df.assign(
+        X2_below=np.minimum(df["X2"], 0), X2_above=np.maximum(df["X2"], 0)
+    )
 
 
-spline_fit = pf.feols(
-    "Y ~ linear_spline(X2) | f1 + f2",
-    data=data,
-    context={"linear_spline": linear_spline},
-)
+spline_fit = pf.feols("Y ~ X2_below + X2_above | f1 + f2", data=with_linear_spline(data))
 spline_fit.coef()
 ```
 
-Compare it with manually constructed columns:
+Data for `predict()` need the same columns:
 
 ```{python}
-spline_data = data.assign(
-    X2_below=np.minimum(data["X2"], 0), X2_above=np.maximum(data["X2"], 0)
-)
-explicit_fit = pf.feols("Y ~ X2_below + X2_above | f1 + f2", data=spline_data)
-pf.etable([spline_fit, explicit_fit])
+spline_fit.predict(newdata=with_linear_spline(data.head()))
 ```
 
 ## Fit an instrumental-variables model

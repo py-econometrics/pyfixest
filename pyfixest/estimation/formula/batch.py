@@ -10,7 +10,6 @@ from collections.abc import (
 )
 from contextlib import AbstractContextManager
 from functools import partial
-from typing import Any
 
 import pandas as pd
 
@@ -77,10 +76,9 @@ class ModelMatrixBatch:
         """Store the columns of `model_matrix` that the union does not hold yet.
 
         The union holds a column when it stores equal values under the
-        column's key. Two models can encode different values under one key:
-        a contrast depends on the levels in the rows without missing values,
-        and a function from `context` can return other values on each call.
-        Such a column is stored again, for its model alone.
+        column's key. Two models can encode different values under one key,
+        because a contrast depends on the levels in the rows without missing
+        values. Such a column is stored again, for its model alone.
 
         The level codes and varying-slope variables of a later model's fixed
         effects must equal the first model's columns. Otherwise its fixed
@@ -184,7 +182,6 @@ def create_model_matrix_batches(
     offset: str | None,
     drop_singletons: bool,
     drop_intercept: bool,
-    context: Mapping[str, Any],
     naming_model: Callable[[Formula], AbstractContextManager[None]],
 ) -> Iterator[ModelMatrixBatch]:
     """Build the model matrices of one sample split and yield them batch by batch.
@@ -208,7 +205,7 @@ def create_model_matrix_batches(
         this sequence. A formula that occurs twice is evaluated twice.
     data : pd.DataFrame
         The rows of the sample split. It is not modified.
-    weights, offset, drop_singletons, drop_intercept, context
+    weights, offset, drop_singletons, drop_intercept
         Passed to `create_model_matrix` for every model.
     naming_model : Callable[[Formula], AbstractContextManager[None]]
         Returns the context in which the model matrix of a formula is built,
@@ -227,7 +224,6 @@ def create_model_matrix_batches(
         offset=offset,
         drop_singletons=drop_singletons,
         drop_intercept=drop_intercept,
-        context=context,
     )
     model_positions_by_fixed_effects: dict[str | None, list[int]] = {}
     for model_position, formula in enumerate(formulas):
