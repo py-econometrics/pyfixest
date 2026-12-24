@@ -337,6 +337,38 @@ def test_multiple_estimation_keeps_equally_named_columns_of_other_values_apart(
     np.testing.assert_allclose(multi.to_list()[1].coef(), alone.coef(), rtol=1e-10)
 
 
+def test_multiple_estimation_keeps_models_with_other_slope_values_apart():
+    """Fit a model on its own fixed effects when its slope has other values.
+
+    Both models render the fixed effects `f[change(z)]`, but `change()`
+    returns `z` for the first model and `z**2` for the second.
+    """
+    rng = np.random.default_rng(7)
+    n = 600
+    z = rng.normal(size=n)
+    x = rng.normal(size=n) + 0.5 * z + 0.5 * z**2
+    data = pd.DataFrame(
+        {
+            "y": x + rng.normal(size=n) + z,
+            "v": x + rng.normal(size=n) + z**2,
+            "x": x,
+            "z": z,
+            "f": np.repeat(np.arange(20), 30),
+        }
+    )
+    powers = iter([1, 2])
+    multi = pf.feols(
+        "sw(y, v) ~ x | f[change(z)]",
+        data,
+        context={"change": lambda z: z ** next(powers)},
+    )
+    alone = pf.feols("v ~ x | f[change(z)]", data, context={"change": lambda z: z**2})
+    second = multi.to_list()[1]
+    assert second.sample_info.n_rows == n
+    np.testing.assert_allclose(second.coef(), alone.coef(), rtol=1e-10)
+    np.testing.assert_allclose(second.se(), alone.se(), rtol=1e-10)
+
+
 @pytest.mark.parametrize(
     "fml, n_demeaned_columns",
     [
