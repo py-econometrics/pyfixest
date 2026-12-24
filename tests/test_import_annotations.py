@@ -24,7 +24,7 @@ def test_only_the_formula_module_imports_the_engine():
             else:
                 continue
             if any(
-                module.split(".")[0] in ("formula", "formulaic") for module in modules
+                module.split(".")[0] in ("formulars", "formulaic") for module in modules
             ):
                 offenders.append(f"{path.relative_to(package.parent)}:{node.lineno}")
 

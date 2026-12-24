@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from itertools import chain
 from operator import itemgetter
 
-import formula as engine
+import formulars as engine
 
 from pyfixest.estimation.formula.utils import (
     MULTIPLE_ESTIMATION_OPERATORS,

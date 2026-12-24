@@ -432,7 +432,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-ng-2.3.3-hed4e4f5_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hbf9d68e_6.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/23/45/af03b985c2c27d876d59c3a18dc1f432b0c4a3a737dccbe65c2c1d490ada/lets_plot-4.8.2-cp312-cp312-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/2b/f8/4db016a5e547d4e054ff2f3b99203d63a497465f81ab78ec8eb2ff7b2304/llvmlite-0.46.0-cp312-cp312-macosx_11_0_arm64.whl
@@ -835,7 +835,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wcwidth-0.6.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/wheel-0.46.3-pyhd8ed1ab_0.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://download-r2.pytorch.org/whl/cu128/torch-2.10.0%2Bcu128-cp312-cp312-manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/05/6b/32f747947df2da6994e999492ab306a903659555dddc0fbdeb9d71f75e52/nvidia_cuda_nvrtc_cu12-12.8.93-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/08/8a/0861bec20485572fbddf3dfba2910e38fe249796cb73ecdeb74e07eeb8d3/zipp-3.23.1-py3-none-any.whl
@@ -1260,7 +1260,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-ng-2.3.3-h0261ad2_1.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_6.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/2f/f5/d281ae0f79378a5a91f308ea9fdb9f9cc068fddd09629edc0725a5a8fde1/llvmlite-0.47.0-cp312-cp312-win_amd64.whl
       - pypi: https://files.pythonhosted.org/packages/3e/b9/3766cc361d93edb2ce81e2e1f87dd98f314d7d513877a342d31b30741680/pypng-0.20220715.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/65/3c/1db1b0f878319bb227f35a0fca7cad64e1f528b518bcab1a708da305c86d/faicons-0.2.2-py3-none-any.whl
@@ -1502,7 +1502,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wcwidth-0.6.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-3.23.0-pyhcf101f3_1.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0e/54/737755c0a91558364b9200702c3c9c15d70ed63f9b98a2c32f1c2aa1f3ba/llvmlite-0.46.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/12/db/dfad58f009d88e21a3c30ca0f152e31bdec4aad84527ae7f8e8c1fa3e7ee/within_py-0.4.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
@@ -1726,7 +1726,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-ng-2.3.3-hed4e4f5_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hbf9d68e_6.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/3e/b9/3766cc361d93edb2ce81e2e1f87dd98f314d7d513877a342d31b30741680/pypng-0.20220715.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/52/80/2734de90f9300a6e2503b35ee50d9599926b90cbb7ac54f9e40074cd07f1/numba-0.64.0-cp313-cp313-macosx_12_0_arm64.whl
@@ -1962,7 +1962,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wcwidth-0.6.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-3.23.0-pyhcf101f3_1.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0e/54/737755c0a91558364b9200702c3c9c15d70ed63f9b98a2c32f1c2aa1f3ba/llvmlite-0.46.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/12/db/dfad58f009d88e21a3c30ca0f152e31bdec4aad84527ae7f8e8c1fa3e7ee/within_py-0.4.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
@@ -2178,7 +2178,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-ng-2.3.3-h0261ad2_1.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_6.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/27/f2/bf2132225d38412ca573e2c628926da764d82879920adcc2e0373397bced/lets_plot-4.8.2-cp313-cp313-win_amd64.whl
       - pypi: https://files.pythonhosted.org/packages/3e/b9/3766cc361d93edb2ce81e2e1f87dd98f314d7d513877a342d31b30741680/pypng-0.20220715.0-py3-none-any.whl
@@ -2696,7 +2696,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wheel-0.46.3-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-3.23.0-pyhcf101f3_1.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/02/3f/a6ec28c88e2d8e54d32598a1e0b5208a4baa72a8e7f6e241beab5731eb9d/interface_meta-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/12/db/dfad58f009d88e21a3c30ca0f152e31bdec4aad84527ae7f8e8c1fa3e7ee/within_py-0.4.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
@@ -3222,7 +3222,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-ng-2.3.3-hed4e4f5_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hbf9d68e_6.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/02/3f/a6ec28c88e2d8e54d32598a1e0b5208a4baa72a8e7f6e241beab5731eb9d/interface_meta-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/23/45/af03b985c2c27d876d59c3a18dc1f432b0c4a3a737dccbe65c2c1d490ada/lets_plot-4.8.2-cp312-cp312-macosx_11_0_arm64.whl
@@ -3724,7 +3724,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-ng-2.3.3-h0261ad2_1.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_6.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/2f/f5/d281ae0f79378a5a91f308ea9fdb9f9cc068fddd09629edc0725a5a8fde1/llvmlite-0.47.0-cp312-cp312-win_amd64.whl
       - pypi: https://files.pythonhosted.org/packages/3e/b9/3766cc361d93edb2ce81e2e1f87dd98f314d7d513877a342d31b30741680/pypng-0.20220715.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/65/3c/1db1b0f878319bb227f35a0fca7cad64e1f528b518bcab1a708da305c86d/faicons-0.2.2-py3-none-any.whl
@@ -4016,7 +4016,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wheel-0.46.3-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-3.23.0-pyhcf101f3_1.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0e/f3/63f9908f503659ac0879542cf3012a3405f89579aae0cf90a9dc2d64bbca/lets_plot-4.8.2-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/12/b5/99cf8772fdd846c07da4fd70f07812a3c8fd17ea2409522c946bb0f2b277/llvmlite-0.46.0-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
@@ -4260,7 +4260,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-ng-2.3.3-hed4e4f5_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hbf9d68e_6.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/3e/b9/3766cc361d93edb2ce81e2e1f87dd98f314d7d513877a342d31b30741680/pypng-0.20220715.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/65/3c/1db1b0f878319bb227f35a0fca7cad64e1f528b518bcab1a708da305c86d/faicons-0.2.2-py3-none-any.whl
@@ -4520,7 +4520,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wheel-0.46.3-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-3.23.0-pyhcf101f3_1.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0e/f3/63f9908f503659ac0879542cf3012a3405f89579aae0cf90a9dc2d64bbca/lets_plot-4.8.2-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/12/b5/99cf8772fdd846c07da4fd70f07812a3c8fd17ea2409522c946bb0f2b277/llvmlite-0.46.0-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
@@ -4751,7 +4751,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-ng-2.3.3-h0261ad2_1.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_6.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/00/53/24b1859ff4cb4df08f846054c45daf57a6f7da070935272a427b4f0f4850/lets_plot-4.8.2-cp311-cp311-win_amd64.whl
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/19/0c/8f5a37a65fc9b7b17408508145edd5f86263ad69c19d3574e818f533a0eb/llvmlite-0.46.0-cp311-cp311-win_amd64.whl
@@ -5183,7 +5183,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wheel-0.46.3-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-3.23.0-pyhcf101f3_1.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0e/f3/63f9908f503659ac0879542cf3012a3405f89579aae0cf90a9dc2d64bbca/lets_plot-4.8.2-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/12/b5/99cf8772fdd846c07da4fd70f07812a3c8fd17ea2409522c946bb0f2b277/llvmlite-0.46.0-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
@@ -5616,7 +5616,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-ng-2.3.3-hed4e4f5_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hbf9d68e_6.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/3e/b9/3766cc361d93edb2ce81e2e1f87dd98f314d7d513877a342d31b30741680/pypng-0.20220715.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/65/3c/1db1b0f878319bb227f35a0fca7cad64e1f528b518bcab1a708da305c86d/faicons-0.2.2-py3-none-any.whl
@@ -6023,7 +6023,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-ng-2.3.3-h0261ad2_1.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_6.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/02/05/d60c732b56da5085175c07c74b2df4e6d181b0c9a61e1691474f06ef4b39/lxml-6.1.0-cp311-cp311-win_amd64.whl
       - pypi: https://files.pythonhosted.org/packages/3e/b9/3766cc361d93edb2ce81e2e1f87dd98f314d7d513877a342d31b30741680/pypng-0.20220715.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/65/3c/1db1b0f878319bb227f35a0fca7cad64e1f528b518bcab1a708da305c86d/faicons-0.2.2-py3-none-any.whl
@@ -6289,7 +6289,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wheel-0.46.3-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-3.23.0-pyhcf101f3_1.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/12/db/dfad58f009d88e21a3c30ca0f152e31bdec4aad84527ae7f8e8c1fa3e7ee/within_py-0.4.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/2a/aa/60ca56b300f88988388907dc551c033198b75443646c00739eac8fcb3b57/lets_plot-4.8.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
@@ -6533,7 +6533,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-ng-2.3.3-hed4e4f5_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hbf9d68e_6.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/23/45/af03b985c2c27d876d59c3a18dc1f432b0c4a3a737dccbe65c2c1d490ada/lets_plot-4.8.2-cp312-cp312-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/2b/f8/4db016a5e547d4e054ff2f3b99203d63a497465f81ab78ec8eb2ff7b2304/llvmlite-0.46.0-cp312-cp312-macosx_11_0_arm64.whl
@@ -6793,7 +6793,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wheel-0.46.3-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-3.23.0-pyhcf101f3_1.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/12/db/dfad58f009d88e21a3c30ca0f152e31bdec4aad84527ae7f8e8c1fa3e7ee/within_py-0.4.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/2a/aa/60ca56b300f88988388907dc551c033198b75443646c00739eac8fcb3b57/lets_plot-4.8.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
@@ -7024,7 +7024,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-ng-2.3.3-h0261ad2_1.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_6.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/2a/6b/d139535d7590a1bba1ceb68751bef22fadaa5b815bbdf0e858e3875726b2/llvmlite-0.46.0-cp312-cp312-win_amd64.whl
       - pypi: https://files.pythonhosted.org/packages/3e/b9/3766cc361d93edb2ce81e2e1f87dd98f314d7d513877a342d31b30741680/pypng-0.20220715.0-py3-none-any.whl
@@ -7459,7 +7459,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wheel-0.46.3-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-3.23.0-pyhcf101f3_1.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/12/db/dfad58f009d88e21a3c30ca0f152e31bdec4aad84527ae7f8e8c1fa3e7ee/within_py-0.4.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/2a/aa/60ca56b300f88988388907dc551c033198b75443646c00739eac8fcb3b57/lets_plot-4.8.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
@@ -7892,7 +7892,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-ng-2.3.3-hed4e4f5_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hbf9d68e_6.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/23/45/af03b985c2c27d876d59c3a18dc1f432b0c4a3a737dccbe65c2c1d490ada/lets_plot-4.8.2-cp312-cp312-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/2b/f8/4db016a5e547d4e054ff2f3b99203d63a497465f81ab78ec8eb2ff7b2304/llvmlite-0.46.0-cp312-cp312-macosx_11_0_arm64.whl
@@ -8299,7 +8299,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-ng-2.3.3-h0261ad2_1.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_6.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/2f/f5/d281ae0f79378a5a91f308ea9fdb9f9cc068fddd09629edc0725a5a8fde1/llvmlite-0.47.0-cp312-cp312-win_amd64.whl
       - pypi: https://files.pythonhosted.org/packages/3e/b9/3766cc361d93edb2ce81e2e1f87dd98f314d7d513877a342d31b30741680/pypng-0.20220715.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/65/3c/1db1b0f878319bb227f35a0fca7cad64e1f528b518bcab1a708da305c86d/faicons-0.2.2-py3-none-any.whl
@@ -8559,7 +8559,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wcwidth-0.6.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-3.23.0-pyhcf101f3_1.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0e/54/737755c0a91558364b9200702c3c9c15d70ed63f9b98a2c32f1c2aa1f3ba/llvmlite-0.46.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/12/db/dfad58f009d88e21a3c30ca0f152e31bdec4aad84527ae7f8e8c1fa3e7ee/within_py-0.4.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
@@ -8802,7 +8802,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-ng-2.3.3-hed4e4f5_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hbf9d68e_6.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/3e/b9/3766cc361d93edb2ce81e2e1f87dd98f314d7d513877a342d31b30741680/pypng-0.20220715.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/52/80/2734de90f9300a6e2503b35ee50d9599926b90cbb7ac54f9e40074cd07f1/numba-0.64.0-cp313-cp313-macosx_12_0_arm64.whl
@@ -9059,7 +9059,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wcwidth-0.6.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-3.23.0-pyhcf101f3_1.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0e/54/737755c0a91558364b9200702c3c9c15d70ed63f9b98a2c32f1c2aa1f3ba/llvmlite-0.46.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/12/db/dfad58f009d88e21a3c30ca0f152e31bdec4aad84527ae7f8e8c1fa3e7ee/within_py-0.4.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
@@ -9289,7 +9289,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-ng-2.3.3-h0261ad2_1.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_6.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/27/f2/bf2132225d38412ca573e2c628926da764d82879920adcc2e0373397bced/lets_plot-4.8.2-cp313-cp313-win_amd64.whl
       - pypi: https://files.pythonhosted.org/packages/3e/b9/3766cc361d93edb2ce81e2e1f87dd98f314d7d513877a342d31b30741680/pypng-0.20220715.0-py3-none-any.whl
@@ -9553,7 +9553,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wcwidth-0.6.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-3.23.0-pyhcf101f3_1.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/02/9f/9bf2d04b67babf9374b6eff434c5ca37073c22f43198b539d34f09df56a4/lets_plot-4.8.2-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/12/db/dfad58f009d88e21a3c30ca0f152e31bdec4aad84527ae7f8e8c1fa3e7ee/within_py-0.4.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
@@ -9797,7 +9797,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-ng-2.3.3-hed4e4f5_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hbf9d68e_6.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/03/15/d4a377b385ab693ce97b472fe0c77c2b16ec79590e688b3ccc71fba19884/lxml-6.0.2-cp314-cp314-macosx_10_13_universal2.whl
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/3d/8a/77d26afe0988c592dd97cb8d4e80bfb3dfc7dbdacfca7d74a7c5c81dd8c2/numba-0.64.0-cp314-cp314-macosx_12_0_arm64.whl
@@ -10055,7 +10055,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wcwidth-0.6.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-3.23.0-pyhcf101f3_1.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/02/9f/9bf2d04b67babf9374b6eff434c5ca37073c22f43198b539d34f09df56a4/lets_plot-4.8.2-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/12/db/dfad58f009d88e21a3c30ca0f152e31bdec4aad84527ae7f8e8c1fa3e7ee/within_py-0.4.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
@@ -10286,7 +10286,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-ng-2.3.3-h0261ad2_1.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_6.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/30/a8/e61a8c2b3cc7a597073d9cde1fcbb567e9d827f1db30c93cf80422eac70d/llvmlite-0.46.0-cp314-cp314-win_amd64.whl
       - pypi: https://files.pythonhosted.org/packages/3e/b9/3766cc361d93edb2ce81e2e1f87dd98f314d7d513877a342d31b30741680/pypng-0.20220715.0-py3-none-any.whl
@@ -10555,7 +10555,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/00/05/76184fe08339723d643ab47887a8e4de8f2921ca4e008617ab7490af7857/filelock-4.2.9-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0a/dc/e77f490557cb5e045a75c3d18a7965425ac576235c970dfff4d903eb2c74/maturin-1.16.0-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.musllinux_1_1_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/12/db/dfad58f009d88e21a3c30ca0f152e31bdec4aad84527ae7f8e8c1fa3e7ee/within_py-0.4.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
@@ -10803,7 +10803,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zlib-ng-2.3.3-h31dac16_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/00/05/76184fe08339723d643ab47887a8e4de8f2921ca4e008617ab7490af7857/filelock-4.2.9-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0c/75/2f5207ff6d1a613133b23a5203cc0c2a628313b5eb3974d7956ae3c57950/cffi-2.1.1-cp315-cp315-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/2d/c4/17ad4f6ba0bc951ec6d7835eb827cb5f6d84d54da9ba5017c091f938938f/multimark-0.4.0-cp39-abi3-macosx_11_0_arm64.whl
@@ -11069,7 +11069,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/00/05/76184fe08339723d643ab47887a8e4de8f2921ca4e008617ab7490af7857/filelock-4.2.9-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0a/dc/e77f490557cb5e045a75c3d18a7965425ac576235c970dfff4d903eb2c74/maturin-1.16.0-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.musllinux_1_1_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/12/db/dfad58f009d88e21a3c30ca0f152e31bdec4aad84527ae7f8e8c1fa3e7ee/within_py-0.4.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
@@ -11307,7 +11307,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-ng-2.3.3-h0261ad2_1.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_7.conda
       - pypi: ./
-      - pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
+      - pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
       - pypi: https://files.pythonhosted.org/packages/00/05/76184fe08339723d643ab47887a8e4de8f2921ca4e008617ab7490af7857/filelock-4.2.9-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/17/6c/a776888ce618bee54fbde26172f0f46ac1da70d27b63861797fe78e1904b/scipy-1.18.1-cp315-cp315-win_amd64.whl
       - pypi: https://files.pythonhosted.org/packages/1d/fc/13d84a0b63f6e1c1374d3b455e5f54fae8a4ba69b873829d72c84de96ec4/pandas-3.1.1-cp315-cp315-win_amd64.whl
@@ -44316,7 +44316,7 @@ packages:
 - pypi: ./
   name: pyfixest
   requires_dist:
-  - formula-py @ git+https://github.com/py-econometrics/formula@185dbf042677c4d98d6a314d067ca0de4f1e26f3
+  - formulars @ git+https://github.com/py-econometrics/formulars@cc00e07816f790914ade3a363a2fb6d9de9008e0
   - polars>=1.43.2
   - joblib>=1.4.2
   - maketables>=0.1.4
@@ -44335,8 +44335,8 @@ packages:
   - lets-plot>=4.0.0 ; python_full_version < '3.15' and extra == 'plots'
   - torch>=2.0 ; extra == 'torch'
   requires_python: '>=3.11'
-- pypi: git+https://github.com/py-econometrics/formula?rev=185dbf042677c4d98d6a314d067ca0de4f1e26f3#185dbf042677c4d98d6a314d067ca0de4f1e26f3
-  name: formula-py
+- pypi: git+https://github.com/py-econometrics/formulars?rev=cc00e07816f790914ade3a363a2fb6d9de9008e0#cc00e07816f790914ade3a363a2fb6d9de9008e0
+  name: formulars
   version: 0.1.0
   requires_dist:
   - polars>=1.43.2

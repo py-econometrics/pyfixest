@@ -46,7 +46,7 @@ urls.Tracker = "https://github.com/py-econometrics/pyfixest/issues"
 
 dependencies = [
     # Pinned until the engine is published on PyPI.
-    "formula-py @ git+https://github.com/py-econometrics/formula@185dbf042677c4d98d6a314d067ca0de4f1e26f3",
+    "formulars @ git+https://github.com/py-econometrics/formulars@cc00e07816f790914ade3a363a2fb6d9de9008e0",
     "polars>=1.43.2",
     "joblib>=1.4.2",
     "maketables>=0.1.4",

@@ -1,4 +1,4 @@
-"""Fit formulas with the `formula` engine and replay the fitted state.
+"""Fit formulas with the `formulars` engine and replay the fitted state.
 
 `FittedSample` holds all formulas of one sample split, fitted together. A
 fitted model keeps a `FittedDesign`, in `fit.model.model_spec`. The `replay_`
@@ -14,7 +14,7 @@ from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 
-import formula as engine
+import formulars as engine
 import numpy as np
 import pandas as pd
 import polars as pl
@@ -151,12 +151,12 @@ class FittedDesign:
 
     Attributes
     ----------
-    regressors : tuple[formula.FittedFormula, ...]
+    regressors : tuple[formulars.FittedFormula, ...]
         The fitted formulas whose columns form the design matrix: one, or the
         second stage and the instruments for an IV first stage.
-    main : formula.FittedFormula
+    main : formulars.FittedFormula
         The fitted formula that holds the fixed effects.
-    offset : formula.FittedFormula or None
+    offset : formulars.FittedFormula or None
         The fitted offset expression.
     labels : dict[str, str]
         The names pyfixest shows, by the engine's column names.
@@ -192,7 +192,7 @@ class FittedDesign:
     regressor_levels: dict[str, pl.Series]
 
     def __deepcopy__(self, memo: dict[int, object]) -> FittedDesign:
-        """Share the state, which is immutable and which the engine cannot copy."""
+        """Return the object itself, since the fitted state is immutable."""
         return self
 
 

@@ -21,7 +21,7 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 ::: {.callout-important}
 ## Formulas are read by a new engine
 
-The [`formula`](https://github.com/py-econometrics/formula) package replaces
+The [`formulars`](https://github.com/py-econometrics/formulars) package replaces
 `formulaic`. Most formulas keep their estimates and coefficient names. The first
 entries under Breaking Changes list what changes without an error.
 [Migrating Formulas](/how-to/migrate-formulas.qmd) has the full list and the new

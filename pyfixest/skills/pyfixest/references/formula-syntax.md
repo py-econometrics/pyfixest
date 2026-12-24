@@ -3,7 +3,7 @@
 Every formula has the shape
 `"dependent ~ regressors + [endogenous ~ instruments] | fixed effects"`. The
 right-hand side of the main equation follows
-[formula](https://github.com/py-econometrics/formula) grammar plus the pyfixest
+[formulars](https://github.com/py-econometrics/formulars) grammar plus the pyfixest
 operators below. Every example runs as written;
 later blocks reuse `pf` and `data`. Full tutorial:
 https://pyfixest.org/tutorials/formula-syntax.html

@@ -18,7 +18,7 @@ data = pf.get_data()
 data.head()
 ```
 
-`PyFixest` specifies different regression models by Wilkinson Formulas via the [`formula`](https://github.com/py-econometrics/formula) package. Wilkinson formulas should be familiar to you if you have used R's `lm()` or `statsmodels` formula API. Many additional ideas implemented in `PyFixest`  have been developed in the `fixest` package (most notably multiple estimation, the i-operator, sample splitting). With one exception, all formula options presented here are supported by all models available via the `pf.feols()`, `pf.feglm()`, and `pf.fepois()` APIs: the instrument block for IV estimation is only available in `pf.feols()`.
+`PyFixest` specifies different regression models by Wilkinson Formulas via the [`formulars`](https://github.com/py-econometrics/formulars) package. Wilkinson formulas should be familiar to you if you have used R's `lm()` or `statsmodels` formula API. Many additional ideas implemented in `PyFixest`  have been developed in the `fixest` package (most notably multiple estimation, the i-operator, sample splitting). With one exception, all formula options presented here are supported by all models available via the `pf.feols()`, `pf.feglm()`, and `pf.fepois()` APIs: the instrument block for IV estimation is only available in `pf.feols()`.
 
 ## Basic Syntax
 

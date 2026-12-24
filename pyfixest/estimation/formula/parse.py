@@ -1,4 +1,4 @@
-"""Model formulas, parsed by the `formula` engine.
+"""Model formulas, parsed by the `formulars` engine.
 
 The engine owns the grammar: stepwise expansion, operators, transformations,
 instrument blocks and fixed effects. It exports an unfitted formula only as
@@ -13,7 +13,7 @@ import warnings
 from collections import Counter
 from dataclasses import dataclass, field, replace
 
-import formula as engine
+import formulars as engine
 
 from pyfixest.errors import (
     FormulaSyntaxError,
@@ -129,7 +129,7 @@ def _has_varying_slopes(fixed_effect: str) -> bool:
 @dataclass(frozen=True, slots=True, repr=False)
 class Formula:
     r"""
-    One model of a formula, in the canonical spelling of the `formula` engine.
+    One model of a formula, in the canonical spelling of the `formulars` engine.
 
     Use `parse()` instead of calling the class directly. It expands the
     multiple estimation operators (`sw`, `sw0`, `csw`, `csw0`, `mvsw`) into one

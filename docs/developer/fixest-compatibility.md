@@ -3,7 +3,7 @@
 R `fixest` is the default behavioral reference for overlapping pyfixest
 features. Match its user-facing names, defaults, formula behavior, estimates,
 and inference unless there is a documented reason not to. Formula semantics
-follow the `formula` engine instead; see
+follow the `formulars` engine instead; see
 [ADR 0011](../adr/0011-the-formula-engine-defines-semantics.md).
 
 An entry records a **decided difference**: for the same input, pyfixest and

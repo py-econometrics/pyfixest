@@ -14,7 +14,7 @@ This guide compares estimation results from `fixest` with `pyfixest` via the `rp
 ### Powers on the right-hand side {#covariate-powers}
 
 On the right-hand side of the main equation, PyFixest prioritizes
-the conventions of the [`formula`](https://github.com/py-econometrics/formula)
+the conventions of the [`formulars`](https://github.com/py-econometrics/formulars)
 package over `fixest`'s arithmetic-power convention. Outside a function call such
 as `I(...)`, both `^` and `**` expand interactions up to the specified order:
 

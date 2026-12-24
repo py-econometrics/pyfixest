@@ -1,6 +1,6 @@
 ---
 title: "Migrating Formulas"
-description: "Formulas that raise an error or give other results since PyFixest reads them with the formula package."
+description: "Formulas that raise an error or give other results since PyFixest reads them with the formulars package."
 categories: [migration, formulas]
 toc: true
 toc-title: "On this page"
@@ -8,7 +8,7 @@ toc-location: left
 ---
 
 PyFixest reads formulas with the
-[`formula`](https://github.com/py-econometrics/formula) package instead of
+[`formulars`](https://github.com/py-econometrics/formulars) package instead of
 `formulaic`. Most formulas keep their estimates and coefficient names. This page
 lists the ones that do not.
 

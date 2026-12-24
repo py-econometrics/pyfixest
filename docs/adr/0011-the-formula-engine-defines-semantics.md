@@ -1,7 +1,7 @@
-# The `formula` engine defines formula semantics
+# The `formulars` engine defines formula semantics
 
 A pyfixest formula means what the
-[`formula`](https://github.com/py-econometrics/formula) engine makes of it, also
+[`formulars`](https://github.com/py-econometrics/formulars) engine makes of it, also
 where `fixest` or earlier pyfixest versions, which used Formulaic, read it
 differently. This replaces
 [ADR 0004](0004-wilkinson-formula-semantics.md), which took Formulaic as the
