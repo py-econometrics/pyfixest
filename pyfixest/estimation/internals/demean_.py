@@ -143,6 +143,8 @@ class EstimationBatch:
         weights: np.ndarray | None,
         dropped_row_index: frozenset[int],
         demeaner: AnyDemeaner,
+        *,
+        columns_of_all_models: bool = False,
     ) -> tuple[np.ndarray, Preconditioner | None]:
         cached_preconditioner = self.preconditioners.get(dropped_row_index)
         result, success, used_preconditioner = demeaner.demean(
@@ -157,6 +159,14 @@ class EstimationBatch:
                 tolerances = f"fixef_tol={demeaner.fixef_tol:g}"
             else:
                 tolerances = f"fixef_atol={demeaner.fixef_atol:g}, fixef_btol={demeaner.fixef_btol:g}"
+            # The solver does not say which column failed.
+            failed_model = (
+                " The columns of all models with this estimation sample and these "
+                "fixed effects were demeaned together, so the column that failed "
+                "can belong to any of them."
+                if columns_of_all_models
+                else ""
+            )
             raise ValueError(
                 f"Demeaning with {type(demeaner).__name__}(backend={demeaner.backend!r}) "
                 f"failed to converge with {tolerances} and "
@@ -166,7 +176,7 @@ class EstimationBatch:
                 'example demeaner=LsmrDemeaner(backend="within") or '
                 'demeaner=MapDemeaner(backend="rust"). See '
                 "https://pyfixest.org/how-to/demeaner-backends.html for the "
-                "available backends."
+                f"available backends.{failed_model}"
             )
         return result, used_preconditioner
 
@@ -241,6 +251,7 @@ class EstimationBatch:
                 weights=weights,
                 dropped_row_index=self.dropped_row_index,
                 demeaner=demeaner,
+                columns_of_all_models=True,
             )
             values.setflags(write=False)
             self.demeaned = DemeanedData(
