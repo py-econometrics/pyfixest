@@ -154,7 +154,12 @@ def estimate_ols(
             capabilities=capabilities,
             model_class=Feols,
         )
-    data = estimation_data(spec, model_matrix, copy=options.copy_data)
+    data = estimation_data(
+        spec,
+        model_matrix,
+        # The runner already copied the input of a multiple estimation.
+        copy=options.copy_data and not batch.multiple,
+    )
     observation_weights = collect_observation_weights(model_matrix, options=options)
     weights = observation_weights.values
     sample_info = describe_sample(model_matrix, observation_weights=observation_weights)
