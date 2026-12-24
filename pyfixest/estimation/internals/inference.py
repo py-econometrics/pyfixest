@@ -552,14 +552,15 @@ def _describe_unidentified_crv3(
         f"{cluster_name}={omitted_cluster}"
     )
     if dropped:
-        listed = ", ".join(map(repr, dropped[:5])) + (", ..." if len(dropped) > 5 else "")
+        listed = ", ".join(map(repr, dropped[:5])) + (
+            ", ..." if len(dropped) > 5 else ""
+        )
         message += f" does not identify {listed}."
     if added:
         listed = ", ".join(map(repr, added[:5])) + (", ..." if len(added) > 5 else "")
         message += (
-            (" It also retains" if dropped else " retains")
-            + f" coefficients absent from the full fit: {listed}."
-        )
+            " It also retains" if dropped else " retains"
+        ) + f" coefficients absent from the full fit: {listed}."
     if added:
         message += (
             " The coefficient sets must match for CRV3 inference. Remove collinear "

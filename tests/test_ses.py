@@ -296,7 +296,9 @@ def test_crv3_refit_coefficient_names(monkeypatch, change):
         np.testing.assert_allclose(fit.se(), expected.se())
     else:
         monkeypatch.setattr(fit, "_leave_cluster_out_coefficients", refit)
-        match = r"refit without g=0 retains coefficients absent from the full fit: 'total'"
+        match = (
+            r"refit without g=0 retains coefficients absent from the full fit: 'total'"
+        )
         if change == "replaced":
             match = (
                 r"refit without g=0 does not identify 'other'\. It also retains "
