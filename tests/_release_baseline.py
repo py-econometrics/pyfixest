@@ -168,9 +168,19 @@ class Baseline:
         self._recording = recording
         self._node_id = node_id
 
-    def fml(self, fml: str) -> str:
-        """Spell a formula the way the pyfixest doing the fitting understands it."""
-        return fixed_effect_interactions_to_legacy(fml) if self._recording else fml
+    def fml(self, fml: str, data: pd.DataFrame) -> str:
+        """Spell a formula the way the pyfixest doing the fitting understands it.
+
+        The release left out the last slope of `i(f2, X2)` next to `i(f1,X2)`, and
+        pyfixest now leaves out the first. Naming the release's level keeps every
+        coefficient comparable.
+        """
+        if self._recording:
+            return fixed_effect_interactions_to_legacy(fml)
+        return fml.replace(
+            "i(f1,X2) + i(f2, X2)",
+            f"i(f1,X2) + i(f2, X2, omit={data['f2'].max()})",
+        )
 
     def check(
         self,

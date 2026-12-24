@@ -66,6 +66,10 @@ WEIGHTED_RMSE_MATCHES_FIXEST = (
     "the RMSE of weighted fits divides the weighted sum of squared residuals by "
     "the sum of the weights instead of the number of observations, as fixest"
 )
+POLY_LEARNS_FROM_COMPLETE_ROWS = (
+    "poly() learns its basis from the rows without missing values in any variable "
+    "(changelog: Breaking Changes)"
+)
 
 # The IRLS rewrite moves fepois' converged point slightly; the measured drift
 # across this matrix stays below 2e-6.
@@ -327,14 +331,19 @@ def test_single_fit_feols(
     data = data_feols_variants[(dropna, "str")]
 
     mod = pf.feols(
-        fml=baseline.fml(fml),
+        fml=baseline.fml(fml, data),
         data=data,
         vcov=inference,
         weights=weights,
         ssc=ssc(k_adj=True, G_adj=True),
     )
 
-    _check_fit(baseline, mod)
+    if "poly(" in fml and not dropna:
+        # The basis differs, but it spans the same columns as in the release.
+        baseline.skip("coef of poly()", reason=POLY_LEARNS_FROM_COMPLETE_ROWS)
+        _check_fit_at_x1(baseline, mod)
+    else:
+        _check_fit(baseline, mod)
     baseline.check("resid", mod.resid()[0:5])
     baseline.check("predict", mod.predict()[0:5])
     if weights is None:
@@ -349,7 +358,7 @@ def test_single_fit_feols(
 def test_single_fit_feols_f3_dtypes(data_feols_variants, fml, f3_type, baseline):
     """Cross the fixed-effect dtype axis once, at a single inference setting."""
     mod = pf.feols(
-        fml=baseline.fml(fml),
+        fml=baseline.fml(fml, data_feols_variants[(False, f3_type)]),
         data=data_feols_variants[(False, f3_type)],
         vcov="iid",
         ssc=ssc(k_adj=True, G_adj=True),
@@ -364,7 +373,7 @@ def test_single_fit_feols_f3_dtypes(data_feols_variants, fml, f3_type, baseline)
 @pytest.mark.parametrize("offset", [False, True])
 def test_single_fit_fepois(data_fepois, inference, fml, weights, offset, baseline):
     mod = pf.fepois(
-        fml=baseline.fml(fml),
+        fml=baseline.fml(fml, data_fepois),
         data=data_fepois,
         vcov=inference,
         ssc=ssc(k_adj=True, G_adj=True),
@@ -402,7 +411,7 @@ def test_single_fit_iv(
     data_feols_variants, weights, weights_type, inference, fml, baseline
 ):
     mod = pf.feols(
-        fml=baseline.fml(fml),
+        fml=baseline.fml(fml, data_feols_variants[(False, "str")]),
         data=data_feols_variants[(False, "str")],
         vcov=inference,
         weights=weights,
@@ -424,7 +433,7 @@ def test_single_fit_feglm(data_fepois, family, inference, fml, baseline):
     fml = fml.replace("Y", "Y_bin", 1) if family in ("logit", "probit") else fml
 
     mod = pf.feglm(
-        fml=baseline.fml(fml),
+        fml=baseline.fml(fml, data_fepois),
         data=data_fepois,
         family=family,
         vcov=inference,
@@ -481,7 +490,7 @@ def test_ssc(
     kwargs = {"iwls_tol": 1e-10, "iwls_maxiter": 100} if model == "fepois" else {}
 
     mod = getattr(pf, model)(
-        fml=baseline.fml(fml),
+        fml=baseline.fml(fml, ssc_data[(model, dropna)]),
         data=ssc_data[(model, dropna)],
         vcov=vcov if vcov in ("iid", "hetero") else {"CRV1": vcov},
         weights=weights,
