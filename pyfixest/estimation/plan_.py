@@ -17,7 +17,7 @@ from pyfixest.estimation.estimators.quantile import (
 )
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula
-from pyfixest.estimation.internals.demean_ import DemeanCache
+from pyfixest.estimation.internals.demean_ import EstimationBatch
 from pyfixest.estimation.internals.literals import EstimationMethod
 from pyfixest.estimation.internals.model_state import (
     EstimationOptions,
@@ -43,7 +43,7 @@ class EstimatorCallable(Protocol):
         spec: ModelSpec,
         *,
         model_matrices: Sequence[ModelMatrix] | None,
-        demean_cache: DemeanCache,
+        batch: EstimationBatch,
         vcov: VcovSpec,
     ) -> tuple[Feols, ...]:
         """Fit the models of `spec`: one, or one per quantile of a quantile process.

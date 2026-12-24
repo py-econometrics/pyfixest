@@ -17,7 +17,7 @@ from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.model_spec import i_columns
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
-from pyfixest.estimation.internals.demean_ import DemeanCache
+from pyfixest.estimation.internals.demean_ import EstimationBatch
 from pyfixest.estimation.internals.families import T_DIST, InferenceDist
 from pyfixest.estimation.internals.fit_ import fit_ols
 from pyfixest.estimation.internals.fit_statistics import (
@@ -123,7 +123,7 @@ def estimate_ols(
     spec: ModelSpec,
     *,
     model_matrices: Sequence[ModelMatrix] | None,
-    demean_cache: DemeanCache,
+    batch: EstimationBatch,
     vcov: VcovSpec,
 ) -> tuple[Feols, ...]:
     """Fit the OLS model of `spec`; see `EstimatorCallable` for the arguments.
@@ -161,14 +161,14 @@ def estimate_ols(
     fixef_counts = _fixed_effect_counts(model_matrix)
 
     # Demeaning
-    response_within, design_within, _ = demean_cache.demean_yx(
+    response_within, design_within, _ = batch.demean_yx(
         dependent.to_numpy(dtype=np.float64),
         design.to_numpy(dtype=np.float64),
         y_keys=model_matrix.storage_positions("dependent"),
         x_keys=model_matrix.storage_positions("independent"),
         fe=fixed_effects_for_demeaning(model_matrix, formula=formula),
         weights=weights,
-        na_index=sample_info.dropped_row_index,
+        dropped_row_index=sample_info.dropped_row_index,
         demeaner=options.demeaner,
     )
 
@@ -266,9 +266,7 @@ def estimate_ols(
         options=options,
         capabilities=capabilities,
         data=data,
-        preconditioner=demean_cache.lookup_preconditioner.get(
-            sample_info.dropped_row_index
-        ),
+        preconditioner=batch.preconditioners.get(sample_info.dropped_row_index),
         model_matrix=model_matrix,
         sample_info=sample_info,
         observation_weights=observation_weights,

@@ -24,7 +24,7 @@ from pyfixest.estimation.estimators.ols import (
 )
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula
-from pyfixest.estimation.internals.demean_ import DemeanCache
+from pyfixest.estimation.internals.demean_ import EstimationBatch
 from pyfixest.estimation.internals.families import GlmFamily
 from pyfixest.estimation.internals.fit_glm_ import check_iwls_options, fit_glm_irls
 from pyfixest.estimation.internals.fit_statistics import (
@@ -88,7 +88,7 @@ def estimate_glm(
     spec: ModelSpec,
     *,
     model_matrices: Sequence[ModelMatrix] | None,
-    demean_cache: DemeanCache,
+    batch: EstimationBatch,
     vcov: VcovSpec,
 ) -> tuple[Feglm, ...]:
     """Fit the GLM of `spec`; see `EstimatorCallable` for the other arguments.
@@ -160,11 +160,11 @@ def estimate_glm(
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         if fixed_effects is None:
             return v, X
-        demeaned = demean_cache.demean_array(
+        demeaned = batch.demean_array(
             x=np.c_[v, X],
             flist=fixed_effects,
             weights=weights,
-            na_index=sample_info.dropped_row_index,
+            dropped_row_index=sample_info.dropped_row_index,
             demeaner=options.demeaner.with_tol(tol),
         )
         return demeaned[:, 0], demeaned[:, 1:]
@@ -269,9 +269,7 @@ def estimate_glm(
         options=options,
         capabilities=capabilities,
         data=data,
-        preconditioner=demean_cache.lookup_preconditioner.get(
-            sample_info.dropped_row_index
-        ),
+        preconditioner=batch.preconditioners.get(sample_info.dropped_row_index),
         model_matrix=model_matrix,
         sample_info=sample_info,
         observation_weights=observation_weights,

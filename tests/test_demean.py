@@ -15,7 +15,7 @@ import pyfixest.demeaners as demeaners
 from pyfixest.core import demean as demean_rs
 from pyfixest.core.demean import demean_within, within_preconditioner_name
 from pyfixest.demeaners import LsmrDemeaner, MapDemeaner, _resolve_preconditioner
-from pyfixest.estimation.internals.demean_ import DemeanCache, DemeanedData
+from pyfixest.estimation.internals.demean_ import DemeanedData, EstimationBatch
 from pyfixest.estimation.numba.demean_nb import demean as demean_numba
 from tests._torch_test_utils import HAS_TORCH, torch_param
 
@@ -405,7 +405,7 @@ def test_lsmr_within_reuses_cached_preconditioner(preconditioner, demean_data):
     Context
     -------
     `LsmrDemeaner.demean`` is the strategy entry point that the model-side
-    `DemeanCache` calls to demean working data on each iteration. The
+    `EstimationBatch` calls to demean working data on each iteration. The
     `cached_preconditioner` argument is the callsite-supplied
     factorization that turns IWLS's "build the factorization once, reuse it
     across iterations" claim into reality. The method returns the
@@ -553,19 +553,19 @@ def test_demean_cache_replaces_unescalated_adaptive_preconditioner(demean_data):
     _, _, adaptive = demean_within(x, flist, weights, preconditioner="adaptive")
     _, _, additive = demean_within(x, flist, weights, preconditioner="additive")
     _, _, diagonal = demean_within(x, flist, weights, preconditioner="diagonal")
-    na_index = frozenset()
+    dropped_row_index = frozenset()
 
-    cache = DemeanCache()
-    cache.seed_preconditioner(na_index, adaptive)
-    cache.seed_preconditioner(na_index, additive)
-    assert cache.lookup_preconditioner[na_index] is additive
-    cache.seed_preconditioner(na_index, adaptive)
-    assert cache.lookup_preconditioner[na_index] is additive
+    cache = EstimationBatch()
+    cache.seed_preconditioner(dropped_row_index, adaptive)
+    cache.seed_preconditioner(dropped_row_index, additive)
+    assert cache.preconditioners[dropped_row_index] is additive
+    cache.seed_preconditioner(dropped_row_index, adaptive)
+    assert cache.preconditioners[dropped_row_index] is additive
 
-    cache = DemeanCache()
-    cache.seed_preconditioner(na_index, diagonal)
-    cache.seed_preconditioner(na_index, additive)
-    assert cache.lookup_preconditioner[na_index] is diagonal
+    cache = EstimationBatch()
+    cache.seed_preconditioner(dropped_row_index, diagonal)
+    cache.seed_preconditioner(dropped_row_index, additive)
+    assert cache.preconditioners[dropped_row_index] is diagonal
 
 
 def test_iwls_cache_keeps_later_adaptive_escalation(demean_data, monkeypatch):
@@ -604,16 +604,16 @@ def test_iwls_cache_keeps_later_adaptive_escalation(demean_data, monkeypatch):
         return result
 
     monkeypatch.setattr(demeaners, "demean_within", record_solve)
-    cache = DemeanCache()
+    cache = EstimationBatch()
     sample = frozenset()
     cache.demean_array(
         x=np.zeros_like(x),
         flist=flist,
         weights=weights,
-        na_index=sample,
+        dropped_row_index=sample,
         demeaner=demeaner,
     )
-    assert within_preconditioner_name(cache.lookup_preconditioner[sample]) == "adaptive"
+    assert within_preconditioner_name(cache.preconditioners[sample]) == "adaptive"
 
     for shift in (0.25, 0.5):
         current_weights = weights + shift
@@ -621,7 +621,7 @@ def test_iwls_cache_keeps_later_adaptive_escalation(demean_data, monkeypatch):
             x=x,
             flist=flist,
             weights=current_weights,
-            na_index=sample,
+            dropped_row_index=sample,
             demeaner=demeaner,
         )
         expected = pyhdfe.create(flist).residualize(x, current_weights[:, None])
@@ -629,7 +629,7 @@ def test_iwls_cache_keeps_later_adaptive_escalation(demean_data, monkeypatch):
 
     additive = calls[1][1]
     assert within_preconditioner_name(additive) == "additive"
-    assert cache.lookup_preconditioner[sample] is additive
+    assert cache.preconditioners[sample] is additive
     assert calls[2][0] is additive
     assert calls[2][1].build_duration_seconds == additive.build_duration_seconds
     assert not cache.lookup_demeaned_data
@@ -778,14 +778,14 @@ def test_feols_warns_for_experimental_torch_demeaner():
 )
 @pytest.mark.parametrize("demeaner", MODEL_DEMEANERS)
 def test_demean_model_no_fixed_effects(benchmark, demeaner):
-    """Test DemeanCache.demean_yx when there are no fixed effects."""
+    """Test EstimationBatch.demean_yx when there are no fixed effects."""
     # Create sample data
     N = 1000
     rng = np.random.default_rng(42)
     Y = pd.DataFrame({"y": rng.normal(size=N)})
     X = pd.DataFrame({"x1": rng.normal(size=N), "x2": rng.normal(size=N)})
     weights = np.ones(N)
-    cache = DemeanCache()
+    cache = EstimationBatch()
 
     # Test without fixed effects
     response = Y.to_numpy(copy=True)
@@ -798,7 +798,7 @@ def test_demean_model_no_fixed_effects(benchmark, demeaner):
         x_keys=X.columns,
         fe=None,
         weights=weights,
-        na_index=frozenset(),
+        dropped_row_index=frozenset(),
         demeaner=demeaner,
     )
 
@@ -812,7 +812,7 @@ def test_demean_model_no_fixed_effects(benchmark, demeaner):
 
 @pytest.mark.parametrize("demeaner", MODEL_DEMEANERS)
 def test_demean_model_with_fixed_effects(benchmark, demeaner):
-    """Test DemeanCache.demean_yx with fixed effects."""
+    """Test EstimationBatch.demean_yx with fixed effects."""
     # Create sample data
     N = 1000
     rng = np.random.default_rng(42)
@@ -822,7 +822,7 @@ def test_demean_model_with_fixed_effects(benchmark, demeaner):
     fe = pd.DataFrame({"fe1": rng.integers(0, 10, N), "fe2": rng.integers(0, 5, N)})
     weights = np.ones(N)
     lookup_dict = {}
-    cache = DemeanCache(lookup_dict)
+    cache = EstimationBatch(lookup_dict)
 
     # Run demean_yx
     Yd, Xd, _ = benchmark(
@@ -833,7 +833,7 @@ def test_demean_model_with_fixed_effects(benchmark, demeaner):
         x_keys=X.columns,
         fe=fe.to_numpy(),
         weights=weights,
-        na_index=frozenset(),
+        dropped_row_index=frozenset(),
         demeaner=demeaner,
     )
 
@@ -852,7 +852,7 @@ def test_demean_model_with_fixed_effects(benchmark, demeaner):
 
 @pytest.mark.parametrize("demeaner", MODEL_DEMEANERS)
 def test_demean_model_with_weights(benchmark, demeaner):
-    """Test DemeanCache.demean_yx with weights."""
+    """Test EstimationBatch.demean_yx with weights."""
     N = 1000
     rng = np.random.default_rng(42)
 
@@ -860,7 +860,7 @@ def test_demean_model_with_weights(benchmark, demeaner):
     X = pd.DataFrame({"x1": rng.normal(0, 1, N), "x2": rng.normal(0, 1, N)})
     fe = pd.DataFrame({"fe1": rng.integers(0, 10, N)})
     weights = rng.uniform(0.5, 1.5, N)
-    cache = DemeanCache()
+    cache = EstimationBatch()
 
     # Run with weights
     Yd, Xd, _ = benchmark(
@@ -871,19 +871,19 @@ def test_demean_model_with_weights(benchmark, demeaner):
         x_keys=X.columns,
         fe=fe.to_numpy(),
         weights=weights,
-        na_index=frozenset(),
+        dropped_row_index=frozenset(),
         demeaner=demeaner,
     )
 
     # Run the explicit unweighted fast path (fresh cache to avoid cache hit)
-    Yd_unweighted, Xd_unweighted, _ = DemeanCache().demean_yx(
+    Yd_unweighted, Xd_unweighted, _ = EstimationBatch().demean_yx(
         Y=Y.to_numpy(),
         X=X.to_numpy(),
         y_keys=Y.columns,
         x_keys=X.columns,
         fe=fe.to_numpy(),
         weights=None,
-        na_index=frozenset(),
+        dropped_row_index=frozenset(),
         demeaner=demeaner,
     )
 
@@ -894,7 +894,7 @@ def test_demean_model_with_weights(benchmark, demeaner):
 
 @pytest.mark.parametrize("demeaner", MODEL_DEMEANERS)
 def test_demean_model_caching(benchmark, demeaner):
-    """Test the caching behavior of DemeanCache.demean_yx."""
+    """Test the caching behavior of EstimationBatch.demean_yx."""
     N = 1000
     rng = np.random.default_rng(42)
 
@@ -903,7 +903,7 @@ def test_demean_model_caching(benchmark, demeaner):
     fe = pd.DataFrame({"fe1": rng.integers(0, 10, N)})
     weights = np.ones(N)
     lookup_dict = {}
-    first_cache = DemeanCache(lookup_dict)
+    first_cache = EstimationBatch(lookup_dict)
     assert first_cache.lookup_demeaned_data is lookup_dict
 
     # First run - should compute and cache
@@ -914,12 +914,12 @@ def test_demean_model_caching(benchmark, demeaner):
         x_keys=X.columns,
         fe=fe.to_numpy(),
         weights=weights,
-        na_index=frozenset(),
+        dropped_row_index=frozenset(),
         demeaner=demeaner,
     )
 
     # Second run - should use cache (shared lookup, fresh per-model cache)
-    second_cache = DemeanCache(lookup_dict)
+    second_cache = EstimationBatch(lookup_dict)
     assert second_cache.lookup_demeaned_data is lookup_dict
     Yd2, Xd2, _ = benchmark(
         second_cache.demean_yx,
@@ -929,7 +929,7 @@ def test_demean_model_caching(benchmark, demeaner):
         x_keys=X.columns,
         fe=fe.to_numpy(),
         weights=weights,
-        na_index=frozenset(),
+        dropped_row_index=frozenset(),
         demeaner=demeaner,
     )
 
@@ -943,24 +943,24 @@ def test_demean_model_caching(benchmark, demeaner):
 
     # A complete cache hit still follows the requested order, including the
     # empty-design case used by fixed-effect-only specifications.
-    _, Xd_reordered, _ = DemeanCache(lookup_dict).demean_yx(
+    _, Xd_reordered, _ = EstimationBatch(lookup_dict).demean_yx(
         Y=Y.to_numpy(),
         X=X[["x2", "x1"]].to_numpy(),
         y_keys=Y.columns,
         x_keys=("x2", "x1"),
         fe=fe.to_numpy(),
         weights=weights,
-        na_index=frozenset(),
+        dropped_row_index=frozenset(),
         demeaner=demeaner,
     )
-    Yd_empty, Xd_empty, _ = DemeanCache(lookup_dict).demean_yx(
+    Yd_empty, Xd_empty, _ = EstimationBatch(lookup_dict).demean_yx(
         Y=Y.to_numpy(),
         X=np.empty((N, 0)),
         y_keys=Y.columns,
         x_keys=(),
         fe=fe.to_numpy(),
         weights=weights,
-        na_index=frozenset(),
+        dropped_row_index=frozenset(),
         demeaner=demeaner,
     )
     np.testing.assert_allclose(
@@ -999,24 +999,24 @@ def test_demean_model_caching(benchmark, demeaner):
         }
     )
 
-    _, Xd3, _ = DemeanCache(lookup_dict).demean_yx(
+    _, Xd3, _ = EstimationBatch(lookup_dict).demean_yx(
         Y=Y.to_numpy(),
         X=X_new.to_numpy(),
         y_keys=Y.columns,
         x_keys=X_new.columns,
         fe=fe.to_numpy(),
         weights=weights,
-        na_index=frozenset(),
+        dropped_row_index=frozenset(),
         demeaner=demeaner,
     )
-    _, Xd3_fresh, _ = DemeanCache().demean_yx(
+    _, Xd3_fresh, _ = EstimationBatch().demean_yx(
         Y=Y.to_numpy(),
         X=X_new.to_numpy(),
         y_keys=Y.columns,
         x_keys=X_new.columns,
         fe=fe.to_numpy(),
         weights=weights,
-        na_index=frozenset(),
+        dropped_row_index=frozenset(),
         demeaner=demeaner,
     )
     assert lookup_dict[frozenset()] is not original_entry
@@ -1046,7 +1046,7 @@ def test_demean_model_caching(benchmark, demeaner):
     ],
 )
 def test_demean_model_maxiter_convergence_failure(demeaner):
-    """Test that DemeanCache.demean_yx fails when maxiter is too small."""
+    """Test that EstimationBatch.demean_yx fails when maxiter is too small."""
     N = 100
     rng = np.random.default_rng(42)
 
@@ -1062,14 +1062,14 @@ def test_demean_model_maxiter_convergence_failure(demeaner):
     with pytest.raises(
         ValueError, match=r"Demeaning with .*failed to converge.*fixef_maxiter=1"
     ):
-        DemeanCache().demean_yx(
+        EstimationBatch().demean_yx(
             Y=Y.to_numpy(),
             X=X.to_numpy(),
             y_keys=Y.columns,
             x_keys=X.columns,
             fe=fe.to_numpy(),
             weights=weights,
-            na_index=frozenset(),
+            dropped_row_index=frozenset(),
             demeaner=demeaner,
         )
 

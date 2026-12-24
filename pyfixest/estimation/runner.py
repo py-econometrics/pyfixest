@@ -13,7 +13,7 @@ from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.formula.batch import create_model_matrix_batches
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula
-from pyfixest.estimation.internals.demean_ import DemeanCache
+from pyfixest.estimation.internals.demean_ import EstimationBatch
 from pyfixest.estimation.internals.literals import EstimationMethod
 from pyfixest.estimation.internals.model_state import SampleSplit, VcovSpec
 from pyfixest.estimation.models.feiv_ import Feiv
@@ -211,10 +211,10 @@ def _fit_sample_split(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
     The formula module gets the formulas of all models in one call and hands
     back one batch at a time, so the models of one set of fixed effects are
     fitted before the model matrices of the next are built. The models of a
-    batch are fitted one after the other and share one demean cache. A
-    quantile process has one model per quantile, each with a model matrix of
-    its own, and is fitted once it has all of them. The fitted models come
-    back in the order of `specs`.
+    batch are fitted one after the other and share the work of one
+    `EstimationBatch`. A quantile process has one model per quantile, each
+    with a model matrix of its own, and is fitted once it has all of them.
+    The fitted models come back in the order of `specs`.
     """
     first = specs[0]
     sample_split = first.sample_split
@@ -223,7 +223,7 @@ def _fit_sample_split(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
         with _naming_model(first.formula, sample_split=sample_split):
             # Raises: the estimator reports the missing rows.
             first.estimate(
-                first, model_matrices=None, demean_cache=DemeanCache(), vcov=vcov
+                first, model_matrices=None, batch=EstimationBatch(), vcov=vcov
             )
 
     formulas: list[Formula] = []
@@ -252,7 +252,7 @@ def _fit_sample_split(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
     ):
         # A model names its columns by their positions in the batch's union, so
         # the demeaned columns of one batch mean nothing to another.
-        demean_cache = DemeanCache()
+        estimation_batch = EstimationBatch()
         for model_position in batch.model_positions:
             unfitted_model_matrix_by_position[model_position] = batch.model_matrix(
                 model_position
@@ -270,11 +270,11 @@ def _fit_sample_split(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
                         unfitted_model_matrix_by_position.pop(position)
                         for position in model_positions
                     ],
-                    demean_cache=demean_cache,
+                    batch=estimation_batch,
                     vcov=vcov,
                 )
         # Free the batch before the next set of fixed effects is built.
-        del batch, demean_cache
+        del batch, estimation_batch
     return [
         fit
         for spec_index in range(len(specs))

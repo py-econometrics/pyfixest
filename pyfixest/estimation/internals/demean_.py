@@ -27,7 +27,7 @@ class DemeanedData:
 
     Notes
     -----
-    One entry is shared by every model fitted on the same ``na_index``, and
+    One entry is shared by every model fitted on the same ``dropped_row_index``, and
     callers receive slices of ``values`` rather than copies, so the entry must
     not change after publication. The frozen dataclass prevents field
     rebinding, and ``values`` is flagged read-only before it is stored, so a
@@ -39,16 +39,16 @@ class DemeanedData:
     column_keys: tuple[Hashable, ...]
 
 
-class DemeanCache:
+class EstimationBatch:
     """Model-side helper around the demeaner strategies, with two caches.
 
     `Compute once, never forget`:
 
     - `lookup_demeaned_data`: already-demeaned columns from previous fits.
-    - `lookup_preconditioner`: the preconditioner from the first fit on a
+    - `preconditioners`: the preconditioner from the first fit on a
        data set / na index combination.
 
-    The index for both caches is the frozen set of `na_index` - as all fits
+    The index for both caches is the frozen set of `dropped_row_index` - as all fits
     operate on the same fixed effects / data structure. One cache serves the
     models of one estimation call that share a sample split and fixed effects,
     and so the same observation weights; never share it across those blocks.
@@ -63,19 +63,19 @@ class DemeanCache:
     def __init__(
         self,
         lookup_demeaned_data: dict[frozenset[int], DemeanedData] | None = None,
-        lookup_preconditioner: dict[frozenset[int], Preconditioner] | None = None,
+        preconditioners: dict[frozenset[int], Preconditioner] | None = None,
     ) -> None:
         self.lookup_demeaned_data = (
             {} if lookup_demeaned_data is None else lookup_demeaned_data
         )
-        self.lookup_preconditioner = (
-            {} if lookup_preconditioner is None else lookup_preconditioner
-        )
+        self.preconditioners = {} if preconditioners is None else preconditioners
 
     def seed_preconditioner(
-        self, na_index: frozenset[int], used_preconditioner: Preconditioner | None
+        self,
+        dropped_row_index: frozenset[int],
+        used_preconditioner: Preconditioner | None,
     ) -> None:
-        """Store the preconditioner to reuse for ``na_index``.
+        """Store the preconditioner to reuse for ``dropped_row_index``.
 
         The first preconditioner observed is kept, unless a later solve
         escalates an adaptive preconditioner. Retain that additive Schwarz
@@ -83,19 +83,19 @@ class DemeanCache:
         """
         if used_preconditioner is None:
             return
-        cached = self.lookup_preconditioner.get(na_index)
+        cached = self.preconditioners.get(dropped_row_index)
         if cached is None or (
             within_preconditioner_name(cached) == "adaptive"
             and within_preconditioner_name(used_preconditioner) == "additive"
         ):
-            self.lookup_preconditioner[na_index] = used_preconditioner
+            self.preconditioners[dropped_row_index] = used_preconditioner
 
     def demean_array(
         self,
         x: np.ndarray,
         flist: np.ndarray | list[Effect],
         weights: np.ndarray | None,
-        na_index: frozenset[int],
+        dropped_row_index: frozenset[int],
         demeaner: AnyDemeaner,
     ) -> np.ndarray:
         """Recompute a projection with current weights and a cached preconditioner.
@@ -104,7 +104,7 @@ class DemeanCache:
         a cache block, keep using the first handle or its additive replacement
         after adaptive escalation, including for an explicitly supplied handle.
         """
-        cached = self.lookup_preconditioner.get(na_index)
+        cached = self.preconditioners.get(dropped_row_index)
         if (
             cached is not None
             and isinstance(demeaner, LsmrDemeaner)
@@ -117,7 +117,7 @@ class DemeanCache:
             x=x,
             flist=flist,
             weights=weights,
-            na_index=na_index,
+            dropped_row_index=dropped_row_index,
             demeaner=demeaner,
         )
         return result
@@ -127,17 +127,17 @@ class DemeanCache:
         x: np.ndarray,
         flist: np.ndarray | list[Effect],
         weights: np.ndarray | None,
-        na_index: frozenset[int],
+        dropped_row_index: frozenset[int],
         demeaner: AnyDemeaner,
     ) -> tuple[np.ndarray, Preconditioner | None]:
-        cached_preconditioner = self.lookup_preconditioner.get(na_index)
+        cached_preconditioner = self.preconditioners.get(dropped_row_index)
         result, success, used_preconditioner = demeaner.demean(
             x=x,
             flist=flist,
             weights=weights,
             cached_preconditioner=cached_preconditioner,
         )
-        self.seed_preconditioner(na_index, used_preconditioner)
+        self.seed_preconditioner(dropped_row_index, used_preconditioner)
         if not success:
             if isinstance(demeaner, MapDemeaner):
                 tolerances = f"fixef_tol={demeaner.fixef_tol:g}"
@@ -165,7 +165,7 @@ class DemeanCache:
         x_keys: Sequence[Hashable],
         fe: np.ndarray | list[Effect] | None,
         weights: NDArray[np.float64] | None,
-        na_index: frozenset[int],
+        dropped_row_index: frozenset[int],
         demeaner: AnyDemeaner,
     ) -> tuple[
         NDArray[np.float64],
@@ -194,7 +194,7 @@ class DemeanCache:
             no fixed effects. A cache block shares the same effect design.
         weights : NDArray[np.float64] or None
             Observation weights passed to the demeaning.
-        na_index : frozenset[int]
+        dropped_row_index : frozenset[int]
             Row-removal identity used to share cached data between model fits.
         demeaner : AnyDemeaner
             Configured within-transformation strategy.
@@ -216,17 +216,21 @@ class DemeanCache:
         x_keys_tuple = tuple(x_keys)
         yx_keys = y_keys_tuple + x_keys_tuple
 
-        cached = self.lookup_demeaned_data.get(na_index)
+        cached = self.lookup_demeaned_data.get(dropped_row_index)
         used_preconditioner: Preconditioner | None = None
         if cached is None:
             YX = np.concatenate((Y_array, X_array), axis=1)
             YX_demeaned, used_preconditioner = self._run_or_raise(
-                x=YX, flist=fe, weights=weights, na_index=na_index, demeaner=demeaner
+                x=YX,
+                flist=fe,
+                weights=weights,
+                dropped_row_index=dropped_row_index,
+                demeaner=demeaner,
             )
             # Callers get slices of this array; see DemeanedData.
             YX_demeaned.setflags(write=False)
             cached = DemeanedData(values=YX_demeaned, column_keys=yx_keys)
-            self.lookup_demeaned_data[na_index] = cached
+            self.lookup_demeaned_data[dropped_row_index] = cached
         else:
             cached_keys = cached.column_keys
             cached_key_set = frozenset(cached_keys)
@@ -239,7 +243,7 @@ class DemeanCache:
                     x=YX[:, uncached_positions],
                     flist=fe,
                     weights=weights,
-                    na_index=na_index,
+                    dropped_row_index=dropped_row_index,
                     demeaner=demeaner,
                 )
                 uncached_keys = tuple(yx_keys[index] for index in uncached_positions)
@@ -251,7 +255,7 @@ class DemeanCache:
                     values=cached_demeaned,
                     column_keys=cached_keys + uncached_keys,
                 )
-                self.lookup_demeaned_data[na_index] = cached
+                self.lookup_demeaned_data[dropped_row_index] = cached
             YX_demeaned = self._select_columns(cached, yx_keys)
 
         # ``yx_keys`` lists the responses first, so they lead the columns.

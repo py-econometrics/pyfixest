@@ -457,7 +457,7 @@ class LsmrDemeaner(BaseDemeaner):
             ``preconditioner='off'`` was requested, or when the single-FE MAP
             fallback path was taken inside ``demean_within`` — in those cases
             no preconditioner participated in the solve. Callers (e.g. the
-            ``DemeanCache``) can cache the returned instance to amortise
+            ``EstimationBatch``) can cache the returned instance to amortise
             setup across subsequent solves on the same design.
         """
         if self.backend == "within":

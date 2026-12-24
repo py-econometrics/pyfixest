@@ -10,7 +10,7 @@ from within import Effect
 
 from pyfixest.demeaners import AnyDemeaner
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
-from pyfixest.estimation.internals.demean_ import DemeanCache
+from pyfixest.estimation.internals.demean_ import EstimationBatch
 from pyfixest.estimation.internals.solvers import solve_ols
 from pyfixest.utils.dev_utils import _find_stack_level
 
@@ -214,7 +214,7 @@ def _check_for_separation_ir(
     # must not be reevaluated after the outer fit filters its rows.
     response = (~is_interior).to_numpy(dtype=np.float64)[:, None]
     weights = np.where(is_interior, is_interior.sum() / tol**2, 1.0)
-    cache = DemeanCache()
+    cache = EstimationBatch()
     sample = frozenset()
     design = X.to_numpy(dtype=np.float64)
     has_regressors = design.shape[1] > 0
@@ -223,7 +223,7 @@ def _check_for_separation_ir(
             x=design,
             flist=effects,
             weights=weights,
-            na_index=sample,
+            dropped_row_index=sample,
             demeaner=demeaner,
         )
         design, _ = drop_multicollinear_variables(
@@ -241,7 +241,7 @@ def _check_for_separation_ir(
             x=response,
             flist=effects,
             weights=weights,
-            na_index=sample,
+            dropped_row_index=sample,
             demeaner=demeaner,
         )
         if has_regressors:
