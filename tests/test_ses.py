@@ -264,6 +264,49 @@ def test_crv3_rejects_coefficients_a_refit_drops(estimator, fml, vcov):
     pd.testing.assert_series_equal(fit.se(), se_iid)
 
 
+@pytest.mark.parametrize("change", ["added", "replaced", "reordered"])
+def test_crv3_refit_coefficient_names(monkeypatch, change):
+    """Reject extra names, including equal-length replacements, but allow reordering."""
+    rng = np.random.default_rng(6)
+    data = pd.DataFrame(
+        {"g": np.repeat(np.arange(10), 20), "f": np.tile(np.arange(5), 40)}
+    )
+    data["wage"], data["other"] = rng.normal(1000, 300, size=(2, 200))
+    data["y"] = 0.003 * data["wage"] + rng.normal(size=200)
+    fit = feols("y ~ wage + other | f", data=data)
+    se_iid = fit.se()
+    original_refit = fit._leave_cluster_out_coefficients
+
+    # Collinearity decisions near the tolerance can vary across platforms.
+    # Simulate the inconsistent refit names directly, using real refit values.
+    def refit(keep):
+        coef = original_refit(keep)
+        if change == "reordered":
+            return coef.iloc[::-1]
+        if not keep[0]:
+            if change == "replaced":
+                coef = coef.drop("other")
+            coef = pd.concat([coef, pd.Series({"total": 0.1})])
+        return coef
+
+    if change == "reordered":
+        expected = feols("y ~ wage + other | f", data=data, vcov={"CRV3": "g"})
+        monkeypatch.setattr(fit, "_leave_cluster_out_coefficients", refit)
+        fit.vcov({"CRV3": "g"})
+        np.testing.assert_allclose(fit.se(), expected.se())
+    else:
+        monkeypatch.setattr(fit, "_leave_cluster_out_coefficients", refit)
+        match = r"refit without g=0 retains coefficients absent from the full fit: 'total'"
+        if change == "replaced":
+            match = (
+                r"refit without g=0 does not identify 'other'\. It also retains "
+                r"coefficients absent from the full fit: 'total'"
+            )
+        with pytest.raises(ValueError, match=match):
+            fit.vcov({"CRV3": "g"})
+        pd.testing.assert_series_equal(fit.se(), se_iid)
+
+
 def test_crv3_poisson_cluster_exclusive_dummy():
     """CRV3 for `fepois` rejects a dummy level confined to one cluster."""
     data = get_data(

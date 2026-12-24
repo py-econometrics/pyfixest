@@ -146,7 +146,8 @@ class ClosedFormCRV3:
 class RefitCRV3:
     """Refit on the rows selected by a Boolean mask and return the coefficients.
 
-    The refit may drop coefficients, so both sides are matched by name.
+    A refit can retain a different set of coefficients, so both sides are
+    matched by name.
     """
 
     leave_cluster_out: Callable[[NDArray[np.bool_]], pd.Series]
@@ -516,15 +517,19 @@ def cluster_term(
             "Please report this pyfixest bug."
         )
     coefnames = list(inputs.crv3.coefnames)
+    coefname_set = set(coefnames)
     beta_jack = np.zeros((len(clustid), len(coefnames)))
     for ixg, g in enumerate(clustid):
         refit_coef = inputs.crv3.leave_cluster_out(cluster_col != g)
-        dropped = [name for name in coefnames if name not in refit_coef.index]
-        if dropped:
+        refit_names = set(refit_coef.index)
+        dropped = [name for name in coefnames if name not in refit_names]
+        added = [name for name in refit_coef.index if name not in coefname_set]
+        if dropped or added:
             omitted_cluster = cluster_values.iloc[np.argmax(cluster_col == g)]
             raise ValueError(
                 _describe_unidentified_crv3(
                     dropped=dropped,
+                    added=added,
                     cluster_name=str(cluster_values.name),
                     omitted_cluster=omitted_cluster,
                 )
@@ -535,17 +540,38 @@ def cluster_term(
 
 
 def _describe_unidentified_crv3(
-    *, dropped: list[str], cluster_name: str, omitted_cluster: object
+    *,
+    dropped: list[str],
+    added: list[str],
+    cluster_name: str,
+    omitted_cluster: object,
 ) -> str:
-    "Name the coefficients that a leave-one-cluster-out refit dropped."
-    listed = ", ".join(map(repr, dropped[:5])) + (", ..." if len(dropped) > 5 else "")
-    return (
+    "Describe differences between full-sample and refit coefficient names."
+    message = (
         "CRV3 inference refits the model without each cluster, but the refit without "
-        f"{cluster_name}={omitted_cluster} does not identify {listed}. A common cause "
-        "is a dummy variable or category level that varies in a single cluster. Drop "
-        "these terms, absorb them as fixed effects, or use CRV1 if it is appropriate "
-        "for the sampling design."
+        f"{cluster_name}={omitted_cluster}"
     )
+    if dropped:
+        listed = ", ".join(map(repr, dropped[:5])) + (", ..." if len(dropped) > 5 else "")
+        message += f" does not identify {listed}."
+    if added:
+        listed = ", ".join(map(repr, added[:5])) + (", ..." if len(added) > 5 else "")
+        message += (
+            (" It also retains" if dropped else " retains")
+            + f" coefficients absent from the full fit: {listed}."
+        )
+    if added:
+        message += (
+            " The coefficient sets must match for CRV3 inference. Remove collinear "
+            "terms or use CRV1 if it is appropriate for the sampling design."
+        )
+    else:
+        message += (
+            " A common cause is a dummy variable or category level that varies in "
+            "a single cluster. Drop these terms, absorb them as fixed effects, or "
+            "use CRV1 if it is appropriate for the sampling design."
+        )
+    return message
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
