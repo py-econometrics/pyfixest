@@ -128,26 +128,30 @@ class ModelMatrix:
         # Set by the batch that hands this model matrix out.
         self._position_in_batch_by_column: Mapping[Hashable, int] | None = None
 
-        self._columns_by_label: dict[str, LabeledColumn] = {}
-        self._dependent_column_names = self._collect(design.dependent)
-        self._independent_column_names = self._collect(design.independent)
-        self._endogenous_column_names = self._collect(design.endogenous)
-        self._instruments_column_names = self._collect(design.instruments)
-        self._weights_column_names = self._collect(design.weights)
-        self._offset_column_names = self._collect(design.offset)
+        columns_by_label: dict[str, LabeledColumn] = {}
+        self._dependent_column_names = _collect(design.dependent, columns_by_label)
+        self._independent_column_names = _collect(design.independent, columns_by_label)
+        self._endogenous_column_names = _collect(design.endogenous, columns_by_label)
+        self._instruments_column_names = _collect(design.instruments, columns_by_label)
+        self._weights_column_names = _collect(design.weights, columns_by_label)
+        self._offset_column_names = _collect(design.offset, columns_by_label)
         self._require_one_numeric_column(design)
 
-        fixed_effect_columns = self._collect(design.fixed_effects) or []
+        fixed_effect_columns = _collect(design.fixed_effects, columns_by_label) or []
         codes = {spec.column for spec in self._fixed_effect_specifications}
         dtypes = dict.fromkeys(codes, np.dtype(np.int32))
         dtypes |= dict.fromkeys(self._weights_column_names or [], sample.weights_dtype)
         self._data = pd.DataFrame(
             {
                 label: sample.values(column.data, dtype=dtypes.get(label, np.float64))
-                for label, column in self._columns_by_label.items()
+                for label, column in columns_by_label.items()
             },
             index=sample.rows,
         )
+        # Keep the names only: the columns hold the input data in memory.
+        self._engine_name_by_label = {
+            label: column.name for label, column in columns_by_label.items()
+        }
         self._fixed_effects_column_names = [
             column for column in fixed_effect_columns if column in codes
         ] or None
@@ -156,22 +160,6 @@ class ModelMatrix:
             missing=sample.n_missing, infinite=sample.n_not_finite
         )
         self._process(drop_singletons=drop_singletons)
-
-    def _collect(self, columns: list[LabeledColumn] | None) -> list[str] | None:
-        """Store the columns of one role and return their labels."""
-        if columns is None:
-            return None
-        labels = [column.label for column in columns]
-        duplicated = sorted(name for name, n in Counter(labels).items() if n > 1)
-        if duplicated:
-            raise FormulaSyntaxError(
-                f"The formula produces duplicate column names {duplicated}, so "
-                "some columns would be silently dropped. Remove or rename the "
-                "repeated terms."
-            )
-        for column in columns:
-            self._columns_by_label.setdefault(column.label, column)
-        return labels
 
     def _require_one_numeric_column(self, design: DesignColumns) -> None:
         """Reject models whose outcome, endogenous regressor or offset is not one number."""
@@ -290,7 +278,7 @@ class ModelMatrix:
         can still differ between them, see `ModelMatrixBatch._add`.
         """
         return tuple(
-            (self._columns_by_label[column].name, column)
+            (self._engine_name_by_label[column], column)
             for column in self._data.columns
         )
 
@@ -437,7 +425,7 @@ class ModelMatrix:
     ) -> tuple[ColumnKey, ...]:
         """Key the columns of one frame by the engine's name and pyfixest's."""
         return tuple(
-            (self._columns_by_label[column].name, column)
+            (self._engine_name_by_label[column], column)
             for column in self._column_names(role)
         )
 
@@ -532,6 +520,25 @@ class ModelMatrix:
 def _warn_dropped(n_dropped: int, reason: str) -> None:
     rows = "row" if n_dropped == 1 else "rows"
     warnings.warn(f"Dropped {n_dropped} {rows} {reason}")
+
+
+def _collect(
+    columns: list[LabeledColumn] | None, columns_by_label: dict[str, LabeledColumn]
+) -> list[str] | None:
+    """Add the columns of one role to `columns_by_label` and return their labels."""
+    if columns is None:
+        return None
+    labels = [column.label for column in columns]
+    duplicated = sorted(name for name, n in Counter(labels).items() if n > 1)
+    if duplicated:
+        raise FormulaSyntaxError(
+            f"The formula produces duplicate column names {duplicated}, so "
+            "some columns would be silently dropped. Remove or rename the "
+            "repeated terms."
+        )
+    for column in columns:
+        columns_by_label.setdefault(column.label, column)
+    return labels
 
 
 def create_model_matrix(

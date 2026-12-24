@@ -1,6 +1,8 @@
 """Formula behavior that pyfixest adds to the formula engine."""
 
+import gc
 import re
+import tracemalloc
 import warnings
 
 import numpy as np
@@ -424,3 +426,23 @@ def test_column_with_the_name_of_the_stored_weights_raises(levels):
     data = levels.assign(__pyfixest_weights__=1.0, w=1.0)
     with pytest.raises(ValueError, match="Rename the column"):
         pf.feols("y ~ k", data=data, weights="w")
+
+
+def test_fit_does_not_keep_the_columns_of_the_engine():
+    """Keep one copy of the data, the estimation sample, and not a second one.
+
+    The columns the engine returns can share the memory of the copy it read, and
+    that copy holds all columns of the data, also those the formula does not use.
+    """
+    rng = np.random.default_rng(0)
+    data = pd.DataFrame(rng.normal(size=(20_000, 40))).add_prefix("x")
+    pf.feols("x0 ~ x1", data=data)
+    tracemalloc.start()
+    try:
+        fit = pf.feols("x0 ~ x1", data=data)
+        gc.collect()
+        kept, _ = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert fit.model_matrix is not None
+    assert kept < 1.6 * data.memory_usage().sum()
