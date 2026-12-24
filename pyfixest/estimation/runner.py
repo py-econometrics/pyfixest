@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import warnings
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -136,6 +136,15 @@ def _build_all_splits(
     return all_splits
 
 
+def _sample_of(data: pd.DataFrame, sample_split: SampleSplit | None) -> pd.DataFrame:
+    """Select the rows of `data` that the models of one sample split are fitted on."""
+    if sample_split is None:
+        return data
+    if sample_split.value is None:
+        return data.loc[data[sample_split.var].notnull()]
+    return data.loc[data[sample_split.var] == sample_split.value]
+
+
 def _expand_specs(
     *,
     config: EstimationConfig,
@@ -143,11 +152,12 @@ def _expand_specs(
     formula_dict: Mapping[str | None, list[Formula]],
     data: pd.DataFrame,
     splits: list[SampleSplit | None],
-) -> list[ModelSpec]:
-    """Build one `ModelSpec` per model the user's call expands into.
+) -> Iterator[ModelSpec]:
+    """Yield one `ModelSpec` per model the user's call expands into.
 
     Specs with the same `cache_key` must be adjacent, because the runner holds
-    one demean cache at a time.
+    one demean cache at a time. The specs of one sample split share its rows,
+    which are selected when the first of them is requested.
     """
     entry = MODEL_REGISTRY[config.method]
     if not isinstance(config.options, entry.options_cls):
@@ -156,21 +166,20 @@ def _expand_specs(
             f"got {type(config.options).__name__}."
         )
 
-    return [
-        ModelSpec(
-            method=config.method,
-            estimate=estimate,
-            formula=formula,
-            fixef_key=fixef_key,
-            data=data,
-            options=config.options,
-            sample_split=sample_split,
-            quantile_process=config.quantile_process,
-        )
-        for sample_split in splits
-        for fixef_key in formula_dict
-        for formula in formula_dict[fixef_key]
-    ]
+    for sample_split in splits:
+        sample = _sample_of(data, sample_split)
+        for fixef_key, formulas in formula_dict.items():
+            for formula in formulas:
+                yield ModelSpec(
+                    method=config.method,
+                    estimate=estimate,
+                    formula=formula,
+                    fixef_key=fixef_key,
+                    data=sample,
+                    options=config.options,
+                    sample_split=sample_split,
+                    quantile_process=config.quantile_process,
+                )
 
 
 def run_estimation(config: EstimationConfig) -> Feols | Fepois | Feiv | FixestMulti:

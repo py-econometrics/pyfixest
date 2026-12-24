@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import partial
 from typing import Protocol
 
@@ -131,8 +131,7 @@ def estimation_method_of(model_cls: type) -> EstimationMethod:
 class ModelSpec:
     """One formula to fit on one sample, with everything the runner needs.
 
-    `data` holds all rows of the call until `fit_spec` selects those of
-    `sample_split`.
+    `data` holds the rows of `sample_split`.
     """
 
     method: EstimationMethod
@@ -155,14 +154,6 @@ class ModelSpec:
         if self.quantile_process is None:
             return 1
         return len(set(self.quantile_process.quantiles))
-
-
-def _sample_of(data: pd.DataFrame, sample_split: SampleSplit | None) -> pd.DataFrame:
-    if sample_split is None:
-        return data
-    if sample_split.value is None:
-        return data.loc[data[sample_split.var].notnull()]
-    return data.loc[data[sample_split.var] == sample_split.value]
 
 
 def _model_matrices_of(spec: ModelSpec) -> list[ModelMatrix] | None:
@@ -191,8 +182,6 @@ def fit_spec(
     vcov: VcovSpec,
 ) -> tuple[Feols, ...]:
     """Build the model matrices of one spec, fit its models and return them."""
-    sample = _sample_of(spec.data, spec.sample_split).reset_index(drop=True)
-    spec = replace(spec, data=sample)
     return spec.estimate(
         spec,
         model_matrices=_model_matrices_of(spec),
