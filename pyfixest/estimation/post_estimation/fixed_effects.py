@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,14 +19,13 @@ class FixedEffect:
     """Columnar coefficient data belonging to one fixed effect.
 
     Populated by `fit.fixef()` and stored in `fit.fixef_estimates.fixed_effects`,
-    keyed by Formulaic column name.
+    keyed by column name.
 
     Attributes
     ----------
-    formulaic_column : str
-        Internal column name in the Formulaic spec. Its factor metadata
-        retains the original parsed term; `ModelMatrix.fixed_effects` exposes
-        the original labels as column names.
+    column : str
+        Name of the column of codes in the fitted formula. `name` and
+        `ModelMatrix.fixed_effects` hold the label in fixest syntax.
     name : str
         User-facing fixed-effect name. Interacted variables are joined with `:`,
         for example `firm:year`.
@@ -47,7 +46,7 @@ class FixedEffect:
     [FixedEffectEstimates](/reference/estimation.state.FixedEffectEstimates.qmd).
     """
 
-    formulaic_column: str
+    column: str
     name: str
     observed_codes: NDArray[np.int64]
     level_values: tuple[NDArray[Any], ...]
@@ -77,7 +76,7 @@ class FixedEffectEstimates:
     Parameters
     ----------
     fixed_effects : Mapping[str, FixedEffect]
-        Coefficient records keyed by Formulaic column name. `fixef()` returns
+        Coefficient records keyed by column name. `fixef()` returns
         their tidy frame with the original factor labels.
     alpha : NDArray[np.float64]
         Solution of the least-squares problem in the dummy-coded fixed
@@ -145,7 +144,7 @@ class FixedEffectDummies:
         Sparse one-hot encoded fixed-effect matrix used to estimate coefficients.
     coefficient_positions : Mapping[str, FixedEffectCoefficientPositions]
         Observed and retained codes with their positions in the complete
-        coefficient vector, keyed by Formulaic column name.
+        coefficient vector, keyed by column name.
     """
 
     matrix: csc_matrix
@@ -157,16 +156,16 @@ def build_fixed_effects(
     dummies: FixedEffectDummies,
     encodings: Mapping[str, FixedEffectEncoding],
 ) -> dict[str, FixedEffect]:
-    """Build fixed-effect coefficient records keyed by Formulaic column name."""
+    """Build fixed-effect coefficient records keyed by column name."""
     fixed_effects: dict[str, FixedEffect] = {}
-    for formulaic_column, positions in dummies.coefficient_positions.items():
-        encoding = encodings[formulaic_column]
+    for column, positions in dummies.coefficient_positions.items():
+        encoding = encodings[column]
         coefficients = np.full(len(encoding.code_index), np.nan, dtype=np.float64)
         # Observed reference levels are zero; removed levels remain NaN.
         coefficients[positions.observed_codes] = 0.0
         coefficients[positions.coefficient_codes] = alpha[positions.coefficient_indices]
-        fixed_effects[formulaic_column] = FixedEffect(
-            formulaic_column=formulaic_column,
+        fixed_effects[column] = FixedEffect(
+            column=column,
             name=encoding.name,
             observed_codes=positions.observed_codes,
             level_values=encoding.decode(codes=positions.observed_codes),
@@ -212,7 +211,7 @@ def sum_fixed_effects(
 def build_fixed_effect_dummies(
     *,
     codes: pd.DataFrame,
-    formulaic_columns: Sequence[str],
+    encodings: Mapping[str, FixedEffectEncoding],
 ) -> FixedEffectDummies:
     """Build sparse dummies directly from retained estimation-sample codes.
 
@@ -255,8 +254,8 @@ def build_fixed_effect_dummies(
     rows = []
     columns = []
     offset = 0
-    for position, (formulaic_column, code_column) in enumerate(
-        zip(formulaic_columns, codes.columns, strict=True)
+    for position, (column, code_column) in enumerate(
+        zip(encodings, codes.columns, strict=True)
     ):
         row_codes = codes[code_column].to_numpy(dtype=np.int64)
         observed_codes, observed_positions = index_observed_codes(row_codes)
@@ -271,7 +270,7 @@ def build_fixed_effect_dummies(
         columns.append(
             observed_positions[dummy_rows] - first_coefficient_position + offset
         )
-        coefficient_positions[formulaic_column] = FixedEffectCoefficientPositions(
+        coefficient_positions[column] = FixedEffectCoefficientPositions(
             observed_codes=observed_codes,
             coefficient_codes=coefficient_codes,
             coefficient_indices=np.arange(offset, offset + len(coefficient_codes)),

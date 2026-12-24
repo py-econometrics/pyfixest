@@ -1590,7 +1590,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         # has_fixef guarantees that the retained matrix contains FE codes.
         fixed_effect_codes = cast(pd.DataFrame, self.model_matrix.fixed_effects)
         dummies = build_fixed_effect_dummies(
-            codes=fixed_effect_codes, formulaic_columns=list(encodings)
+            codes=fixed_effect_codes, encodings=encodings
         )
         D = dummies.matrix
         D_w = D
