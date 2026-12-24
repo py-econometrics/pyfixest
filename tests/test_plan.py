@@ -10,7 +10,9 @@ import re
 from functools import partial
 
 import numpy as np
+import pandas as pd
 import pytest
+from formulaic.utils.stateful_transforms import stateful_transform
 
 import pyfixest as pf
 from pyfixest.demeaners import MapDemeaner
@@ -260,6 +262,95 @@ def test_quantile_process_children_get_distinct_quantiles_shared_options():
 # ---------------------------------------------------------------------------
 # End-to-end smoke: planner output matches the public API
 # ---------------------------------------------------------------------------
+
+
+def test_multiple_estimation_keeps_formula_order_across_batches():
+    """Return models in formula order when a batch's models are not adjacent.
+
+    `X2` has missing values, so the first and the third model share an
+    estimation sample and the second has its own.
+    """
+    data = pf.get_data(N=200, seed=17).dropna()
+    data.loc[data.index[::4], "X2"] = np.nan
+    multi = pf.feols("Y ~ sw(X1, X2, Z1) | f1", data=data)
+    assert list(multi.all_fitted_models) == [
+        "Y ~ X1 | f1",
+        "Y ~ X2 | f1",
+        "Y ~ Z1 | f1",
+    ]
+    assert [fit.sample_info.n_rows for fit in multi.to_list()] == [
+        pf.feols(f"Y ~ {regressor} | f1", data=data).sample_info.n_rows
+        for regressor in ["X1", "X2", "Z1"]
+    ]
+
+
+def test_multiple_estimation_keeps_columns_of_mixed_dtypes_apart():
+    """Give a later model of a batch its own columns when their dtypes differ.
+
+    The second model adds a float, an integer and a float column to the
+    batch, in this order.
+    """
+    data = pf.get_data(N=200, seed=17).dropna()
+    data["k"] = np.arange(len(data)) % 7
+    multi = pf.feols("Y ~ sw(X1, X2 + k + Z1) | f1", data=data)
+    alone = pf.feols("Y ~ X2 + k + Z1 | f1", data=data)
+    np.testing.assert_allclose(multi.to_list()[1].coef(), alone.coef(), rtol=1e-10)
+
+
+@pytest.mark.filterwarnings("ignore:Dropped 1 row", "ignore:1 collinear regressor")
+def test_multiple_estimation_keeps_equally_named_columns_of_other_values_apart():
+    """Give a model of a batch its own column when another model's has its name.
+
+    Both models drop the last row: `y` is infinite there and `v` is missing.
+    A contrast is encoded on the rows without missing values, so only the
+    model of `v` encodes it without the level of the last row.
+    """
+    data = pd.DataFrame(
+        {
+            "y": [1, 4, 3, 6, np.inf],
+            "v": [1, 4, 3, 6, np.nan],
+            "g": [0, 1, 0, 1, 2],
+        }
+    )
+    multi = pf.feols("sw(y, v) ~ C(g, contr.sum)", data=data)
+    alone = pf.feols("v ~ C(g, contr.sum)", data=data)
+    np.testing.assert_allclose(multi.to_list()[1].coef(), alone.coef(), rtol=1e-10)
+
+
+@pytest.mark.filterwarnings("ignore:The Quantile Regression implementation")
+def test_quantile_process_models_keep_their_own_transform_state():
+    """Predict from one quantile's model without changing another's predictions.
+
+    `change()` stores the last value it saw, so a prediction changes the
+    state it reads. The model of each quantile has a model matrix of its own
+    and with it a state of its own.
+    """
+
+    @stateful_transform
+    def change(x, _state=None):
+        previous = _state.get("previous", 0)
+        _state["previous"] = x.iloc[-1]
+        return x - x.shift(1, fill_value=previous)
+
+    data = pf.get_data(N=200, seed=17).dropna()
+    newdata = pd.DataFrame({"X1": [1.0, 2.0]})
+
+    def predict_upper(*, lower_first: bool) -> np.ndarray:
+        lower, upper = pf.quantreg(
+            "Y ~ change(X1)",
+            data,
+            quantile=[0.25, 0.75],
+            vcov="iid",
+            seed=1,
+            context={"change": change},
+        ).to_list()
+        if lower_first:
+            lower.predict(newdata=newdata)
+        return upper.predict(newdata=newdata)
+
+    np.testing.assert_array_equal(
+        predict_upper(lower_first=True), predict_upper(lower_first=False)
+    )
 
 
 def test_public_feols_matches_legacy_behavior():
