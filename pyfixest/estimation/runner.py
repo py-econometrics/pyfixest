@@ -8,6 +8,7 @@ from functools import partial
 
 import pandas as pd
 
+from pyfixest.core.demean import Preconditioner
 from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.formula.batch import create_model_matrix_batches
@@ -210,19 +211,19 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
 
     Every model matrix is built before the first model is fitted, because the
     rows a model drops decide its batch. The models of a batch are fitted one
-    after the other. A quantile process has one model per quantile, each with
+    after the other and share its demeaned columns; all models share the
+    preconditioners. A quantile process has one model per quantile, each with
     a model matrix of its own, and is fitted once it has all of them. The
     fitted models come back in the order of `specs`.
     """
     first = specs[0]
     sample_split = first.sample_split
     options = first.options
-    demean_cache = DemeanCache()
     if len(first.data) == 0:
         with _naming_model(first.formula, sample_split=sample_split):
             # Raises: the estimator reports the missing rows.
             first.estimate(
-                first, model_matrices=None, demean_cache=demean_cache, vcov=vcov
+                first, model_matrices=None, demean_cache=DemeanCache(), vcov=vcov
             )
 
     formulas: list[Formula] = []
@@ -237,6 +238,7 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
         for model_position in model_positions
     }
 
+    lookup_preconditioner: dict[frozenset[int], Preconditioner] = {}
     unfitted_model_matrix_by_position: dict[int, ModelMatrix] = {}
     fits_by_spec_index: dict[int, tuple[Feols, ...]] = {}
     for batch in create_model_matrix_batches(
@@ -249,6 +251,9 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
         context=options.context,
         naming_model=partial(_naming_model, sample_split=sample_split),
     ):
+        # A model names its columns by their positions in the batch's union, so
+        # the demeaned columns of one batch mean nothing to another.
+        demean_cache = DemeanCache(lookup_preconditioner=lookup_preconditioner)
         for model_position in batch.model_positions:
             unfitted_model_matrix_by_position[model_position] = batch.model_matrix(
                 model_position
