@@ -9,11 +9,10 @@ import pandas as pd
 from numpy.typing import NDArray
 
 from pyfixest.core.collinear import find_collinear_variables
-from pyfixest.core.demean import Preconditioner
 from pyfixest.errors import FeatureDeprecationError, IVIdentificationError
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
-from pyfixest.estimation.internals.demean_ import DemeanedData
+from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.fit_ import fit_iv, project_onto_design
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
@@ -121,16 +120,14 @@ class Feiv(Feols):
         data: pd.DataFrame,
         *,
         options: EstimationOptions,
-        lookup_demeaned_data: dict[frozenset[int], DemeanedData],
-        lookup_preconditioner: dict[frozenset[int], Preconditioner] | None = None,
+        demean_cache: DemeanCache,
         sample_split: SampleSplit | None = None,
     ) -> None:
         super().__init__(
             FixestFormula=FixestFormula,
             data=data,
             options=options,
-            lookup_demeaned_data=lookup_demeaned_data,
-            lookup_preconditioner=lookup_preconditioner,
+            demean_cache=demean_cache,
             sample_split=sample_split,
         )
 

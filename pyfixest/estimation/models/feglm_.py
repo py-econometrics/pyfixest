@@ -2,16 +2,15 @@ from __future__ import annotations
 
 from dataclasses import replace
 from numbers import Integral
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
 import numpy as np
 import pandas as pd
 from within import Effect
 
-from pyfixest.core.demean import Preconditioner
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
-from pyfixest.estimation.internals.demean_ import DemeanedData
+from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.families import GlmFamily
 from pyfixest.estimation.internals.fit_glm_ import fit_glm_irls
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
@@ -83,7 +82,11 @@ class Feglm(Feols):
     [Fepois](/reference/estimation.models.fepois_.Fepois.qmd).
     """
 
-    options: GlmEstimationOptions
+    @property
+    def options(self) -> GlmEstimationOptions:
+        """Estimation options plus IWLS tolerance, iteration limit, separation checks."""
+        return cast(GlmEstimationOptions, self._options)
+
     # Iterative IRLS fit: no single least-squares solve to shortcut.
     _closed_form_ols = False
     # Link, variance, deviance, and method name; each subclass declares one.
@@ -113,16 +116,14 @@ class Feglm(Feols):
         data: pd.DataFrame,
         *,
         options: GlmEstimationOptions,
-        lookup_demeaned_data: dict[frozenset[int], DemeanedData],
-        lookup_preconditioner: dict[frozenset[int], Preconditioner] | None = None,
+        demean_cache: DemeanCache,
         sample_split: SampleSplit | None = None,
     ) -> None:
         super().__init__(
             FixestFormula=FixestFormula,
             data=data,
             options=options,
-            lookup_demeaned_data=lookup_demeaned_data,
-            lookup_preconditioner=lookup_preconditioner,
+            demean_cache=demean_cache,
             sample_split=sample_split,
         )
 
@@ -139,9 +140,9 @@ class Feglm(Feols):
             inference_dist=self._family.inference_dist,
         )
 
-    def prepare_model_matrix(self) -> ModelMatrix:
-        "Prepare model inputs for estimation."
-        model_matrix = super().prepare_model_matrix()
+    def prepare_model_matrix(self, model_matrix: ModelMatrix) -> None:
+        "Publish the model matrix, then drop the rows a separation check finds."
+        super().prepare_model_matrix(model_matrix)
 
         na_separation: list[int] = []
         if (
@@ -172,8 +173,6 @@ class Feglm(Feols):
             self._data = self._data.drop(na_separation, axis=0)
             model_matrix = model_matrix.without_rows(na_separation, stage="separation")
             self._publish_model_matrix(model_matrix)
-
-        return model_matrix
 
     def get_fit(self) -> None:
         "Fit the GLM via IWLS and write results onto `self.*` attributes."
