@@ -356,6 +356,23 @@ def test_iv_rejects_implicit_endogenous_interactions(rhs):
         feols(fml=f"Y ~ {rhs}", data=pd.DataFrame({"unused": [1.0, 2.0]}))
 
 
+@pytest.mark.parametrize(
+    "rhs",
+    [
+        "-[X2 ~ Z1] + X2",
+        "X2 - [X2 ~ Z1] + X2",
+        "X2 - ([X2 ~ Z1]) + X2",
+        "-(X1 + [X2 ~ Z1]) + X2",
+        "X1 - [X2 ~ Z1] + X2 | f1",
+        "X1 - [X2 ~ Z1]",
+    ],
+)
+def test_iv_rejects_subtracted_instrument_block(rhs):
+    """Subtracting an instrument block must not silently fit the IV model."""
+    with pytest.raises(FormulaSyntaxError, match=r"Subtracting an .* block"):
+        feols(fml=f"Y ~ {rhs}", data=get_data())
+
+
 @pytest.mark.parametrize("block", ["0", "1", "-1", "0 + 1", "1 - 1"])
 @pytest.mark.parametrize("main", ["X2", "0 + X2", "X2 - 1"])
 def test_iv_block_of_intercepts_has_no_instrument(main, block):
