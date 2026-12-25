@@ -19,7 +19,6 @@ from pyfixest.errors import EmptyVcovError, PyfixestDeprecationWarning
 from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.formula.model_matrix import ModelMatrix, create_model_matrix
 from pyfixest.estimation.formula.parse import Formula
-from pyfixest.estimation.internals.demean_ import DemeanedData
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.literals import DropStageOptions
 from pyfixest.estimation.internals.model_state import (
@@ -317,32 +316,6 @@ def test_model_matrix_without_rows_returns_filtered_copy(
     assert filtered.dropped_by_stage == DroppedRowCounts(**{stage: 2})
     assert filtered.dropped_row_index == frozenset({0, 5})
     assert filtered.n_rows == len(lifecycle_data) - 2
-
-
-def test_multiple_estimation_shares_array_native_demean_cache(
-    lifecycle_data: pd.DataFrame,
-) -> None:
-    """Multiple fits share one ordered array cache without DataFrame round trips."""
-    fit = pf.feols(
-        "y ~ sw(x, x2) | fe",
-        data=lifecycle_data,
-        weights="weight",
-        vcov="iid",
-    )
-
-    assert isinstance(fit, FixestMulti)
-    models = list(fit.all_fitted_models.values())
-    assert len(models) == 2
-
-    demeaned_caches = [model._demean_cache.lookup_demeaned_data for model in models]
-    preconditioner_caches = [
-        model._demean_cache.lookup_preconditioner for model in models
-    ]
-    assert demeaned_caches[0] is demeaned_caches[1]
-    assert preconditioner_caches[0] is preconditioner_caches[1]
-    assert demeaned_caches[0]
-    assert all(isinstance(value, DemeanedData) for value in demeaned_caches[0].values())
-    assert all(isinstance(model.within_data, WithinLinearData) for model in models)
 
 
 @pytest.mark.parametrize(

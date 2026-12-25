@@ -135,7 +135,6 @@ def estimate_quantile(
             residuals=response.flatten() - fitted,
             fitted=fitted,
             solution=solution,
-            demean_cache=demean_cache,
             vcov=vcov,
         ),
     )
@@ -262,7 +261,6 @@ def estimate_quantile_process(
             fitted=problem.within_data.response.flatten()
             - residuals_by_quantile[quantile],
             solution=solution_by_quantile.get(quantile),
-            demean_cache=demean_cache,
             vcov=vcov,
         )
         for quantile, problem in sorted(
@@ -400,7 +398,6 @@ def construct_quantreg(
     residuals: NDArray[np.float64],
     fitted: NDArray[np.float64],
     solution: QuantregSolution | None,
-    demean_cache: DemeanCache,
     vcov: VcovSpec,
 ) -> Quantreg:
     """Compute the inference of a solved problem and construct its fitted model."""
@@ -442,7 +439,8 @@ def construct_quantreg(
         options=options,
         capabilities=Quantreg._declared_capabilities,
         data=data,
-        demean_cache=demean_cache,
+        # Quantile regression has no fixed effects to demean.
+        preconditioner=None,
         model_matrix=model_matrix,
         sample_info=sample_info,
         observation_weights=observation_weights,

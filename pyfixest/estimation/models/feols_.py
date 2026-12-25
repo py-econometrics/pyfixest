@@ -210,8 +210,14 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         Populated by `ritest(store_ritest_statistics=True)` for inspection or
         plotting with `plot_ritest()`.
     preconditioner : Preconditioner or None
-        Within-backend preconditioner used in demeaning, when available. Can
-        be reused on a later fit over the same design.
+        The `within` preconditioner the fixed effects were demeaned with: the
+        first one used on this model's estimation sample, or the additive
+        Schwarz preconditioner that replaced it when an adaptive solve
+        escalated. `None` if no preconditioner took part: without fixed
+        effects, with a single one (MAP fallback), with `preconditioner="off"`,
+        and with any other backend. Pass it to
+        `LsmrDemeaner(backend="within", preconditioner=...)` to skip the setup
+        phase on a later fit over the same design.
 
     Examples
     --------
@@ -250,6 +256,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     wald: WaldTest
     ritest_statistics: RitestStatistics
     fixef_estimates: FixedEffectEstimates
+    preconditioner: Preconditioner | None
 
     # The fit is a single least-squares solve, so the fast CRV3 jackknife and
     # the fast ritest algorithm apply. Subclasses with other fits override it.
@@ -300,7 +307,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         self.capabilities = components.capabilities
         if "_data" not in omitted:
             self._data = components.data
-        self._demean_cache = components.demean_cache
+        self.preconditioner = components.preconditioner
         if "model_matrix" not in omitted:
             self.model_matrix = components.model_matrix
         self.sample_info = components.sample_info
@@ -343,7 +350,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         data = data.reset_index(drop=True)
 
         self._data = data.copy() if options.copy_data else data
-        self._demean_cache = demean_cache
 
         self.capabilities = self._declared_capabilities
         if self.options.has_weights:
@@ -468,7 +474,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         assert fixed_effects is not None
         return fixed_effects.to_numpy()
 
-    def _demean(self) -> WithinLinearData:
+    def _demean(self, demean_cache: DemeanCache) -> WithinLinearData:
         """Convert the dependent variable and regressors to arrays and demean them.
 
         The returned arrays are in the units of the data; they are not
@@ -481,7 +487,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         fixed_effects = self.model_matrix.fixed_effects
         if fixed_effects is not None:
-            response, design, _ = self._demean_cache.demean_yx(
+            response, design, _ = demean_cache.demean_yx(
                 response,
                 design,
                 y_keys=self.model_matrix.column_keys("dependent"),
@@ -532,7 +538,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         -------
         None
         """
-        within_data = self._drop_multicollinear_within_data(self._demean())
+        # A fit does not hold the demean cache it was estimated with: demean again.
+        demean_cache = DemeanCache()
+        within_data = self._drop_multicollinear_within_data(self._demean(demean_cache))
         self._set_within_data(within_data)
 
         if self._X_is_empty:
@@ -591,22 +599,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def _iter_models(self) -> tuple[Feols, ...]:
         """Yield this model, the only one it fits."""
         return (self,)
-
-    @property
-    def preconditioner(self) -> Preconditioner | None:
-        """The within preconditioner used during demeaning, if any.
-
-        ``None`` when no preconditioner participated in the solve —
-        ``preconditioner='off'``, single-FE designs (MAP fallback), or any
-        non-within backend. Otherwise the instance built on the first solve
-        for this model's row sample, or the additive Schwarz preconditioner
-        that replaced it when a later adaptive solve escalated. Pass it back via
-        ``LsmrDemeaner(backend='within', preconditioner=...)`` to skip the
-        setup phase on a later fit over the same design.
-        """
-        return self._demean_cache.lookup_preconditioner.get(
-            self.sample_info.dropped_row_index
-        )
 
     def _prediction_design(self) -> np.ndarray:
         """Return the coefficient-ordered design for the shared predict() method.

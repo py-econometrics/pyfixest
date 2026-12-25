@@ -242,12 +242,13 @@ def estimate_iv(
 
     # First stage. Free the projection first: memory use peaks in this fit.
     del projected_design, sqrt_weights
+    preconditioner = demean_cache.lookup_preconditioner.get(
+        sample_info.dropped_row_index
+    )
     first_stage = fit_first_stage(
         formula=formula,
         options=options,
-        preconditioner=demean_cache.lookup_preconditioner.get(
-            sample_info.dropped_row_index
-        ),
+        preconditioner=preconditioner,
         data=data,
         n_obs=sample_info.n_obs,
         vcov=vcov,
@@ -260,7 +261,7 @@ def estimate_iv(
         options=options,
         capabilities=capabilities,
         data=data,
-        demean_cache=demean_cache,
+        preconditioner=preconditioner,
         model_matrix=model_matrix,
         sample_info=sample_info,
         observation_weights=observation_weights,
@@ -423,7 +424,7 @@ def with_retention(fit: Feols, *, retention: RetentionPolicy) -> Feols:
         ),
         capabilities=fit.capabilities,
         data=fit._data,
-        demean_cache=fit._demean_cache,
+        preconditioner=fit.preconditioner,
         model_matrix=fit.model_matrix,
         sample_info=fit.sample_info,
         observation_weights=fit.observation_weights,

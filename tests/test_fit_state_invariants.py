@@ -100,6 +100,10 @@ RETENTION = {
     ),
 }
 
+# Public attributes outside the declared components: every fit has them, and they
+# are `None` if the solve built or used none.
+MAY_BE_NONE = {"preconditioner"}
+
 # Goes once fits without coefficients carry empty inference components.
 MISSING_COMPONENTS = {
     case: {"variance_covariance", "coeftable", "wald"}
@@ -220,7 +224,7 @@ def test_declared_components_are_present_or_omitted_by_retention_options(
         assert omitted == declared & RETENTION[retention][-1]
         assert missing == MISSING_COMPONENTS.get(case, set())
         public = {name for name in vars(fit) if not name.startswith("_")}
-        assert public <= declared, "declare the new component for its estimators"
+        assert public <= declared | MAY_BE_NONE, "declare the new component"
 
 
 class _ValuePickler(pickle.Pickler):

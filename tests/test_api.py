@@ -249,7 +249,6 @@ def test_fixest_multi_shares_preconditioners_by_na_index(estimator):
     models = list(fit.all_fitted_models.values())
 
     assert len(models) == 3
-    assert len({id(model._demean_cache.lookup_preconditioner) for model in models}) == 1
 
     first, second, third = models
     assert first.sample_info.dropped_row_index == second.sample_info.dropped_row_index
@@ -260,10 +259,6 @@ def test_fixest_multi_shares_preconditioners_by_na_index(estimator):
     assert first.preconditioner is second.preconditioner
     assert isinstance(third.preconditioner, pf.Preconditioner)
     assert third.preconditioner is not first.preconditioner
-    assert set(first._demean_cache.lookup_preconditioner) == {
-        first.sample_info.dropped_row_index,
-        third.sample_info.dropped_row_index,
-    }
 
 
 @pytest.mark.parametrize(("data_fn", "fit_fn"), _REUSE_ESTIMATORS)
@@ -271,7 +266,6 @@ def test_within_preconditioner_off_yields_no_cached_preconditioner(data_fn, fit_
     """``preconditioner='off'`` disables Schwarz, so ``fit.preconditioner`` is None."""
     fit = fit_fn(data_fn(), pf.LsmrDemeaner(backend="within", preconditioner="off"))
     assert fit.preconditioner is None
-    assert not fit._demean_cache.lookup_preconditioner
 
 
 @pytest.mark.parametrize("backend", ["torch"])
