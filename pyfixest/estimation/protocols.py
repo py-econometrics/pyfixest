@@ -13,10 +13,6 @@ class FittedModel(Protocol):
 
     _X_is_empty: bool
 
-    def prepare_model_matrix(self) -> object:
-        """Prepare and retain estimator inputs derived from the formula."""
-        ...
-
     def _validate_response(self) -> None:
         """Validate estimator-specific dependent-variable constraints."""
         ...
@@ -41,8 +37,8 @@ class FittedModel(Protocol):
         """Run estimator-specific post-fit orchestration."""
         ...
 
-    def _iter_fitted_models(self) -> Iterable[Feols]:
-        """Yield concrete fitted models produced by this pipeline object."""
+    def _iter_models(self) -> Iterable[Feols]:
+        """Yield the models this pipeline object fits, before and after the fit."""
         ...
 
 

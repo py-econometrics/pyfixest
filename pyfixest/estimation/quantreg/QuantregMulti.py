@@ -7,7 +7,7 @@ import pandas as pd
 from scipy.stats import norm
 
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
-from pyfixest.estimation.internals.demean_ import DemeanedData
+from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.literals import QuantregMultiOptions
 from pyfixest.estimation.internals.model_state import (
     FittedValues,
@@ -30,7 +30,7 @@ class QuantregMulti:
         options: QuantregEstimationOptions,
         quantile: list[float],
         multi_method: QuantregMultiOptions,
-        lookup_demeaned_data: dict[frozenset[int], DemeanedData],
+        demean_cache: DemeanCache,
         sample_split: SampleSplit | None = None,
     ):
         # `options.quantile` is the first requested quantile; each child fit
@@ -42,24 +42,20 @@ class QuantregMulti:
                 FixestFormula=FixestFormula,
                 data=data,
                 options=replace(options, quantile=q),
-                lookup_demeaned_data=lookup_demeaned_data,
+                demean_cache=demean_cache,
                 sample_split=sample_split,
             )
             for q in self.quantiles
         }
         self.multi_method = multi_method
-
-    def prepare_model_matrix(self) -> None:
-        """Prepare the model inputs for every requested quantile."""
-        for quantreg in self.all_quantregs.values():
-            quantreg.prepare_model_matrix()
-            quantreg.to_array()
-            quantreg.drop_multicol_vars()
-
         self._X_is_empty = False
 
     def get_fit(self) -> dict[float, Quantreg]:
         "Fit multiple quantile regressions via either algo 2 or 3 of CFM."
+        for quantreg in self.all_quantregs.values():
+            quantreg.to_array()
+            quantreg.drop_multicol_vars()
+
         q = np.sort(self.quantiles)
         n_quantiles = len(q)
 
@@ -193,6 +189,6 @@ class QuantregMulti:
     def _finalize_fit(self) -> None:
         """Quantile models require no additional post-fit orchestration."""
 
-    def _iter_fitted_models(self) -> tuple[Quantreg, ...]:
-        """Yield each fitted quantile to the result container."""
+    def _iter_models(self) -> tuple[Quantreg, ...]:
+        """Yield the model of each quantile."""
         return tuple(self.all_quantregs.values())

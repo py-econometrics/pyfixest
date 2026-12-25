@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import re
 import warnings
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from functools import partial
 from importlib import import_module
 from itertools import compress
-from typing import ClassVar, Literal, cast, overload
+from typing import ClassVar, Literal, NoReturn, cast, overload
 
 import numpy as np
 import pandas as pd
@@ -26,7 +26,6 @@ from pyfixest.errors import (
 from pyfixest.estimation.formula.model_matrix import (
     ModelMatrix,
     create_design_with_fixed_effects_as_regressors,
-    create_model_matrix,
 )
 from pyfixest.estimation.formula.model_spec import (
     fixed_effect_encodings,
@@ -37,7 +36,7 @@ from pyfixest.estimation.formula.model_spec import (
 )
 from pyfixest.estimation.formula.parse import Formula as FixestFormula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
-from pyfixest.estimation.internals.demean_ import DemeanCache, DemeanedData
+from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.families import T_DIST
 from pyfixest.estimation.internals.fit_ import fit_ols
 from pyfixest.estimation.internals.fit_statistics import (
@@ -274,11 +273,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         data: pd.DataFrame,
         *,
         options: EstimationOptions,
-        lookup_demeaned_data: dict[frozenset[int], DemeanedData],
-        lookup_preconditioner: dict[frozenset[int], Preconditioner] | None = None,
+        demean_cache: DemeanCache,
         sample_split: SampleSplit | None = None,
     ) -> None:
-        self.options = options
+        self._options = options
         self.model = self._describe_model(
             parsed_formula=FixestFormula, sample_split=sample_split
         )
@@ -286,17 +284,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             self._check_varying_slopes_support()
         self._model_name_plot = self.model.model_name
 
-        if sample_split is None:
-            pass
-        elif sample_split.value is None:
-            data = data.loc[data[sample_split.var].notnull()]
-        else:
-            data = data.loc[data[sample_split.var] == sample_split.value]
-
         data = data.reset_index(drop=True)
 
         self._data = data.copy() if options.copy_data else data
-        self._demean_cache = DemeanCache(lookup_demeaned_data, lookup_preconditioner)
+        self._demean_cache = demean_cache
 
         self.capabilities = self._declared_capabilities
         if self.options.has_weights:
@@ -352,26 +343,13 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             inference_dist=T_DIST,
         )
 
-    def prepare_model_matrix(self):
-        """Build and retain the canonical formula-derived estimator inputs."""
-        if len(self._data) == 0:
-            self._raise_empty_sample(dropped=DroppedRowCounts())
-        model_matrix = create_model_matrix(
-            formula=self.model.parsed_formula,
-            data=self._data,
-            drop_singletons=self.options.drop_singletons,
-            drop_intercept=self.options.drop_intercept,
-            weights=self.options.weights,
-            offset=self.options.offset,
-            context=self.options.context,
-        )
+    def prepare_model_matrix(self, model_matrix: ModelMatrix) -> None:
+        """Publish the model matrix built for this model and drop its dropped rows."""
         self._publish_model_matrix(model_matrix)
 
         # an empty drop still rebuilds the whole frame, so guard it
         if model_matrix.dropped_row_index:
             self._data = self._data.drop(index=list(model_matrix.dropped_row_index))
-
-        return model_matrix
 
     def _publish_model_matrix(self, model_matrix):
         """Publish structurally immutable formula, sample, and weight state."""
@@ -408,7 +386,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             dropped_by_stage=model_matrix.dropped_by_stage,
         )
 
-    def _raise_empty_sample(self, *, dropped: DroppedRowCounts) -> None:
+    def _raise_empty_sample(self, *, dropped: DroppedRowCounts) -> NoReturn:
         if dropped.total:
             stages = {
                 "missing values": dropped.missing,
@@ -615,8 +593,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def _finalize_fit(self) -> None:
         """Run the steps that need the fit's inference; only IV fits have one."""
 
-    def _iter_fitted_models(self) -> tuple[Feols, ...]:
-        """Yield this fitted model to the result container."""
+    def _iter_models(self) -> tuple[Feols, ...]:
+        """Yield this model, the only one it fits."""
         return (self,)
 
     def vcov(
@@ -1540,7 +1518,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         decomp_var: str | None = None,
         type: decomposition_type = "gelbach",
         cluster: str | None = None,
-        combine_covariates: dict[str, list[str]] | None = None,
+        combine_covariates: Mapping[str, list[str] | re.Pattern[str]] | None = None,
         reps: int = 1000,
         seed: int | None = None,
         nthreads: int | None = None,
@@ -1582,10 +1560,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             cluster variable from the model fit. Only one-way clustering is
             supported; a fit with multiway clustering raises ``ValueError`` unless
             a single cluster variable is passed here. Defaults to `None`.
-        combine_covariates : dict[str, list[str] | re.Pattern], optional
-            A dictionary that maps group names to the regressors combined into
-            that group, given as a list of names or as a compiled regular
-            expression. See the examples. Defaults to `None`.
+        combine_covariates : Mapping[str, list[str] | re.Pattern[str]], optional
+            Maps group names to the regressors combined into that group,
+            given as a list of names or as a compiled regular expression. See
+            the examples. Defaults to `None`.
         reps : int, optional
             The number of bootstrap iterations to run. Defaults to 1000.
         seed : int, optional
@@ -1739,7 +1717,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         Y, X, xnames = self._model_matrix_one_hot(output="sparse")
 
+        resolved_covariates: dict[str, list[str]] | None = None
         if combine_covariates is not None:
+            resolved_covariates = {}
             for key, value in combine_covariates.items():
                 if isinstance(value, re.Pattern):
                     matched = [x for x in xnames if value.search(x)]
@@ -1748,7 +1728,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                             f"No regressors match combine_covariates pattern {value.pattern!r}. "
                             "Check the pattern against fit.coef().index."
                         )
-                    combine_covariates[key] = matched
+                    resolved_covariates[key] = matched
+                else:
+                    resolved_covariates[key] = value
 
         med = GelbachDecomposition(
             decomp_var=cast(str, decomp_var),
@@ -1757,7 +1739,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             depvarname=self.model.depvar,
             cluster_df=cluster_df,
             nthreads=nthreads_int,
-            combine_covariates=combine_covariates,
+            combine_covariates=resolved_covariates,
             agg_first=agg_first,
             only_coef=only_coef,
             atol=1e-12,

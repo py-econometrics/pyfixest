@@ -1,6 +1,6 @@
 """Tests for estimation planning.
 
-Covers the model registry, `fit_one`, and the order and model classes of
+Covers the model registry, `fit_spec`, and the order and model classes of
 fitted models returned by estimation functions.
 """
 
@@ -15,6 +15,7 @@ import pytest
 import pyfixest as pf
 from pyfixest.demeaners import MapDemeaner
 from pyfixest.estimation.formula.parse import Formula
+from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.model_state import (
     EstimationOptions,
     GlmEstimationOptions,
@@ -22,8 +23,12 @@ from pyfixest.estimation.internals.model_state import (
     VcovSpec,
 )
 from pyfixest.estimation.models.feiv_ import Feiv
-from pyfixest.estimation.plan_ import MODEL_REGISTRY, ModelSpec, fit_one
-from pyfixest.estimation.quantreg.QuantregMulti import QuantregMulti
+from pyfixest.estimation.plan_ import (
+    MODEL_REGISTRY,
+    ModelSpec,
+    _estimate_in_steps,
+    fit_spec,
+)
 from pyfixest.utils.utils import Ssc
 
 _SHARED_OPTIONS = dict(
@@ -291,7 +296,7 @@ def test_public_feols_matches_legacy_behavior():
     assert abs(fit.coef().iloc[0] - (-0.9240461507764969)) < 1e-10
 
 
-def test_fit_one_uses_the_structural_lifecycle_contract():
+def test_fit_spec_uses_the_structural_lifecycle_contract():
     """The generic pipeline delegates estimator-specific work through hooks."""
     events: list[str] = []
 
@@ -301,8 +306,8 @@ def test_fit_one_uses_the_structural_lifecycle_contract():
         def __init__(self, **kwargs):
             self.events = events
 
-        def prepare_model_matrix(self):
-            self.events.append("prepare")
+        def prepare_model_matrix(self, model_matrix):
+            self.events.append("model matrix")
 
         def _validate_response(self):
             self.events.append("validate")
@@ -327,14 +332,14 @@ def test_fit_one_uses_the_structural_lifecycle_contract():
         def _clear_attributes(self):
             self.events.append("clear")
 
-        def _iter_fitted_models(self):
-            return ()
+        def _iter_models(self):
+            return (self,)
 
     iid = VcovSpec.from_user_input("iid")
     formula = Formula.parse("Y ~ X1")[0]
     spec = ModelSpec(
         method="quantreg",
-        model_cls=StubModel,
+        estimate=partial(_estimate_in_steps, StubModel),
         formula=formula,
         fixef_key=None,
         data=pf.get_data(),
@@ -342,52 +347,17 @@ def test_fit_one_uses_the_structural_lifecycle_contract():
         sample_split=None,
     )
 
-    fit_one(
-        spec,
-        lookup_demeaned_data={},
-        lookup_preconditioner={},
-        vcov=iid,
-    )
+    fit_spec(spec, demean_cache=DemeanCache(), vcov=iid)
 
     assert events == [
-        "prepare",
+        "model matrix",
         "validate",
         "check vcov",
         "fit",
         "fit statistics",
         "vcov",
         "finalize",
-    ], "fit_one returns complete models; the estimation functions apply retention"
-
-
-def test_quantreg_multi_prepares_children_in_lifecycle_hook():
-    """Multi-quantile construction is deferred to the preparation phase."""
-    events: list[str] = []
-
-    class StubQuantreg:
-        def prepare_model_matrix(self):
-            events.append("prepare")
-
-        def to_array(self):
-            events.append("to_array")
-
-        def drop_multicol_vars(self):
-            events.append("drop_multicol_vars")
-
-    fit = QuantregMulti.__new__(QuantregMulti)
-    fit.all_quantregs = {0.25: StubQuantreg(), 0.75: StubQuantreg()}
-
-    fit.prepare_model_matrix()
-
-    assert events == [
-        "prepare",
-        "to_array",
-        "drop_multicol_vars",
-        "prepare",
-        "to_array",
-        "drop_multicol_vars",
-    ]
-    assert fit._X_is_empty is False
+    ], "fit_spec returns complete models; the estimation functions apply retention"
 
 
 @pytest.mark.parametrize("weights", [None, "weights"])

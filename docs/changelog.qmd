@@ -135,6 +135,12 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   `reps` draws instead of applying the wild-bootstrap enumeration limit
   ([#2200](https://github.com/py-econometrics/pyfixest/issues/2200)).
 
+### Bug Fixes
+
+- `Feols.decompose()` no longer overwrites compiled regular expressions in the
+  caller's `combine_covariates` dictionary with the matched regressor names
+  ([#2232](https://github.com/py-econometrics/pyfixest/pull/2232)).
+
 ## PyFixest 0.70.1
 
 This release focuses on improving the documentation for both human and agentic
