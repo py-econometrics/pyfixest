@@ -136,10 +136,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   and other values. This changed the coefficients of `C(x, contr.sum)` and
   `C(x, contr.poly)` when the only row of a level held an infinite value, and
   of functions passed through `context` that return other values on each call
-  ([#2330](https://github.com/py-econometrics/pyfixest/pull/2330)).
+  ([#2392](https://github.com/py-econometrics/pyfixest/pull/2392)).
 - Multiple estimations now demean each model with its own varying slopes when a
   function passed through `context` returns other values for each model
-  ([#2356](https://github.com/py-econometrics/pyfixest/pull/2356)).
+  ([#2395](https://github.com/py-econometrics/pyfixest/pull/2395)).
 
 ### Deprecations
 
