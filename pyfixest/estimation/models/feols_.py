@@ -109,6 +109,7 @@ from pyfixest.utils.dev_utils import (
     DataFrameType,
     _find_stack_level,
     _narwhals_to_pandas,
+    _with_default_index,
 )
 
 decomposition_type = Literal["gelbach"]
@@ -284,7 +285,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             self._check_varying_slopes_support()
         self._model_name_plot = self.model.model_name
 
-        data = data.reset_index(drop=True)
+        data = _with_default_index(data)
 
         self._data = data.copy() if options.copy_data else data
         self._demean_cache = demean_cache

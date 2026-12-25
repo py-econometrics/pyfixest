@@ -29,6 +29,7 @@ from pyfixest.estimation.models.feprobit_ import Feprobit
 from pyfixest.estimation.protocols import ModelFactory
 from pyfixest.estimation.quantreg.quantreg_ import Quantreg
 from pyfixest.estimation.quantreg.QuantregMulti import QuantregMulti
+from pyfixest.utils.dev_utils import _with_default_index
 
 
 class EstimatorCallable(Protocol):
@@ -226,7 +227,7 @@ def fit_spec(
     vcov: VcovSpec,
 ) -> tuple[Feols, ...]:
     """Build the model matrices of one spec, fit its models and return them."""
-    sample = _sample_of(spec.data, spec.sample_split).reset_index(drop=True)
+    sample = _with_default_index(_sample_of(spec.data, spec.sample_split))
     spec = replace(spec, data=sample)
     return spec.estimate(
         spec,

@@ -8,6 +8,7 @@ from formulaic.errors import FactorEvaluationError
 
 import pyfixest as pf
 from pyfixest.estimation.internals.retention import RetentionPolicy
+from pyfixest.utils.dev_utils import _with_default_index
 from pyfixest.utils.utils import get_data
 
 
@@ -40,6 +41,38 @@ def test_fetch_model_by_key_or_position():
     assert fit.fetch_model("1", print_fml=False) is second
     with pytest.raises(KeyError, match=r"Available keys: \['Y ~ X1 \| f1'"):
         fit.fetch_model("Y3 ~ X1 | f1")
+
+
+def test_with_default_index_relabels_rows_without_touching_the_input():
+    data = pd.DataFrame({"x": [1.0, 2.0, 3.0], "w": [1, 2, 3]}, index=[7, 3, 5])
+    expected = data.copy()
+
+    result = _with_default_index(data)
+    result["w"] = result["w"] * 0.5
+
+    assert isinstance(result.index, pd.RangeIndex)
+    assert list(result.index) == [0, 1, 2]
+    assert np.shares_memory(result["x"].to_numpy(), data["x"].to_numpy())
+    pd.testing.assert_frame_equal(data, expected)
+
+
+def test_copy_data_false_fits_without_copying_or_changing_the_input():
+    # Without missing values the estimation sample keeps every row, so the fit
+    # can keep the caller's columns.
+    data = pf.get_data().dropna()
+    data["weights"] = (10 * data["weights"]).round().astype("int64") + 1
+    data.index = 3 * np.arange(len(data)) + 11
+    expected = data.copy()
+
+    fit = pf.feols("Y ~ X1 | f1", data=data, weights="weights", copy_data=False)
+    reference = pf.feols("Y ~ X1 | f1", data=expected, weights="weights")
+
+    # pandas 2 has no copy-on-write, so reset_index() copied every column.
+    assert np.shares_memory(fit._data["X1"].to_numpy(), data["X1"].to_numpy())
+    assert isinstance(fit._data.index, pd.RangeIndex)
+    pd.testing.assert_frame_equal(data, expected)
+    pd.testing.assert_series_equal(fit.coef(), reference.coef())
+    pd.testing.assert_series_equal(fit.se(), reference.se())
 
 
 def test_feols_args():
