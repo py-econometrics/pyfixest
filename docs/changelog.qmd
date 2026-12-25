@@ -139,7 +139,7 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   ([#2392](https://github.com/py-econometrics/pyfixest/pull/2392)).
 - Multiple estimations now demean each model with its own varying slopes when a
   function passed through `context` returns other values for each model
-  ([#2356](https://github.com/py-econometrics/pyfixest/pull/2356)).
+  ([#2395](https://github.com/py-econometrics/pyfixest/pull/2395)).
 
 ### Deprecations
 
