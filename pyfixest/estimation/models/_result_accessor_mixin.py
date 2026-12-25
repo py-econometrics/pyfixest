@@ -170,6 +170,11 @@ class ResultAccessorMixin(TidyColumnAccessors):
     _k: int
 
     @property
+    def _X_is_empty(self) -> bool:
+        """Whether the fit has no coefficients, as `Y ~ 1 | f1`."""
+        return not self._coefnames
+
+    @property
     def options(self) -> "EstimationOptions":
         """Estimation options and retention policy of the fit (read-only)."""
         return self._options
@@ -316,7 +321,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
             PyfixestDeprecationWarning,
             stacklevel=_find_stack_level(),
         )
-        if self._k == 0:
+        if self._X_is_empty:
             raise EmptyVcovError()
         return coefficient_table(
             coefficients=self._beta_hat,
@@ -396,34 +401,28 @@ class ResultAccessorMixin(TidyColumnAccessors):
             )
 
         ub, lb = 1 - alpha / 2, alpha / 2
-        if self._k > 0:
-            table = coefficient_table(
-                coefficients=self._beta_hat,
-                variance_covariance=self.variance_covariance,
-                inference_dist=self.model.inference_dist,
-                alpha=alpha,
-            )
-            se, tstat, pvalue = table.se, table.tstat, table.pvalue
-            conf_int = table.conf_int
-        else:
+        if self._X_is_empty:
             warnings.warn(
                 "Empty variance-covariance matrix detected. This fit estimated no coefficients, "
                 "so there is no coefficient inference to report.",
                 UserWarning,
                 stacklevel=_find_stack_level(),
             )
-            # Fixed-effects-only model: no coefficients, so no inference rows.
-            se = tstat = pvalue = np.empty(0)
-            conf_int = np.empty((2, 0))
 
+        table = coefficient_table(
+            coefficients=self._beta_hat,
+            variance_covariance=self.variance_covariance,
+            inference_dist=self.model.inference_dist,
+            alpha=alpha,
+        )
         data = {
             "Coefficient": self._coefnames,
             "Estimate": self._beta_hat,
-            "Std. Error": se,
-            "t value": tstat,
-            "Pr(>|t|)": pvalue,
-            f"{lb * 100:.1f}%": conf_int[0],
-            f"{ub * 100:.1f}%": conf_int[1],
+            "Std. Error": table.se,
+            "t value": table.tstat,
+            "Pr(>|t|)": table.pvalue,
+            f"{lb * 100:.1f}%": table.conf_int[0],
+            f"{ub * 100:.1f}%": table.conf_int[1],
         }
         if self.model.sample_split is not None:
             sample = self.model.sample_split.value
@@ -592,7 +591,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
         )
 
         se = self.coeftable.se
-        if inference_type == "regular":
+        if inference_type == "regular" or not coefnames:
             crit_val = self.model.inference_dist.crit_val(
                 alpha, self.variance_covariance.df_t
             )

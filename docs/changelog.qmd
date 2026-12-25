@@ -70,6 +70,14 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   minimizes, as `rho` in R `quantreg`. Before, it used the absolute residuals,
   understated the loss, and could be negative
   ([#2197](https://github.com/py-econometrics/pyfixest/issues/2197)).
+- Fits without coefficients, such as `feols("Y ~ 1 | f1")`, now have empty
+  inference components: a 0 x 0 `fit.variance_covariance`, a `fit.coeftable`
+  without rows, and a `fit.wald` with a NaN statistic. `fit.vcov()` records the
+  new variance estimator on them. `summary()`, `etable()`, `confint()`,
+  `wald_test()` and `decompose()` no longer fail with an `AttributeError`, a
+  pandas `TypeError`, or a message about `keep` and `drop` patterns. On
+  `Y ~ 0`, `predict(se_fit=True)` returns standard errors of zero, and
+  `update()` raises a `ValueError` that names the missing regressors.
 - `quantreg()` now raises a `ValueError` when the residuals have no spread to
   estimate a density from, as with a constant outcome. Before, the `"iid"`,
   `"hetero"` and `"CRV1"` standard errors were NaN.

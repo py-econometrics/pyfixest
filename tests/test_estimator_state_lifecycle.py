@@ -27,6 +27,7 @@ from pyfixest.estimation.internals.model_state import (
     ObservationWeights,
     SandwichComponents,
     VarianceCovariance,
+    VcovSpec,
     WithinIvData,
     WithinLinearData,
 )
@@ -824,10 +825,9 @@ def test_meat_reproduces_the_adjusted_vcov(
     assert covariance.ssc.shape == (len(covariance.G) or 1,)
 
 
-def test_get_inference_before_vcov_raises_empty_vcov(lifecycle_data):
-    """A fixed-effects-only fit skips vcov() and carries no covariance."""
+def test_get_inference_without_coefficients_raises_empty_vcov(lifecycle_data):
+    """A fixed-effects-only fit has no coefficients to report."""
     fit = pf.feols("y ~ 1 | fe", lifecycle_data)
-    assert not hasattr(fit, "variance_covariance")
     with (
         pytest.warns(PyfixestDeprecationWarning, match="get_inference"),
         pytest.raises(EmptyVcovError, match="estimated no coefficients"),
@@ -836,18 +836,24 @@ def test_get_inference_before_vcov_raises_empty_vcov(lifecycle_data):
 
 
 @pytest.mark.parametrize("estimator", [pf.feols, pf.fepois])
-@pytest.mark.parametrize("vcov", ["iid", "hetero", {"CRV1": "fe"}])
-def test_vcov_on_fixed_effects_only_fit_is_a_no_op(lifecycle_data, estimator, vcov):
-    """Post-estimation vcov() skips a fixed-effects-only fit, as estimation does."""
+@pytest.mark.parametrize("vcov", ["iid", "hetero", "HC3", {"CRV1": "fe"}])
+def test_vcov_on_fixed_effects_only_fit_records_the_estimator(
+    lifecycle_data, estimator, vcov
+):
+    """Estimation and vcov() leave the inference empty, also for HC3 with fixed effects."""
+    spec = VcovSpec.from_user_input(vcov)
     data = lifecycle_data.assign(y=lambda d: d["y"].abs())
     fit = estimator("y ~ 1 | fe", data)
 
     assert fit.vcov(vcov) is fit
-    assert not hasattr(fit, "variance_covariance")
+    for updated in (fit, estimator("y ~ 1 | fe", data, vcov=vcov)):
+        assert updated.variance_covariance.spec == spec
+        assert updated.variance_covariance.vcov.shape == (0, 0)
+        assert updated.wald.vcov_type == spec.vcov_type_detail
     # Multiple estimation updates its fixed-effects-only member without failing.
-    multi = estimator("y ~ csw0(x) | fe", data).vcov(vcov)
-    assert not hasattr(multi.fetch_model(0, print_fml=False), "variance_covariance")
-    assert hasattr(multi.fetch_model(1, print_fml=False), "variance_covariance")
+    if vcov != "HC3":
+        for model in estimator("y ~ csw0(x) | fe", data).vcov(vcov).to_list():
+            assert model.variance_covariance.spec == spec
 
 
 @pytest.mark.parametrize(
@@ -860,7 +866,7 @@ def test_vcov_on_fixed_effects_only_fit_is_a_no_op(lifecycle_data, estimator, vc
 def test_vcov_on_fixed_effects_only_fit_rejects_absent_columns(
     lifecycle_data, vcov, vcov_kwargs
 ):
-    """The no-op still rejects columns that estimation would reject."""
+    """Columns that estimation would reject are still rejected."""
     fit = pf.feols("y ~ 1 | fe", lifecycle_data)
     with pytest.raises(
         ValueError,
@@ -869,7 +875,7 @@ def test_vcov_on_fixed_effects_only_fit_rejects_absent_columns(
         fit.vcov(vcov, vcov_kwargs=vcov_kwargs)
 
 
-def test_vcov_on_lean_fixed_effects_only_fit_stays_a_no_op(lifecycle_data):
+def test_vcov_on_lean_fixed_effects_only_fit(lifecycle_data):
     """Without a retained estimation sample there are no columns to check."""
     fit = pf.feols("y ~ 1 | fe", lifecycle_data, lean=True)
     assert fit.vcov({"CRV1": "fe"}) is fit

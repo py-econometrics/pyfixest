@@ -67,16 +67,16 @@ print(pd.DataFrame(rows).set_index("Retention").T.to_markdown())
 ## When state attributes are populated
 
 Every completed fit exposes `fit.options`, `fit.model`, `fit.sample_info`,
-`fit.fitstat`, and `fit.capabilities`. Other attributes appear only for certain
-estimators or after specific calls:
+`fit.fitstat`, `fit.capabilities`, `fit.variance_covariance`, `fit.coeftable`, and
+`fit.wald`. On a fit without coefficients, such as `Y ~ 1 | f1`, the last three
+are empty or NaN. Other attributes appear only for certain estimators or after
+specific calls:
 
 | Attribute | When available |
 | --- | --- |
-| `fit.coeftable`, `fit.variance_covariance` | Fits with estimated coefficients and inference (absent on fixed-effects-only OLS fits) |
 | `fit.first_stage` | IV fits |
 | `fit.fixef_estimates` | After calling `fit.fixef()` |
 | `fit.ritest_statistics` | After calling `fit.ritest(..., store_ritest_statistics=True)` |
-| `fit.wald` | Fits with estimated coefficients and a finite variance-covariance matrix; `fit.wald_test()` returns its result without storing it |
 | `fit.solution` | Quantile fits (removed by `lean=True`) |
 
 If an operation needs dropped state, PyFixest raises `MissingModelDataError`

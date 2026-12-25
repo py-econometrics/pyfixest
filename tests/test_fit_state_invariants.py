@@ -4,8 +4,8 @@
    and it stores no public attribute beyond those.
 2. `vcov()` is the only public method that changes the fit (ADR 0008).
 
-`MISSING_COMPONENTS` and `WRITERS` list today's exceptions. A test also fails when
-a listed exception no longer occurs, so whoever fixes one deletes its entry.
+`WRITERS` lists today's exceptions to the second. The test also fails when a listed
+exception no longer occurs, so whoever fixes one deletes its entry.
 """
 
 import io
@@ -103,13 +103,6 @@ RETENTION = {
 # Public attributes outside the declared components: every fit has them, and they
 # are `None` if the solve built or used none.
 MAY_BE_NONE = {"preconditioner"}
-
-# Goes once fits without coefficients carry empty inference components.
-MISSING_COMPONENTS = {
-    case: {"variance_covariance", "coeftable", "wald"}
-    for case in CASES
-    if case.endswith("fixed effects only")
-}
 
 # Steps that build a fit rather than use one. They go once each estimator returns
 # complete state and the fit is constructed from it.
@@ -211,7 +204,7 @@ def test_declared_components_are_present_or_omitted_by_retention_options(
 ):
     declared = CASES[case][-1]
     for fit in fits[case, retention]:
-        omitted, missing = set(), set()
+        omitted = set()
         for component in declared:
             try:
                 require_retained(fit, "test", component)
@@ -219,10 +212,7 @@ def test_declared_components_are_present_or_omitted_by_retention_options(
             except MissingModelDataError:
                 omitted.add(component)
                 assert not hasattr(fit, component), component
-            except AttributeError:
-                missing.add(component)
         assert omitted == declared & RETENTION[retention][-1]
-        assert missing == MISSING_COMPONENTS.get(case, set())
         public = {name for name in vars(fit) if not name.startswith("_")}
         assert public <= declared | MAY_BE_NONE, "declare the new component"
 
@@ -270,9 +260,6 @@ def test_only_vcov_changes_a_fit(fits, data, method):
             has_run = True
         except REJECTIONS:
             pass
-        except (AttributeError, TypeError):
-            # summary(), for example, reads the components such a fit lacks.
-            assert case in MISSING_COMPONENTS
         after = _state(fit)
         for name in before.keys() | after.keys():
             old, old_value = before.get(name, (None, None))

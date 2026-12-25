@@ -26,13 +26,13 @@ from pyfixest.estimation.internals.fit_statistics import (
 )
 from pyfixest.estimation.internals.inference import (
     ClosedFormCRV3,
-    InferenceUpdate,
     RefitCRV3,
     ResidualVariance,
     SandwichVcovInputs,
     compute_variance_covariance,
     degrees_of_freedom_counts,
     derive_inference,
+    empty_inference,
     fixed_effects_with_intercepts,
     vcov_columns,
 )
@@ -129,7 +129,7 @@ def estimate_ols(
     """Fit the OLS model of `spec`; see `EstimatorCallable` for the arguments.
 
     Without regressors, the call demeans the dependent variable: the residuals
-    are the demeaned values, and the fit has no inference.
+    are the demeaned values, and the fit has empty inference components.
     """
     formula, options = spec.formula, spec.options
     model_name = name_model(formula, sample_split=spec.sample_split)
@@ -215,7 +215,7 @@ def estimate_ols(
     fitted = dependent.to_numpy().flatten() - residuals
 
     # Inference
-    inference: InferenceUpdate | None = None
+    inference = empty_inference(vcov)
     if sandwich is not None:
         counts = degrees_of_freedom_counts(
             sample_info=sample_info,

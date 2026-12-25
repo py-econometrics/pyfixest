@@ -34,13 +34,13 @@ from pyfixest.estimation.internals.fit_statistics import (
 )
 from pyfixest.estimation.internals.inference import (
     BreadOnly,
-    InferenceUpdate,
     RefitCRV3,
     ResidualVariance,
     SandwichVcovInputs,
     compute_variance_covariance,
     degrees_of_freedom_counts,
     derive_inference,
+    empty_inference,
     fixed_effects_with_intercepts,
     vcov_columns,
 )
@@ -217,7 +217,7 @@ def estimate_glm(
         fitstat = FitStatistics(deviance=deviance)
 
     # Inference
-    inference: InferenceUpdate | None = None
+    inference = empty_inference(vcov)
     if has_regressors:
         counts = degrees_of_freedom_counts(
             sample_info=sample_info,
