@@ -4,13 +4,8 @@ from typing import TYPE_CHECKING, ClassVar, cast
 
 import numpy as np
 import pandas as pd
-from within import Effect
 
-from pyfixest.estimation.formula.model_matrix import ModelMatrix
-from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.families import GlmFamily
-from pyfixest.estimation.internals.fit_glm_ import fit_glm_irls
-from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
     BreadOnly,
     InferenceUpdate,
@@ -18,11 +13,9 @@ from pyfixest.estimation.internals.inference import (
 )
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
-    FittedValues,
     GlmEstimationOptions,
 )
 from pyfixest.estimation.internals.retention import require_retained
-from pyfixest.estimation.internals.separation import check_for_separation
 from pyfixest.estimation.models.feols_ import (
     Feols,
     PredictionErrorOptions,
@@ -120,107 +113,6 @@ class Feglm(Feols):
             self.sandwich = components.sandwich
         self.convergence = components.convergence
 
-    def prepare_model_matrix(self, model_matrix: ModelMatrix) -> None:
-        "Publish the model matrix, then drop the rows a separation check finds."
-        super().prepare_model_matrix(model_matrix)
-
-        na_separation: list[int] = []
-        if (
-            # Families without outcome bounds, such as Gaussian, cannot separate.
-            self._family.outcome_bounds
-            and model_matrix.fixed_effects is not None
-            and self.options.separation_check is not None
-            and self.options.separation_check
-        ):
-            na_separation = check_for_separation(
-                Y=model_matrix.dependent,
-                X=model_matrix.independent,
-                fe=model_matrix.fixed_effects.loc[
-                    :,
-                    [
-                        spec.intercept
-                        for spec in model_matrix.fixed_effect_specifications
-                    ],
-                ],
-                effects=self._fixed_effects_for_demeaning(),
-                outcome_bounds=self._family.outcome_bounds,
-                demeaner=self.options.demeaner,
-                collin_tol=self.options.collin_tol,
-                methods=self.options.separation_check,
-            )
-
-        if na_separation:
-            self._data = self._data.drop(na_separation, axis=0)
-            model_matrix = model_matrix.without_rows(na_separation, stage="separation")
-            self._publish_model_matrix(model_matrix)
-
-    def get_fit(self) -> None:
-        "Fit the GLM via IWLS and write results onto `self.*` attributes."
-        model_matrix = self.model_matrix
-        response = model_matrix.dependent.to_numpy()
-        design = model_matrix.independent.to_numpy()
-        fixed_effect_frame = model_matrix.fixed_effects
-        offset_frame = model_matrix.offset
-        fixed_effects = (
-            None if fixed_effect_frame is None else self._fixed_effects_for_demeaning()
-        )
-        offset = (
-            None if offset_frame is None else offset_frame.to_numpy().reshape((-1, 1))
-        )
-
-        def _demean(
-            v: np.ndarray, X: np.ndarray, weights: np.ndarray, tol: float
-        ) -> tuple[np.ndarray, np.ndarray]:
-            return self.residualize(
-                v=v,
-                X=X,
-                flist=fixed_effects,
-                weights=weights,
-                tol=tol,
-            )
-
-        fit = fit_glm_irls(
-            X=design,
-            Y=response,
-            family=self._family,
-            demean=_demean,
-            coefnames=self._coefnames,
-            collin_tol=self.options.collin_tol,
-            accelerate=self.options.accelerate and fixed_effects is not None,
-            offset=offset,
-            weights=self.observation_weights.values,
-            solver=self.options.solver,
-            maxiter=self.options.maxiter,
-            tol=self.options.tol,
-            fixef_tol=self.options.fixef_tol,
-        )
-
-        self.collinearity = fit.collinearity
-        self._coefnames = list(fit.collinearity.coefnames)
-        working_state = fit.working_state
-        self.working_state = working_state
-        self.fitted_values = FittedValues(
-            link=working_state.eta, response=working_state.mu
-        )
-        design_within = working_state.design_within
-        self._k = design_within.shape[1]
-
-        self._beta_hat = fit.beta
-        self.sandwich = fit.sandwich
-        self.convergence = fit.converged
-
-    def _fit_statistics(self) -> FitStatistics:
-        """Compute the deviance of the final IWLS iteration.
-
-        Families with further measures extend this in their subclass.
-        """
-        deviance = self._family.deviance(
-            self.model_matrix.dependent.to_numpy().flatten(),
-            self.working_state.mu,
-            self.observation_weights.values,
-        )
-        return FitStatistics(deviance=deviance)
-
     def _prediction_design(self) -> np.ndarray:
         """Supply the final IWLS design to the inherited predict() method.
 
@@ -296,34 +188,6 @@ class Feglm(Feols):
         if type == "response":
             return self.working_state.response_residuals.flatten()
         return self.working_state.working_residuals.flatten()
-
-    def residualize(
-        self,
-        v: np.ndarray,
-        X: np.ndarray,
-        flist: np.ndarray | list[Effect] | None,
-        weights: np.ndarray,
-        tol: float,
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """Demean v and X with current working weights and a reused preconditioner."""
-        if flist is None:
-            return v, X
-
-        effective_demeaner = self.options.demeaner.with_tol(tol)
-        # A fit does not hold the demean cache it was estimated with. The one of
-        # this call starts with the fit's preconditioner, which a solve can replace.
-        dropped_row_index = self.sample_info.dropped_row_index
-        demean_cache = DemeanCache()
-        demean_cache.seed_preconditioner(dropped_row_index, self.preconditioner)
-        vX_tilde = demean_cache.demean_array(
-            x=np.c_[v, X],
-            flist=flist,
-            weights=weights.flatten(),
-            na_index=dropped_row_index,
-            demeaner=effective_demeaner,
-        )
-        self.preconditioner = demean_cache.lookup_preconditioner.get(dropped_row_index)
-        return vX_tilde[:, 0], vX_tilde[:, 1:]
 
     def predict(
         self,

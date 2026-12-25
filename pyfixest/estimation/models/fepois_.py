@@ -3,10 +3,6 @@ from __future__ import annotations
 from typing import ClassVar
 
 from pyfixest.estimation.internals.families import POISSON, GlmFamily
-from pyfixest.estimation.internals.fit_statistics import (
-    FitStatistics,
-    poisson_fit_statistics,
-)
 from pyfixest.estimation.internals.model_state import Capabilities
 from pyfixest.estimation.models.feglm_ import Feglm
 
@@ -75,14 +71,3 @@ class Fepois(Feglm):
         sherman_morrison_update=False,
         anytime_valid_inference=False,
     )
-
-    def _fit_statistics(self) -> FitStatistics:
-        "Add the Poisson likelihood measures to the deviance."
-        # ``None`` is the allocation-free unweighted path shared with the rest
-        # of the estimation core; no vector of ones is materialised.
-        return poisson_fit_statistics(
-            y=self.model_matrix.dependent.to_numpy().flatten(),
-            mu=self.working_state.mu,
-            weights=self.observation_weights.values,
-            deviance=super()._fit_statistics().deviance,
-        )

@@ -1,7 +1,7 @@
 """Tests for estimation planning.
 
-Covers the model registry, `fit_spec`, and the order and model classes of
-fitted models returned by estimation functions.
+Covers the model registry, and the order and model classes of fitted models
+returned by estimation functions.
 """
 
 from __future__ import annotations
@@ -14,39 +14,13 @@ import pytest
 
 import pyfixest as pf
 from pyfixest.demeaners import MapDemeaner
-from pyfixest.estimation.formula.parse import Formula
-from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.model_state import (
     EstimationOptions,
     GlmEstimationOptions,
     QuantregEstimationOptions,
-    VcovSpec,
 )
 from pyfixest.estimation.models.feiv_ import Feiv
-from pyfixest.estimation.plan_ import (
-    MODEL_REGISTRY,
-    ModelSpec,
-    _estimate_in_steps,
-    fit_spec,
-)
-from pyfixest.utils.utils import Ssc
-
-_SHARED_OPTIONS = dict(
-    ssc=Ssc(),
-    drop_singletons=True,
-    drop_intercept=False,
-    weights=None,
-    weights_type="aweights",
-    offset=None,
-    collin_tol=1e-9,
-    solver="scipy.linalg.solve",
-    demeaner=MapDemeaner(),
-    store_data=True,
-    copy_data=True,
-    lean=False,
-    context={},
-)
-
+from pyfixest.estimation.plan_ import MODEL_REGISTRY
 
 # ---------------------------------------------------------------------------
 # Model registry
@@ -294,67 +268,6 @@ def test_public_feols_matches_legacy_behavior():
     fit = pf.feols("Y ~ X1 + X2 | f1 + f2", data)
     # If the planner regressed anything, coefficients would shift.
     assert abs(fit.coef().iloc[0] - (-0.9240461507764969)) < 1e-10
-
-
-def test_fit_spec_uses_the_structural_lifecycle_contract():
-    """The generic pipeline delegates estimator-specific work through hooks."""
-    events: list[str] = []
-
-    class StubModel:
-        _X_is_empty = False
-
-        def __init__(self, **kwargs):
-            self.events = events
-
-        def prepare_model_matrix(self, model_matrix):
-            self.events.append("model matrix")
-
-        def _validate_response(self):
-            self.events.append("validate")
-
-        def get_fit(self):
-            self.events.append("fit")
-
-        def _publish_fit_statistics(self):
-            self.events.append("fit statistics")
-
-        def _check_vcov_support(self, spec):
-            assert spec == iid
-            self.events.append("check vcov")
-
-        def _vcov_from_spec(self, spec):
-            assert spec == iid
-            self.events.append("vcov")
-
-        def _finalize_fit(self):
-            self.events.append("finalize")
-
-        def _iter_models(self):
-            return (self,)
-
-    iid = VcovSpec.from_user_input("iid")
-    formula = Formula.parse("Y ~ X1")[0]
-    spec = ModelSpec(
-        method="quantreg",
-        estimate=partial(_estimate_in_steps, StubModel),
-        formula=formula,
-        fixef_key=None,
-        data=pf.get_data(),
-        options=EstimationOptions(**_SHARED_OPTIONS),
-        sample_split=None,
-    )
-
-    fit_spec(spec, demean_cache=DemeanCache(), vcov=iid)
-
-    assert events == [
-        "model matrix",
-        "validate",
-        "check vcov",
-        "fit",
-        "fit statistics",
-        "vcov",
-        "finalize",
-    ]
 
 
 @pytest.mark.parametrize("weights", [None, "weights"])

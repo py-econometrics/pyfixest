@@ -31,7 +31,6 @@ def refit(
     fit: Feols,
     *,
     data: pd.DataFrame,
-    formula: Formula | None = None,
     vcov: VcovSpec,
     same_sample: bool = False,
 ) -> Feols:
@@ -42,7 +41,7 @@ def refit(
     fit has.
 
     With `same_sample`, `data` holds the rows of the fit's sample, with potentially
-    some columns changed (e.g. for randomization inference, the IV first stage).
+    some columns changed (e.g. for randomization inference).
     The refit then reuses the fit's preconditioner and drops no singletons, and it
     raises if the rows of `data` do not match the initial fit. Otherwise `data`
     can be any other data (e.g. sample splits for CRV3, causal cluster variance).
@@ -55,8 +54,6 @@ def refit(
         The fitted model whose estimator and options are replayed.
     data : pd.DataFrame
         The data to fit, with the columns of the fit's sample.
-    formula : Formula, optional
-        The formula to fit; defaults to the fit's retained parsed formula.
     vcov : VcovSpec
         The variance estimator of the refit.
     same_sample : bool, optional
@@ -80,7 +77,7 @@ def refit(
         )
     result = refit_model(
         method=estimation_method_of(type(fit)),
-        formula=fit.model.parsed_formula if formula is None else formula,
+        formula=fit.model.parsed_formula,
         options=fit.options,
         data=data,
         vcov=vcov,

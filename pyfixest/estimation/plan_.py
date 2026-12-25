@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from functools import partial
-from typing import Any, Protocol
+from typing import Protocol
 
 import pandas as pd
 
@@ -20,7 +20,6 @@ from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.literals import EstimationMethod
 from pyfixest.estimation.internals.model_state import (
-    DroppedRowCounts,
     EstimationOptions,
     GlmEstimationOptions,
     QuantregEstimationOptions,
@@ -33,7 +32,6 @@ from pyfixest.estimation.models.felogit_ import Felogit
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
 from pyfixest.estimation.models.feprobit_ import Feprobit
-from pyfixest.estimation.protocols import ModelFactory
 from pyfixest.estimation.quantreg.quantreg_ import Quantreg
 
 
@@ -56,50 +54,6 @@ class EstimatorCallable(Protocol):
         state that the options of `spec` omit.
         """
         ...
-
-
-def _estimate_in_steps(
-    model_cls: ModelFactory,
-    spec: ModelSpec,
-    *,
-    model_matrices: Sequence[ModelMatrix] | None,
-    demean_cache: DemeanCache,
-    vcov: VcovSpec,
-) -> tuple[Feols, ...]:
-    """Construct `model_cls` and run its fit step by step.
-
-    No entry of `MODEL_REGISTRY` uses it. The fits keep all their state,
-    whatever their options say.
-    """
-    model_kwargs: dict[str, Any] = {
-        "FixestFormula": spec.formula,
-        "data": spec.data,
-        "options": spec.options,
-        "sample_split": spec.sample_split,
-        "demean_cache": demean_cache,
-    }
-    if spec.quantile_process is not None:
-        model_kwargs["quantile"] = spec.quantile_process.quantiles
-        model_kwargs["multi_method"] = spec.quantile_process.multi_method
-    FIT = model_cls(**model_kwargs)
-
-    if model_matrices is None:
-        # Constructed first, so that the model names itself in the error.
-        first_model = next(iter(FIT._iter_models()))
-        first_model._raise_empty_sample(dropped=DroppedRowCounts())
-    for model, model_matrix in zip(FIT._iter_models(), model_matrices, strict=True):
-        model.prepare_model_matrix(model_matrix)
-    FIT._validate_response()
-    # if X is empty: no inference (empty X only as shorthand for demeaning)
-    if not FIT._X_is_empty:
-        FIT._check_vcov_support(vcov)
-    FIT.get_fit()
-    FIT._publish_fit_statistics()
-    if not FIT._X_is_empty:
-        FIT._vcov_from_spec(vcov)
-        FIT._finalize_fit()
-
-    return tuple(FIT._iter_models())
 
 
 @dataclass(frozen=True)

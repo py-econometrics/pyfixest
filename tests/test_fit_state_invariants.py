@@ -11,9 +11,8 @@ exception no longer occurs, so whoever fixes one deletes its entry.
 import io
 import pickle
 import warnings
-from contextlib import nullcontext, suppress
+from contextlib import suppress
 from copy import deepcopy
-from dataclasses import astuple
 from inspect import getmembers, isfunction
 from types import FunctionType, MethodType
 
@@ -28,7 +27,6 @@ from pyfixest.errors import (
     EmptyVcovError,
     FeatureDeprecationError,
     MissingModelDataError,
-    PyfixestDeprecationWarning,
 )
 from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.internals.retention import require_retained
@@ -104,24 +102,12 @@ RETENTION = {
 # are `None` if the solve built or used none.
 MAY_BE_NONE = {"preconditioner"}
 
-# Steps that build a fit rather than use one. They go once each estimator returns
-# complete state and the fit is constructed from it.
-ESTIMATION_STEPS = {
-    "prepare_model_matrix",
-    "get_fit",
-    "residualize",
-    "to_array",
-    "drop_multicol_vars",
-    "fit_qreg_fn",
-    "fit_qreg_pfn",
-}
 PUBLIC_METHODS = {
     name
     for estimator in (Feols, Feiv, Fepois, Quantreg)
     for name, _ in getmembers(estimator, isfunction)
     if not name.startswith("_")
 }
-assert ESTIMATION_STEPS <= PUBLIC_METHODS, "drop the removed estimation step"
 
 # Calls of the methods that need arguments, or that only write with some.
 CALLS = {
@@ -240,7 +226,7 @@ def _state(fit: Feols) -> dict[str, tuple[object, bytes]]:
 
 
 @pytest.mark.filterwarnings("ignore")
-@pytest.mark.parametrize("method", sorted(PUBLIC_METHODS - ESTIMATION_STEPS - {"vcov"}))
+@pytest.mark.parametrize("method", sorted(PUBLIC_METHODS - {"vcov"}))
 def test_only_vcov_changes_a_fit(fits, data, method):
     call = CALLS.get(method, lambda fit, data: getattr(fit, method)())
     written = {}
@@ -272,22 +258,3 @@ def test_only_vcov_changes_a_fit(fits, data, method):
     assert written.keys() == WRITERS.get(method, set()), (
         f"{method}() changed {written}; expected {WRITERS.get(method, 'no change')}"
     )
-
-
-@pytest.mark.parametrize("retention", RETENTION)
-@pytest.mark.parametrize("case", CASES)
-def test_deprecated_get_performance_keeps_the_fit_statistics(fits, case, retention):
-    """The alias computes `fitstat` again and stores it, so it must be the same."""
-    fit = deepcopy(fits[case, retention][0])
-    before = _state(fit)
-    # Computing statistics reads state that the retention options omit. IV, quantile
-    # and fixed-effects-only fits have none to compute, so the call always works.
-    has_statistics = np.isfinite(astuple(fit.fitstat)).any()
-    may_fail = retention != "default" and has_statistics
-    with (
-        suppress(AttributeError) if may_fail else nullcontext(),
-        pytest.warns(PyfixestDeprecationWarning, match="get_performance"),
-    ):
-        fit.get_performance()
-    after = _state(fit)
-    assert [name for name in after if after[name][1] != before[name][1]] == []

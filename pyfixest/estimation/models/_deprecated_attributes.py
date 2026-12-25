@@ -464,10 +464,6 @@ DEPRECATED_ATTRIBUTES: tuple[DeprecatedAttributeSpec, ...] = (
         Feols=_alias("fit.coeftable.pvalue", lambda fit: fit.coeftable.pvalue),
     ),
     _attribute_spec(
-        "get_performance",
-        Feols=_alias("fit.fitstat", lambda fit: fit._publish_fit_statistics),
-    ),
-    _attribute_spec(
         "_rmse",
         silent=True,
         Feols=_alias("fit.fitstat.rmse", lambda fit: fit.fitstat.rmse),

@@ -6,14 +6,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from functools import partial
 from importlib import import_module
-from typing import TYPE_CHECKING, ClassVar, Literal, NoReturn, cast, overload
+from typing import TYPE_CHECKING, ClassVar, Literal, cast, overload
 
 import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 from scipy.sparse import csc_matrix, diags
 from scipy.stats import t
-from within import Effect
 
 from pyfixest.core.demean import Preconditioner
 from pyfixest.errors import (
@@ -26,20 +25,11 @@ from pyfixest.estimation.formula.model_matrix import (
 )
 from pyfixest.estimation.formula.model_spec import (
     fixed_effect_encodings,
-    i_columns,
     replay_design_matrix_with_unseen_levels,
     replay_fixed_effect_codes,
     replay_offset,
 )
-from pyfixest.estimation.formula.parse import Formula as FixestFormula
-from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
-from pyfixest.estimation.internals.demean_ import DemeanCache
-from pyfixest.estimation.internals.families import T_DIST
-from pyfixest.estimation.internals.fit_ import fit_ols
-from pyfixest.estimation.internals.fit_statistics import (
-    FitStatistics,
-    linear_fit_statistics,
-)
+from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
     BreadOnly,
     ClosedFormCRV3,
@@ -65,28 +55,19 @@ from pyfixest.estimation.internals.literals import (
     _validate_literal_argument,
 )
 from pyfixest.estimation.internals.model_checks import (
-    check_varying_slopes_support,
     check_vcov_support,
     describe_fits,
-    raise_empty_sample,
 )
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
     CollinearityCheck,
-    DroppedRowCounts,
-    EstimationOptions,
-    EstimationSample,
     FittedValues,
     FixedEffectCounts,
-    ModelDescription,
-    ObservationWeights,
     RitestStatistics,
-    SampleSplit,
     SandwichComponents,
     VarianceCovariance,
     VcovSpec,
     WaldTest,
-    WithinLinearData,
 )
 from pyfixest.estimation.internals.retention import (
     omitted_attributes,
@@ -322,277 +303,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         self._publish_inference(inference)
         return omitted
 
-    # From here to `_iter_models()`: the steps of the estimators that
-    # `_estimate_in_steps()` still fits. `estimate_ols()` uses none of them.
-
-    def _init_in_steps(
-        self,
-        FixestFormula: FixestFormula,
-        data: pd.DataFrame,
-        *,
-        options: EstimationOptions,
-        demean_cache: DemeanCache,
-        sample_split: SampleSplit | None = None,
-    ) -> None:
-        """Set what is known before the model matrix is built."""
-        self._options = options
-        self.model = self._describe_model(
-            parsed_formula=FixestFormula, sample_split=sample_split
-        )
-        if FixestFormula.has_varying_slopes:
-            self._check_varying_slopes_support()
-        self._model_name_plot = self.model.model_name
-
-        data = data.reset_index(drop=True)
-
-        self._data = data.copy() if options.copy_data else data
-
-        self.capabilities = self._declared_capabilities
-        if self.options.has_weights:
-            self.capabilities = replace(self.capabilities, wildboottest=False)
-        if FixestFormula.has_varying_slopes:
-            # These methods rebuild or reuse plain fixed-effect codes.
-            self.capabilities = replace(
-                self.capabilities,
-                crv3_inference=False,
-                hac_inference=False,
-                wildboottest=False,
-                decomposition=False,
-                prediction=False,
-                fixed_effect_recovery=False,
-                randomization_inference=False,
-            )
-
-    def _check_varying_slopes_support(self) -> None:
-        """Reject estimators and demeaners that cannot absorb varying slopes."""
-        check_varying_slopes_support(self.options.demeaner)
-
-    def _describe_model(
-        self,
-        *,
-        parsed_formula: FixestFormula,
-        sample_split: SampleSplit | None,
-    ) -> ModelDescription:
-        """Describe the model this class fits, before its model matrix exists.
-
-        Subclasses override this to name their estimation function and its
-        inference distribution. The matrix-time fields stay empty until
-        `_publish_model_matrix()` republishes the description with them. An
-        unsplit fit publishes ``None`` as its split variable and value.
-        """
-        model_name = parsed_formula.render()
-        if sample_split is not None:
-            sample_label = (
-                "all" if sample_split.value is None else repr(sample_split.value)
-            )
-            model_name += f" (Sample: {sample_split.var} = {sample_label})"
-
-        return ModelDescription(
-            parsed_formula=parsed_formula,
-            method="feols",
-            is_iv=False,
-            model_name=model_name,
-            sample_split=sample_split,
-            inference_dist=T_DIST,
-        )
-
-    def prepare_model_matrix(self, model_matrix: ModelMatrix) -> None:
-        """Publish the model matrix built for this model and drop its dropped rows."""
-        self._publish_model_matrix(model_matrix)
-
-        # an empty drop still rebuilds the whole frame, so guard it
-        if model_matrix.dropped_row_index:
-            self._data = self._data.drop(index=list(model_matrix.dropped_row_index))
-
-    def _publish_model_matrix(self, model_matrix):
-        """Publish structurally immutable formula, sample, and weight state."""
-        if model_matrix.n_rows == 0:
-            self._raise_empty_sample(dropped=model_matrix.dropped_by_stage)
-        self.model_matrix = model_matrix
-        independent = model_matrix.independent
-        self.model = replace(
-            self.model,
-            depvar=model_matrix.dependent.columns[0],
-            fixed_effects=_fixed_effect_names(model_matrix=model_matrix),
-            interacted_covariates=i_columns(model_matrix.model_spec),
-            model_spec=model_matrix.model_spec,
-        )
-        self._coefnames = independent.columns.tolist()
-
-        self.fixef_counts = _fixed_effect_counts(model_matrix=model_matrix)
-
-        self.observation_weights = self._set_observation_weights()
-        weights = self.observation_weights
-        n_rows = model_matrix.n_rows
-        # Frequency weights count repeated observations; other fits count rows.
-        if weights.weights_type == "fweights":
-            assert weights.values is not None
-            n_obs: int | float = float(weights.values.sum())
-        else:
-            n_obs = n_rows
-        self.sample_info = EstimationSample(
-            dropped_row_index=model_matrix.dropped_row_index,
-            n_rows=n_rows,
-            n_obs=n_obs,
-            dropped_by_stage=model_matrix.dropped_by_stage,
-        )
-
-    def _raise_empty_sample(self, *, dropped: DroppedRowCounts) -> NoReturn:
-        raise_empty_sample(model_name=self.model.model_name, dropped=dropped)
-
-    def _validate_response(self) -> None:
-        """Validate estimator-specific response constraints, if any."""
-
-    def _set_observation_weights(self) -> ObservationWeights:
-        """Build canonical user-scale observation weights for this row sample."""
-        weights = self.model_matrix.weights
-        if weights is None:
-            return ObservationWeights.unweighted()
-
-        return ObservationWeights.from_values(
-            weights.to_numpy().reshape(-1),
-            weights_type=self.options.weights_type,
-        )
-
-    def _fixed_effects_for_demeaning(self) -> np.ndarray | list[Effect]:
-        """Return the fixed effects in the form the demeaner consumes.
-
-        Slope designs need complete effects; plain codes keep the single-factor
-        MAP fallback available.
-        """
-        if self.model.parsed_formula.has_varying_slopes:
-            effects = self.model_matrix.effects
-            assert effects is not None
-            return effects
-        fixed_effects = self.model_matrix.fixed_effects
-        assert fixed_effects is not None
-        return fixed_effects.to_numpy()
-
-    def _demean(self, demean_cache: DemeanCache) -> WithinLinearData:
-        """Convert the dependent variable and regressors to arrays and demean them.
-
-        The returned arrays are in the units of the data; they are not
-        multiplied by square-root weights.
-        """
-        response_frame = self.model_matrix.dependent
-        design_frame = self.model_matrix.independent
-        response = response_frame.to_numpy(dtype=np.float64)
-        design = design_frame.to_numpy(dtype=np.float64)
-
-        fixed_effects = self.model_matrix.fixed_effects
-        if fixed_effects is not None:
-            response, design, _ = demean_cache.demean_yx(
-                response,
-                design,
-                y_keys=self.model_matrix.column_keys("dependent"),
-                x_keys=self.model_matrix.column_keys("independent"),
-                fe=self._fixed_effects_for_demeaning(),
-                weights=self.observation_weights.values,
-                na_index=self.sample_info.dropped_row_index,
-                demeaner=self.options.demeaner,
-            )
-        return WithinLinearData(response=response, design=design)
-
-    def _drop_multicollinear_within_data(
-        self, within_data: WithinLinearData
-    ) -> WithinLinearData:
-        """Return demeaned data after the established unweighted rank check."""
-        design = within_data.design
-        if design.shape[1] == 0:
-            # Fixed-effects-only model: nothing to check, but the attribute is
-            # published for every fitted model.
-            self.collinearity = CollinearityCheck(
-                dropped_coef_names=(),
-                mask=tuple(False for _ in self._coefnames),
-                coefnames=tuple(self._coefnames),
-            )
-            return within_data
-
-        design, collinearity = drop_multicollinear_variables(
-            design,
-            self._coefnames,
-            self.options.collin_tol,
-        )
-        self.collinearity = collinearity
-        self._coefnames = list(collinearity.coefnames)
-
-        return replace(within_data, design=design)
-
-    def _set_within_data(self, within_data: WithinLinearData) -> None:
-        """Publish canonical demeaned data after column selection."""
-        self.within_data = within_data
-        self._k = within_data.design.shape[1]
-
-    def get_fit(self) -> None:
-        """
-        Fit an OLS model.
-
-        Returns
-        -------
-        None
-        """
-        # A fit does not hold the demean cache it was estimated with: demean again.
-        demean_cache = DemeanCache()
-        within_data = self._drop_multicollinear_within_data(self._demean(demean_cache))
-        self._set_within_data(within_data)
-
-        if self._X_is_empty:
-            # Fixed-effects-only model: no coefficients, residuals are the
-            # within-transformed response, and the plan skips vcov().
-            self._beta_hat = np.empty(0)
-            self._u_hat = within_data.response.flatten()
-        else:
-            fit = fit_ols(
-                X=within_data.design,
-                Y=within_data.response,
-                weights=self.observation_weights.values,
-                solver=self.options.solver,
-            )
-
-            self._beta_hat = fit.beta
-            self._u_hat = fit.residuals
-            self.sandwich = fit.sandwich
-
-        # The response minus the residual carries the fixed-effect
-        # contribution, which `design @ beta_hat` alone would omit.
-        fitted = self.model_matrix.dependent.to_numpy().flatten() - self.resid()
-        self.fitted_values = FittedValues(link=fitted, response=fitted)
-
-    def _publish_fit_statistics(self) -> None:
-        """Publish `_fit_statistics()` as `fitstat`."""
-        self.fitstat = self._fit_statistics()
-
-    def _fit_statistics(self) -> FitStatistics:
-        """Compute the goodness-of-fit measures of the fitted model.
-
-        `_publish_fit_statistics()` stores the result as `fitstat` right after
-        `get_fit()`, before `lean=True` clears the arrays read here.
-        Subclasses override this hook to compute their own measures; an
-        override returns ``FitStatistics()`` where the estimator defines none.
-        """
-        # Empty designs are used only for demeaning and may have no residual
-        # degrees of freedom. Leave their fit statistics undefined.
-        if self._X_is_empty:
-            return FitStatistics()
-        return linear_fit_statistics(
-            Y=self.model_matrix.dependent.to_numpy(),
-            Y_within=self.within_data.response,
-            residuals=self._u_hat,
-            weights=self.observation_weights.values,
-            N=self.sample_info.n_obs,
-            k=self._k,
-            k_fe=self.fixef_counts.fixef_dof,
-            has_intercept=not self.options.drop_intercept,
-            has_fixef=self.model.has_fixef,
-        )
-
-    def _finalize_fit(self) -> None:
-        """Run the steps that need the fit's inference; only IV fits have one."""
-
-    def _iter_models(self) -> tuple[Feols, ...]:
-        """Yield this model, the only one it fits."""
-        return (self,)
-
     def _prediction_design(self) -> np.ndarray:
         """Return the coefficient-ordered design for the shared predict() method.
 
@@ -748,8 +458,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def _vcov_from_spec(self, spec: VcovSpec) -> Feols:
         """Compute the inference for `spec`, then publish all of it.
 
-        Callers pass a spec that is already parsed and checked: the estimation
-        pipeline, and an IV fit for its first-stage model.
+        An IV fit calls this on its first-stage model, with a spec that is already
+        parsed and checked.
         """
         self._publish_inference(self._compute_inference(spec))
         return self
