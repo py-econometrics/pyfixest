@@ -133,7 +133,7 @@ class EstimationOptions:
 
     @property
     def retention(self) -> RetentionPolicy:
-        """Retention policy applied when cleaning up the fitted model."""
+        """Retention policy that decides which state the fitted model keeps."""
         return RetentionPolicy(store_data=self.store_data, lean=self.lean)
 
 

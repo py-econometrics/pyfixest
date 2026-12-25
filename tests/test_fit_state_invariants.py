@@ -214,6 +214,7 @@ def test_declared_components_are_present_or_omitted_by_retention_options(
                 assert getattr(fit, component) is not None, component
             except MissingModelDataError:
                 omitted.add(component)
+                assert not hasattr(fit, component), component
             except AttributeError:
                 missing.add(component)
         assert omitted == declared & RETENTION[retention][-1]

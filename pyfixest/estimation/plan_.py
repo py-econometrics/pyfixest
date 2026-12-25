@@ -52,7 +52,8 @@ class EstimatorCallable(Protocol):
 
         `model_matrices` is `None` if the sample split has no rows; the estimator
         then raises the error that names its model. It rejects an unsupported
-        `vcov` before fitting. The fitted models keep all their state.
+        `vcov` before fitting. The fitted models are constructed without the
+        state that the options of `spec` omit.
         """
         ...
 
@@ -65,7 +66,11 @@ def _estimate_in_steps(
     demean_cache: DemeanCache,
     vcov: VcovSpec,
 ) -> tuple[Feols, ...]:
-    """Construct `model_cls` and run its fit step by step."""
+    """Construct `model_cls` and run its fit step by step.
+
+    No entry of `MODEL_REGISTRY` uses it. The fits keep all their state,
+    whatever their options say.
+    """
     model_kwargs: dict[str, Any] = {
         "FixestFormula": spec.formula,
         "data": spec.data,

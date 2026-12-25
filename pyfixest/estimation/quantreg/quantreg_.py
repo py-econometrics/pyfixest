@@ -108,13 +108,15 @@ class Quantreg(Feols):
     def __init__(
         self, components: QuantileComponents, inference: InferenceUpdate
     ) -> None:
-        self._init_components(components, inference)
-        self.within_data = components.within_data
-        self._u_hat = components.residuals
+        omitted = self._init_components(components, inference)
+        if "within_data" not in omitted:
+            self.within_data = components.within_data
+        if "_u_hat" not in omitted:
+            self._u_hat = components.residuals
         self._method_map = components.solver_by_method
         self._fit = components.solver_by_method[components.options.method]
         # "cfm2" solves only the central quantile; elsewhere the attribute is absent.
-        if components.solution is not None:
+        if components.solution is not None and "solution" not in omitted:
             self.solution = components.solution
 
     def to_array(self):

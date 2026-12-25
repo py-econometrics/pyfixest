@@ -276,39 +276,48 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def __init__(
         self, components: OlsComponents, inference: InferenceUpdate | None
     ) -> None:
-        self._init_components(components, inference)
-        self.within_data = components.within_data
-        self._u_hat = components.residuals
+        omitted = self._init_components(components, inference)
+        if "within_data" not in omitted:
+            self.within_data = components.within_data
+        if "_u_hat" not in omitted:
+            self._u_hat = components.residuals
         # Without regressors the attribute stays absent.
-        if components.sandwich is not None:
+        if components.sandwich is not None and "sandwich" not in omitted:
             self.sandwich = components.sandwich
 
     def _init_components(
         self, components: EstimationComponents, inference: InferenceUpdate | None
-    ) -> None:
+    ) -> tuple[str, ...]:
         """Assign the components every fitted model has, and its inference.
 
+        The attributes that the options omit stay absent; their names are returned.
         Without regressors there is no inference, and its attributes stay absent.
         """
+        omitted = omitted_attributes(components.options.retention)
         self._options = components.options
         self.model = components.model
         self._model_name_plot = components.model.model_name
         self.capabilities = components.capabilities
-        self._data = components.data
+        if "_data" not in omitted:
+            self._data = components.data
         self._demean_cache = components.demean_cache
-        self.model_matrix = components.model_matrix
+        if "model_matrix" not in omitted:
+            self.model_matrix = components.model_matrix
         self.sample_info = components.sample_info
-        self.observation_weights = components.observation_weights
+        if "observation_weights" not in omitted:
+            self.observation_weights = components.observation_weights
         self.fixef_counts = components.fixef_counts
         self.collinearity = components.collinearity
         self._coefnames = list(components.collinearity.coefnames)
         self._k = len(self._coefnames)
         self._X_is_empty = self._k == 0
         self._beta_hat = components.coefficients
-        self.fitted_values = components.fitted_values
+        if "fitted_values" not in omitted:
+            self.fitted_values = components.fitted_values
         self.fitstat = components.fitstat
         if inference is not None:
             self._publish_inference(inference)
+        return omitted
 
     # From here to `_iter_models()`: the steps of the estimators that
     # `_estimate_in_steps()` still fits. `estimate_ols()` uses none of them.
@@ -729,7 +738,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
     def _check_vcov_columns(self, spec: VcovSpec) -> None:
         """Reject cluster and HAC columns absent from a retained estimation sample."""
-        if not hasattr(self, "_data"):
+        if "_data" in omitted_attributes(self.options.retention):
             return
         columns = (*spec.clustervar, spec.time_id, spec.panel_id)
         missing = [
@@ -851,16 +860,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             vcov=VcovSpec(vcov_type="iid", vcov_type_detail="iid"),
         )
         return fit.coef().to_numpy()
-
-    def _clear_attributes(self):
-        """Apply the configured fitted-model retention policy.
-
-        Only instance state is dropped; the class-level descriptors of the
-        deprecated 0.60 attributes stay and read the remaining typed state.
-        """
-        state = vars(self)
-        for attr in omitted_attributes(self.options.retention):
-            state.pop(attr, None)
 
     def wald_test(
         self,

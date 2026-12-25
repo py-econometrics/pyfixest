@@ -316,7 +316,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
             PyfixestDeprecationWarning,
             stacklevel=_find_stack_level(),
         )
-        if not hasattr(self, "variance_covariance"):
+        if self._k == 0:
             raise EmptyVcovError()
         return coefficient_table(
             coefficients=self._beta_hat,
@@ -396,7 +396,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
             )
 
         ub, lb = 1 - alpha / 2, alpha / 2
-        if hasattr(self, "variance_covariance"):
+        if self._k > 0:
             table = coefficient_table(
                 coefficients=self._beta_hat,
                 variance_covariance=self.variance_covariance,

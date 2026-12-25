@@ -329,9 +329,6 @@ def test_fit_spec_uses_the_structural_lifecycle_contract():
         def _finalize_fit(self):
             self.events.append("finalize")
 
-        def _clear_attributes(self):
-            self.events.append("clear")
-
         def _iter_models(self):
             return (self,)
 
@@ -357,7 +354,7 @@ def test_fit_spec_uses_the_structural_lifecycle_contract():
         "fit statistics",
         "vcov",
         "finalize",
-    ], "fit_spec returns complete models; the estimation functions apply retention"
+    ]
 
 
 @pytest.mark.parametrize("weights", [None, "weights"])

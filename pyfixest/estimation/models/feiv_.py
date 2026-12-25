@@ -110,10 +110,13 @@ class Feiv(Feols):
     )
 
     def __init__(self, components: IvComponents, inference: InferenceUpdate) -> None:
-        self._init_components(components, inference)
-        self.within_data = components.within_data
-        self._u_hat = components.residuals
-        self.sandwich = components.sandwich
+        omitted = self._init_components(components, inference)
+        if "within_data" not in omitted:
+            self.within_data = components.within_data
+        if "_u_hat" not in omitted:
+            self._u_hat = components.residuals
+        if "sandwich" not in omitted:
+            self.sandwich = components.sandwich
         self.collinearity_instruments = components.collinearity_instruments
         self._coefnames_z = list(components.collinearity_instruments.coefnames)
 
@@ -262,14 +265,6 @@ class Feiv(Feols):
         super()._publish_inference(update)
         if update.first_stage is not None:
             self.first_stage = update.first_stage
-
-    def _clear_attributes(self) -> None:
-        """Apply the retention policy to this model and its first stage."""
-        first_stage = getattr(self, "first_stage", None)
-        if first_stage is not None:
-            # the first stage replays this model's storage options
-            first_stage.model._clear_attributes()
-        super()._clear_attributes()
 
     def IV_Diag(self, *args: Any, **kwargs: Any) -> NoReturn:
         """Raise `FeatureDeprecationError`; removed in pyfixest 0.80.0."""

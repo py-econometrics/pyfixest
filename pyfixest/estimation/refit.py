@@ -38,8 +38,8 @@ def refit(
     """Rerun the estimator of `fit` on `data` with its estimation options.
 
     The refit replays `fit.options` with `copy_data=False`, never modifies
-    `data`, and returns a complete fitted model: the caller applies no
-    storage options to it.
+    `data`, and returns a complete fitted model, whatever storage options the
+    fit has.
 
     With `same_sample`, `data` holds the rows of the fit's sample, with potentially
     some columns changed (e.g. for randomization inference, the IV first stage).
@@ -138,12 +138,17 @@ def refit_model(
         method=method,
         data=data,
         formulas=(formula,),
-        # the runner does not modify `data`, so it need not copy it
-        options=replace(options, copy_data=False),
+        options=replace(
+            options,
+            # the runner does not modify `data`, so it need not copy it
+            copy_data=False,
+            # the caller reads the refit in full or throws it away
+            store_data=True,
+            lean=False,
+        ),
         vcov=vcov,
     )
-    # the caller reads the refit in full or throws it away
-    result = run_estimation(config, apply_retention=False)
+    result = run_estimation(config)
     if not isinstance(result, Feols):
         raise TypeError(f"A refit must return a single model, not {result!r}.")
     return result

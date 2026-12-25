@@ -114,9 +114,11 @@ class Feglm(Feols):
     def __init__(
         self, components: GlmComponents, inference: InferenceUpdate | None
     ) -> None:
-        self._init_components(components, inference)
-        self.working_state = components.working_state
-        self.sandwich = components.sandwich
+        omitted = self._init_components(components, inference)
+        if "working_state" not in omitted:
+            self.working_state = components.working_state
+        if "sandwich" not in omitted:
+            self.sandwich = components.sandwich
         self.convergence = components.convergence
 
     def prepare_model_matrix(self, model_matrix: ModelMatrix) -> None:
