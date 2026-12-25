@@ -269,7 +269,7 @@ def test_multiple_estimation_models_share_the_estimation_options():
 
 
 def test_quantile_process_children_get_distinct_quantiles_shared_options():
-    """Each child `Quantreg` in `QuantregMulti` carries its own quantile but
+    """Each child `Quantreg` of a quantile process carries its own quantile but
     shares every other option, notably `seed`, so bootstrap-style draws stay
     reproducible across the quantiles fit within one process.
     """
