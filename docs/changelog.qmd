@@ -110,8 +110,8 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   correction. Their standard errors were slightly too large before
   ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
 - On pandas 2, estimation no longer copies the data each time it resets the
-  row index: once per call and twice per model. A fit on a 168 MiB frame
-  peaks at 504 instead of 671 MiB, or at 168 MiB with `copy_data=False`
+  row index: once per call and three times per model. A fit on a 168 MiB frame
+  peaks at 435 instead of 706 MiB, or at 168 MiB with `copy_data=False`
   ([#2216](https://github.com/py-econometrics/pyfixest/issues/2216)).
 - Saturated `feols()` and `feglm(family="gaussian")` fits with no residual
   degrees of freedom now return `NaN` for adjusted R² and adjusted within R²
