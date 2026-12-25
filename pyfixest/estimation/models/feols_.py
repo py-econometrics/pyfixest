@@ -6,8 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from functools import partial
 from importlib import import_module
-from itertools import compress
-from typing import ClassVar, Literal, NoReturn, cast, overload
+from typing import TYPE_CHECKING, ClassVar, Literal, NoReturn, cast, overload
 
 import numpy as np
 import pandas as pd
@@ -17,9 +16,7 @@ from scipy.stats import t
 from within import Effect
 
 from pyfixest.core.demean import Preconditioner
-from pyfixest.demeaners import LsmrDemeaner
 from pyfixest.errors import (
-    EmptyEstimationSampleError,
     PyfixestDeprecationWarning,
     VcovTypeNotSupportedError,
 )
@@ -47,7 +44,6 @@ from pyfixest.estimation.internals.inference import (
     BreadOnly,
     ClosedFormCRV3,
     DegreesOfFreedomCounts,
-    FixedEffectsWithIntercepts,
     InferenceUpdate,
     RefitCRV3,
     ResidualVariance,
@@ -55,7 +51,9 @@ from pyfixest.estimation.internals.inference import (
     VcovColumns,
     VcovInputs,
     compute_variance_covariance,
+    degrees_of_freedom_counts,
     derive_inference,
+    fixed_effects_with_intercepts,
     vcov_columns,
     wald_test_from_covariance,
 )
@@ -63,8 +61,13 @@ from pyfixest.estimation.internals.literals import (
     PredictionErrorOptions,
     PredictionType,
     WaldDistributionOptions,
-    WeightsTypeOptions,
     _validate_literal_argument,
+)
+from pyfixest.estimation.internals.model_checks import (
+    check_varying_slopes_support,
+    check_vcov_support,
+    describe_fits,
+    raise_empty_sample,
 )
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
@@ -110,6 +113,9 @@ from pyfixest.utils.dev_utils import (
     _find_stack_level,
     _narwhals_to_pandas,
 )
+
+if TYPE_CHECKING:
+    from pyfixest.estimation.estimators.ols import EstimationComponents, OlsComponents
 
 decomposition_type = Literal["gelbach"]
 prediction_type = Literal["response", "link"]
@@ -249,8 +255,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     # the fast ritest algorithm apply. Subclasses with other fits override it.
     _closed_form_ols: bool = True
 
-    # Features this model class supports; __init__ copies them to
-    # `capabilities`. Each subclass declares its own value in full.
+    # Features this model class supports; `capabilities` holds those that the
+    # options and the formula leave. Each subclass declares its value in full.
     _declared_capabilities: ClassVar[Capabilities] = Capabilities(
         covariance_update=True,
         crv3_inference=True,
@@ -268,6 +274,46 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     )
 
     def __init__(
+        self, components: OlsComponents, inference: InferenceUpdate | None
+    ) -> None:
+        self._init_components(components, inference)
+        self.within_data = components.within_data
+        self._u_hat = components.residuals
+        # Without regressors the attribute stays absent.
+        if components.sandwich is not None:
+            self.sandwich = components.sandwich
+
+    def _init_components(
+        self, components: EstimationComponents, inference: InferenceUpdate | None
+    ) -> None:
+        """Assign the components every fitted model has, and its inference.
+
+        Without regressors there is no inference, and its attributes stay absent.
+        """
+        self._options = components.options
+        self.model = components.model
+        self._model_name_plot = components.model.model_name
+        self.capabilities = components.capabilities
+        self._data = components.data
+        self._demean_cache = components.demean_cache
+        self.model_matrix = components.model_matrix
+        self.sample_info = components.sample_info
+        self.observation_weights = components.observation_weights
+        self.fixef_counts = components.fixef_counts
+        self.collinearity = components.collinearity
+        self._coefnames = list(components.collinearity.coefnames)
+        self._k = len(self._coefnames)
+        self._X_is_empty = self._k == 0
+        self._beta_hat = components.coefficients
+        self.fitted_values = components.fitted_values
+        self.fitstat = components.fitstat
+        if inference is not None:
+            self._publish_inference(inference)
+
+    # From here to `_iter_models()`: the steps of the estimators that
+    # `_estimate_in_steps()` still fits. `estimate_ols()` uses none of them.
+
+    def _init_in_steps(
         self,
         FixestFormula: FixestFormula,
         data: pd.DataFrame,
@@ -276,6 +322,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         demean_cache: DemeanCache,
         sample_split: SampleSplit | None = None,
     ) -> None:
+        """Set what is known before the model matrix is built."""
         self._options = options
         self.model = self._describe_model(
             parsed_formula=FixestFormula, sample_split=sample_split
@@ -307,12 +354,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
     def _check_varying_slopes_support(self) -> None:
         """Reject estimators and demeaners that cannot absorb varying slopes."""
-        demeaner = self.options.demeaner
-        if not isinstance(demeaner, LsmrDemeaner) or demeaner.backend != "within":
-            raise ValueError(
-                "Varying slopes such as `f1[z]` require "
-                "`LsmrDemeaner(backend='within')`, the default demeaner."
-            )
+        check_varying_slopes_support(self.options.demeaner)
 
     def _describe_model(
         self,
@@ -387,28 +429,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         )
 
     def _raise_empty_sample(self, *, dropped: DroppedRowCounts) -> NoReturn:
-        if dropped.total:
-            stages = {
-                "missing values": dropped.missing,
-                "infinite values": dropped.infinite,
-                "zero weights": dropped.zero_weight,
-                "singleton fixed-effect levels": dropped.singleton,
-                "separation": dropped.separation,
-            }
-            reasons = ", ".join(
-                f"{reason}={count}" for reason, count in stages.items() if count
-            )
-            explanation = (
-                f"Filtering removed all {dropped.total} input rows ({reasons})."
-            )
-            remedy = "Check these inputs before refitting."
-        else:
-            explanation = "The model received 0 input rows."
-            remedy = "Pass data with observations for this model."
-        raise EmptyEstimationSampleError(
-            f"No observations are available for {self.model.model_name!r}. "
-            f"{explanation} {remedy}"
-        )
+        raise_empty_sample(model_name=self.model.model_name, dropped=dropped)
 
     def _validate_response(self) -> None:
         """Validate estimator-specific response constraints, if any."""
@@ -419,10 +440,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         if weights is None:
             return ObservationWeights.unweighted()
 
-        weights_type = cast(WeightsTypeOptions, self.options.weights_type)
         return ObservationWeights.from_values(
             weights.to_numpy().reshape(-1),
-            weights_type=weights_type,
+            weights_type=self.options.weights_type,
         )
 
     def _fixed_effects_for_demeaning(self) -> np.ndarray | list[Effect]:
@@ -464,22 +484,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             )
         return WithinLinearData(response=response, design=design)
 
-    @property
-    def preconditioner(self) -> Preconditioner | None:
-        """The within preconditioner used during demeaning, if any.
-
-        ``None`` when no preconditioner participated in the solve —
-        ``preconditioner='off'``, single-FE designs (MAP fallback), or any
-        non-within backend. Otherwise the instance built on the first solve
-        for this model's row sample, or the additive Schwarz preconditioner
-        that replaced it when a later adaptive solve escalated. Pass it back via
-        ``LsmrDemeaner(backend='within', preconditioner=...)`` to skip the
-        setup phase on a later fit over the same design.
-        """
-        return self._demean_cache.lookup_preconditioner.get(
-            self.sample_info.dropped_row_index
-        )
-
     def _drop_multicollinear_within_data(
         self, within_data: WithinLinearData
     ) -> WithinLinearData:
@@ -510,24 +514,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         self.within_data = within_data
         self._X_is_empty = within_data.design.shape[1] == 0
         self._k = within_data.design.shape[1]
-
-    def _prediction_design(self) -> np.ndarray:
-        """Return the coefficient-ordered design for the shared predict() method.
-
-        Linear and quantile models retain it in within_data. The GLM override
-        reads the corresponding final IWLS design from working_state.
-        """
-        require_retained(self, "predict", "within_data")
-        return self.within_data.design
-
-    def _fixef_dependent(self) -> np.ndarray:
-        """Return the dependent variable of the fixed-effect regression in `fixef()`.
-
-        `fixef()` regresses this variable minus `X @ beta_hat` on the fixed
-        effects. Linear models use the observed `Y` of the estimation sample;
-        the GLM override uses the linear predictor net of the offset.
-        """
-        return self.model_matrix.dependent.to_numpy().flatten().astype(np.float64)
 
     def get_fit(self) -> None:
         """
@@ -596,6 +582,40 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
     def _iter_models(self) -> tuple[Feols, ...]:
         """Yield this model, the only one it fits."""
         return (self,)
+
+    @property
+    def preconditioner(self) -> Preconditioner | None:
+        """The within preconditioner used during demeaning, if any.
+
+        ``None`` when no preconditioner participated in the solve —
+        ``preconditioner='off'``, single-FE designs (MAP fallback), or any
+        non-within backend. Otherwise the instance built on the first solve
+        for this model's row sample, or the additive Schwarz preconditioner
+        that replaced it when a later adaptive solve escalated. Pass it back via
+        ``LsmrDemeaner(backend='within', preconditioner=...)`` to skip the
+        setup phase on a later fit over the same design.
+        """
+        return self._demean_cache.lookup_preconditioner.get(
+            self.sample_info.dropped_row_index
+        )
+
+    def _prediction_design(self) -> np.ndarray:
+        """Return the coefficient-ordered design for the shared predict() method.
+
+        Linear and quantile models retain it in within_data. The GLM override
+        reads the corresponding final IWLS design from working_state.
+        """
+        require_retained(self, "predict", "within_data")
+        return self.within_data.design
+
+    def _fixef_dependent(self) -> np.ndarray:
+        """Return the dependent variable of the fixed-effect regression in `fixef()`.
+
+        `fixef()` regresses this variable minus `X @ beta_hat` on the fixed
+        effects. Linear models use the observed `Y` of the estimation sample;
+        the GLM override uses the linear predictor net of the offset.
+        """
+        return self.model_matrix.dependent.to_numpy().flatten().astype(np.float64)
 
     def vcov(
         self,
@@ -725,53 +745,14 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             )
 
     def _check_vcov_support(self, spec: VcovSpec) -> None:
-        """Reject a variance estimator this model cannot compute.
-
-        Reads only the model description, options, and capabilities, so the
-        estimation pipeline runs it before fitting.
-        """
-        if spec.vcov_type_detail in ("HC2", "HC3"):
-            if self.model.has_fixef:
-                raise VcovTypeNotSupportedError(
-                    "The HC2 and HC3 variance estimators are not supported for models with fixed effects. "
-                    f"Got vcov={spec.vcov_type_detail!r}. Use an available variance estimator "
-                    "such as HC1 if appropriate."
-                )
-            if self.model.is_iv:
-                raise VcovTypeNotSupportedError(
-                    "The HC2 and HC3 variance estimators are not supported for IV models. "
-                    f"Got vcov={spec.vcov_type_detail!r}. Use an available variance estimator "
-                    "such as HC1 if appropriate."
-                )
-        if spec.vcov_type == "CRV":
-            if len(spec.clustervar) > 1 and not self.capabilities.multiway_clustering:
-                raise NotImplementedError(
-                    f"Multiway clustering is not supported for {type(self).__name__} models. "
-                    f"Got vcov={spec.vcov_type_detail!r} with columns {spec.clustervar!r}."
-                )
-            if spec.vcov_type_detail == "CRV3" and not self.capabilities.crv3_inference:
-                raise VcovTypeNotSupportedError(
-                    f"CRV3 inference is not supported for {self._describe_fits()}. "
-                    "Use CRV1 if it is appropriate for the sampling design."
-                )
-        if spec.vcov_type == "HAC":
-            if not self.capabilities.hac_inference:
-                raise NotImplementedError(
-                    f"HAC inference is not supported for {self._describe_fits()}. "
-                    f"Got vcov={spec.vcov_type_detail!r}. "
-                    "See https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.html"
-                )
-            if self.options.has_weights and self.options.weights_type == "fweights":
-                raise NotImplementedError(
-                    "HAC inference (NW, DK) is not supported with `weights_type='fweights'`. "
-                    f"Got vcov={spec.vcov_type_detail!r}."
-                )
-        if spec.vcov_type == "nid":
-            raise NotImplementedError(
-                "Only models of type Quantreg support a variance-covariance matrix of type 'nid'. "
-                "Choose a covariance type supported by the fitted estimator. "
-                "See https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.html"
-            )
+        """Reject a variance estimator this model cannot compute."""
+        check_vcov_support(
+            spec,
+            model=self.model,
+            options=self.options,
+            capabilities=self.capabilities,
+            model_class=type(self),
+        )
 
     def _vcov_from_spec(self, spec: VcovSpec) -> Feols:
         """Compute the inference for `spec`, then publish all of it.
@@ -810,17 +791,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         self.wald = update.wald
 
     def _dof_counts(self) -> DegreesOfFreedomCounts:
-        """Bundle the model counts that enter get_ssc().
-
-        The group counts and the nested fixed-effect counts depend on the
-        variance estimator; `compute_variance_covariance` sets them.
-        """
-        return DegreesOfFreedomCounts(
-            N=self.sample_info.n_obs,
-            k=self._k,
-            k_fe=self.fixef_counts.n_levels,
-            n_fe=self.fixef_counts.n_fixef,
-            k_slopes=self.fixef_counts.n_slope_coefficients,
+        """Bundle the model counts that enter get_ssc()."""
+        return degrees_of_freedom_counts(
+            sample_info=self.sample_info,
+            fixef_counts=self.fixef_counts,
+            n_coefficients=self._k,
         )
 
     def _vcov_inputs(self) -> VcovInputs:
@@ -857,25 +832,12 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             observation_weights=self.observation_weights,
             normal_equation_weights=normal_equation_weights,
             crv3=crv3,
-            fixef_with_intercepts=self._fixef_with_intercepts(),
-        )
-
-    def _fixef_with_intercepts(self) -> FixedEffectsWithIntercepts | None:
-        "Describe the fixed effects with level intercepts, which clusters can nest."
-        has_intercept = self.fixef_counts.has_intercept_by_fe
-        if not any(has_intercept):
-            return None
-
-        def codes() -> pd.DataFrame | None:
-            fixed_effects = self.model_matrix.fixed_effects
-            if fixed_effects is None:
-                return None
-            return fixed_effects.loc[:, list(has_intercept)]
-
-        return FixedEffectsWithIntercepts(
-            names=tuple(compress(self.model.fixed_effects, has_intercept)),
-            n_levels=tuple(compress(self.fixef_counts.n_levels_by_fe, has_intercept)),
-            codes=codes,
+            fixef_with_intercepts=fixed_effects_with_intercepts(
+                names=self.model.fixed_effects,
+                fixef_counts=self.fixef_counts,
+                # Read only when needed: `store_data=False` drops the matrix.
+                fixed_effects=lambda: self.model_matrix.fixed_effects,
+            ),
         )
 
     def _leave_cluster_out_coefficients(
@@ -1503,13 +1465,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
     def _describe_fits(self) -> str:
         """Name the kind of fit in messages about unsupported features."""
-        features = []
-        if self.model.is_iv:
-            features.append("instruments")
-        if self.model.parsed_formula.has_varying_slopes:
-            features.append("varying slopes")
-        estimator = f"'{self.model.method}' fits"
-        return f"{estimator} with {' and '.join(features)}" if features else estimator
+        return describe_fits(self.model)
 
     def decompose(
         self,

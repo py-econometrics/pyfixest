@@ -123,7 +123,7 @@ class Feiv(Feols):
         demean_cache: DemeanCache,
         sample_split: SampleSplit | None = None,
     ) -> None:
-        super().__init__(
+        self._init_in_steps(
             FixestFormula=FixestFormula,
             data=data,
             options=options,

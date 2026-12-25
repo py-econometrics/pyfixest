@@ -66,7 +66,7 @@ class EstimationOptions:
     weights : str or None
         Name of the observation-weight column, or ``None`` for an unweighted
         fit.
-    weights_type : str or None
+    weights_type : str
         Configured weight interpretation: ``"aweights"`` (analytic) or
         ``"fweights"`` (frequency). An unweighted fit can still retain
         ``"aweights"`` here; check ``weights`` or ``has_weights`` to determine
@@ -104,7 +104,7 @@ class EstimationOptions:
     drop_singletons: bool
     drop_intercept: bool
     weights: str | None
-    weights_type: WeightsTypeOptions | None
+    weights_type: WeightsTypeOptions
     offset: str | None
     collin_tol: float
     solver: SolverOptions

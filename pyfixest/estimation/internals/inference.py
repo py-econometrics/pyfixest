@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
-from itertools import combinations
+from itertools import combinations, compress
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
@@ -22,7 +22,9 @@ from pyfixest.estimation.internals.literals import (
 )
 from pyfixest.estimation.internals.model_state import (
     CoefficientTable,
+    EstimationSample,
     FirstStage,
+    FixedEffectCounts,
     ObservationWeights,
     SandwichComponents,
     VarianceCovariance,
@@ -121,6 +123,34 @@ class FixedEffectsWithIntercepts:
     names: tuple[str, ...]
     n_levels: tuple[int, ...]
     codes: Callable[[], pd.DataFrame | None]
+
+
+def fixed_effects_with_intercepts(
+    *,
+    names: tuple[str, ...],
+    fixef_counts: FixedEffectCounts,
+    fixed_effects: Callable[[], pd.DataFrame | None],
+) -> FixedEffectsWithIntercepts | None:
+    """Describe the fixed effects with level intercepts, which clusters can nest.
+
+    `names` and the columns that `fixed_effects` returns cover every fixed
+    effect, in the order of `fixef_counts`.
+    """
+    has_intercept = fixef_counts.has_intercept_by_fe
+    if not any(has_intercept):
+        return None
+
+    def codes() -> pd.DataFrame | None:
+        all_codes = fixed_effects()
+        if all_codes is None:
+            return None
+        return all_codes.loc[:, list(has_intercept)]
+
+    return FixedEffectsWithIntercepts(
+        names=tuple(compress(names, has_intercept)),
+        n_levels=tuple(compress(fixef_counts.n_levels_by_fe, has_intercept)),
+        codes=codes,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -701,6 +731,26 @@ class DegreesOfFreedomCounts:
     n_fe_fully_nested: int = 0
     k_slopes: int = 0
     G: tuple[int, ...] = ()
+
+
+def degrees_of_freedom_counts(
+    *,
+    sample_info: EstimationSample,
+    fixef_counts: FixedEffectCounts,
+    n_coefficients: int,
+) -> DegreesOfFreedomCounts:
+    """Bundle the model counts that enter get_ssc().
+
+    The group counts and the nested fixed-effect counts depend on the
+    variance estimator; `compute_variance_covariance` sets them.
+    """
+    return DegreesOfFreedomCounts(
+        N=sample_info.n_obs,
+        k=n_coefficients,
+        k_fe=fixef_counts.n_levels,
+        n_fe=fixef_counts.n_fixef,
+        k_slopes=fixef_counts.n_slope_coefficients,
+    )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
