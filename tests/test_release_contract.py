@@ -551,7 +551,6 @@ ALIAS_SPECIAL = {
 }
 ALIAS_EXCEPTIONS = {
     "_r2_adj": "This compatibility name was added for table integrations after 0.60.",
-    "get_performance": "Removed: it returned None, and `fitstat` holds the statistics.",
 }
 
 
@@ -722,3 +721,7 @@ def test_legacy_alias_special_cases(data_feols, baseline):
         baseline.check_exact("_sample_split_value", split._sample_split_value)
         for name, reason in ALIAS_EXCEPTIONS.items():
             baseline.skip(name, reason=reason)
+        baseline.skip(
+            "get_performance",
+            reason="Removed: it returned None, and `fitstat` holds the statistics.",
+        )
