@@ -548,10 +548,10 @@ ALIAS_NUMERIC = {
 ALIAS_SPECIAL = {
     "_sample_split_value": "Compare the split value separately; the unsplit sentinel changed.",
     "_model_1st_stage": "Compare the first-stage model's coefficients, not its identity.",
-    "get_performance": "Compare the callable's result and resulting fit statistics.",
 }
 ALIAS_EXCEPTIONS = {
     "_r2_adj": "This compatibility name was added for table integrations after 0.60.",
+    "get_performance": "Removed: it returned None, and `fitstat` holds the statistics.",
 }
 
 
@@ -718,8 +718,6 @@ def test_legacy_alias_special_cases(data_feols, baseline):
         warnings.simplefilter("ignore", FutureWarning)
         iv = pf.feols("Y ~ X2 | f1 | X1 ~ Z1", data, vcov={"CRV1": "f1"})
         baseline.check("Feiv._model_1st_stage.coef", iv._model_1st_stage.coef())
-        fit = pf.feols("Y ~ X1 + X2 | f1", data, vcov={"CRV1": "f1"})
-        baseline.check_exact("get_performance.result", fit.get_performance())
         split = pf.feols("Y ~ X1", data, split="f2").to_list()[0]
         baseline.check_exact("_sample_split_value", split._sample_split_value)
         for name, reason in ALIAS_EXCEPTIONS.items():
