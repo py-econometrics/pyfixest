@@ -2,17 +2,13 @@ from __future__ import annotations
 
 from copy import copy
 from dataclasses import replace
-from typing import Any, ClassVar, NoReturn
+from typing import TYPE_CHECKING, Any, ClassVar, NoReturn
 
 import numpy as np
-import pandas as pd
 from numpy.typing import NDArray
 
-from pyfixest.core.collinear import find_collinear_variables
-from pyfixest.errors import FeatureDeprecationError, IVIdentificationError
-from pyfixest.estimation.formula.parse import Formula as FixestFormula
+from pyfixest.errors import FeatureDeprecationError
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
-from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.fit_ import fit_iv, project_onto_design
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
@@ -23,19 +19,18 @@ from pyfixest.estimation.internals.inference import (
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
     CollinearityCheck,
-    EstimationOptions,
     FirstStage,
     FirstStageDiagnostics,
     FittedValues,
-    ModelDescription,
-    SampleSplit,
     VcovSpec,
     WithinIvData,
 )
 from pyfixest.estimation.internals.retention import require_retained
 from pyfixest.estimation.internals.vcov_ import meat_hetero
 from pyfixest.estimation.models.feols_ import Feols
-from pyfixest.estimation.refit import refit
+
+if TYPE_CHECKING:
+    from pyfixest.estimation.estimators.iv import IvComponents
 
 
 class Feiv(Feols):
@@ -114,31 +109,23 @@ class Feiv(Feols):
         anytime_valid_inference=False,
     )
 
-    def __init__(
-        self,
-        FixestFormula: FixestFormula,
-        data: pd.DataFrame,
-        *,
-        options: EstimationOptions,
-        demean_cache: DemeanCache,
-        sample_split: SampleSplit | None = None,
-    ) -> None:
-        self._init_in_steps(
-            FixestFormula=FixestFormula,
-            data=data,
-            options=options,
-            demean_cache=demean_cache,
-            sample_split=sample_split,
-        )
+    def __init__(self, components: IvComponents, inference: InferenceUpdate) -> None:
+        self._init_components(components, inference)
+        self.within_data = components.within_data
+        self._u_hat = components.residuals
+        self.sandwich = components.sandwich
+        self.collinearity_instruments = components.collinearity_instruments
+        self._coefnames_z = list(components.collinearity_instruments.coefnames)
+
+    # From here to `_fit_first_stage()`: what the public steps
+    # `prepare_model_matrix()` and `get_fit()` and the deprecated
+    # `get_performance()` need. `estimate_iv()` uses none of it, and it goes
+    # with the steps of `Feols`.
 
     def _publish_model_matrix(self, model_matrix):
         """Publish the base model-matrix state plus the instrument names."""
         super()._publish_model_matrix(model_matrix)
-        self._coefnames_z: list[str] = model_matrix.instruments.columns.tolist()
-
-    def _describe_model(self, **kwargs: Any) -> ModelDescription:
-        """Describe the second stage of an instrumental-variable fit."""
-        return replace(super()._describe_model(**kwargs), is_iv=True)
+        self._coefnames_z = model_matrix.instruments.columns.tolist()
 
     def _demean(self) -> WithinIvData:
         """Return second-stage and full instrument arrays on within scale."""
@@ -168,89 +155,11 @@ class Feiv(Feols):
             endogenous=endogenous,
         )
 
-    def _validate_iv_identification(
-        self,
-        within_data: WithinIvData,
-        *,
-        projected_design: NDArray[np.float64],
-        sqrt_weights: NDArray[np.float64] | None,
-    ) -> None:
-        """Check each endogenous regressor's first-stage SSRs.
-
-        Runs before structural column selection, which could otherwise drop an
-        endogenous regressor.
-        """
-        endogenous_frame = self.model_matrix.endogenous
-        assert endogenous_frame is not None
-
-        endogenous_names = endogenous_frame.columns
-        endogenous_positions = self.model_matrix.independent.columns.get_indexer(
-            endogenous_names
-        )
-        # A missing name would select no columns, which broadcast to zero SSRs.
-        if np.any(endogenous_positions < 0):
-            raise RuntimeError(
-                "Endogenous variables are missing from the second-stage design: "
-                f"{list(endogenous_names[endogenous_positions < 0])}. "
-                f"The first-stage terms did not match the main equation for "
-                f"{self.model.model_name!r}. Report this with a minimal formula and data example."
-            )
-        exogenous_mask = np.ones(projected_design.shape[1], dtype=bool)
-        exogenous_mask[endogenous_positions] = False
-
-        endogenous = within_data.endogenous
-        fitted_endogenous = projected_design[:, endogenous_positions]
-        exogenous = within_data.design[:, exogenous_mask]
-
-        # Drop collinear controls before the controls-only regression.
-        if exogenous.shape[1] > 0:
-            collinear, _, _ = find_collinear_variables(
-                np.ascontiguousarray(exogenous.T @ exogenous, dtype=np.float64),
-                self.options.collin_tol,
-            )
-            exogenous = exogenous[:, ~np.asarray(collinear, dtype=bool)]
-
-        residuals = endogenous - fitted_endogenous
-
-        if exogenous.shape[1] == 0:
-            residuals_without_instruments = endogenous
-        else:
-            fitted_without_instruments = project_onto_design(
-                response=endogenous,
-                design=exogenous,
-                sqrt_weights=sqrt_weights,
-                solver=self.options.solver,
-            )
-            residuals_without_instruments = endogenous - fitted_without_instruments
-
-        if sqrt_weights is not None:
-            residuals = residuals * sqrt_weights
-            residuals_without_instruments = residuals_without_instruments * sqrt_weights
-
-        ssr = np.sum(residuals**2, axis=0)
-        ssr_without_instruments = np.sum(residuals_without_instruments**2, axis=0)
-
-        # Absolute thresholds on the first-stage SSRs.
-        for name, ssr_i, ssr_without_instruments_i in zip(
-            endogenous_names, ssr, ssr_without_instruments, strict=True
-        ):
-            if ssr_i < 1e-10:
-                raise IVIdentificationError(
-                    f"The endogenous regressor '{name}' is fully explained by the "
-                    "exogenous regressors and instruments in the first stage. "
-                    "Check for a duplicate or transformation of the endogenous regressor "
-                    "among those terms. See https://pyfixest.org/tutorials/instrumental-variables.html"
-                )
-            if abs(ssr_without_instruments_i - ssr_i) < 1e-10:
-                raise IVIdentificationError(
-                    "The instruments add no explanatory power for the endogenous "
-                    f"regressor '{name}' in the first stage. Check that the instruments "
-                    "predict this regressor after accounting for exogenous regressors and "
-                    "any fixed effects. See https://pyfixest.org/tutorials/instrumental-variables.html"
-                )
-
     def get_fit(self) -> None:
         """Fit a IV model using a 2SLS estimator."""
+        # lazy loading to avoid circular import
+        from pyfixest.estimation.estimators.iv import check_iv_identification
+
         within_data = self._demean()
         instruments, instrument_collinearity = drop_multicollinear_variables(
             X=within_data.instruments,
@@ -274,10 +183,16 @@ class Feiv(Feols):
 
         # Validate identification using first-stage projection
         # before collinearity removal can drop the endogenous regressor
-        self._validate_iv_identification(
-            within_data=within_data,
+        endogenous_frame = self.model_matrix.endogenous
+        assert endogenous_frame is not None
+        check_iv_identification(
+            within_data,
             projected_design=projected_design,
+            design_names=self.model_matrix.independent.columns,
+            endogenous_names=endogenous_frame.columns,
             sqrt_weights=sqrt_weights,
+            options=self.options,
+            model_name=self.model.model_name,
         )
 
         structural_data = self._drop_multicollinear_within_data(within_data)
@@ -308,52 +223,25 @@ class Feiv(Feols):
 
     def _fit_first_stage(self) -> None:
         """Fit the first-stage regression and publish it as `first_stage`."""
+        # lazy loading to avoid circular import
+        from pyfixest.estimation.estimators.iv import fit_first_stage
+
         require_retained(self, "_fit_first_stage", "_data")
-        # The excluded instruments are the instrument-matrix columns that are
-        # not also second-stage regressors, kept in instrument-matrix order.
-        exogenous = set(self._coefnames)
-        instruments = tuple(
-            str(name) for name in self._coefnames_z if name not in exogenous
-        )
-
-        # The first stage uses the second stage's rows and options.
-        model1 = refit(
-            self,
-            formula=self.model.parsed_formula.as_first_stage(),
+        self.first_stage = fit_first_stage(
+            formula=self.model.parsed_formula,
+            options=self.options,
+            preconditioner=self.preconditioner,
             data=self._data,
+            n_obs=self.sample_info.n_obs,
             vcov=self.variance_covariance.spec,
-            same_sample=True,
+            coefnames=self._coefnames,
+            coefnames_instruments=self._coefnames_z,
         )
-
-        self.first_stage = FirstStage(
-            coefficients=model1._beta_hat,
-            # note that model1.within_data.design is demeaned
-            fitted_values=model1.within_data.design @ model1._beta_hat,
-            residuals=model1._u_hat,
-            model=model1,
-            instruments=instruments,
-            diagnostics=first_stage_f_test(
-                model=model1,
-                instrument_positions=_instrument_positions(
-                    model=model1, instruments=instruments
-                ),
-            ),
-        )
-
-    def _finalize_fit(self) -> None:
-        """Fit and retain the first-stage model after second-stage inference."""
-        self._fit_first_stage()
 
     def _compute_inference(self, spec: VcovSpec) -> InferenceUpdate:
-        """Add the first stage under `spec` to the second-stage inference.
-
-        Estimation has no first stage yet at this point; `_finalize_fit()`
-        fits it under `spec` afterwards.
-        """
+        """Add the first stage under `spec` to the second-stage inference."""
         update = super()._compute_inference(spec)
-        first_stage = getattr(self, "first_stage", None)
-        if first_stage is None:
-            return update
+        first_stage = self.first_stage
         # Update a copy: the published first-stage model stays as it is until
         # `_publish_inference()` replaces the whole first stage.
         model = copy(first_stage.model)

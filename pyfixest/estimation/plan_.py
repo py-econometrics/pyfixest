@@ -8,6 +8,7 @@ from typing import Any, Protocol
 import pandas as pd
 
 from pyfixest.estimation.config import QuantileProcess
+from pyfixest.estimation.estimators.iv import estimate_iv
 from pyfixest.estimation.estimators.ols import estimate_ols
 from pyfixest.estimation.formula.model_matrix import ModelMatrix, create_model_matrix
 from pyfixest.estimation.formula.parse import Formula
@@ -113,7 +114,7 @@ class ModelEntry:
 MODEL_REGISTRY: dict[EstimationMethod, ModelEntry] = {
     "feols": ModelEntry(
         estimate=estimate_ols,
-        estimate_iv=partial(_estimate_in_steps, Feiv),
+        estimate_iv=estimate_iv,
         model_classes=(Feols, Feiv),
         estimator="OLS",
     ),
