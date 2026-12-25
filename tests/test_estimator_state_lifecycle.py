@@ -260,6 +260,83 @@ def test_glm_separation_replaces_formula_data_with_filtered_state() -> None:
     assert fit.sample_info.dropped_by_stage == model_matrix.dropped_by_stage
 
 
+def _two_way_panel_with(extra: dict[str, list]) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Return a balanced positive two-way panel, and it with ``extra`` rows appended."""
+    rng = np.random.default_rng(2181)
+    base = pd.DataFrame(
+        {"a": np.repeat(np.arange(1, 9), 6), "b": np.tile(np.arange(2, 8), 8)}
+    )
+    base["y"] = rng.poisson(2.0, len(base)) + 1
+    base["x"] = rng.normal(size=len(base))
+    extra_rows = pd.DataFrame(extra)
+    extra_rows["x"] = rng.normal(size=len(extra_rows))
+    return base, pd.concat([base, extra_rows], ignore_index=True)
+
+
+def test_glm_drops_singletons_left_by_separation() -> None:
+    """A singleton that appears only after separated rows go is dropped too."""
+    # Level a=0 is all zero, so its rows are separated; that leaves the row with
+    # a=1 alone in level b=1, which was not a singleton before.
+    base, data = _two_way_panel_with(
+        {"a": [0, 0, 0, 1], "b": [0, 0, 1, 1], "y": [0, 0, 0, 3]}
+    )
+
+    with pytest.warns(UserWarning) as record:
+        fit = pf.fepois("y ~ x | a + b", data=data, vcov="hetero")
+    messages = [str(w.message) for w in record]
+    assert any("Dropped 3 rows because of separation" in m for m in messages)
+    assert any(
+        "Dropped 1 row in singleton fixed-effect levels left by dropping separated" in m
+        for m in messages
+    )
+    assert fit.sample_info.dropped_by_stage == DroppedRowCounts(
+        singleton=1, separation=3
+    )
+    assert fit.sample_info.dropped_row_index == frozenset(range(48, 52))
+    assert fit.model_matrix.dropped_row_index == fit.sample_info.dropped_row_index
+    assert fit._data.index.equals(base.index)
+
+    expected = pf.fepois("y ~ x | a + b", data=base, vcov="hetero")
+    pd.testing.assert_series_equal(fit.coef(), expected.coef())
+    pd.testing.assert_series_equal(fit.se(), expected.se())
+
+
+def test_glm_repeats_separation_after_singletons_are_dropped() -> None:
+    """Dropping a singleton can separate rows, which are then dropped as well."""
+    # Round 1 separates level a=0 and then drops the row (a=9, b=1), alone in
+    # b=1. That leaves level a=9 with only zero outcomes, separated in round 2.
+    base, data = _two_way_panel_with(
+        {
+            "a": [0, 0, 0, 9, 9, 9],
+            "b": [0, 0, 1, 1, 2, 3],
+            "y": [0, 0, 0, 3, 0, 0],
+        }
+    )
+
+    with pytest.warns(UserWarning, match="because of separation"):
+        fit = pf.fepois("y ~ x | a + b", data=data)
+
+    assert fit.sample_info.dropped_by_stage == DroppedRowCounts(
+        singleton=1, separation=5
+    )
+    assert fit._data.index.equals(base.index)
+    expected = pf.fepois("y ~ x | a + b", data=base)
+    pd.testing.assert_series_equal(fit.coef(), expected.coef())
+
+
+def test_glm_keeps_singletons_left_by_separation_without_singleton_removal() -> None:
+    """With fixef_rm="none", the rows left alone by separation are kept."""
+    _, data = _two_way_panel_with(
+        {"a": [0, 0, 0, 1], "b": [0, 0, 1, 1], "y": [0, 0, 0, 3]}
+    )
+
+    with pytest.warns(UserWarning, match="Dropped 3 rows because of separation"):
+        fit = pf.fepois("y ~ x | a + b", data=data, fixef_rm="none")
+
+    assert fit.sample_info.dropped_by_stage == DroppedRowCounts(separation=3)
+    assert fit.sample_info.n_rows == 49
+
+
 def test_zero_weight_rows_are_dropped_and_counted() -> None:
     """Zero-weight rows are dropped before singletons and counted separately."""
     data = pf.get_data().dropna()

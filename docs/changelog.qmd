@@ -66,6 +66,12 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `fepois()` and `feglm()` repeat the separation check and singleton removal
+  until neither drops a row, as `fixest` does. A row left alone in a
+  fixed-effect level by dropping separated rows was kept before, which changed
+  the sample and the standard errors; it is now dropped, and counted under
+  `singleton` in `fit.sample_info.dropped_by_stage`. `fixef_rm="none"` still
+  keeps it ([#2181](https://github.com/py-econometrics/pyfixest/issues/2181)).
 - `fit.objective_value` of `quantreg()` now returns the check loss that the fit
   minimizes, as `rho` in R `quantreg`. Before, it used the absolute residuals,
   understated the loss, and could be negative
