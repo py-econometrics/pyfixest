@@ -8,6 +8,7 @@ from typing import Any, Protocol
 import pandas as pd
 
 from pyfixest.estimation.config import QuantileProcess
+from pyfixest.estimation.estimators.glm import estimate_glm
 from pyfixest.estimation.estimators.iv import estimate_iv
 from pyfixest.estimation.estimators.ols import estimate_ols
 from pyfixest.estimation.formula.model_matrix import ModelMatrix, create_model_matrix
@@ -119,25 +120,25 @@ MODEL_REGISTRY: dict[EstimationMethod, ModelEntry] = {
         estimator="OLS",
     ),
     "fepois": ModelEntry(
-        estimate=partial(_estimate_in_steps, Fepois),
+        estimate=partial(estimate_glm, Fepois),
         model_classes=(Fepois,),
         estimator="Poisson regression",
         options_cls=GlmEstimationOptions,
     ),
     "feglm-logit": ModelEntry(
-        estimate=partial(_estimate_in_steps, Felogit),
+        estimate=partial(estimate_glm, Felogit),
         model_classes=(Felogit,),
         estimator="logit regression",
         options_cls=GlmEstimationOptions,
     ),
     "feglm-probit": ModelEntry(
-        estimate=partial(_estimate_in_steps, Feprobit),
+        estimate=partial(estimate_glm, Feprobit),
         model_classes=(Feprobit,),
         estimator="probit regression",
         options_cls=GlmEstimationOptions,
     ),
     "feglm-gaussian": ModelEntry(
-        estimate=partial(_estimate_in_steps, Fegaussian),
+        estimate=partial(estimate_glm, Fegaussian),
         model_classes=(Fegaussian,),
         estimator="Gaussian GLM regression",
         options_cls=GlmEstimationOptions,

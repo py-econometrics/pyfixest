@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from numbers import Integral
 
 import numpy as np
 
@@ -54,6 +55,20 @@ class GlmFit:
     converged: bool
     n_iter: int
     collinearity: CollinearityCheck
+
+
+def check_iwls_options(tol: float, maxiter: int) -> None:
+    """Reject a tolerance or an iteration limit that IWLS cannot use."""
+    if not isinstance(tol, (int, float)):
+        raise TypeError(f"iwls_tol must be numeric; got {tol!r}.")
+    if not 0 < tol < 1:
+        raise ValueError(
+            f"iwls_tol must be greater than 0 and less than 1; got {tol!r}."
+        )
+    if isinstance(maxiter, bool) or not isinstance(maxiter, Integral):
+        raise TypeError(f"iwls_maxiter must be an integer; got {maxiter!r}.")
+    if maxiter <= 0:
+        raise ValueError(f"iwls_maxiter must be greater than 0; got {maxiter!r}.")
 
 
 def _rel_dev_change(deviance: float, deviance_old: float) -> float:
