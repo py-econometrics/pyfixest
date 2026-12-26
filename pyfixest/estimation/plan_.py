@@ -17,7 +17,7 @@ from pyfixest.estimation.estimators.quantile import (
 )
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula
-from pyfixest.estimation.internals.demean_ import DemeanCache
+from pyfixest.estimation.internals.demean_ import EstimationBatch
 from pyfixest.estimation.internals.literals import EstimationMethod
 from pyfixest.estimation.internals.model_state import (
     EstimationOptions,
@@ -43,15 +43,16 @@ class EstimatorCallable(Protocol):
         spec: ModelSpec,
         *,
         model_matrices: Sequence[ModelMatrix] | None,
-        demean_cache: DemeanCache,
+        batch: EstimationBatch,
         vcov: VcovSpec,
     ) -> tuple[Feols, ...]:
         """Fit the models of `spec`: one, or one per quantile of a quantile process.
 
         `model_matrices` is `None` if the sample split has no rows; the estimator
-        then raises the error that names its model. It rejects an unsupported
-        `vcov` before fitting. The fitted models are constructed without the
-        state that the options of `spec` omit.
+        then raises the error that names its model. The models of a batch get the
+        same `batch`, so that they share their work. The estimator rejects an
+        unsupported `vcov` before fitting. The fitted models are constructed
+        without the state that the options of `spec` omit.
         """
         ...
 

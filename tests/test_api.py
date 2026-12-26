@@ -234,7 +234,7 @@ def test_within_preconditioner_reuse_across_estimators(data_fn, fit_fn):
 
 
 @pytest.mark.parametrize("estimator", [pf.feols, pf.fepois])
-def test_fixest_multi_shares_preconditioners_by_na_index(estimator):
+def test_fixest_multi_shares_preconditioners_by_batch(estimator):
     data = pf.get_data(model="Fepois" if estimator is pf.fepois else "Feols").copy()
     data["X3"] = data["X2"] ** 2 + 0.1 * data["X1"]
     complete = data[["Y", "X1", "X2", "X3", "f1", "f2"]].notna().all(axis=1)
@@ -259,6 +259,29 @@ def test_fixest_multi_shares_preconditioners_by_na_index(estimator):
     assert first.preconditioner is second.preconditioner
     assert isinstance(third.preconditioner, pf.Preconditioner)
     assert third.preconditioner is not first.preconditioner
+
+
+def test_models_of_other_batches_keep_their_own_preconditioner():
+    """Share no preconditioner between batches that end on the same rows.
+
+    `X2` is missing only in rows of a level of `f1` without a positive outcome.
+    The separation check drops them from the first model as well, so the two
+    models start in different batches and are estimated on the same rows.
+    """
+    data = pf.get_data(N=500, seed=17, model="Fepois").dropna().reset_index(drop=True)
+    separated = data["f1"] == data["f1"].iloc[0]
+    data.loc[separated, "Y"] = 0
+    data.loc[data.index[separated][:3], "X2"] = np.nan
+
+    first, second = pf.fepois(
+        "Y ~ sw(X1, X2) | f1 + f2",
+        data=data,
+        demeaner=pf.LsmrDemeaner(backend="within"),
+    ).to_list()
+
+    assert first.sample_info.dropped_row_index == second.sample_info.dropped_row_index
+    assert isinstance(second.preconditioner, pf.Preconditioner)
+    assert second.preconditioner is not first.preconditioner
 
 
 @pytest.mark.parametrize(("data_fn", "fit_fn"), _REUSE_ESTIMATORS)
