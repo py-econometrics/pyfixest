@@ -25,11 +25,15 @@ from pyfixest.estimation.internals.model_state import (
     EstimationSample,
     FirstStage,
     FixedEffectCounts,
+    GlmWorkingState,
+    ModelDescription,
     ObservationWeights,
     SandwichComponents,
     VarianceCovariance,
     VcovSpec,
     WaldTest,
+    WithinIvData,
+    WithinLinearData,
 )
 from pyfixest.estimation.internals.vcov_ import (
     jackknife_vcov,
@@ -50,7 +54,7 @@ from pyfixest.utils.dev_utils import _narwhals_to_pandas
 from pyfixest.utils.utils import Ssc
 
 if TYPE_CHECKING:
-    from pyfixest.estimation.internals.families import InferenceDist
+    from pyfixest.estimation.internals.families import GlmFamily, InferenceDist
     from pyfixest.estimation.quantreg.frisch_newton_ip import QuantregSolution
 
 
@@ -165,6 +169,9 @@ class ResidualVariance:
     residuals: NDArray[np.float64]
 
 
+LeaveClusterOut = Callable[[NDArray[np.bool_]], NDArray[np.float64]]
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ClosedFormCRV3:
     """Compute leave-one-cluster-out estimates from the OLS response and design."""
@@ -176,7 +183,7 @@ class ClosedFormCRV3:
 class RefitCRV3:
     """Refit on the rows selected by a Boolean mask and return the coefficients."""
 
-    leave_cluster_out: Callable[[NDArray[np.bool_]], NDArray[np.float64]]
+    leave_cluster_out: LeaveClusterOut
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -203,8 +210,6 @@ class SandwichVcovInputs:
         observation weights for OLS, the final IWLS weights for GLMs.
     crv3 : ClosedFormCRV3 or RefitCRV3 or None
         Leave-one-cluster-out method, or ``None`` for unsupported fits.
-    fixef_with_intercepts : FixedEffectsWithIntercepts or None
-        Fixed effects with level-specific intercepts, if any.
     """
 
     sandwich: SandwichComponents
@@ -214,7 +219,71 @@ class SandwichVcovInputs:
     observation_weights: ObservationWeights
     normal_equation_weights: NDArray[np.float64] | None
     crv3: ClosedFormCRV3 | RefitCRV3 | None
-    fixef_with_intercepts: FixedEffectsWithIntercepts | None
+
+
+def linear_vcov_inputs(
+    *,
+    model: ModelDescription,
+    within_data: WithinLinearData | WithinIvData,
+    coefficients: NDArray[np.float64],
+    residuals: NDArray[np.float64],
+    sandwich: SandwichComponents,
+    observation_weights: ObservationWeights,
+    leave_cluster_out: LeaveClusterOut | None,
+) -> SandwichVcovInputs:
+    """State what the variance estimators read from an OLS or IV fit.
+
+    `leave_cluster_out` is `None` for fits that do not support CRV3 inference.
+    """
+    crv3: ClosedFormCRV3 | RefitCRV3 | None = None
+    if leave_cluster_out is not None:
+        # Fixed effects would have to be demeaned again without the cluster.
+        # The closed form holds for OLS only; IV fits do not support CRV3.
+        crv3 = (
+            RefitCRV3(leave_cluster_out=leave_cluster_out)
+            if model.has_fixef
+            else ClosedFormCRV3(response=within_data.response)
+        )
+    return SandwichVcovInputs(
+        sandwich=sandwich,
+        coefficients=coefficients,
+        design=within_data.design,
+        iid=ResidualVariance(residuals=residuals),
+        observation_weights=observation_weights,
+        normal_equation_weights=observation_weights.values,
+        crv3=crv3,
+    )
+
+
+def glm_vcov_inputs(
+    *,
+    family: GlmFamily,
+    working_state: GlmWorkingState,
+    coefficients: NDArray[np.float64],
+    sandwich: SandwichComponents,
+    observation_weights: ObservationWeights,
+    leave_cluster_out: LeaveClusterOut | None,
+) -> SandwichVcovInputs:
+    """State what the variance estimators read from the final IWLS iteration.
+
+    `leave_cluster_out` is `None` for fits that do not support CRV3 inference.
+    """
+    return SandwichVcovInputs(
+        sandwich=sandwich,
+        coefficients=coefficients,
+        design=working_state.design_within,
+        # The identity link puts the working residuals in the units of the
+        # dependent variable.
+        iid=ResidualVariance(residuals=working_state.working_residuals)
+        if family.name == "gaussian"
+        else BreadOnly(),
+        observation_weights=observation_weights,
+        # They already contain the observation weights.
+        normal_equation_weights=working_state.working_weights,
+        crv3=None
+        if leave_cluster_out is None
+        else RefitCRV3(leave_cluster_out=leave_cluster_out),
+    )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -261,6 +330,7 @@ def compute_variance_covariance(
     inputs: VcovInputs,
     counts: DegreesOfFreedomCounts,
     columns: VcovColumns,
+    fixef_with_intercepts: FixedEffectsWithIntercepts | None,
     ssc_options: Ssc,
 ) -> VarianceCovariance:
     """Compute the variance-covariance matrix of the variance estimator `spec`.
@@ -280,6 +350,8 @@ def compute_variance_covariance(
         cluster and time-period counts are set here.
     columns : VcovColumns
         The estimation-sample columns `spec` names, from `vcov_columns`.
+    fixef_with_intercepts : FixedEffectsWithIntercepts or None
+        Fixed effects with level-specific intercepts, if any.
     ssc_options : Ssc
         The small-sample correction options.
     """
@@ -293,10 +365,7 @@ def compute_variance_covariance(
         cluster = prepare_cluster_state(
             cluster_df=columns.clusters,
             ssc=ssc_options,
-            # quantile regression has no fixed effects
-            fixef=None
-            if isinstance(inputs, QuantileVcovInputs)
-            else inputs.fixef_with_intercepts,
+            fixef=fixef_with_intercepts,
         )
         G = tuple(int(g) for g in cluster.G)
         correction = get_ssc(
@@ -937,6 +1006,48 @@ class InferenceUpdate:
     coeftable: CoefficientTable
     wald: WaldTest
     first_stage: FirstStage | None = None
+
+
+def compute_inference(
+    spec: VcovSpec,
+    *,
+    inputs: VcovInputs,
+    columns: VcovColumns,
+    model: ModelDescription,
+    sample_info: EstimationSample,
+    fixef_counts: FixedEffectCounts,
+    fixed_effect_codes: Callable[[], pd.DataFrame | None],
+    ssc_options: Ssc,
+) -> InferenceUpdate:
+    """Compute the inference components of a model with coefficients under `spec`.
+
+    Estimation and `vcov()` both call it. `columns` holds the columns that
+    `spec` names, from `vcov_columns`. `fixed_effect_codes` returns the level
+    of each row for every fixed effect; only clustered inference can read them,
+    so fits without stored data can pass it too.
+    """
+    counts = degrees_of_freedom_counts(
+        sample_info=sample_info,
+        fixef_counts=fixef_counts,
+        n_coefficients=len(inputs.coefficients),
+    )
+    return derive_inference(
+        coefficients=inputs.coefficients,
+        variance_covariance=compute_variance_covariance(
+            spec=spec,
+            inputs=inputs,
+            counts=counts,
+            columns=columns,
+            fixef_with_intercepts=fixed_effects_with_intercepts(
+                names=model.fixed_effects,
+                fixef_counts=fixef_counts,
+                fixed_effects=fixed_effect_codes,
+            ),
+            ssc_options=ssc_options,
+        ),
+        counts=counts,
+        inference_dist=model.inference_dist,
+    )
 
 
 def derive_inference(

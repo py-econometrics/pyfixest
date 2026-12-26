@@ -28,9 +28,7 @@ from pyfixest.estimation.internals.families import T_DIST
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
     QuantileVcovInputs,
-    compute_variance_covariance,
-    degrees_of_freedom_counts,
-    derive_inference,
+    compute_inference,
     vcov_columns,
 )
 from pyfixest.estimation.internals.literals import QuantregMethodOptions
@@ -407,31 +405,24 @@ def construct_quantreg(
     sample_info = describe_sample(model_matrix, observation_weights=observation_weights)
     fixef_counts = FixedEffectCounts()
 
-    counts = degrees_of_freedom_counts(
+    inference = compute_inference(
+        vcov,
+        inputs=QuantileVcovInputs(
+            design=problem.within_data.design,
+            response=problem.within_data.response,
+            residuals=residuals,
+            coefficients=coefficients,
+            quantile=options.quantile,
+            n_rows=sample_info.n_rows,
+            method=cast(QuantregMethodOptions, model.method),
+            fit=problem.solver_by_method[options.method],
+        ),
+        columns=vcov_columns(spec=vcov, data=data),
+        model=model,
         sample_info=sample_info,
         fixef_counts=fixef_counts,
-        n_coefficients=len(coefficients),
-    )
-    inference = derive_inference(
-        coefficients=coefficients,
-        variance_covariance=compute_variance_covariance(
-            spec=vcov,
-            inputs=QuantileVcovInputs(
-                design=problem.within_data.design,
-                response=problem.within_data.response,
-                residuals=residuals,
-                coefficients=coefficients,
-                quantile=options.quantile,
-                n_rows=sample_info.n_rows,
-                method=cast(QuantregMethodOptions, model.method),
-                fit=problem.solver_by_method[options.method],
-            ),
-            counts=counts,
-            columns=vcov_columns(spec=vcov, data=data),
-            ssc_options=options.ssc,
-        ),
-        counts=counts,
-        inference_dist=model.inference_dist,
+        fixed_effect_codes=lambda: model_matrix.fixed_effects,
+        ssc_options=options.ssc,
     )
 
     components = QuantileComponents(

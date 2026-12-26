@@ -25,15 +25,9 @@ from pyfixest.estimation.internals.fit_statistics import (
     linear_fit_statistics,
 )
 from pyfixest.estimation.internals.inference import (
-    ClosedFormCRV3,
-    RefitCRV3,
-    ResidualVariance,
-    SandwichVcovInputs,
-    compute_variance_covariance,
-    degrees_of_freedom_counts,
-    derive_inference,
+    compute_inference,
     empty_inference,
-    fixed_effects_with_intercepts,
+    linear_vcov_inputs,
     vcov_columns,
 )
 from pyfixest.estimation.internals.literals import EstimationMethod
@@ -217,50 +211,31 @@ def estimate_ols(
     # Inference
     inference = empty_inference(vcov)
     if sandwich is not None:
-        counts = degrees_of_freedom_counts(
+        inference = compute_inference(
+            vcov,
+            inputs=linear_vcov_inputs(
+                model=model,
+                within_data=within_data,
+                coefficients=coefficients,
+                residuals=residuals,
+                sandwich=sandwich,
+                observation_weights=observation_weights,
+                leave_cluster_out=partial(
+                    leave_cluster_out_coefficients,
+                    method=spec.method,
+                    formula=formula,
+                    options=options,
+                    data=data,
+                )
+                if capabilities.crv3_inference
+                else None,
+            ),
+            columns=vcov_columns(spec=vcov, data=data),
+            model=model,
             sample_info=sample_info,
             fixef_counts=fixef_counts,
-            n_coefficients=len(coefficients),
-        )
-        crv3: ClosedFormCRV3 | RefitCRV3 | None = None
-        if capabilities.crv3_inference:
-            crv3 = (
-                RefitCRV3(
-                    leave_cluster_out=partial(
-                        leave_cluster_out_coefficients,
-                        method="feols",
-                        formula=formula,
-                        options=options,
-                        data=data,
-                    )
-                )
-                if model.has_fixef
-                else ClosedFormCRV3(response=response_within)
-            )
-        inference = derive_inference(
-            coefficients=coefficients,
-            variance_covariance=compute_variance_covariance(
-                spec=vcov,
-                inputs=SandwichVcovInputs(
-                    sandwich=sandwich,
-                    coefficients=coefficients,
-                    design=design_within,
-                    iid=ResidualVariance(residuals=residuals),
-                    observation_weights=observation_weights,
-                    normal_equation_weights=weights,
-                    crv3=crv3,
-                    fixef_with_intercepts=fixed_effects_with_intercepts(
-                        names=model.fixed_effects,
-                        fixef_counts=fixef_counts,
-                        fixed_effects=lambda: model_matrix.fixed_effects,
-                    ),
-                ),
-                counts=counts,
-                columns=vcov_columns(spec=vcov, data=data),
-                ssc_options=options.ssc,
-            ),
-            counts=counts,
-            inference_dist=model.inference_dist,
+            fixed_effect_codes=lambda: model_matrix.fixed_effects,
+            ssc_options=options.ssc,
         )
 
     components = OlsComponents(

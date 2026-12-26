@@ -34,12 +34,8 @@ from pyfixest.estimation.internals.fit_ import fit_iv, project_onto_design
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
     InferenceUpdate,
-    ResidualVariance,
-    SandwichVcovInputs,
-    compute_variance_covariance,
-    degrees_of_freedom_counts,
-    derive_inference,
-    fixed_effects_with_intercepts,
+    compute_inference,
+    linear_vcov_inputs,
     vcov_columns,
 )
 from pyfixest.estimation.internals.model_checks import (
@@ -195,6 +191,7 @@ def estimate_iv(
     design_within, collinearity = drop_multicollinear_variables(
         design_within, design.columns.tolist(), options.collin_tol
     )
+    within_data = replace(within_data, design=design_within)
 
     # Two-stage least squares
     fit = fit_iv(
@@ -209,35 +206,23 @@ def estimate_iv(
     fitted = dependent.to_numpy().flatten() - fit.residuals
 
     # Inference
-    counts = degrees_of_freedom_counts(
+    inference = compute_inference(
+        vcov,
+        inputs=linear_vcov_inputs(
+            model=model,
+            within_data=within_data,
+            coefficients=fit.beta,
+            residuals=fit.residuals,
+            sandwich=fit.sandwich,
+            observation_weights=observation_weights,
+            leave_cluster_out=None,
+        ),
+        columns=vcov_columns(spec=vcov, data=data),
+        model=model,
         sample_info=sample_info,
         fixef_counts=fixef_counts,
-        n_coefficients=len(fit.beta),
-    )
-    inference = derive_inference(
-        coefficients=fit.beta,
-        variance_covariance=compute_variance_covariance(
-            spec=vcov,
-            inputs=SandwichVcovInputs(
-                sandwich=fit.sandwich,
-                coefficients=fit.beta,
-                design=design_within,
-                iid=ResidualVariance(residuals=fit.residuals),
-                observation_weights=observation_weights,
-                normal_equation_weights=weights,
-                crv3=None,
-                fixef_with_intercepts=fixed_effects_with_intercepts(
-                    names=model.fixed_effects,
-                    fixef_counts=fixef_counts,
-                    fixed_effects=lambda: model_matrix.fixed_effects,
-                ),
-            ),
-            counts=counts,
-            columns=vcov_columns(spec=vcov, data=data),
-            ssc_options=options.ssc,
-        ),
-        counts=counts,
-        inference_dist=model.inference_dist,
+        fixed_effect_codes=lambda: model_matrix.fixed_effects,
+        ssc_options=options.ssc,
     )
 
     # First stage. Free the projection first: memory use peaks in this fit.
@@ -271,7 +256,7 @@ def estimate_iv(
         coefficients=fit.beta,
         fitted_values=FittedValues(link=fitted, response=fitted),
         fitstat=FitStatistics(),
-        within_data=replace(within_data, design=design_within),
+        within_data=within_data,
         residuals=fit.residuals,
         sandwich=fit.sandwich,
     )

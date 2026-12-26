@@ -33,15 +33,9 @@ from pyfixest.estimation.internals.fit_statistics import (
     poisson_fit_statistics,
 )
 from pyfixest.estimation.internals.inference import (
-    BreadOnly,
-    RefitCRV3,
-    ResidualVariance,
-    SandwichVcovInputs,
-    compute_variance_covariance,
-    degrees_of_freedom_counts,
-    derive_inference,
+    compute_inference,
     empty_inference,
-    fixed_effects_with_intercepts,
+    glm_vcov_inputs,
     vcov_columns,
 )
 from pyfixest.estimation.internals.model_checks import (
@@ -219,14 +213,14 @@ def estimate_glm(
     # Inference
     inference = empty_inference(vcov)
     if has_regressors:
-        counts = degrees_of_freedom_counts(
-            sample_info=sample_info,
-            fixef_counts=fixef_counts,
-            n_coefficients=len(coefficients),
-        )
-        crv3 = None
-        if capabilities.crv3_inference:
-            crv3 = RefitCRV3(
+        inference = compute_inference(
+            vcov,
+            inputs=glm_vcov_inputs(
+                family=family,
+                working_state=working_state,
+                coefficients=coefficients,
+                sandwich=fit.sandwich,
+                observation_weights=observation_weights,
                 leave_cluster_out=partial(
                     leave_cluster_out_coefficients,
                     method=spec.method,
@@ -234,34 +228,15 @@ def estimate_glm(
                     options=options,
                     data=data,
                 )
-            )
-        inference = derive_inference(
-            coefficients=coefficients,
-            variance_covariance=compute_variance_covariance(
-                spec=vcov,
-                inputs=SandwichVcovInputs(
-                    sandwich=fit.sandwich,
-                    coefficients=coefficients,
-                    design=working_state.design_within,
-                    iid=ResidualVariance(residuals=working_state.working_residuals)
-                    if family.name == "gaussian"
-                    else BreadOnly(),
-                    observation_weights=observation_weights,
-                    # They already contain the observation weights.
-                    normal_equation_weights=working_state.working_weights,
-                    crv3=crv3,
-                    fixef_with_intercepts=fixed_effects_with_intercepts(
-                        names=model.fixed_effects,
-                        fixef_counts=fixef_counts,
-                        fixed_effects=lambda: model_matrix.fixed_effects,
-                    ),
-                ),
-                counts=counts,
-                columns=vcov_columns(spec=vcov, data=data),
-                ssc_options=options.ssc,
+                if capabilities.crv3_inference
+                else None,
             ),
-            counts=counts,
-            inference_dist=model.inference_dist,
+            columns=vcov_columns(spec=vcov, data=data),
+            model=model,
+            sample_info=sample_info,
+            fixef_counts=fixef_counts,
+            fixed_effect_codes=lambda: model_matrix.fixed_effects,
+            ssc_options=options.ssc,
         )
 
     components = GlmComponents(
