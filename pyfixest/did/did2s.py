@@ -364,14 +364,11 @@ def _did2s_vcov(
     # be evaluated as Python (in particular, `a^b` is not a bitwise XOR).
     model_spec = first_stage.model.model_spec
     assert model_spec is not None
-    context = first_stage.options.context
-    fe_codes = replay_fixed_effect_codes(model_spec, data, context=context)
+    fe_codes = replay_fixed_effect_codes(model_spec, data)
     dummies = build_fixed_effect_dummies(
         codes=fe_codes, formulaic_columns=fe_codes.columns.tolist()
     )
-    covariates = replay_design_matrix(model_spec, data, context=context)[
-        first_stage._coefnames
-    ]
+    covariates = replay_design_matrix(model_spec, data)[first_stage._coefnames]
     X1 = (
         hstack([csr_matrix(covariates.to_numpy()), dummies.matrix], format="csr")
         .multiply(weights_array[:, None])

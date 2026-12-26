@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, NoReturn, get_args
+from typing import TYPE_CHECKING, NoReturn, get_args
 
 import numpy as np
 from numpy.typing import NDArray
@@ -86,9 +86,6 @@ class EstimationOptions:
         estimation to modify the caller's data.
     lean : bool
         Whether the large fit products were dropped after estimation.
-    context : Mapping[str, Any]
-        Variables available to Formulaic when materializing the model
-        matrix, resolved from the public ``context`` argument.
 
     Examples
     --------
@@ -112,7 +109,6 @@ class EstimationOptions:
     store_data: bool
     copy_data: bool
     lean: bool
-    context: Mapping[str, Any]
 
     @property
     def has_weights(self) -> bool:

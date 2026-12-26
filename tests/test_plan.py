@@ -12,10 +12,10 @@ from functools import partial
 import numpy as np
 import pandas as pd
 import pytest
-from formulaic.utils.stateful_transforms import stateful_transform
 
 import pyfixest as pf
 from pyfixest.demeaners import MapDemeaner
+from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.internals.model_state import (
     EstimationOptions,
     GlmEstimationOptions,
@@ -306,21 +306,22 @@ def test_multiple_estimation_builds_a_set_of_fixed_effects_after_fitting_the_las
     """
     events: list[str] = []
     demean = MapDemeaner.demean
+    build = ModelMatrix.__init__
 
-    def record_build(x):
+    def record_build(self, *args, **kwargs):
         events.append("build")
-        return x
+        build(self, *args, **kwargs)
 
     def record_demean(self, *args, **kwargs):
         events.append("demean")
         return demean(self, *args, **kwargs)
 
+    monkeypatch.setattr(ModelMatrix, "__init__", record_build)
     monkeypatch.setattr(MapDemeaner, "demean", record_demean)
     pf.feols(
-        "Y ~ record_build(X1) | sw(f1, f2)",
+        "Y ~ X1 | sw(f1, f2)",
         data=pf.get_data(N=200, seed=17),
         demeaner=MapDemeaner(),
-        context={"record_build": record_build},
     )
     assert events == ["build", "demean", "build", "demean"]
 
@@ -366,54 +367,6 @@ def test_multiple_estimation_keeps_equally_named_columns_of_other_values_apart(
 
 
 @pytest.mark.parametrize(
-    "regressor",
-    [
-        pytest.param("x", id="regressor of both models"),
-        pytest.param("times(x)", id="columns of the second model only"),
-    ],
-)
-def test_multiple_estimation_keeps_models_with_other_slope_values_apart(regressor):
-    """Fit a model on its own fixed effects when its slope has other values.
-
-    Both models render the fixed effects `f[change(z)]`, but `change()`
-    returns `z` for the first model and `z**2` for the second. `times()`
-    doubles the regressor of the second model, so that model shares no
-    column with the first.
-    """
-    rng = np.random.default_rng(7)
-    n = 600
-    z = rng.normal(size=n)
-    x = rng.normal(size=n) + 0.5 * z + 0.5 * z**2
-    data = pd.DataFrame(
-        {
-            "y": x + rng.normal(size=n) + z,
-            "v": x + rng.normal(size=n) + z**2,
-            "x": x,
-            "z": z,
-            "f": np.repeat(np.arange(20), 30),
-        }
-    )
-    powers, factors = iter([1, 2]), iter([1, 2])
-    multi = pf.feols(
-        f"sw(y, v) ~ {regressor} | f[change(z)]",
-        data,
-        context={
-            "change": lambda z: z ** next(powers),
-            "times": lambda x: x * next(factors),
-        },
-    )
-    alone = pf.feols(
-        f"v ~ {regressor} | f[change(z)]",
-        data,
-        context={"change": lambda z: z**2, "times": lambda x: 2 * x},
-    )
-    second = multi.to_list()[1]
-    assert second.sample_info.n_rows == n
-    np.testing.assert_allclose(second.coef(), alone.coef(), rtol=1e-10)
-    np.testing.assert_allclose(second.se(), alone.se(), rtol=1e-10)
-
-
-@pytest.mark.parametrize(
     "fml, n_demeaned_columns",
     [
         pytest.param("Y ~ csw(X1, X2) | f1", [3], id="regressor of two models"),
@@ -446,42 +399,6 @@ def test_models_of_a_batch_demean_a_shared_column_once(
     data = pf.get_data(N=200, seed=17).dropna()
     pf.feols(fml, data=data, demeaner=MapDemeaner())
     assert demeaned == n_demeaned_columns
-
-
-@pytest.mark.filterwarnings("ignore:The Quantile Regression implementation")
-def test_quantile_process_models_keep_their_own_transform_state():
-    """Predict from one quantile's model without changing another's predictions.
-
-    `change()` stores the last value it saw, so a prediction changes the
-    state it reads. The model of each quantile has a model matrix of its own
-    and with it a state of its own.
-    """
-
-    @stateful_transform
-    def change(x, _state=None):
-        previous = _state.get("previous", 0)
-        _state["previous"] = x.iloc[-1]
-        return x - x.shift(1, fill_value=previous)
-
-    data = pf.get_data(N=200, seed=17).dropna()
-    newdata = pd.DataFrame({"X1": [1.0, 2.0]})
-
-    def predict_upper(*, lower_first: bool) -> np.ndarray:
-        lower, upper = pf.quantreg(
-            "Y ~ change(X1)",
-            data,
-            quantile=[0.25, 0.75],
-            vcov="iid",
-            seed=1,
-            context={"change": change},
-        ).to_list()
-        if lower_first:
-            lower.predict(newdata=newdata)
-        return upper.predict(newdata=newdata)
-
-    np.testing.assert_array_equal(
-        predict_upper(lower_first=True), predict_upper(lower_first=False)
-    )
 
 
 def test_public_feols_matches_legacy_behavior():

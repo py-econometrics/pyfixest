@@ -6,7 +6,7 @@ from typing import Any
 from pyfixest.demeaners import AnyDemeaner
 from pyfixest.estimation.api.feglm import feglm
 from pyfixest.estimation.FixestMulti_ import FixestMulti
-from pyfixest.estimation.formula.utils import capture_context
+from pyfixest.estimation.formula.utils import reject_context
 from pyfixest.estimation.internals.literals import (
     FixedRmOptions,
     SolverOptions,
@@ -39,7 +39,7 @@ def fepois(
     copy_data: bool = True,
     store_data: bool = True,
     lean: bool = False,
-    context: int | Mapping[str, Any] | None = None,
+    context: None = None,
     split: str | None = None,
     fsplit: str | None = None,
     accelerate: bool = True,
@@ -158,13 +158,10 @@ def fepois(
         `MissingModelDataError`. See
         [data retention](/reference-guide/model-retention.qmd).
 
-    context : int | Mapping[str, Any] | None, optional
-        Additional context variables to be used by formulaic during the
-        creation of the model matrix. This can include custom factorization
-        functions, transformations, or any other variables that need to be
-        available in the formula environment. An int is a frame offset
-        relative to the caller (`0` = the frame that calls `fepois()`); a
-        mapping supplies the names directly.
+    context : None, optional
+        No longer supported; any other value raises `FeatureDeprecationError`.
+        Formulas can use the columns of `data` and the built-in transformations.
+        Add the result of any other function to `data` as a column.
 
     split : str | None, optional
         Column name for a sample split, e.g. `split="var"`: fits one model per
@@ -247,10 +244,8 @@ def fepois(
     [pf.feols()](/reference/estimation.api.feols.feols.qmd) fits linear OLS and IV models.
     See [choosing a demeaner backend](/how-to/demeaner-backends.qmd) to tune fixed-effect demeaning.
     """
-    # Thin wrapper: fepois is exactly feglm(family="poisson"). Capture the
-    # context here, as an integer frame offset passed on to feglm would resolve
-    # relative to this frame rather than the user's.
-    context = {} if context is None else capture_context(context)
+    reject_context(context)
+    # Thin wrapper: fepois is exactly feglm(family="poisson").
     return feglm(
         fml=fml,
         data=data,
@@ -272,7 +267,6 @@ def fepois(
         copy_data=copy_data,
         store_data=store_data,
         lean=lean,
-        context=context,
         split=split,
         fsplit=fsplit,
         accelerate=accelerate,

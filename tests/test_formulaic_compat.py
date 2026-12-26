@@ -277,9 +277,8 @@ def test_materializer_cache_contains_evaluated_factor_values(
     """The materializer cache stores evaluated rather than source values."""
     fit = pf.feols("Y ~ C(np.floor(X2))", data=data)
     rhs_spec = fit.model.model_spec["second_stage"].rhs
-    context = FORMULAIC_TRANSFORMS | {**fit.options.context}
 
-    materializer = rhs_spec.get_materializer(data, context=context)
+    materializer = rhs_spec.get_materializer(data, context=FORMULAIC_TRANSFORMS)
     materializer.get_model_matrix(rhs_spec)
     factor, contrast_state = next(iter(rhs_spec.factor_contrasts.items()))
     evaluated = materializer.factor_cache[factor.expr]
@@ -502,38 +501,6 @@ def test_fe_unseen_combination_predicts_nan(data):
     )
 
 
-@pytest.mark.parametrize("expression", ["z", "z:f2"])
-def test_fe_rejects_context_only_columns(data, expression):
-    """Fixed effects must read observation vectors from data, not context."""
-    frame = data.copy()
-    frame.index = np.random.default_rng(312).permutation(len(frame))
-    frame.iloc[0, frame.columns.get_loc("Y")] = np.nan
-    with pytest.raises(FixedEffectEvaluationError, match=r"Column `z`.*is missing"):
-        pf.feols(f"Y ~ X1 | {expression}", data=frame, context={"z": frame.f1})
-
-
-@pytest.mark.parametrize("expression", ["z", "z:f2"])
-def test_fe_split_rejects_full_sample_context_series(data, expression):
-    """A full-sample context vector cannot describe a shorter split."""
-    frame = data.copy()
-    frame.index = np.random.default_rng(312).permutation(len(frame))
-    with pytest.raises(FixedEffectEvaluationError, match=r"Column `z`.*is missing"):
-        pf.feols(
-            f"Y ~ X1 | {expression}",
-            data=frame,
-            context={"z": frame.f1},
-            split="f2",
-        )
-
-
-@pytest.mark.parametrize("expression", ["f1", "f1:f2"])
-def test_fe_prediction_requires_data_columns(data, expression):
-    """Prediction cannot substitute a captured training Series for newdata."""
-    fit = pf.feols(f"Y ~ X1 | {expression}", data=data, context={"f1": data.f1})
-    with pytest.raises(FixedEffectEvaluationError, match=r"Column `f1`.*is missing"):
-        fit.predict(newdata=data.iloc[:5].drop(columns="f1"))
-
-
 @pytest.mark.xfail(
     strict=True,
     reason="Pending fixed-effect encoding and labels; regression from PR stack #1862",
@@ -676,12 +643,7 @@ def test_fe_metadata_preserves_lookup_and_dependencies(data, name, quoted, inter
     renamed.loc[0, name] = np.nan
     expression = f"`{name}`" if quoted else name
     expression += ":f2" if interaction else ""
-    # A context vector with the same name cannot replace the actual data column.
-    fit = pf.feols(
-        f"Y ~ X1 | {expression}",
-        data=renamed,
-        context={name: renamed[name].iloc[::-1]},
-    )
+    fit = pf.feols(f"Y ~ X1 | {expression}", data=renamed)
     spec = fit.model.model_spec["fe"]
     assert spec.required_variables == ({name, "f2"} if interaction else {name})
     (factor,) = spec.formula[0].factors

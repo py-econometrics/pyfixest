@@ -10,7 +10,6 @@ from collections.abc import (
 )
 from contextlib import AbstractContextManager
 from functools import partial
-from typing import Any
 
 import pandas as pd
 
@@ -38,9 +37,8 @@ class ModelMatrixBatch:
     """The model matrices of one batch, stored as the union of their columns.
 
     A batch is the models of one multiple estimation that share an estimation
-    sample, fixed effects and weights. Their model matrices have the same rows
-    and equal fixed effects: the same level codes and varying-slope variables.
-    A column that several of them contain is stored once.
+    sample, fixed effects and weights. Their model matrices have the same rows,
+    and a column that several of them contain is stored once.
 
     Attributes
     ----------
@@ -65,54 +63,34 @@ class ModelMatrixBatch:
         ] = {}
         # The first model's arrays can be handed out once, until the union grows.
         self._first_model_arrays_available = True
-        # The union positions of the first model's fixed-effect columns.
-        self._fixed_effect_positions: tuple[int, ...] = ()
 
     @property
     def model_positions(self) -> tuple[int, ...]:
         """The positions of the batch's models, see `create_model_matrix_batches`."""
         return tuple(self._matrix_parts_by_model)
 
-    def _add(self, model: int, model_matrix: ModelMatrix) -> bool:
+    def _add(self, model: int, model_matrix: ModelMatrix) -> None:
         """Store the columns of `model_matrix` that the union does not hold yet.
 
         The union holds a column when it stores equal values under the
-        column's key. Two models can encode different values under one key:
-        a contrast depends on the levels in the rows without missing values,
-        and a function from `context` can return other values on each call.
-        Such a column is stored again, for its model alone.
-
-        The level codes and varying-slope variables of a later model's fixed
-        effects must equal the first model's columns. Otherwise its fixed
-        effects differ from the batch's: nothing is stored and the method
-        returns False.
+        column's key. Two models can encode different values under one key,
+        because a contrast depends on the levels in the rows without missing
+        values. Such a column is stored again, for its model alone.
         """
         data = model_matrix._data
-        column_keys = model_matrix._stored_column_keys()
         n_stored_columns = self.columns.shape[1]
         union_column_positions: list[int] = []
         new_column_indices: list[int] = []
         # Reuse matching columns and assign positions to columns that must be added.
-        for index, key in enumerate(column_keys):
+        for index, key in enumerate(model_matrix._stored_column_keys()):
             position = self._first_column_position_by_key.get(key)
             if position is None or not self.columns[position].equals(
                 data.iloc[:, index]
             ):
                 position = n_stored_columns + len(new_column_indices)
                 new_column_indices.append(index)
+                self._first_column_position_by_key.setdefault(key, position)
             union_column_positions.append(position)
-        fixed_effect_positions = tuple(
-            union_column_positions[data.columns.get_loc(name)]
-            for name in model_matrix._fixed_effect_column_names()
-        )
-        if not self._matrix_parts_by_model:
-            self._fixed_effect_positions = fixed_effect_positions
-        elif fixed_effect_positions != self._fixed_effect_positions:
-            return False
-        for index in new_column_indices:
-            self._first_column_position_by_key.setdefault(
-                column_keys[index], union_column_positions[index]
-            )
         if not self._matrix_parts_by_model:
             # The first model's frame becomes the union as it is.
             self.columns = _relabeled(data, union_column_positions)
@@ -133,7 +111,6 @@ class ModelMatrixBatch:
             ),
             position_by_name,
         )
-        return True
 
     def regression_columns(self) -> pd.DataFrame:
         """Select the dependent variables and regressors of all models of the batch.
@@ -184,17 +161,13 @@ def create_model_matrix_batches(
     offset: str | None,
     drop_singletons: bool,
     drop_intercept: bool,
-    context: Mapping[str, Any],
     naming_model: Callable[[Formula], AbstractContextManager[None]],
 ) -> Iterator[ModelMatrixBatch]:
     """Build the model matrices of one sample split and yield them batch by batch.
 
     Each model matrix is built on its own. Models whose model matrices drop
-    the same rows and have equal fixed effects form one batch. Fixed effects
-    are equal when their formulas render them the same and their level codes
-    and varying-slope variables have equal values; a function from `context`
-    can return other values for each model. All models share the weights, so
-    the models of a batch do too.
+    the same rows and whose formulas have the same fixed effects form one
+    batch. All models share the weights, so the models of a batch do too.
 
     The batches of one set of fixed effects are built together, because the
     rows a model drops decide its batch, and only when the first of them is
@@ -208,7 +181,7 @@ def create_model_matrix_batches(
         this sequence. A formula that occurs twice is evaluated twice.
     data : pd.DataFrame
         The rows of the sample split. It is not modified.
-    weights, offset, drop_singletons, drop_intercept, context
+    weights, offset, drop_singletons, drop_intercept
         Passed to `create_model_matrix` for every model.
     naming_model : Callable[[Formula], AbstractContextManager[None]]
         Returns the context in which the model matrix of a formula is built,
@@ -227,7 +200,6 @@ def create_model_matrix_batches(
         offset=offset,
         drop_singletons=drop_singletons,
         drop_intercept=drop_intercept,
-        context=context,
     )
     model_positions_by_fixed_effects: dict[str | None, list[int]] = {}
     for model_position, formula in enumerate(formulas):
@@ -250,24 +222,18 @@ def _batches_by_dropped_rows(
 ) -> Iterable[ModelMatrixBatch]:
     """Build the model matrices of one set of fixed effects and group them.
 
-    Models whose model matrices drop the same rows and whose fixed effects
-    have equal values form one batch. The batches are in the order of their
-    first models.
+    Models whose model matrices drop the same rows form one batch. The batches
+    are in the order of their first models.
     """
-    batches: list[ModelMatrixBatch] = []
-    batches_by_dropped_rows: dict[frozenset[int], list[ModelMatrixBatch]] = {}
+    batch_by_dropped_rows: dict[frozenset[int], ModelMatrixBatch] = {}
     for model_position, formula in formula_by_model_position.items():
         with naming_model(formula):
             model_matrix = build_model_matrix(formula)
             dropped_row_index = model_matrix.dropped_row_index
-            candidates = batches_by_dropped_rows.setdefault(dropped_row_index, [])
-            if not any(
-                batch._add(model_position, model_matrix) for batch in candidates
-            ):
-                batch = ModelMatrixBatch(dropped_row_index)
-                batch._add(model_position, model_matrix)
-                candidates.append(batch)
-                batches.append(batch)
+            batch = batch_by_dropped_rows.setdefault(
+                dropped_row_index, ModelMatrixBatch(dropped_row_index)
+            )
+            batch._add(model_position, model_matrix)
         # The batch has stored it; free it before the next one is built.
         del model_matrix
-    return batches
+    return batch_by_dropped_rows.values()

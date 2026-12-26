@@ -3,12 +3,11 @@
 A fitted model stores one model spec per role of its model matrix, in
 `fit.model.model_spec`. The `replay_` functions evaluate a role on a frame
 the model was not fitted on, with the encodings of the fit, and return pandas
-frames and NumPy arrays. `context` is the context the fit stores.
+frames and NumPy arrays.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from typing import Any, cast
 
 import formulaic
@@ -31,7 +30,7 @@ from pyfixest.estimation.formula.transforms.fixed_effects_encoding import (
 
 
 def replay_design_matrix(
-    model_spec: _ModelSpecMapping, data: pd.DataFrame, *, context: Mapping[str, Any]
+    model_spec: _ModelSpecMapping, data: pd.DataFrame
 ) -> pd.DataFrame:
     """Evaluate the fitted design matrix on `data`.
 
@@ -40,13 +39,11 @@ def replay_design_matrix(
     pd.DataFrame
         The design matrix without the rows that have a missing value.
     """
-    return _replay(
-        model_spec[_ModelMatrixKey.main].rhs, data, context=context, hint=None
-    )
+    return _replay(model_spec[_ModelMatrixKey.main].rhs, data, hint=None)
 
 
 def replay_design_matrix_with_unseen_levels(
-    model_spec: _ModelSpecMapping, data: pd.DataFrame, *, context: Mapping[str, Any]
+    model_spec: _ModelSpecMapping, data: pd.DataFrame
 ) -> tuple[pd.DataFrame, NDArray[np.bool_]]:
     """Evaluate the fitted design matrix on `data` and flag unseen levels.
 
@@ -58,7 +55,7 @@ def replay_design_matrix_with_unseen_levels(
         the fit did not see. Such a row is encoded as the reference level.
     """
     design_matrix, unseen = materialize_model_spec_with_unseen_mask(
-        model_spec[_ModelMatrixKey.main].rhs, data, _evaluation_context(context)
+        model_spec[_ModelMatrixKey.main].rhs, data, FORMULAIC_TRANSFORMS
     )
     return unwrap_model_matrix(design_matrix), unseen
 
@@ -67,7 +64,6 @@ def replay_fixed_effect_codes(
     model_spec: _ModelSpecMapping,
     data: pd.DataFrame,
     *,
-    context: Mapping[str, Any],
     hint: str | None = None,
 ) -> pd.DataFrame:
     """Encode the fixed effects of `data` with the codes of the fit.
@@ -81,7 +77,6 @@ def replay_fixed_effect_codes(
     return _replay(
         model_spec[_ModelMatrixKey.fixed_effects],
         data,
-        context=context,
         hint=hint,
         na_action="ignore",
     )
@@ -91,7 +86,6 @@ def replay_offset(
     model_spec: _ModelSpecMapping,
     data: pd.DataFrame,
     *,
-    context: Mapping[str, Any],
     hint: str | None = None,
 ) -> pd.DataFrame:
     """Evaluate the fitted offset on `data`.
@@ -104,7 +98,6 @@ def replay_offset(
     return _replay(
         model_spec[_ModelMatrixKey.offset],
         data,
-        context=context,
         hint=hint,
         na_action="drop",
         output="pandas",
@@ -136,22 +129,17 @@ def i_columns(model_spec: _ModelSpecMapping) -> tuple[str, ...]:
     return tuple(i_term_columns(model_spec[_ModelMatrixKey.main].rhs))
 
 
-def _evaluation_context(context: Mapping[str, Any]) -> dict[str, Any]:
-    return FORMULAIC_TRANSFORMS | {**context}
-
-
 def _replay(
     role_spec: formulaic.ModelSpec,
     data: pd.DataFrame,
     *,
-    context: Mapping[str, Any],
     hint: str | None,
     **overrides: Any,
 ) -> pd.DataFrame:
     """Evaluate one role on `data`; `hint` is appended to an evaluation error."""
     try:
         model_matrix = role_spec.get_model_matrix(
-            data, context=_evaluation_context(context), **overrides
+            data, context=FORMULAIC_TRANSFORMS, **overrides
         )
     except FactorEvaluationError as exc:
         if hint is None:
