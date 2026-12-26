@@ -27,6 +27,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from tests._coefficient_names import common_name
 from tests._feols_test_cases import fixed_effect_interactions_to_legacy
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,6 +51,7 @@ DEFAULT_ATOL = 1e-10
 FINGERPRINT_SOURCES = (
     "tests/test_release_contract.py",
     "tests/_release_baseline.py",
+    "tests/_coefficient_names.py",
     "tests/_feols_test_cases.py",
     "tests/snapshots/release/pixi.toml",
     "tests/snapshots/release/pixi.lock",
@@ -128,8 +130,8 @@ def data_digest(data: pd.DataFrame) -> str:
 
 def _label(value: Any) -> str:
     if isinstance(value, tuple):
-        return ":".join(str(part) for part in value)
-    return str(value)
+        return ":".join(common_name(part) for part in value)
+    return common_name(value)
 
 
 def _flatten(name: str, value: Any) -> dict[str, Any]:
@@ -137,10 +139,7 @@ def _flatten(name: str, value: Any) -> dict[str, Any]:
     if isinstance(value, pd.DataFrame):
         value = value.stack()
     if isinstance(value, pd.Series):
-        return {
-            f"{name}|{_label(label)}": item
-            for label, item in value.sort_index().items()
-        }
+        return {f"{name}|{_label(label)}": item for label, item in value.items()}
     if np.ndim(value) == 0:
         return {name: value}
     return {

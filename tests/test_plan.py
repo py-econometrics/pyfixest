@@ -66,10 +66,10 @@ def test_multiple_estimation_fits_by_sample_then_fixed_effects(sample_option, sa
     models = [
         "Y ~ 1 + X1",
         "Y2 ~ 1 + X1",
-        "Y ~ X1 | f1",
-        "Y2 ~ X1 | f1",
-        "Y ~ X1 | f1 + f2",
-        "Y2 ~ X1 | f1 + f2",
+        "Y ~ X1 - 1 | f1",
+        "Y2 ~ X1 - 1 | f1",
+        "Y ~ X1 - 1 | f1 + f2",
+        "Y2 ~ X1 - 1 | f1 + f2",
     ]
     assert list(multi.all_fitted_models) == [
         f"{model} (Sample: group = {sample})" for sample in samples for model in models
@@ -272,9 +272,9 @@ def test_multiple_estimation_fits_every_model_on_the_common_rows():
     data.loc[data.index[::4], "X2"] = np.nan
     multi = pf.feols("Y ~ sw(X1, X2, Z1) | f1", data=data)
     assert list(multi.all_fitted_models) == [
-        "Y ~ X1 | f1",
-        "Y ~ X2 | f1",
-        "Y ~ Z1 | f1",
+        "Y ~ X1 - 1 | f1",
+        "Y ~ X2 - 1 | f1",
+        "Y ~ Z1 - 1 | f1",
     ]
     common = data.dropna(subset=["X2"])
     assert [fit.sample_info.n_rows for fit in multi.to_list()] == [
@@ -507,7 +507,7 @@ def test_quantile_models_support_name_lookup():
 
 def test_expanded_models_have_unambiguous_string_keys():
     data = pf.get_data(N=200, seed=17).dropna()
-    names = ["Y ~ {X1 + X2} | f1", "Y ~ X1 + X2 | f1"]
+    names = ["Y ~ add(X1, X2) - 1 | f1", "Y ~ X1 + X2 - 1 | f1"]
     multi = pf.feols("Y ~ sw({X1 + X2}, X1 + X2) | f1", data=data, fixef_rm="none")
     assert list(multi.all_fitted_models) == names
     for fit, name in zip(multi.to_list(), names, strict=True):
@@ -518,14 +518,14 @@ def test_expanded_models_have_unambiguous_string_keys():
 @pytest.mark.parametrize(
     "estimator, fml, preserved",
     [
-        (pf.feols, "Y ~ X1 - 1", "0 + X1"),
-        (pf.fepois, "Y ~ X1 - 1", "0 + X1"),
-        (pf.feglm, "Y ~ X1 - 1", "0 + X1"),
-        (pf.quantreg, "Y ~ X1 - 1", "0 + X1"),
-        (pf.feols, "Y ~ {X1 + X2}", "{X1 + X2}"),
+        (pf.feols, "Y ~ X1 - 1", "Y ~ X1 - 1"),
+        (pf.fepois, "Y ~ X1 - 1", "Y ~ X1 - 1"),
+        (pf.feglm, "Y ~ X1 - 1", "Y ~ X1 - 1"),
+        (pf.quantreg, "Y ~ X1 - 1", "Y ~ X1 - 1"),
+        (pf.feols, "Y ~ {X1 + X2}", "add(X1, X2)"),
         (pf.feols, "`out come` ~ `X1 + X2`", "`out come` ~ 1 + `X1 + X2`"),
-        (pf.feols, "Y ~ X1 - 1 | X2 ~ Z1 - 1", "0 + X1 + [X2 ~ Z1]"),
-        (pf.feols, "Y ~ {X1 + X1 ** 2} | f1 | X2 ~ {Z1 + Z2}", "{Z1 + Z2}"),
+        (pf.feols, "Y ~ X1 - 1 | X2 ~ Z1 - 1", "X1 + [X2 ~ Z1 - 1] - 1"),
+        (pf.feols, "Y ~ {X1 + X1 ** 2} | f1 | X2 ~ {Z1 + Z2}", "add(Z1, Z2)"),
     ],
 )
 def test_public_formula_roundtrip_preserves_estimation(estimator, fml, preserved):

@@ -210,7 +210,7 @@ def test_formula_data_remains_canonical_after_linear_fit(
     )
     pd.testing.assert_frame_equal(
         model_matrix.weights,
-        lifecycle_data.loc[:, ["weight"]],
+        lifecycle_data.loc[:, ["weight"]].astype(float),
     )
     assert fit.model.model_spec is model_matrix.model_spec
 

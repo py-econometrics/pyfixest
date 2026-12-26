@@ -89,8 +89,8 @@ def test_event_study_did2s(data, xfml):
             assert [
                 name for name in fit.coef().index if name.startswith("C(band)")
             ] == [
-                "C(band)[T.1]",
-                "C(band)[T.2]",
+                "C(band)[`1`]",
+                "C(band)[`2`]",
             ]
         covariance = fit.variance_covariance
         inference = fit.tidy().copy()
@@ -123,8 +123,8 @@ def test_did2s_quoted_reference(data):
     )
     assert fit.coef().index.tolist() == [
         "treat",
-        "group::Group 1",
-        "group::Group 2",
+        "C(group, omit='Group 3')[`Group 1`]",
+        "C(group, omit='Group 3')[`Group 2`]",
     ]
 
 

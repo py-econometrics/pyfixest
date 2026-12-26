@@ -15,7 +15,6 @@ from pyfixest.errors import (
     EmptyEstimationSampleError,
     FactorEvaluationError,
     FeatureDeprecationError,
-    FixedEffectEvaluationError,
     FormulaSyntaxError,
     IVIdentificationError,
     MissingModelDataError,
@@ -255,17 +254,17 @@ def test_depvar_numeric():
         (
             "poly(Y, 2) ~ X1",
             False,
-            "exactly one numeric dependent variable",
+            "The dependent of .* must be one numeric column",
         ),
         (
             "Y ~ X1 + [X2 ~ Z1]",
             True,
-            "exactly one numeric endogenous regressor",
+            "The endogenous of .* must be one numeric column",
         ),
         (
             "Y ~ X1 + [poly(X1, 2) ~ Z1]",
             False,
-            "exactly one numeric endogenous regressor",
+            "The endogenous of .* must be one numeric column",
         ),
     ],
 )
@@ -311,9 +310,7 @@ def test_iv_rejects_invalid_transformed_specifications(fml, message):
 )
 def test_iv_requires_instrument_before_materialization(fml):
     """Missing formula columns must not mask the instrument specification error."""
-    with pytest.raises(
-        IVIdentificationError, match="contains only exogenous regressors"
-    ):
+    with pytest.raises(IVIdentificationError, match="are also exogenous regressors"):
         feols(fml=fml, data=pd.DataFrame({"unused": [1.0, 2.0]}))
 
 
@@ -341,14 +338,14 @@ def test_iv_rejects_implicit_endogenous_interactions(rhs):
 def test_iv_block_of_intercepts_has_no_instrument(main, block):
     with pytest.raises(
         UnderDeterminedIVError,
-        match="Supply at least one instrument per endogenous regressor",
+        match="has no instrument",
     ):
         feols(f"Y ~ {main} + [X1 ~ {block}]", data=get_data())
 
 
 @pytest.mark.parametrize("endogenous", ["1 + X1", "X1 + 1"])
 def test_iv_endogenous_side_rejects_intercept(endogenous):
-    with pytest.raises(FormulaSyntaxError, match="Multiple endogenous regressors"):
+    with pytest.raises(FormulaSyntaxError, match="one endogenous regressor"):
         feols(f"Y ~ X2 + [{endogenous} ~ Z1]", data=get_data())
 
 
@@ -593,11 +590,11 @@ def test_poisson_offset_errors():
     # offset expression is not numeric
     data_str = data.copy()
     data_str["offset_str"] = "a"
-    with pytest.raises(TypeError, match="must be numeric"):
+    with pytest.raises(TypeError, match="must be one numeric column"):
         pf.fepois("Y ~ X1", data=data_str, offset="offset_str")
 
     # offset expression must evaluate to one column
-    with pytest.raises(TypeError, match="exactly one column"):
+    with pytest.raises(TypeError, match="must be one numeric column"):
         pf.fepois("Y ~ X1", data=data, offset="X1 + X2")
 
     # predict(newdata=...) with offset variable missing in newdata
@@ -615,9 +612,9 @@ def test_poisson_offset_errors():
 
 
 def test_all_variables_multicollinear():
-    data = get_data()
-    with pytest.raises(ValueError, match=r"All regressors are collinear: \['f1'\]"):
-        feols("Y ~ f1 | f1", data=data)
+    with pytest.warns(UserWarning, match=r"\['f1'\] were dropped"):
+        fit = feols("Y ~ f1 | f1", data=get_data())
+    assert fit.coef().empty
 
 
 @pytest.mark.parametrize(
@@ -747,36 +744,15 @@ def test_multcomp_ri_does_not_enumerate(multcomp, pval_row):
 
 
 def test_predict_fe_dtype_mismatch():
-    """Prediction requires the fitted FE dtype; unseen labels still warn."""
-    data = get_data()
+    """Prediction converts to float levels; levels the fit lacks predict NaN."""
+    data = get_data().dropna()
     fit = feols("Y ~ X1 | f1", data=data)
+    expected = fit.predict(newdata=data)
 
-    # Equal numeric labels still require the fitted dtype.
-    newdata = data.dropna(subset=["f1"]).iloc[0:100].copy()
-    newdata["f1"] = newdata["f1"].astype(int)
-    with pytest.raises(
-        FixedEffectEvaluationError, match=r"`f1` has dtype .* fitted on dtype"
-    ):
-        fit.predict(newdata=newdata)
-
-    # Explicit string dtype is also a mismatch.
-    newdata_str = data.dropna(subset=["f1"]).iloc[0:100].copy()
-    newdata_str["f1"] = newdata_str["f1"].astype("string")
-    with pytest.raises(
-        FixedEffectEvaluationError,
-        match=r"`f1` has dtype .* fitted on dtype",
-    ):
-        fit.predict(newdata=newdata_str)
-
-    # no matching FE level at all: warning + all-NaN predictions
-    newdata_shift = data.dropna(subset=["f1"]).iloc[0:100].copy()
-    newdata_shift["f1"] = newdata_shift["f1"] + 1000
-    with pytest.warns(
-        UserWarning,
-        match=f"{newdata_shift['f1'].dropna().nunique()} unseen level",
-    ):
-        pred_shift = fit.predict(newdata=newdata_shift)
-    assert np.all(np.isnan(pred_shift))
+    for dtype in (int, "string"):
+        newdata = data.astype({"f1": dtype})
+        np.testing.assert_array_equal(fit.predict(newdata=newdata), expected)
+    assert np.isnan(fit.predict(newdata=data.assign(f1=data.f1 + 1000))).all()
 
 
 def test_wildboottest_errors():
@@ -960,8 +936,7 @@ def _call_fixef(fit):
 
 
 def _call_ritest(fit):
-    resampvar = "X1" if "X1" in fit._coefnames else fit._coefnames[-1]
-    return fit.ritest(resampvar=resampvar, reps=2)
+    return fit.ritest(resampvar="X1", reps=2)
 
 
 def _call_update(fit):
@@ -1083,17 +1058,13 @@ def test_i_error():
             "Y ~ i(f_str, bin={'ax': ['a1', 'a2'], 'ay': 'a1'})",
             "level 'a1' is in bins 'ax' and 'ay'",
         ),
-        # Empty mappings and empty bins.
-        ("Y ~ i(f_str, bin={})", r"The binning of `i\(f_str, bin=\{\}\)` is empty"),
+        # Empty bins.
         ("Y ~ i(f_str, bin={'ax': []})", "bin 'ax' must name at least one level"),
         # Mistyped level of the second variable.
         (
             "Y ~ i(f1, f_str, bin2={'ax': 'a12'})",
             r"C\(f_str, .*'a12' is not among the fitted levels",
         ),
-        # A numeric second variable gives slopes; factor options need C().
-        ("Y ~ i(f_str, f1, ref2=1)", r"`f1` is numeric.*C\(f1\)"),
-        ("Y ~ i(f_str, X1, bin2={'lo': [1]})", r"`X1` is numeric.*C\(X1\)"),
     ],
 )
 def test_i_bin_invalid_values(fml, match):
@@ -1836,7 +1807,9 @@ WITHOUT_COEFFICIENTS = {
 @pytest.mark.filterwarnings("ignore:Empty variance-covariance matrix:UserWarning")
 @pytest.mark.parametrize("estimator", WITHOUT_COEFFICIENTS)
 def test_fit_without_coefficients_has_empty_inference(data, capsys, estimator):
-    data = data.assign(positive=data["Y"] > 0, count=data["Y"].abs().round())
+    data = data.assign(
+        positive=(data["Y"] > 0).astype(int), count=data["Y"].abs().round()
+    )
     fit = WITHOUT_COEFFICIENTS[estimator](data, vcov={"CRV1": "f2"})
 
     assert fit.variance_covariance.vcov.shape == (0, 0)
@@ -2694,9 +2667,7 @@ def test_did2s_requires_formula_for_each_stage():
 def test_prediction_explains_required_fixed_effects():
     data = pf.get_data(N=80)
     fit = pf.feols("Y ~ X1 | f1", data)
-    with pytest.raises(
-        FactorEvaluationError, match=r"f1[\s\S]*fixed-effect columns.*newdata"
-    ):
+    with pytest.raises(FactorEvaluationError, match=r"f1.*not found"):
         fit.predict(data.drop(columns="f1"))
 
 

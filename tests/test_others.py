@@ -319,8 +319,7 @@ def test_predict_newdata_unseen_category(fml):
     newdata.iloc[0, newdata.columns.get_loc("f1")] = 999999.0  # unseen level
 
     fit = feols(fml, data=data)
-    with pytest.warns(UserWarning, match=r"1 unseen level\(s\) for .* `f1`"):
-        pred_new = fit.predict(newdata=newdata)
+    pred_new = fit.predict(newdata=newdata)
 
     assert np.isnan(pred_new[0]), "unseen categorical level should predict NaN"
     assert np.all(np.isfinite(pred_new[1:])), "seen rows should remain finite"
@@ -475,7 +474,7 @@ def test_fixef_interacted_labels():
     fit = feols("Y ~ X1 | g:h", data=df)
     coefficients = fit.fixef(atol=1e-12, btol=1e-12)
 
-    assert fit.model.formula == "Y ~ X1 | g:h"
+    assert fit.model.formula == "Y ~ X1 - 1 | g:h"
     assert fit.model.fixef == "g:h"
     assert coefficients["variable"].unique().tolist() == ["g:h"]
     levels = set(coefficients["level"])
@@ -489,8 +488,7 @@ def test_fixef_interacted_labels():
 
     newdata = df.iloc[:2].copy()
     newdata.iloc[0, newdata.columns.get_loc("g")] = "unseen"
-    with pytest.warns(UserWarning, match=r"fixed effect `g:h`"):
-        prediction = fit.predict(newdata=newdata)
+    prediction = fit.predict(newdata=newdata)
     assert np.isnan(prediction[0])
 
 

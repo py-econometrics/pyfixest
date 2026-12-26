@@ -887,11 +887,10 @@ def _assert_iv_stages_match_fixest(fit, fit_r, same_basis=True):
     "formula, reference_formula, weights",
     [
         ("Y ~ X1 + X2_hat | X2 ~ Z1", "Y ~ X1 + X2_hat | X2 ~ Z1", None),
-        ("Y ~ X1 + X2_hat + X2 + [X2 ~ Z1]", "Y ~ X1 + X2_hat | X2 ~ Z1", None),
-        ("Y ~ [X2 ~ Z1] + X1 + X2_hat + X2", "Y ~ X1 + X2_hat | X2 ~ Z1", None),
+        ("Y ~ X1 + X2_hat + [X2 ~ Z1]", "Y ~ X1 + X2_hat | X2 ~ Z1", None),
         ("Y ~ X1 + X2_hat + [X2:Z2 ~ Z1]", "Y ~ X1 + X2_hat | X2:Z2 ~ Z1", None),
         (
-            "Y ~ X1 + X2_hat + X2 + [X2 ~ Z1] | f1",
+            "Y ~ X1 + X2_hat + [X2 ~ Z1] | f1",
             "Y ~ X1 + X2_hat | f1 | X2 ~ Z1",
             "weights",
         ),
@@ -903,8 +902,7 @@ def _assert_iv_stages_match_fixest(fit, fit_r, same_basis=True):
     ],
     ids=[
         "pipe",
-        "covariate-before-block",
-        "covariate-after-block",
+        "block",
         "interacted-endogenous",
         "weighted-fe",
         "weighted-fe-interacted-endogenous",
@@ -913,7 +911,7 @@ def _assert_iv_stages_match_fixest(fit, fit_r, same_basis=True):
 def test_iv_generated_name_collision_against_fixest(
     formula, reference_formula, weights
 ):
-    """User covariates survive placeholder names and redundant endogenous terms."""
+    """User covariates survive the names of fitted endogenous regressors."""
     data = get_data().dropna().assign(X2_hat=lambda frame: frame.Z2)
     fit = feols(formula, data=data, weights=weights, vcov="iid")
     reference = fixest.feols(

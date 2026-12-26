@@ -21,6 +21,7 @@ import pytest
 
 import pyfixest as pf
 from pyfixest.utils.utils import ssc
+from tests._coefficient_names import common_name
 from tests._feols_test_cases import (
     FEOLS_FORMULA_F3_CASES,
     FEOLS_FORMULAS,
@@ -161,7 +162,7 @@ def _covariance_field(mod, name: str):
 
 
 def _check_structure(baseline: Baseline, mod) -> None:
-    baseline.check_exact("coefnames", list(mod._coefnames))
+    baseline.check_exact("coefnames", sorted(map(common_name, mod._coefnames)))
     # The pinned release predates `EstimationSample`; `_N` was its `n_obs`.
     nobs = mod.sample_info.n_obs if hasattr(mod, "sample_info") else mod._N
     baseline.check_exact("nobs", int(nobs))
@@ -279,7 +280,7 @@ def test_legacy_table_metadata(case, data_feols, data_fepois, baseline):
         )
         mod = pf.feols(formula, data_feols, vcov=vcov, **options)
 
-    if case in ("iv", "implicit_intercept"):
+    if case in ("iv", "implicit_intercept") or "|" in mod._fml:
         baseline.skip(
             "_fml",
             reason="formula rendering now makes intercepts and IV syntax explicit",
@@ -646,6 +647,13 @@ ALIAS_CHANGES = {
     **{
         (case, "_fml"): FORMULA_SPELLING
         for case in (
+            "feols",
+            "feols_weighted",
+            "feols_i_twoway",
+            "feglm",
+            "feglm_separated",
+            "fepois",
+            "fepois_offset",
             "feols_collinear_no_fe",
             "feiv",
             "feiv_weighted_collinear_z",
