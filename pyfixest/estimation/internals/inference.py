@@ -1015,15 +1015,15 @@ def compute_inference(
     model: ModelDescription,
     sample_info: EstimationSample,
     fixef_counts: FixedEffectCounts,
-    fixed_effects: Callable[[], pd.DataFrame | None],
+    fixed_effect_codes: Callable[[], pd.DataFrame | None],
     ssc_options: Ssc,
 ) -> InferenceUpdate:
     """Compute the inference components of a model with coefficients under `spec`.
 
     Estimation and `vcov()` both call it. `columns` holds the columns that
-    `spec` names, from `vcov_columns`. `fixed_effects` returns the model's
-    fixed-effect codes; only clustered inference can read them, so fits
-    without stored data can pass it too.
+    `spec` names, from `vcov_columns`. `fixed_effect_codes` returns the level
+    of each row for every fixed effect; only clustered inference can read them,
+    so fits without stored data can pass it too.
     """
     counts = degrees_of_freedom_counts(
         sample_info=sample_info,
@@ -1040,7 +1040,7 @@ def compute_inference(
             fixef_with_intercepts=fixed_effects_with_intercepts(
                 names=model.fixed_effects,
                 fixef_counts=fixef_counts,
-                fixed_effects=fixed_effects,
+                fixed_effects=fixed_effect_codes,
             ),
             ssc_options=ssc_options,
         ),

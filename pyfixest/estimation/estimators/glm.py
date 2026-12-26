@@ -235,7 +235,7 @@ def estimate_glm(
             model=model,
             sample_info=sample_info,
             fixef_counts=fixef_counts,
-            fixed_effects=lambda: model_matrix.fixed_effects,
+            fixed_effect_codes=lambda: model_matrix.fixed_effects,
             ssc_options=options.ssc,
         )
 

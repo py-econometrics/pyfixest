@@ -473,7 +473,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             sample_info=self.sample_info,
             fixef_counts=self.fixef_counts,
             # Read only when needed: `store_data=False` drops the matrix.
-            fixed_effects=lambda: self.model_matrix.fixed_effects,
+            fixed_effect_codes=lambda: self.model_matrix.fixed_effects,
             ssc_options=self.options.ssc,
         )
 
