@@ -500,6 +500,64 @@ def test_columns_with_one_engine_name_hold_the_same_values(fml):
     assert n_repeated > 0
 
 
+def test_models_with_the_same_fixed_effects_form_one_batch(data):
+    """Drop zero-weight rows and singletons once, for all models of a batch.
+
+    `X2` is missing in some rows, which the first model loses as well.
+    """
+    data = data.assign(w=np.arange(len(data)) % 3, f=np.arange(len(data)) // 2)
+    data.loc[[3, 7], "X2"] = np.nan
+    formulas = Formula.parse("Y ~ sw(X1, X2, C(f2)) | sw(f, f1)")
+    batches = list(
+        create_model_matrix_batches(
+            formulas,
+            data,
+            weights="w",
+            offset=None,
+            drop_singletons=True,
+            drop_intercept=False,
+            naming_model=lambda formula: nullcontext(),
+        )
+    )
+
+    assert len(batches) == 2
+    for batch in batches:
+        assert len(batch.model_positions) == 3
+        for model_position in batch.model_positions:
+            model_matrix = batch.model_matrix(model_position)
+            assert model_matrix.dropped_row_index == batch.dropped_row_index
+            assert (model_matrix.weights.to_numpy() > 0).all()
+            codes = model_matrix.fixed_effects.iloc[:, 0]
+            assert codes.value_counts().min() > 1
+
+
+def test_column_with_two_names_is_demeaned_once(data, monkeypatch):
+    """Share a column whose name depends on the other terms of the formula.
+
+    Without `X1`, every level of `f3` has a slope, such as `C(f3)[b]:X1`. Next to
+    `X1` the first level has none, and that slope is called `C(f3)[T.b]:X1`.
+    """
+    data = data.assign(f3=np.array(["a", "b", "c"])[np.arange(len(data)) % 3])
+    demean = pf.MapDemeaner.demean
+    n_demeaned_columns: list[int] = []
+
+    def record(self, x, *args, **kwargs):
+        n_demeaned_columns.append(x.shape[1])
+        return demean(self, x, *args, **kwargs)
+
+    monkeypatch.setattr(pf.MapDemeaner, "demean", record)
+    fits = pf.feols(
+        "Y ~ sw(C(f3):X1, X1 + C(f3):X1) | f2",
+        data=data,
+        demeaner=pf.MapDemeaner(),
+    ).to_list()
+
+    assert list(fits[0].coef().index) == [f"C(f3)[{level}]:X1" for level in "abc"]
+    assert list(fits[1].coef().index) == ["X1", "C(f3)[T.b]:X1", "C(f3)[T.c]:X1"]
+    # `Y`, `X1` and three slopes
+    assert n_demeaned_columns == [5]
+
+
 def test_batch_stores_only_the_new_columns_of_a_model():
     """Hold the union of the columns, not the whole matrix of every model."""
     rng = np.random.default_rng(0)
@@ -521,5 +579,6 @@ def test_batch_stores_only_the_new_columns_of_a_model():
         kept, _ = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
-    assert batch.columns.shape[1] == 12
-    assert kept < 1.5 * batch.columns.memory_usage().sum()
+    _, columns = batch.regression_columns()
+    assert columns.shape[1] == 12
+    assert kept < 1.5 * columns.nbytes

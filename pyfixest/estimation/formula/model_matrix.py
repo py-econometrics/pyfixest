@@ -2,18 +2,20 @@ from __future__ import annotations
 
 import copy
 import warnings
-from dataclasses import replace
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from typing import Literal, cast
 
 import numpy as np
 import pandas as pd
-from numpy.typing import NDArray
+from numpy.typing import DTypeLike, NDArray
 from scipy.sparse import csc_matrix, hstack
 from within import Effect
 
 from pyfixest.core.detect_singletons import detect_singletons
 from pyfixest.estimation.formula.labels import INTERCEPT
 from pyfixest.estimation.formula.model_spec import (
+    DesignColumns,
     FittedDesign,
     FittedSample,
     FixedEffectSpecification,
@@ -24,19 +26,119 @@ from pyfixest.estimation.internals.literals import DropStageOptions
 from pyfixest.estimation.internals.model_state import DroppedRowCounts
 
 
+@dataclass(frozen=True, slots=True)
+class SampleColumns:
+    """The columns of models with equal fixed effects on their estimation sample.
+
+    The models are fitted in one `FittedSample`, so they start from the same rows
+    and share the weights. Singletons depend only on the fixed effects. The
+    models therefore have one estimation sample, and a column that several of
+    them contain is stored once.
+
+    Attributes
+    ----------
+    values_by_name : dict[str, np.ndarray]
+        The union of the models' columns by the names the engine gives them, see
+        `ModelMatrix.column_keys`.
+    rows : NDArray[np.intp]
+        Positions of the rows of the estimation sample, counted in the frame the
+        formulas were fitted on.
+    dropped_row_index : frozenset[int]
+        Positions of all other rows.
+    dropped_by_stage : DroppedRowCounts
+        Dropped rows counted by the filtering stage that removed them.
+    """
+
+    values_by_name: dict[str, np.ndarray]
+    rows: NDArray[np.intp]
+    dropped_row_index: frozenset[int]
+    dropped_by_stage: DroppedRowCounts
+
+    @classmethod
+    def collect(
+        cls,
+        sample: FittedSample,
+        designs: Sequence[DesignColumns],
+        *,
+        drop_singletons: bool,
+    ) -> SampleColumns:
+        """Copy the columns of `designs` out of the engine and drop rows.
+
+        Rows with zero weight go first, so they cannot keep a singleton level.
+        """
+        # All designs have the same fixed effects and weights.
+        fixed_effects = designs[0].state.fixed_effects
+        weight_names = [column.name for column in designs[0].weights or []]
+        dtype_by_name: dict[str, DTypeLike] = {
+            effect.column: np.int32 for effect in fixed_effects
+        }
+        dtype_by_name |= dict.fromkeys(weight_names, sample.weights_dtype)
+        data_by_name = {
+            column.name: column.data
+            for design in designs
+            for columns in design.columns_by_role.values()
+            for column in columns
+        }
+        values_by_name = {
+            name: sample.values(data, dtype=dtype_by_name.get(name, np.float64))
+            for name, data in data_by_name.items()
+        }
+
+        is_kept = np.ones(len(sample.rows), dtype=np.bool_)
+        for name in weight_names:
+            is_kept &= values_by_name[name] != 0
+        n_zero_weight = int((~is_kept).sum())
+        _warn_dropped(n_zero_weight, "with zero weight.")
+        n_singletons = 0
+        # Singleton detection only for fixed effects without slopes.
+        level_codes = [
+            values_by_name[effect.column][is_kept]
+            for effect in fixed_effects
+            if effect.intercept
+        ]
+        if drop_singletons and level_codes:
+            is_singleton = detect_singletons(np.column_stack(level_codes))
+            n_singletons = int(is_singleton.sum())
+            is_kept[np.flatnonzero(is_kept)[is_singleton]] = False
+            _warn_dropped(
+                n_singletons,
+                'in a singleton fixed-effect level. Set fixef_rm="none" to keep it.'
+                if n_singletons == 1
+                else "in singleton fixed-effect levels. "
+                'Set fixef_rm="none" to keep them.',
+            )
+        if n_zero_weight or n_singletons:
+            for name, values in values_by_name.items():
+                values_by_name[name] = values[is_kept]
+        return cls(
+            values_by_name=values_by_name,
+            rows=sample.rows[is_kept],
+            dropped_row_index=sample.dropped_row_index.union(
+                sample.rows[~is_kept].tolist()
+            ),
+            dropped_by_stage=DroppedRowCounts(
+                missing=sample.n_missing,
+                infinite=sample.n_not_finite,
+                zero_weight=n_zero_weight,
+                singleton=n_singletons,
+            ),
+        )
+
+
 class ModelMatrix:
     r"""
-    Filter and organize the columns of one fitted formula by input role.
+    Organize the columns of one fitted formula by input role.
 
     The model matrix contains the dependent variable, regressors, fixed-effect
     levels and varying-slope variables, instruments, observation weights, and
     offsets as specified by the formula and estimation options.
 
-    Construction filters rows; later filtering goes through `without_rows()`,
-    so row identity, dropped-row tracking, and cache keys stay aligned with
-    the estimation sample. The retained tables are read-only: within and
-    solver transforms produce separate arrays, and prediction and refits reuse
-    the fitted encoding when they need the original design.
+    `SampleColumns` filters the rows before construction; later filtering goes
+    through `without_rows()`, so row identity, dropped-row tracking, and column
+    keys stay aligned with the estimation sample. The retained tables are
+    read-only: within and solver transforms produce separate arrays, and
+    prediction and refits reuse the fitted encoding when they need the original
+    design.
 
     Available as `fit.model_matrix` when retained by the fitted model (see
     [data retention](/reference-guide/model-retention.qmd)); for direct use,
@@ -46,15 +148,13 @@ class ModelMatrix:
 
     Parameters
     ----------
-    sample : FittedSample
-        The fitted formulas of one sample split with their common sample.
-    formula : Formula
-        The formula of this model, one of those fitted on `sample`.
-    drop_singletons : bool, default True
-        Whether to drop rows in singleton levels.
-    drop_intercept : bool, default False
-        Whether to remove the intercept column after encoding, so categorical
-        regressors still omit their reference level.
+    design : DesignColumns
+        The columns of this model by role.
+    sample_columns : SampleColumns
+        The values of these columns on the estimation sample.
+    copy : bool
+        Whether to copy the values. Model matrices that share `sample_columns`
+        need arrays of their own.
 
     Examples
     --------
@@ -108,96 +208,31 @@ class ModelMatrix:
     _data: pd.DataFrame
 
     def __init__(
-        self,
-        sample: FittedSample,
-        formula: Formula,
-        *,
-        drop_singletons: bool = True,
-        drop_intercept: bool = False,
+        self, design: DesignColumns, sample_columns: SampleColumns, *, copy: bool
     ) -> None:
-        design = sample.columns_of(formula, drop_intercept=drop_intercept)
         self._model_spec = design.state
-        self._fixed_effect_specifications = design.state.fixed_effects
-
-        columns_by_label: dict[str, LabeledColumn] = {}
-        self._dependent_column_names = _collect(design.dependent, columns_by_label)
-        self._independent_column_names = _collect(design.independent, columns_by_label)
-        self._endogenous_column_names = _collect(design.endogenous, columns_by_label)
-        self._instruments_column_names = _collect(design.instruments, columns_by_label)
-        self._weights_column_names = _collect(design.weights, columns_by_label)
-        self._offset_column_names = _collect(design.offset, columns_by_label)
-
-        fixed_effect_columns = _collect(design.fixed_effects, columns_by_label) or []
-        codes = {spec.column for spec in self._fixed_effect_specifications}
-        dtypes = dict.fromkeys(codes, np.dtype(np.int32))
-        dtypes |= dict.fromkeys(self._weights_column_names or [], sample.weights_dtype)
+        # Keep the names only: the columns of the design hold the input data in
+        # memory. A label that two roles share names one column.
+        self._engine_name_by_label: dict[str, str] = {}
+        for columns in design.columns_by_role.values():
+            for column in columns:
+                self._engine_name_by_label.setdefault(column.label, column.name)
+        self._dependent_column_names = _labels(design.dependent)
+        self._independent_column_names = _labels(design.independent)
+        self._endogenous_column_names = _labels(design.endogenous)
+        self._instruments_column_names = _labels(design.instruments)
+        self._weights_column_names = _labels(design.weights)
+        self._offset_column_names = _labels(design.offset)
         self._data = pd.DataFrame(
             {
-                label: sample.values(column.data, dtype=dtypes.get(label, np.float64))
-                for label, column in columns_by_label.items()
+                label: sample_columns.values_by_name[name]
+                for label, name in self._engine_name_by_label.items()
             },
-            index=sample.rows,
+            index=sample_columns.rows,
+            copy=copy,
         )
-        # Keep the names only: the columns hold the input data in memory.
-        self._engine_name_by_label = {
-            label: column.name for label, column in columns_by_label.items()
-        }
-        self._fixed_effects_column_names = [
-            column for column in fixed_effect_columns if column in codes
-        ] or None
-        self._dropped_row_index = sample.dropped_row_index
-        self._dropped_by_stage = DroppedRowCounts(
-            missing=sample.n_missing, infinite=sample.n_not_finite
-        )
-        self._process(drop_singletons=drop_singletons)
-
-    def _process(self, drop_singletons: bool = False) -> None:
-        if self._weights_column_names is not None:
-            # Zero-weight rows go first, so they cannot keep a singleton level.
-            is_zero_weight = (
-                self._data[self._weights_column_names].to_numpy() == 0
-            ).any(axis=1)
-            self._drop(
-                is_zero_weight,
-                "with zero weight.",
-                stage="zero_weight",
-            )
-        # Singleton detection only for fixed effects without slopes.
-        intercept_columns = [
-            specification.column
-            for specification in self._fixed_effect_specifications
-            if specification.intercept
-        ]
-        if drop_singletons and intercept_columns:
-            fixed_effects = self._data.loc[:, intercept_columns]
-            is_singleton = detect_singletons(fixed_effects.to_numpy())
-            n_singletons = int(is_singleton.sum())
-            reason = (
-                'in a singleton fixed-effect level. Set fixef_rm="none" to keep it.'
-                if n_singletons == 1
-                else 'in singleton fixed-effect levels. Set fixef_rm="none" to keep them.'
-            )
-            self._drop(is_singleton, reason, stage="singleton")
-
-    def _drop(
-        self, is_dropped: NDArray[np.bool_], reason: str, *, stage: DropStageOptions
-    ) -> None:
-        """Drop the masked rows from `self._data` and count them under `stage`.
-
-        `reason` completes the warning "Dropped {n} row(s) {reason}"
-        """
-        n_dropped = int(is_dropped.sum())
-        if not n_dropped:
-            return
-        self._dropped_row_index = self._dropped_row_index.union(
-            self._data.index[is_dropped].tolist()
-        )
-        counts = self._dropped_by_stage
-        self._dropped_by_stage = replace(
-            counts, **{stage: getattr(counts, stage) + n_dropped}
-        )
-        self._data = self._data.loc[~is_dropped]
-        _warn_dropped(n_dropped, reason)
+        self._dropped_row_index = sample_columns.dropped_row_index
+        self._dropped_by_stage = sample_columns.dropped_by_stage
 
     def without_rows(self, rows: list[int], *, stage: DropStageOptions) -> ModelMatrix:
         """Return a shallow copy without ``rows``, counted under ``stage``.
@@ -218,16 +253,6 @@ class ModelMatrix:
             counts, **{stage: getattr(counts, stage) + n_dropped}
         )
         return filtered
-
-    def _with_data(self, data: pd.DataFrame) -> ModelMatrix:
-        """Return a shallow copy that stores `data` in place of its own columns.
-
-        The formula metadata and the dropped-row bookkeeping stay shared with
-        this object. `data` holds columns of this model matrix on its rows.
-        """
-        model_matrix = copy.copy(self)
-        model_matrix._data = data
-        return model_matrix
 
     @property
     def dependent(self) -> pd.DataFrame:
@@ -267,13 +292,12 @@ class ModelMatrix:
             `DataFrame` containing the fixed-effect levels encoded as integers,
             or `None` if no fixed effects are specified in the model.
         """
-        if self._fixed_effects_column_names is None:
+        name_by_column = {
+            spec.column: spec.name for spec in self.fixed_effect_specifications
+        }
+        if not name_by_column:
             return None
-        return self._data.loc[:, self._fixed_effects_column_names].rename(
-            columns={
-                spec.column: spec.name for spec in self._fixed_effect_specifications
-            }
-        )
+        return self._data.loc[:, list(name_by_column)].rename(columns=name_by_column)
 
     @property
     def fixed_effect_specifications(self) -> tuple[FixedEffectSpecification, ...]:
@@ -287,7 +311,7 @@ class ModelMatrix:
             whether each effect has an intercept and which slopes it has.
             Empty without fixed effects.
         """
-        return self._fixed_effect_specifications
+        return self._model_spec.fixed_effects
 
     @property
     def effects(self) -> list[Effect] | None:
@@ -302,7 +326,7 @@ class ModelMatrix:
             follow the column order of `fixed_effects`. Returns None without
             fixed effects.
         """
-        if self._fixed_effects_column_names is None:
+        if not self.fixed_effect_specifications:
             return None
         return [
             Effect(
@@ -315,7 +339,7 @@ class ModelMatrix:
                     for slope in specification.slopes
                 ],
             )
-            for specification in self._fixed_effect_specifications
+            for specification in self.fixed_effect_specifications
         ]
 
     @property
@@ -357,8 +381,9 @@ class ModelMatrix:
         In all model matrices built from one `FittedSample`, columns with the
         same key hold the same values, whatever role they have in each. A
         result computed from a column, such as its demeaned values, can
-        therefore be shared by key. pyfixest's names cannot be keys: they
-        follow the spelling in the formula, so one column can have two.
+        therefore be shared by key. pyfixest's names cannot be keys, because
+        one column can have two: the slope of `x` for level `b` is called
+        `C(g)[b]:x` in `C(g):x` and `C(g)[T.b]:x` in `x + C(g):x`.
         """
         return tuple(
             self._engine_name_by_label[column] for column in self._column_names(role)
@@ -433,20 +458,14 @@ class ModelMatrix:
 
 
 def _warn_dropped(n_dropped: int, reason: str) -> None:
-    rows = "row" if n_dropped == 1 else "rows"
-    warnings.warn(f"Dropped {n_dropped} {rows} {reason}")
+    """Warn "Dropped {n} row(s) {reason}", unless no row was dropped."""
+    if n_dropped:
+        rows = "row" if n_dropped == 1 else "rows"
+        warnings.warn(f"Dropped {n_dropped} {rows} {reason}")
 
 
-def _collect(
-    columns: list[LabeledColumn] | None, columns_by_label: dict[str, LabeledColumn]
-) -> list[str] | None:
-    """Add the columns of one role to `columns_by_label` and return their labels."""
-    if columns is None:
-        return None
-    labels = [column.label for column in columns]
-    for column in columns:
-        columns_by_label.setdefault(column.label, column)
-    return labels
+def _labels(columns: list[LabeledColumn] | None) -> list[str] | None:
+    return None if columns is None else [column.label for column in columns]
 
 
 def create_model_matrix(
@@ -529,12 +548,11 @@ def create_model_matrix(
         [formula], data, weights=weights, offset=offset, full_rank=ensure_full_rank
     )
     sample.warn_about_dropped_rows([formula])
-    return ModelMatrix(
-        sample,
-        formula,
-        drop_singletons=drop_singletons,
-        drop_intercept=drop_intercept,
+    design = sample.columns_of(formula, drop_intercept=drop_intercept)
+    sample_columns = SampleColumns.collect(
+        sample, [design], drop_singletons=drop_singletons
     )
+    return ModelMatrix(design, sample_columns, copy=False)
 
 
 def create_design_with_fixed_effects_as_regressors(
