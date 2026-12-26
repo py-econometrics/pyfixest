@@ -37,11 +37,8 @@ from pyfixest.estimation.internals.inference import (
     RefitCRV3,
     ResidualVariance,
     SandwichVcovInputs,
-    compute_variance_covariance,
-    degrees_of_freedom_counts,
-    derive_inference,
+    compute_inference,
     empty_inference,
-    fixed_effects_with_intercepts,
     vcov_columns,
 )
 from pyfixest.estimation.internals.model_checks import (
@@ -219,11 +216,6 @@ def estimate_glm(
     # Inference
     inference = empty_inference(vcov)
     if has_regressors:
-        counts = degrees_of_freedom_counts(
-            sample_info=sample_info,
-            fixef_counts=fixef_counts,
-            n_coefficients=len(coefficients),
-        )
         crv3 = None
         if capabilities.crv3_inference:
             crv3 = RefitCRV3(
@@ -235,33 +227,26 @@ def estimate_glm(
                     data=data,
                 )
             )
-        inference = derive_inference(
-            coefficients=coefficients,
-            variance_covariance=compute_variance_covariance(
-                spec=vcov,
-                inputs=SandwichVcovInputs(
-                    sandwich=fit.sandwich,
-                    coefficients=coefficients,
-                    design=working_state.design_within,
-                    iid=ResidualVariance(residuals=working_state.working_residuals)
-                    if family.name == "gaussian"
-                    else BreadOnly(),
-                    observation_weights=observation_weights,
-                    # They already contain the observation weights.
-                    normal_equation_weights=working_state.working_weights,
-                    crv3=crv3,
-                ),
-                counts=counts,
-                columns=vcov_columns(spec=vcov, data=data),
-                fixef_with_intercepts=fixed_effects_with_intercepts(
-                    names=model.fixed_effects,
-                    fixef_counts=fixef_counts,
-                    fixed_effects=lambda: model_matrix.fixed_effects,
-                ),
-                ssc_options=options.ssc,
+        inference = compute_inference(
+            vcov,
+            inputs=SandwichVcovInputs(
+                sandwich=fit.sandwich,
+                coefficients=coefficients,
+                design=working_state.design_within,
+                iid=ResidualVariance(residuals=working_state.working_residuals)
+                if family.name == "gaussian"
+                else BreadOnly(),
+                observation_weights=observation_weights,
+                # They already contain the observation weights.
+                normal_equation_weights=working_state.working_weights,
+                crv3=crv3,
             ),
-            counts=counts,
-            inference_dist=model.inference_dist,
+            columns=vcov_columns(spec=vcov, data=data),
+            model=model,
+            sample_info=sample_info,
+            fixef_counts=fixef_counts,
+            fixed_effects=lambda: model_matrix.fixed_effects,
+            ssc_options=options.ssc,
         )
 
     components = GlmComponents(
