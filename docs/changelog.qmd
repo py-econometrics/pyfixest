@@ -126,6 +126,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   with a single level now count that fixed effect in the small-sample
   correction. Their standard errors were slightly too large before
   ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
+- `qplot()` draws one line per model across quantiles, labelled by formula or
+  by the names in `rename_models`, with a legend when there is more than one
+  line or a rename. It used to ignore `rename_models` and join the estimates of
+  different formulas into a single line
+  ([#2203](https://github.com/py-econometrics/pyfixest/issues/2203)).
 - Saturated `feols()` and `feglm(family="gaussian")` fits with no residual
   degrees of freedom now return `NaN` for adjusted R² and adjusted within R²
   instead of raising `ZeroDivisionError`; the identified coefficients and R²
