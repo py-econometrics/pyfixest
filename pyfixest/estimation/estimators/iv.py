@@ -192,6 +192,7 @@ def estimate_iv(
     design_within, collinearity = drop_multicollinear_variables(
         design_within, design.columns.tolist(), options.collin_tol
     )
+    within_data = replace(within_data, design=design_within)
 
     # Two-stage least squares
     fit = fit_iv(
@@ -256,7 +257,7 @@ def estimate_iv(
         coefficients=fit.beta,
         fitted_values=FittedValues(link=fitted, response=fitted),
         fitstat=FitStatistics(),
-        within_data=replace(within_data, design=design_within),
+        within_data=within_data,
         residuals=fit.residuals,
         sandwich=fit.sandwich,
     )
