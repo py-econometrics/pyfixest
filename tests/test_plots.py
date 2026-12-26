@@ -31,7 +31,7 @@ def fit2(data):
 
 @pytest.fixture
 def fit3(data):
-    return feols(fml="Y ~ i(f2, X1, ref=1.0)", data=data, vcov="iid")
+    return feols(fml="Y ~ i(f2, X1, ref='1.0')", data=data, vcov="iid")
 
 
 @pytest.fixture
@@ -187,7 +187,7 @@ def test_iplot_cat_template_i_syntax():
 
     labels = [tick.get_text() for tick in ax.get_yticklabels()]
 
-    assert labels[:3] == ["1.0", "2.0", "3.0"]
+    assert labels[:3] == ["`1.0`", "`2.0`", "`3.0`"]
 
 
 @pytest.mark.parametrize(

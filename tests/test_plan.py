@@ -10,7 +10,6 @@ import re
 from functools import partial
 
 import numpy as np
-import pandas as pd
 import pytest
 
 import pyfixest as pf
@@ -67,10 +66,10 @@ def test_multiple_estimation_fits_by_sample_then_fixed_effects(sample_option, sa
     models = [
         "Y ~ 1 + X1",
         "Y2 ~ 1 + X1",
-        "Y ~ X1 | f1",
-        "Y2 ~ X1 | f1",
-        "Y ~ X1 | f1 + f2",
-        "Y2 ~ X1 | f1 + f2",
+        "Y ~ X1 - 1 | f1",
+        "Y2 ~ X1 - 1 | f1",
+        "Y ~ X1 - 1 | f1 + f2",
+        "Y2 ~ X1 - 1 | f1 + f2",
     ]
     assert list(multi.all_fitted_models) == [
         f"{model} (Sample: group = {sample})" for sample in samples for model in models
@@ -264,22 +263,22 @@ def test_quantile_process_children_get_distinct_quantiles_shared_options():
 # ---------------------------------------------------------------------------
 
 
-def test_multiple_estimation_keeps_formula_order_across_batches():
-    """Return models in formula order when a batch's models are not adjacent.
+def test_multiple_estimation_fits_every_model_on_the_common_rows():
+    """Drop a row from every model when one model cannot use it.
 
-    `X2` has missing values, so the first and the third model share an
-    estimation sample and the second has its own.
+    Only the second model reads `X2`, which has missing values.
     """
     data = pf.get_data(N=200, seed=17).dropna()
     data.loc[data.index[::4], "X2"] = np.nan
     multi = pf.feols("Y ~ sw(X1, X2, Z1) | f1", data=data)
     assert list(multi.all_fitted_models) == [
-        "Y ~ X1 | f1",
-        "Y ~ X2 | f1",
-        "Y ~ Z1 | f1",
+        "Y ~ X1 - 1 | f1",
+        "Y ~ X2 - 1 | f1",
+        "Y ~ Z1 - 1 | f1",
     ]
+    common = data.dropna(subset=["X2"])
     assert [fit.sample_info.n_rows for fit in multi.to_list()] == [
-        pf.feols(f"Y ~ {regressor} | f1", data=data).sample_info.n_rows
+        pf.feols(f"Y ~ {regressor} | f1", data=common).sample_info.n_rows
         for regressor in ["X1", "X2", "Z1"]
     ]
 
@@ -336,33 +335,6 @@ def test_multiple_estimation_keeps_columns_of_mixed_dtypes_apart():
     data["k"] = np.arange(len(data)) % 7
     multi = pf.feols("Y ~ sw(X1, X2 + k + Z1) | f1", data=data)
     alone = pf.feols("Y ~ X2 + k + Z1 | f1", data=data)
-    np.testing.assert_allclose(multi.to_list()[1].coef(), alone.coef(), rtol=1e-10)
-
-
-@pytest.mark.parametrize(
-    "fixed_effects", ["", " | f"], ids=["no fixed effects", "fixed effects"]
-)
-@pytest.mark.filterwarnings("ignore:Dropped 1 row", "ignore:1 collinear regressor")
-def test_multiple_estimation_keeps_equally_named_columns_of_other_values_apart(
-    fixed_effects,
-):
-    """Give a model of a batch its own column when another model's has its name.
-
-    Both models drop the last row: `y` is infinite there and `v` is missing.
-    A contrast is encoded on the rows without missing values, so only the
-    model of `v` encodes it without the level of the last row. With fixed
-    effects, the model of `v` also demeans its own column.
-    """
-    data = pd.DataFrame(
-        {
-            "y": [1, 4, 3, 6, 2, 7, 5, 9, 4, 6, 8, 13, np.inf],
-            "v": [1, 4, 3, 6, 2, 7, 5, 9, 4, 6, 8, 13, np.nan],
-            "g": [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 2],
-            "f": [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 0],
-        }
-    )
-    multi = pf.feols(f"sw(y, v) ~ C(g, contr.sum){fixed_effects}", data=data)
-    alone = pf.feols(f"v ~ C(g, contr.sum){fixed_effects}", data=data)
     np.testing.assert_allclose(multi.to_list()[1].coef(), alone.coef(), rtol=1e-10)
 
 
@@ -441,7 +413,7 @@ def test_distinct_structures_with_same_display_survive(weights):
     "first_term, second_term",
     [
         pytest.param("`X1 ** 2`", "{X1 ** 2}", id="literal_vs_expression"),
-        pytest.param("i(f3, X2)", "i(f3, np.exp(X2 / 5))", id="transformed_i"),
+        pytest.param("i(f3, X2)", "i(f3, exp(X2 / 5))", id="transformed_i"),
         pytest.param("i(f3, log(X2 + 10))", "i(f3, log(X2 + 20))", id="shifted_log_i"),
     ],
 )
@@ -535,7 +507,7 @@ def test_quantile_models_support_name_lookup():
 
 def test_expanded_models_have_unambiguous_string_keys():
     data = pf.get_data(N=200, seed=17).dropna()
-    names = ["Y ~ {X1 + X2} | f1", "Y ~ X1 + X2 | f1"]
+    names = ["Y ~ add(X1, X2) - 1 | f1", "Y ~ X1 + X2 - 1 | f1"]
     multi = pf.feols("Y ~ sw({X1 + X2}, X1 + X2) | f1", data=data, fixef_rm="none")
     assert list(multi.all_fitted_models) == names
     for fit, name in zip(multi.to_list(), names, strict=True):
@@ -546,14 +518,14 @@ def test_expanded_models_have_unambiguous_string_keys():
 @pytest.mark.parametrize(
     "estimator, fml, preserved",
     [
-        (pf.feols, "Y ~ X1 - 1", "0 + X1"),
-        (pf.fepois, "Y ~ X1 - 1", "0 + X1"),
-        (pf.feglm, "Y ~ X1 - 1", "0 + X1"),
-        (pf.quantreg, "Y ~ X1 - 1", "0 + X1"),
-        (pf.feols, "Y ~ {X1 + X2}", "{X1 + X2}"),
+        (pf.feols, "Y ~ X1 - 1", "Y ~ X1 - 1"),
+        (pf.fepois, "Y ~ X1 - 1", "Y ~ X1 - 1"),
+        (pf.feglm, "Y ~ X1 - 1", "Y ~ X1 - 1"),
+        (pf.quantreg, "Y ~ X1 - 1", "Y ~ X1 - 1"),
+        (pf.feols, "Y ~ {X1 + X2}", "add(X1, X2)"),
         (pf.feols, "`out come` ~ `X1 + X2`", "`out come` ~ 1 + `X1 + X2`"),
-        (pf.feols, "Y ~ X1 - 1 | X2 ~ Z1 - 1", "0 + X1 + [X2 ~ Z1]"),
-        (pf.feols, "Y ~ {X1 + X1 ** 2} | f1 | X2 ~ {Z1 + Z2}", "{Z1 + Z2}"),
+        (pf.feols, "Y ~ X1 - 1 | X2 ~ Z1 - 1", "X1 + [X2 ~ Z1 - 1] - 1"),
+        (pf.feols, "Y ~ {X1 + X1 ** 2} | f1 | X2 ~ {Z1 + Z2}", "add(Z1, Z2)"),
     ],
 )
 def test_public_formula_roundtrip_preserves_estimation(estimator, fml, preserved):

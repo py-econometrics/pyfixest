@@ -307,8 +307,6 @@ class Renderer(MdRenderer):
             if obj.is_attribute:
                 return f"instance.{obj.name}"
             return f"{parent.name}.{obj.name}"
-        if obj.name == "factor_interaction":
-            return "i"
         if obj.name in pyfixest.__all__:
             return f"pf.{obj.name}"
         return obj.name
@@ -407,9 +405,7 @@ class Renderer(MdRenderer):
                 # A separate anchor survives, including on combined object pages.
                 heading = f'# {title_name}\n\n<span id="{el.obj.path}"></span>'
         obj = el.obj
-        if obj.name == "factor_interaction":
-            access = "Use `i(...)` inside a model formula."
-        elif obj.parent and obj.parent.is_class:
+        if obj.parent and obj.parent.is_class:
             suffix = "(...)" if obj.is_function else ""
             if obj.parent.name == "Feglm" and obj.is_function:
                 access = f"Access as `{self._call_name(el)}{suffix}` on `Feglm` and `Fepois` fits."

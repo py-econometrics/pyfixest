@@ -136,8 +136,14 @@ _Avoid_: factor, dummies, fixed effects, interacted fixed effects
 **Reference level**:
 The level of a categorical regressor that gets no regressor of its own,
 because the intercept or another term already spans it; the other levels'
-coefficients are contrasts with it. Chosen with `ref=` in `i()`.
-_Avoid_: base level, reference category, omitted category
+coefficients are contrasts with it. Chosen with `ref=` in `C()`.
+_Avoid_: base level, reference category
+
+**Omitted level**:
+A level of a categorical regressor that the user leaves out with `omit=`, or
+with `ref=` in `i()`. It gets no regressor even if no other term spans it; its
+effect is then restricted to zero.
+_Avoid_: reference level (unless another term spans it), excluded level
 
 **Main equation**:
 The equation of the dependent variable on the regressors that every model

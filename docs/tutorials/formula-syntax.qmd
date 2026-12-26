@@ -18,7 +18,7 @@ data = pf.get_data()
 data.head()
 ```
 
-`PyFixest` specifies different regression models by Wilkinson Formulas via the `formulaic` package. Wilkinson formulas should be familiar to you if you have used R's `lm()` or `statsmodels` formula API. Many additional ideas implemented in `PyFixest`  have been developed in the `fixest` package (most notably multiple estimation, the i-operator, sample splitting). With one exception, all formula options presented here are supported by all models available via the `pf.feols()`, `pf.feglm()`, and `pf.fepois()` APIs: the instrument block for IV estimation is only available in `pf.feols()`.
+`PyFixest` specifies different regression models by Wilkinson Formulas via the [`formulars`](https://github.com/py-econometrics/formulars) package. Wilkinson formulas should be familiar to you if you have used R's `lm()` or `statsmodels` formula API. Many additional ideas implemented in `PyFixest`  have been developed in the `fixest` package (most notably multiple estimation, the i-operator, sample splitting). With one exception, all formula options presented here are supported by all models available via the `pf.feols()`, `pf.feglm()`, and `pf.fepois()` APIs: the instrument block for IV estimation is only available in `pf.feols()`.
 
 ## Basic Syntax
 
@@ -29,9 +29,8 @@ fit1 = pf.feols("Y ~ X1 + X2", data=data)
 fit1.summary()
 ```
 
-On the right-hand side of the main equation, transformations supported by `formulaic`
-are also supported by `PyFixest`. To name just a few important ones,
-you can create categorical variables via the `C()` operator:
+The right-hand side of the main equation can transform and interact variables.
+You can create categorical variables via the `C()` operator:
 
 ```{python}
 fit2 = pf.feols("Y ~ X1 + X2 + C(f1)", data=data)
@@ -51,13 +50,22 @@ To create logarithms of a function, just use
 fit5 = pf.feols("Y ~ log(X1)", data=data)
 ```
 
-or use any `numpy` transforms, e.g.
+or use powers and other arithmetic inside `I()`, e.g.
 
 ```{python}
-fit5 = pf.feols("Y ~ X1  + np.power(X1,2)", data=data)
+fit5 = pf.feols("Y ~ X1 + I(X1**2)", data=data)
 ```
 
-Note - for the logarithm, we suggest to not rely on `np.log` but use the internal `log` operator.
+Formulas can call `log`, `exp`, `sqrt`, `pow`, `add`, `sub`, `mul`, `div`,
+`center`, `scale`, `poly`, `C`, `i` and `I`. They cannot call `numpy` or your own
+functions. Add any other transformation to the data as a column:
+
+```{python}
+fit6 = pf.feols("Y ~ X1_abs", data=data.assign(X1_abs=data["X1"].abs()))
+```
+
+Spellings from earlier versions, such as `np.log(x)`, raise an error. See
+[Migrating Formulas](../how-to/migrate-formulas.qmd) for the new ones.
 
 ## Fixed Effects Syntax
 
@@ -116,7 +124,7 @@ pf.feols("Y ~ X1 | f1[[X2]]", data=data).coef()
 
 ## Instrumental Variables (IV) Syntax
 
-For IV estimation, `PyFixest` 0.70 uses Formulaic's bracketed multistage syntax.
+For IV estimation, `PyFixest` uses a bracketed multistage syntax.
 The endogenous regressor and its instruments go
 in a square-bracket block on the right-hand side. Fixed effects stay behind the
 `|`, exactly as in a model without instruments:
@@ -156,13 +164,16 @@ fit_i = pf.feols("Y ~ i(f1)", data=data)
 fit_c = pf.feols("Y ~ C(f1)", data=data)
 ```
 
-But overall, `i()` is more powerful than `C()`. Most importantly, you can easily set the reference
-level of the categorical variable:
+With `omit`, you choose the level that gets no coefficient. The level is always left out, so
+the other coefficients are differences from it:
 
 ```{python}
-# set 1 as reference level
-fit_i1 = pf.feols("Y ~ i(f1, ref = 1)", data=data)
+# leave out level 1
+fit_i1 = pf.feols("Y ~ i(f1, omit = 1)", data=data)
 ```
+
+In `i()`, `ref` means the same as `omit`, as in `fixest`. In `C()`, `ref` only picks the level
+to drop if one has to go: `C(f1, ref = 1)` keeps every level in a model without an intercept.
 
 You can also easily interact variables:
 
@@ -171,24 +182,28 @@ You can also easily interact variables:
 fit_i2 = pf.feols("Y ~ i(f1, f2)", data=data)
 ```
 
-A numeric second variable such as `f2` by default enters as a continuous slope.
-To enforce that it is treated as a categorical, you can Wrap it in `C()`, and set reference
-levels for both via the `ref` and `ref2` arguments.
+This gives one slope per level of `f1`. If the formula also contains `f2` itself, as in
+`Y ~ f2 + i(f1, f2)`, the first level gets no slope of its own and the other slopes are
+differences from it. Choose the level with `omit`.
+
+A numeric second variable such as `f2` by default enters as a continuous slope. A
+Boolean variable is categorical: convert a treatment dummy to 0 and 1 first.
+To enforce that it is treated as a categorical, you can wrap it in `C()`, and leave out
+levels of both via the `omit` and `omit2` arguments.
 
 ```{python}
-# set 1 and 2 as reference levels
-fit_i3 = pf.feols("Y ~ i(f1, C(f2), ref = 1, ref2 = 2)", data=data)
+# leave out level 1 of f1 and level 2 of f2
+fit_i3 = pf.feols("Y ~ i(f1, C(f2), omit = 1, omit2 = 2)", data=data)
 ```
 
 This is in particular useful for difference-in-differences models.
 
-Last, you can bin levels of a variable via the `bin` argument. This groups multiple levels into a single category.
+Last, you can bin levels of a variable via the `bin` argument. This groups multiple levels into a single category. A formula cannot call Python functions such as
+`range()`, so insert longer lists of levels from Python:
 
 ```{python}
-fit_bin = pf.feols(
-    "Y ~ i(f1, bin={'low': list(range(0, 10)), 'mid': list(range(10, 20)), 'high': list(range(20, 30))}, ref='low')",
-    data=data,
-)
+bins = {"low": list(range(10)), "mid": list(range(10, 20)), "high": list(range(20, 30))}
+fit_bin = pf.feols(f"Y ~ i(f1, bin={bins}, omit='low')", data=data)
 fit_bin.summary()
 ```
 
@@ -423,7 +438,7 @@ pf.etable(fit_fsplit)
 
 We are deprecating multiple `fixest`-style syntax features with `PyFixest` 0.70.0. Our stated goal is to
 "mimic fixest syntax as much as Python allows". Most of the changes below stem from the fact that our
-model matrix engine `formulaic` supports the novel syntax better / easier, which leads to cleaner and
+model matrix engine supports the novel syntax better / easier, which leads to cleaner and
 less buggy code.
 
 | Deprecated | Use instead |

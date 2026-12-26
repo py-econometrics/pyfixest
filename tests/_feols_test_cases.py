@@ -47,9 +47,6 @@ ols_fmls = (
     "Y ~ X1 + I(X1 ** 2) + I(X2**4)",
     "Y ~ X1*X2",
     "Y ~ X1*X2 | f1+f2",
-    # Formulaic does not implement the former X1/X2 translation yet.
-    # "Y ~ X1/X2",
-    # "Y ~ X1/X2 | f1+f2",
     "Y ~ X1 + poly(X2, 2) | f1",
 )
 

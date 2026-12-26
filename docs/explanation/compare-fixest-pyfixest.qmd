@@ -14,8 +14,8 @@ This guide compares estimation results from `fixest` with `pyfixest` via the `rp
 ### Powers on the right-hand side {#covariate-powers}
 
 On the right-hand side of the main equation, PyFixest prioritizes
-[Formulaic's formula conventions](https://matthew.wardrop.casa/formulaic/latest/guides/grammar/)
-over `fixest`'s arithmetic-power convention. Outside a Python expression such
+the conventions of the [`formulars`](https://github.com/py-econometrics/formulars)
+package over `fixest`'s arithmetic-power convention. Outside a function call such
 as `I(...)`, both `^` and `**` expand interactions up to the specified order:
 
 | Formula | PyFixest interpretation |
@@ -43,9 +43,8 @@ fit_squared = pf.feols("Y ~ X1 + I(X1**2)", data=data)
 fit_squared_fe = pf.feols("Y ~ X1 + I(X1**2) | f1", data=data)
 ```
 
-Inside `I(...)`, expressions follow Python arithmetic: `**`
-means exponentiation, while `^` means bitwise XOR. Use `I(X1**2)` when
-translating R's `I(X1^2)`.
+Inside `I(...)`, both `**` and `^` mean exponentiation, so R's `I(X1^2)` works as
+well.
 
 ## Setup
 

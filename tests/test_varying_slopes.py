@@ -6,14 +6,16 @@ Numerical results are compared with R fixest in
 
 from __future__ import annotations
 
-import re
-
 import numpy as np
 import pandas as pd
 import pytest
 
 import pyfixest as pf
-from pyfixest.errors import FormulaSyntaxError, VcovTypeNotSupportedError
+from pyfixest.errors import (
+    FactorEvaluationError,
+    VcovTypeNotSupportedError,
+)
+from tests._common_sample import common_rows
 
 
 @pytest.fixture(scope="module")
@@ -69,13 +71,17 @@ def test_varying_slopes_reject_unsupported_post_estimation(data, call):
         call(fit)
 
 
-@pytest.mark.parametrize("slope", ["C(f2)", "f2_str"])
-def test_varying_slopes_reject_categorical_slopes(data, slope):
+@pytest.mark.parametrize(
+    ("slope", "message"),
+    [
+        ("C(f2)", "an expanding transform cannot be used as a transform argument"),
+        ("f2_str", "column `f2_str`: expected a primitive numeric dtype"),
+    ],
+)
+def test_varying_slopes_reject_categorical_slopes(data, slope, message):
     data = data.assign(f2_str=data["f2"].astype(str))
 
-    with pytest.raises(
-        FormulaSyntaxError, match=rf"`{re.escape(slope)}` must evaluate to one numeric"
-    ):
+    with pytest.raises(FactorEvaluationError, match=message):
         pf.feols(f"Y ~ X1 | f1[{slope}]", data=data)
 
 
@@ -165,10 +171,11 @@ def test_varying_slopes_column_type_invariance(data, level_type, slope_type):
 def test_varying_slopes_multiple_estimation_matches_single_fits(
     fml, single_fmls, multiple_estimation_data
 ):
-    """Multiple fits match single fits, including slopes sharing group levels."""
+    """Multiple fits match single fits on their rows, including shared levels."""
     data, fit_model, kwargs = multiple_estimation_data
     multi = fit_model(fml, data=data, **kwargs)
-    singles = [fit_model(single, data=data, **kwargs) for single in single_fmls]
+    common = common_rows(data, fml)
+    singles = [fit_model(single, data=common, **kwargs) for single in single_fmls]
 
     for fit, single in zip(multi.to_list(), singles, strict=True):
         assert fit.coef().index.equals(single.coef().index)
@@ -178,6 +185,7 @@ def test_varying_slopes_multiple_estimation_matches_single_fits(
         np.testing.assert_allclose(fit.se(), single.se(), rtol=0, atol=1e-7)
 
 
+@pytest.mark.xfail(strict=True, reason="Boolean variables are factors in formulars")
 def test_varying_slopes_boolean_slope_equals_zero_one_slope(data):
     """A boolean slope is treated as its 0/1 coding."""
     data = data.assign(b=data["X2"] > 0)

@@ -215,8 +215,10 @@ def test_multi_vs_list():
     data = pf.get_data(N=100)
 
     fit_all = pf.feols("Y + Y2 ~ X1 + X2", data=data)
-    fit1 = pf.feols("Y ~ X1 + X2", data=data)
-    fit2 = pf.feols("Y2 ~ X1 + X2", data=data)
+    # A multiple estimation fits both models on the rows that both can use.
+    common = data.dropna(subset=["Y", "Y2", "X1", "X2"])
+    fit1 = pf.feols("Y ~ X1 + X2", data=common)
+    fit2 = pf.feols("Y2 ~ X1 + X2", data=common)
 
     assert bonferroni(fit_all, "X1").equals(bonferroni([fit1, fit2], "X1"))
     assert rwolf(fit_all, "X1", seed=seed, reps=reps).equals(

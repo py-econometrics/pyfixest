@@ -9,8 +9,9 @@ import pandas as pd
 from numpy._typing import NDArray
 from scipy.sparse import csc_matrix
 
-from pyfixest.estimation.formula.transforms.fixed_effects_encoding import (
-    FixedEffectEncoding,
+from pyfixest.estimation.formula.model_spec import (
+    FittedFixedEffect,
+    fixed_effect_levels,
 )
 
 
@@ -154,21 +155,23 @@ class FixedEffectDummies:
 def build_fixed_effects(
     alpha: np.ndarray,
     dummies: FixedEffectDummies,
-    encodings: Mapping[str, FixedEffectEncoding],
+    encodings: Mapping[str, FittedFixedEffect],
 ) -> dict[str, FixedEffect]:
     """Build fixed-effect coefficient records keyed by column name."""
     fixed_effects: dict[str, FixedEffect] = {}
     for column, positions in dummies.coefficient_positions.items():
-        encoding = encodings[column]
-        coefficients = np.full(len(encoding.code_index), np.nan, dtype=np.float64)
+        levels = fixed_effect_levels(encodings[column])
+        coefficients = np.full(len(levels), np.nan, dtype=np.float64)
         # Observed reference levels are zero; removed levels remain NaN.
         coefficients[positions.observed_codes] = 0.0
         coefficients[positions.coefficient_codes] = alpha[positions.coefficient_indices]
         fixed_effects[column] = FixedEffect(
             column=column,
-            name=encoding.name,
+            name=str(encodings[column].effect),
             observed_codes=positions.observed_codes,
-            level_values=encoding.decode(codes=positions.observed_codes),
+            level_values=tuple(
+                levels.loc[positions.observed_codes, name].to_numpy() for name in levels
+            ),
             coefficients=coefficients,
         )
     return fixed_effects
@@ -211,24 +214,27 @@ def sum_fixed_effects(
 def build_fixed_effect_dummies(
     *,
     codes: pd.DataFrame,
-    encodings: Mapping[str, FixedEffectEncoding],
+    encodings: Mapping[str, FittedFixedEffect],
 ) -> FixedEffectDummies:
     """Build sparse dummies directly from retained estimation-sample codes.
 
-    Keep every observed level of the first FE. Omit the smallest observed code
+    Keep every observed level of the first FE. Omit the first observed level
     of each subsequent FE.
     Gaps caused by missing-row or singleton removal stay absent.
     """
 
     def index_observed_codes(
         codes: NDArray[np.int64],
+        codes_by_level: NDArray[np.int64],
     ) -> tuple[NDArray[np.int64], NDArray[np.intp]]:
-        """Return sorted observed codes and each row's position among them.
+        """Return observed codes by level and each row's position among them.
 
         Preserve original codes while assigning compact positions to observed levels.
         """
-        fixed_effect_level_counts = np.bincount(codes)
-        observed_codes = np.flatnonzero(fixed_effect_level_counts)
+        fixed_effect_level_counts = np.bincount(
+            codes, minlength=codes_by_level.max() + 1
+        )
+        observed_codes = codes_by_level[fixed_effect_level_counts[codes_by_level] > 0]
         code_to_position = np.full(
             fixed_effect_level_counts.shape[0], -1, dtype=np.intp
         )
@@ -243,7 +249,7 @@ def build_fixed_effect_dummies(
     ) -> tuple[NDArray[np.int64], NDArray[np.intp], int]:
         """Select coefficient codes and rows contributing dummy entries.
 
-        Unless keep_all is True, omit the smallest observed code as the reference.
+        Unless keep_all is True, omit the first observed level as the reference.
         """
         first_coefficient_position = 0 if keep_all else 1
         coefficient_codes = observed_codes[first_coefficient_position:]
@@ -258,7 +264,9 @@ def build_fixed_effect_dummies(
         zip(encodings, codes.columns, strict=True)
     ):
         row_codes = codes[code_column].to_numpy(dtype=np.int64)
-        observed_codes, observed_positions = index_observed_codes(row_codes)
+        observed_codes, observed_positions = index_observed_codes(
+            row_codes, fixed_effect_levels(encodings[column]).index.to_numpy()
+        )
         coefficient_codes, dummy_rows, first_coefficient_position = (
             select_coefficient_levels(
                 observed_codes,

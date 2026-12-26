@@ -24,8 +24,7 @@ from pyfixest.estimation.formula.model_matrix import (
     create_design_with_fixed_effects_as_regressors,
 )
 from pyfixest.estimation.formula.model_spec import (
-    fixed_effect_encodings,
-    replay_design_matrix_with_unseen_levels,
+    replay_design_matrix,
     replay_fixed_effect_codes,
     replay_offset,
 )
@@ -124,7 +123,7 @@ def _fixed_effect_counts(model_matrix: ModelMatrix) -> FixedEffectCounts:
     return FixedEffectCounts(
         n_levels_by_fe=n_levels_by_fe,
         has_intercept_by_fe=tuple(spec.intercept for spec in specifications),
-        n_slopes_by_fe=tuple(len(spec.slopes) for spec in specifications),
+        n_slopes_by_fe=tuple(spec.loadings.width for spec in specifications),
     )
 
 
@@ -1122,7 +1121,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         """
         if self.model.has_fixef:
             Y, X, xnames = create_design_with_fixed_effects_as_regressors(
-                self.model.formula,
+                self.model.parsed_formula,
                 self._data,
                 output=output,
             )
@@ -1575,7 +1574,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         require_retained(self, "fixef", "model_matrix")
 
-        encodings = fixed_effect_encodings(self.model_matrix.model_spec)
+        encodings = {
+            effect.codes.name: effect
+            for effect in self.model_matrix.fixed_effect_specifications
+        }
 
         # flatten() copies: the weighting below scales uhat in place and must
         # not touch the fitted values the GLM hook may return.
@@ -1742,22 +1744,13 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             assert model_spec is not None, (
                 "predict() runs after the model matrix is built"
             )
-            X_mm, unseen = replay_design_matrix_with_unseen_levels(model_spec, newdata)
+            # Rows with a level of C() or i() that the fit did not see are left
+            # out, as rows with an unseen fixed-effect level are below.
+            X_mm = replay_design_matrix(model_spec, newdata)
             valid_idx = X_mm.index.to_numpy()
-            # rows with a categorical level unseen during fitting (in C()/i()) would
-            # be silently encoded as the reference level -> drop them to NaN instead,
-            # matching how unseen fixed-effect levels are handled below.
-            valid_idx = valid_idx[~unseen[valid_idx]]
             if self.model.has_fixef:
                 # unseen-level rows are kept, as NaN codes
-                fe_mm = replay_fixed_effect_codes(
-                    model_spec,
-                    newdata,
-                    hint=(
-                        f"While predicting from {self.model.model_name!r}, "
-                        "include the fixed-effect columns used during fitting in newdata."
-                    ),
-                )
+                fe_mm = replay_fixed_effect_codes(model_spec, newdata)
                 valid_fixed_effects = fe_mm.notna().all(axis="columns").to_numpy()
                 valid_idx = valid_idx[valid_fixed_effects[valid_idx]]
                 if not hasattr(self, "fixef_estimates"):
@@ -1777,22 +1770,16 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             X = np.full((n_observations, X_coef.shape[1]), np.nan)
             X[valid_idx] = X_coef
             if self.options.offset is not None:
-                offset_mm = replay_offset(
-                    model_spec,
-                    newdata,
-                    hint=(
-                        f"predict() could not evaluate offset={self.options.offset!r}. "
-                        "Include the columns needed to calculate this offset in newdata."
-                    ),
-                )
-                if not offset_mm.index.equals(newdata.index):
+                offset = replay_offset(model_spec, newdata)
+                n_missing = int((~np.isfinite(offset)).sum())
+                if n_missing:
                     raise ValueError(
-                        f"Offset expression '{self.options.offset}' evaluates to missing "
-                        f"values for {len(newdata) - len(offset_mm)} of {len(newdata)} "
-                        "rows in `newdata`."
+                        f"Offset expression '{self.options.offset}' evaluates to "
+                        f"missing values for {n_missing} of {len(newdata)} rows in "
+                        "`newdata`."
                     )
 
-                y_hat += offset_mm.iloc[:, 0].to_numpy()
+                y_hat += offset
 
         if se_fit or interval == "prediction":
             prediction_df = _compute_prediction_error(

@@ -11,7 +11,6 @@ from pyfixest.did.did import DID
 from pyfixest.errors import NanInClusterVarError
 from pyfixest.estimation import feols
 from pyfixest.estimation.formula.model_spec import (
-    fixed_effect_encodings,
     replay_design_matrix,
     replay_fixed_effect_codes,
 )
@@ -198,7 +197,7 @@ def _did2s_estimate(
         ("first_stage", first_formulas),
         ("second_stage", second_formulas),
     ):
-        if len(formulas) != 1 or formulas[0].n_dependent_terms != 1:
+        if len(formulas) != 1:
             raise ValueError(
                 f"{name} must specify a single model. Pass one formula without "
                 "stepwise operators."
@@ -244,7 +243,7 @@ def _did2s_estimate(
                 "Use 0 for untreated observations and 1 for treated observations."
             )
         if data[treatment].dtype in ["bool", "int64", "int32", "float64", "float32"]:
-            data[treatment] = data[treatment].astype(bool)
+            data[treatment] = data[treatment].astype(bool).astype(int)
         else:
             raise ValueError(
                 f"The treatment variable {treatment} must have dtype bool, int32, "
@@ -367,7 +366,8 @@ def _did2s_vcov(
     assert model_spec is not None
     fe_codes = replay_fixed_effect_codes(model_spec, data)
     dummies = build_fixed_effect_dummies(
-        codes=fe_codes, encodings=fixed_effect_encodings(model_spec)
+        codes=fe_codes,
+        encodings={effect.codes.name: effect for effect in model_spec.fixed_effects},
     )
     covariates = replay_design_matrix(model_spec, data)[first_stage._coefnames]
     X1 = (

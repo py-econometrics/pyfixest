@@ -21,6 +21,7 @@ import pytest
 
 import pyfixest as pf
 from pyfixest.utils.utils import ssc
+from tests._coefficient_names import common_name
 from tests._feols_test_cases import (
     FEOLS_FORMULA_F3_CASES,
     FEOLS_FORMULAS,
@@ -65,6 +66,10 @@ QUANTREG_T_REFERENCE = (
 WEIGHTED_RMSE_MATCHES_FIXEST = (
     "the RMSE of weighted fits divides the weighted sum of squared residuals by "
     "the sum of the weights instead of the number of observations, as fixest"
+)
+POLY_LEARNS_FROM_COMPLETE_ROWS = (
+    "poly() learns its basis from the rows without missing values in any variable "
+    "(changelog: Breaking Changes)"
 )
 
 # The IRLS rewrite moves fepois' converged point slightly; the measured drift
@@ -157,7 +162,7 @@ def _covariance_field(mod, name: str):
 
 
 def _check_structure(baseline: Baseline, mod) -> None:
-    baseline.check_exact("coefnames", list(mod._coefnames))
+    baseline.check_exact("coefnames", sorted(map(common_name, mod._coefnames)))
     # The pinned release predates `EstimationSample`; `_N` was its `n_obs`.
     nobs = mod.sample_info.n_obs if hasattr(mod, "sample_info") else mod._N
     baseline.check_exact("nobs", int(nobs))
@@ -275,7 +280,7 @@ def test_legacy_table_metadata(case, data_feols, data_fepois, baseline):
         )
         mod = pf.feols(formula, data_feols, vcov=vcov, **options)
 
-    if case in ("iv", "implicit_intercept"):
+    if case in ("iv", "implicit_intercept") or "|" in mod._fml:
         baseline.skip(
             "_fml",
             reason="formula rendering now makes intercepts and IV syntax explicit",
@@ -327,14 +332,19 @@ def test_single_fit_feols(
     data = data_feols_variants[(dropna, "str")]
 
     mod = pf.feols(
-        fml=baseline.fml(fml),
+        fml=baseline.fml(fml, data),
         data=data,
         vcov=inference,
         weights=weights,
         ssc=ssc(k_adj=True, G_adj=True),
     )
 
-    _check_fit(baseline, mod)
+    if "poly(" in fml and not dropna:
+        # The basis differs, but it spans the same columns as in the release.
+        baseline.skip("coef of poly()", reason=POLY_LEARNS_FROM_COMPLETE_ROWS)
+        _check_fit_at_x1(baseline, mod)
+    else:
+        _check_fit(baseline, mod)
     baseline.check("resid", mod.resid()[0:5])
     baseline.check("predict", mod.predict()[0:5])
     if weights is None:
@@ -349,7 +359,7 @@ def test_single_fit_feols(
 def test_single_fit_feols_f3_dtypes(data_feols_variants, fml, f3_type, baseline):
     """Cross the fixed-effect dtype axis once, at a single inference setting."""
     mod = pf.feols(
-        fml=baseline.fml(fml),
+        fml=baseline.fml(fml, data_feols_variants[(False, f3_type)]),
         data=data_feols_variants[(False, f3_type)],
         vcov="iid",
         ssc=ssc(k_adj=True, G_adj=True),
@@ -364,7 +374,7 @@ def test_single_fit_feols_f3_dtypes(data_feols_variants, fml, f3_type, baseline)
 @pytest.mark.parametrize("offset", [False, True])
 def test_single_fit_fepois(data_fepois, inference, fml, weights, offset, baseline):
     mod = pf.fepois(
-        fml=baseline.fml(fml),
+        fml=baseline.fml(fml, data_fepois),
         data=data_fepois,
         vcov=inference,
         ssc=ssc(k_adj=True, G_adj=True),
@@ -402,7 +412,7 @@ def test_single_fit_iv(
     data_feols_variants, weights, weights_type, inference, fml, baseline
 ):
     mod = pf.feols(
-        fml=baseline.fml(fml),
+        fml=baseline.fml(fml, data_feols_variants[(False, "str")]),
         data=data_feols_variants[(False, "str")],
         vcov=inference,
         weights=weights,
@@ -424,7 +434,7 @@ def test_single_fit_feglm(data_fepois, family, inference, fml, baseline):
     fml = fml.replace("Y", "Y_bin", 1) if family in ("logit", "probit") else fml
 
     mod = pf.feglm(
-        fml=baseline.fml(fml),
+        fml=baseline.fml(fml, data_fepois),
         data=data_fepois,
         family=family,
         vcov=inference,
@@ -481,7 +491,7 @@ def test_ssc(
     kwargs = {"iwls_tol": 1e-10, "iwls_maxiter": 100} if model == "fepois" else {}
 
     mod = getattr(pf, model)(
-        fml=baseline.fml(fml),
+        fml=baseline.fml(fml, ssc_data[(model, dropna)]),
         data=ssc_data[(model, dropna)],
         vcov=vcov if vcov in ("iid", "hetero") else {"CRV1": vcov},
         weights=weights,
@@ -517,7 +527,6 @@ def test_quantreg(data_quantreg, fml, quantile, method, vcov, baseline):
 # not have the current alias registry. The registry test checks for omissions.
 ALIAS_EXACT = {
     "Feols": (
-        "_fml",
         "_method",
         "_fixef",
         "_has_fixef",
@@ -551,6 +560,8 @@ ALIAS_SPECIAL = {
 }
 ALIAS_EXCEPTIONS = {
     "_r2_adj": "This compatibility name was added for table integrations after 0.60.",
+    "_fml": "fit.model.formula spells out the intercept and the IV stage; "
+    "test_legacy_table_metadata compares the formulas that kept their text.",
 }
 
 
@@ -628,21 +639,8 @@ LEGACY_ALIAS_CASES = {
     ),
 }
 
-FORMULA_SPELLING = (
-    "fit.model.formula spells out the intercept and the IV stage "
-    "(changelog: fit.model.formula)"
-)
 # Differences from the release for retained aliases.
 ALIAS_CHANGES = {
-    **{
-        (case, "_fml"): FORMULA_SPELLING
-        for case in (
-            "feols_collinear_no_fe",
-            "feiv",
-            "feiv_weighted_collinear_z",
-            "quantreg",
-        )
-    },
     ("feols_i_twoway", "_fixef"): "fit.model.fixef joins terms with '+' and no spaces.",
     ("feols_weighted", "_rmse"): "Weighted RMSE divides by the sum of weights (#1883).",
     **dict.fromkeys(

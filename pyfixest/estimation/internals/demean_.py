@@ -66,7 +66,7 @@ class EstimationBatch:
     demeaned : DemeanedData or None
         The columns demeaned so far, `None` before the first. Models look them
         up by the keys they pass, so equal keys must mean equal values; the
-        storage positions of a batch's model matrices do.
+        column keys of a batch's model matrices do.
     preconditioners : dict[frozenset[int], Preconditioner]
         The preconditioner to reuse, by the rows its models drop. A GLM whose
         separation check drops rows leaves the estimation sample of its batch,
@@ -247,9 +247,9 @@ class EstimationBatch:
 
         used_preconditioner: Preconditioner | None = None
         if self._model_matrices is not None:
-            columns = self._model_matrices.regression_columns()
+            column_keys, columns = self._model_matrices.regression_columns()
             values, used_preconditioner = self._run_or_raise(
-                x=columns.to_numpy(dtype=np.float64),
+                x=columns,
                 flist=fe,
                 weights=weights,
                 dropped_row_index=self.dropped_row_index,
@@ -257,9 +257,7 @@ class EstimationBatch:
                 columns_of_all_models=True,
             )
             values.setflags(write=False)
-            self.demeaned = DemeanedData(
-                values=values, column_keys=tuple(columns.columns)
-            )
+            self.demeaned = DemeanedData(values=values, column_keys=column_keys)
             self._model_matrices = None
         cached = self.demeaned
         if cached is None:

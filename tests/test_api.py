@@ -31,12 +31,12 @@ def test_api():
 
 def test_fetch_model_by_key_or_position():
     fit = pf.feols("sw(Y, Y2) ~ X1 | f1", data=get_data())
-    second = fit.all_fitted_models["Y2 ~ X1 | f1"]
+    second = fit.all_fitted_models["Y2 ~ X1 - 1 | f1"]
 
-    assert fit.fetch_model("Y2 ~ X1 | f1", print_fml=False) is second
+    assert fit.fetch_model("Y2 ~ X1 - 1 | f1", print_fml=False) is second
     assert fit.fetch_model(1, print_fml=False) is second
     assert fit.fetch_model("1", print_fml=False) is second
-    with pytest.raises(KeyError, match=r"Available keys: \['Y ~ X1 \| f1'"):
+    with pytest.raises(KeyError, match=r"Available keys: \['Y ~ X1 - 1 \| f1'"):
         fit.fetch_model("Y3 ~ X1 | f1")
 
 
@@ -248,38 +248,15 @@ def test_fixest_multi_shares_preconditioners_by_batch(estimator):
 
     assert len(models) == 3
 
+    # Only the third model reads `X3`, and all three drop its missing row.
     first, second, third = models
+    assert extra_na_index in first.sample_info.dropped_row_index
     assert first.sample_info.dropped_row_index == second.sample_info.dropped_row_index
-    assert extra_na_index not in first.sample_info.dropped_row_index
-    assert extra_na_index in third.sample_info.dropped_row_index
+    assert first.sample_info.dropped_row_index == third.sample_info.dropped_row_index
 
     assert isinstance(first.preconditioner, pf.Preconditioner)
     assert first.preconditioner is second.preconditioner
-    assert isinstance(third.preconditioner, pf.Preconditioner)
-    assert third.preconditioner is not first.preconditioner
-
-
-def test_models_of_other_batches_keep_their_own_preconditioner():
-    """Share no preconditioner between batches that end on the same rows.
-
-    `X2` is missing only in rows of a level of `f1` without a positive outcome.
-    The separation check drops them from the first model as well, so the two
-    models start in different batches and are estimated on the same rows.
-    """
-    data = pf.get_data(N=500, seed=17, model="Fepois").dropna().reset_index(drop=True)
-    separated = data["f1"] == data["f1"].iloc[0]
-    data.loc[separated, "Y"] = 0
-    data.loc[data.index[separated][:3], "X2"] = np.nan
-
-    first, second = pf.fepois(
-        "Y ~ sw(X1, X2) | f1 + f2",
-        data=data,
-        demeaner=pf.LsmrDemeaner(backend="within"),
-    ).to_list()
-
-    assert first.sample_info.dropped_row_index == second.sample_info.dropped_row_index
-    assert isinstance(second.preconditioner, pf.Preconditioner)
-    assert second.preconditioner is not first.preconditioner
+    assert first.preconditioner is third.preconditioner
 
 
 @pytest.mark.parametrize(("data_fn", "fit_fn"), _REUSE_ESTIMATORS)

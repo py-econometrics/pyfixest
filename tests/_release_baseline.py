@@ -27,6 +27,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from tests._coefficient_names import common_name
 from tests._feols_test_cases import fixed_effect_interactions_to_legacy
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,6 +51,7 @@ DEFAULT_ATOL = 1e-10
 FINGERPRINT_SOURCES = (
     "tests/test_release_contract.py",
     "tests/_release_baseline.py",
+    "tests/_coefficient_names.py",
     "tests/_feols_test_cases.py",
     "tests/snapshots/release/pixi.toml",
     "tests/snapshots/release/pixi.lock",
@@ -128,8 +130,8 @@ def data_digest(data: pd.DataFrame) -> str:
 
 def _label(value: Any) -> str:
     if isinstance(value, tuple):
-        return ":".join(str(part) for part in value)
-    return str(value)
+        return ":".join(common_name(part) for part in value)
+    return common_name(value)
 
 
 def _flatten(name: str, value: Any) -> dict[str, Any]:
@@ -137,10 +139,7 @@ def _flatten(name: str, value: Any) -> dict[str, Any]:
     if isinstance(value, pd.DataFrame):
         value = value.stack()
     if isinstance(value, pd.Series):
-        return {
-            f"{name}|{_label(label)}": item
-            for label, item in value.sort_index().items()
-        }
+        return {f"{name}|{_label(label)}": item for label, item in value.items()}
     if np.ndim(value) == 0:
         return {name: value}
     return {
@@ -168,9 +167,19 @@ class Baseline:
         self._recording = recording
         self._node_id = node_id
 
-    def fml(self, fml: str) -> str:
-        """Spell a formula the way the pyfixest doing the fitting understands it."""
-        return fixed_effect_interactions_to_legacy(fml) if self._recording else fml
+    def fml(self, fml: str, data: pd.DataFrame) -> str:
+        """Spell a formula the way the pyfixest doing the fitting understands it.
+
+        The release left out the last slope of `i(f2, X2)` next to `i(f1,X2)`, and
+        pyfixest now leaves out the first. Naming the release's level keeps every
+        coefficient comparable.
+        """
+        if self._recording:
+            return fixed_effect_interactions_to_legacy(fml)
+        return fml.replace(
+            "i(f1,X2) + i(f2, X2)",
+            f"i(f1,X2) + i(f2, X2, omit={data['f2'].max()})",
+        )
 
     def check(
         self,

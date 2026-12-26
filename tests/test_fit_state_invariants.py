@@ -29,6 +29,7 @@ from pyfixest.errors import (
     MissingModelDataError,
 )
 from pyfixest.estimation.FixestMulti_ import FixestMulti
+from pyfixest.estimation.formula.model_spec import FittedDesign
 from pyfixest.estimation.internals.retention import require_retained
 from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.models.feols_ import Feols
@@ -211,8 +212,10 @@ class _ValuePickler(pickle.Pickler):
         self.fast = True  # no memo, which would also record shared references
 
     def persistent_id(self, obj):
-        # Fits hold lambdas and their own bound methods, which do not pickle.
-        return id(obj) if isinstance(obj, (FunctionType, MethodType)) else None
+        # Fits hold lambdas, their own bound methods and the immutable state of
+        # the formula engine, which do not pickle.
+        opaque = (FunctionType, MethodType, FittedDesign)
+        return id(obj) if isinstance(obj, opaque) else None
 
 
 def _state(fit: Feols) -> dict[str, tuple[object, bytes]]:

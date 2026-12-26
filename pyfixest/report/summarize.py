@@ -131,8 +131,8 @@ def etable(
         The command is applied after the `keep` and `drop` commands.
     cat_template: str, optional
         Template to relabel categorical variables. `None` by default, which uses
-        the maketables default "{variable}={value}" (e.g. `job[T.Admin]` is
-        shown as `job=Admin`). Other options include combinations of
+        the maketables default "{variable}={value}" (e.g. ``C(job)[`Admin`]``
+        is shown as ``job=`Admin` ``). Other options include combinations of
         `{variable}` and `{value}`, e.g. `{variable}::{value}`,
         `{variable}--{value}`, `{variable}{value}` or just `{value}`.
     show_fe: bool, optional

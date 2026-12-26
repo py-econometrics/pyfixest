@@ -109,8 +109,8 @@ def iplot(
     keep : str or list of str, optional
         Coefficient names or regular-expression patterns to retain (filtering
         preserves existing coefficient order rather than reordering). For
-        example, `"f1::"` matches all `f1` interaction terms and `r"::[12]$"`
-        matches levels 1 and 2. `None` retains all `i()` coefficients. Set
+        example, `"f1"` matches all terms with `f1` and ``"`[12]`"`` matches
+        levels 1 and 2. `None` retains all `i()` coefficients. Set
         `exact_match=True` to match complete coefficient names.
     drop: str or list of str, optional
         The pattern for excluding coefficient names. You can pass a string (one

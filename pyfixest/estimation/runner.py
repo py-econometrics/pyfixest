@@ -4,7 +4,6 @@ import warnings
 from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
-from functools import partial
 
 import pandas as pd
 
@@ -30,7 +29,7 @@ from pyfixest.utils.dev_utils import _find_stack_level, _narwhals_to_pandas
 def _prepare_data(config: EstimationConfig) -> pd.DataFrame:
     """Convert input data to pandas with a clean RangeIndex.
 
-    Reindexing is required because formulaic's model matrix starts from 0:N
+    Reindexing is required because the model matrix starts from 0:N
     and downstream `dropna()` calls would otherwise produce mis-aligned indices.
     """
     data = _narwhals_to_pandas(config.data)
@@ -247,7 +246,6 @@ def _fit_sample_split(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
         offset=options.offset,
         drop_singletons=options.drop_singletons,
         drop_intercept=options.drop_intercept,
-        naming_model=partial(_naming_model, sample_split=sample_split),
     ):
         estimation_batch = EstimationBatch(
             batch.dropped_row_index,
@@ -324,7 +322,7 @@ def run_estimation(config: EstimationConfig) -> Feols | Fepois | Feiv | FixestMu
             fixest.all_fitted_models[model_name] = fit
 
     if duplicate_model_names:
-        # Formulaic drops repeated terms, so steps such as `csw(X1, X1)` or a
+        # The engine drops repeated terms, so steps such as `csw(X1, X1)` or a
         # step repeating the endogenous variable render to the same model.
         warnings.warn(
             "Several multiple estimation steps parse to the same model after "

@@ -246,7 +246,7 @@ and `tests/test_quantreg.py` for quantreg's solver-specific standards.
 
 A test **earns its keep** when it catches a regression a user could hit in
 behavior pyfixest defines. These get no tests: behavior inherited from
-Formulaic, such as term order, coefficient names, and reference levels;
+the formula engine, such as term order and reference levels;
 docstring and documentation text; private paths that no public call reaches;
 and code used only by the docs, benchmarks, or other tooling outside the
 package API. A docs-only change adds no tests.
