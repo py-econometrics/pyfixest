@@ -66,9 +66,20 @@ class DID(ABC):
         self._data["is_treated"] = (
             self._data[self._tname] >= self._data[self._gname]
         ) * (self._data[self._gname] > 0)
+        # A treated unit may miss its row at `t == gname`. Its cohort is still `gname`
+        # if every treated cohort has a unit that is observed both in the reference
+        # period `gname - 1` and after treatment. Otherwise a cohort without a
+        # reference period would be estimated next to the others.
+        ever_treated = self._data.groupby(self._idname)["is_treated"].transform("any")
+        at_reference = self._data[self._tname] == self._data[self._gname] - 1
+        gname_values = self._data[self._gname]
+        has_reference = gname_values[ever_treated].isin(
+            gname_values[ever_treated & at_reference]
+        )
+        treated_since = gname_values if has_reference.all() else self._data[self._tname]
         self._data = self._data.merge(
             self._data.assign(
-                first_treated_period=self._data[self._tname] * self._data["is_treated"]
+                first_treated_period=treated_since * self._data["is_treated"]
             )
             .groupby(self._idname)["first_treated_period"]
             .apply(lambda x: x[x > 0].min()),
