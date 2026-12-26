@@ -139,6 +139,9 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   instead of raising `ZeroDivisionError`; the identified coefficients and R²
   are preserved
   ([#1536](https://github.com/py-econometrics/pyfixest/issues/1536)).
+- `summary()` prints the sample line only for split fits. Before, every other
+  fit showed `sample: None = all`
+  ([#1608](https://github.com/py-econometrics/pyfixest/issues/1608)).
 
 ### Deprecations
 
