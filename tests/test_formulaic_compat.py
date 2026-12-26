@@ -16,6 +16,7 @@ from formulaic.utils.variables import Variable
 
 import pyfixest as pf
 from pyfixest.errors import (
+    EmptyEstimationSampleError,
     FixedEffectEvaluationError,
     FormulaSyntaxError,
 )
@@ -34,6 +35,7 @@ from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.formula.transforms.fixed_effects_encoding import (
     FixedEffectEncoding,
 )
+from pyfixest.estimation.internals.model_state import DroppedRowCounts
 
 FORMULAIC_279 = "https://github.com/matthewwardrop/formulaic/pull/279"
 
@@ -367,6 +369,52 @@ def test_unseen_level_of_transformed_categorical_is_nan(data: pd.DataFrame) -> N
 
     assert np.isnan(pred[0])
     assert np.all(np.isfinite(pred[1:]))
+
+
+def test_rows_outside_levels_are_dropped_with_warning() -> None:
+    """Rows outside `levels` are counted as missing, and a warning names them."""
+    data = pf.get_data()
+    with pytest.warns(UserWarning, match="538 of 1000 rows .* `f3` .* its `levels`"):
+        fit = pf.feols("Y ~ X1 + C(f3, levels=[0, 1, 2, 3, 4, 5])", data=data)
+
+    # 538 rows are outside the levels; one more row misses Y or X1.
+    assert fit.sample_info.dropped_by_stage == DroppedRowCounts(missing=539)
+    assert fit.sample_info.n_rows == 461
+
+
+@pytest.mark.parametrize(
+    "fml",
+    [
+        # Level 0 of `g` occurs only outside the levels of `f3`.
+        "Y ~ X1 + C(f3{levels}) + C(g)",
+        "Y ~ X1:C(np.floor(f3){levels})",
+        "Y ~ X1 + i(g, C(f3{levels}), ref=1) | f1",
+        "Y ~ X2 + [X1 ~ C(f3{levels})]",
+    ],
+)
+def test_rows_outside_levels_match_refit_on_subset(fml: str) -> None:
+    """Leaving values out of `levels` equals removing their rows beforehand."""
+    data = pf.get_data()
+    data["g"] = np.where(data.f3 <= 2, data.f1 % 3 + 1, 0)
+
+    with pytest.warns(UserWarning, match="outside its `levels`"):
+        fit = pf.feols(fml.format(levels=", levels=[0, 1, 2]"), data=data)
+    refit = pf.feols(fml.format(levels=""), data=data[data.f3 <= 2])
+
+    assert fit.sample_info.n_rows == refit.sample_info.n_rows
+    np.testing.assert_allclose(
+        [fit.coef(), fit.se()],
+        [refit.coef(), refit.se()],
+        rtol=1e-8,
+        err_msg="Coefficients and standard errors",
+    )
+
+
+@pytest.mark.filterwarnings("ignore:Treated 1000 of 1000 rows as missing")
+def test_no_rows_inside_levels_raise() -> None:
+    """`levels` of the wrong type leave no observations instead of a wrong fit."""
+    with pytest.raises(EmptyEstimationSampleError, match="missing values=1000"):
+        pf.feols("Y ~ X1 + C(f3, levels=['0', '1'])", data=pf.get_data())
 
 
 @pytest.mark.parametrize("arity", [1, 2, 3])
