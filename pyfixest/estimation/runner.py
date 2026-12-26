@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import warnings
+from collections import defaultdict
 from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -156,10 +157,10 @@ def _expand_specs(
     data: pd.DataFrame,
     splits: list[SampleSplit | None],
 ) -> Iterator[list[ModelSpec]]:
-    """Yield the `ModelSpec`s of the call, one list per sample split and fixed effects.
+    """Yield the `ModelSpec`s of the call, one list per sample split.
 
-    The specs of one sample split share its rows, which are selected when the
-    first of them is requested.
+    The specs of one sample split share its rows, which are selected when their
+    list is requested.
     """
     entry = MODEL_REGISTRY[config.method]
     if not isinstance(config.options, entry.options_cls):
@@ -170,19 +171,19 @@ def _expand_specs(
 
     for sample_split in splits:
         sample = _sample_of(data, sample_split)
-        for formulas in formula_dict.values():
-            yield [
-                ModelSpec(
-                    method=config.method,
-                    estimate=estimate,
-                    formula=formula,
-                    data=sample,
-                    options=config.options,
-                    sample_split=sample_split,
-                    quantile_process=config.quantile_process,
-                )
-                for formula in formulas
-            ]
+        yield [
+            ModelSpec(
+                method=config.method,
+                estimate=estimate,
+                formula=formula,
+                data=sample,
+                options=config.options,
+                sample_split=sample_split,
+                quantile_process=config.quantile_process,
+            )
+            for formulas in formula_dict.values()
+            for formula in formulas
+        ]
 
 
 @contextmanager
@@ -206,15 +207,17 @@ def _naming_model(
         raise
 
 
-def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
-    """Fit the models of one sample split that have the same fixed effects.
+def _fit_sample_split(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
+    """Fit the models of one sample split, batch by batch.
 
-    Every model matrix is built before the first model is fitted, because the
-    rows a model drops decide its batch. The models of a batch are fitted one
-    after the other and share its demeaned columns; all models share the
-    preconditioners. A quantile process has one model per quantile, each with
-    a model matrix of its own, and is fitted once it has all of them. The
-    fitted models come back in the order of `specs`.
+    The formula module gets the formulas of all models in one call and hands
+    back one batch at a time, so the models of one set of fixed effects are
+    fitted before the model matrices of the next are built. The models of a
+    batch are fitted one after the other and share its demeaned columns; all
+    models with the same fixed effects share the preconditioners. A quantile
+    process has one model per quantile, each with a model matrix of its own,
+    and is fitted once it has all of them. The fitted models come back in the
+    order of `specs`.
     """
     first = specs[0]
     sample_split = first.sample_split
@@ -238,7 +241,9 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
         for model_position in model_positions
     }
 
-    lookup_preconditioner: dict[frozenset[int], Preconditioner] = {}
+    lookup_preconditioner_by_fixed_effects: defaultdict[
+        str | None, dict[frozenset[int], Preconditioner]
+    ] = defaultdict(dict)
     unfitted_model_matrix_by_position: dict[int, ModelMatrix] = {}
     fits_by_spec_index: dict[int, tuple[Feols, ...]] = {}
     for batch in create_model_matrix_batches(
@@ -253,7 +258,12 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
     ):
         # A model names its columns by their positions in the batch's union, so
         # the demeaned columns of one batch mean nothing to another.
-        demean_cache = DemeanCache(lookup_preconditioner=lookup_preconditioner)
+        fixed_effects_key = formulas[batch.model_positions[0]].fixed_effects_key
+        demean_cache = DemeanCache(
+            lookup_preconditioner=lookup_preconditioner_by_fixed_effects[
+                fixed_effects_key
+            ]
+        )
         for model_position in batch.model_positions:
             unfitted_model_matrix_by_position[model_position] = batch.model_matrix(
                 model_position
@@ -274,6 +284,8 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
                     demean_cache=demean_cache,
                     vcov=vcov,
                 )
+        # Free the batch before the next set of fixed effects is built.
+        del batch, demean_cache
     return [
         fit
         for spec_index in range(len(specs))
@@ -315,7 +327,7 @@ def run_estimation(config: EstimationConfig) -> Feols | Fepois | Feiv | FixestMu
         data=data,
         splits=all_splits,
     ):
-        for fit in _fit_by_batch(specs, vcov=config.vcov):
+        for fit in _fit_sample_split(specs, vcov=config.vcov):
             model_name = fit.model.model_name
             if model_name in fixest.all_fitted_models:
                 duplicate_model_names.append(model_name)

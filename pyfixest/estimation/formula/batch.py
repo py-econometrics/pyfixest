@@ -1,7 +1,15 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Hashable,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from contextlib import AbstractContextManager
+from functools import partial
 from typing import Any
 
 import pandas as pd
@@ -138,19 +146,23 @@ def create_model_matrix_batches(
     drop_intercept: bool,
     context: Mapping[str, Any],
     naming_model: Callable[[Formula], AbstractContextManager[None]],
-) -> list[ModelMatrixBatch]:
-    """Build the model matrices of formulas with the same fixed effects as batches.
+) -> Iterator[ModelMatrixBatch]:
+    """Build the model matrices of one sample split and yield them batch by batch.
 
     Each model matrix is built on its own. Models whose model matrices drop
-    the same rows form one batch. All models share the weights, so the models
-    of a batch do too.
+    the same rows and whose formulas have the same fixed effects form one
+    batch. All models share the weights, so the models of a batch do too.
+
+    The batches of one set of fixed effects are built together, because the
+    rows a model drops decide its batch, and only when the first of them is
+    requested. A caller that fits each batch before it requests the next one
+    therefore holds the model matrices of one set of fixed effects at a time.
 
     Parameters
     ----------
     formulas : Sequence[Formula]
-        One formula per model, all with the same fixed effects. A batch names
-        its models by their positions in this sequence. A formula that occurs
-        twice is evaluated twice.
+        One formula per model. A batch names its models by their positions in
+        this sequence. A formula that occurs twice is evaluated twice.
     data : pd.DataFrame
         The rows of the sample split. It is not modified.
     weights, offset, drop_singletons, drop_intercept, context
@@ -159,23 +171,49 @@ def create_model_matrix_batches(
         Returns the context in which the model matrix of a formula is built,
         so that the caller can add the model's name to an error.
 
-    Returns
-    -------
-    list[ModelMatrixBatch]
-        The batches in the order of their first models.
+    Yields
+    ------
+    ModelMatrixBatch
+        The batches of the first set of fixed effects in `formulas`, then those
+        of the next. Within a set they are in the order of their first models.
+    """
+    build_model_matrix = partial(
+        create_model_matrix,
+        data=data,
+        weights=weights,
+        offset=offset,
+        drop_singletons=drop_singletons,
+        drop_intercept=drop_intercept,
+        context=context,
+    )
+    model_positions_by_fixed_effects: dict[str | None, list[int]] = {}
+    for model_position, formula in enumerate(formulas):
+        model_positions_by_fixed_effects.setdefault(
+            formula.fixed_effects_key, []
+        ).append(model_position)
+    for model_positions in model_positions_by_fixed_effects.values():
+        yield from _batches_by_dropped_rows(
+            {position: formulas[position] for position in model_positions},
+            build_model_matrix=build_model_matrix,
+            naming_model=naming_model,
+        )
+
+
+def _batches_by_dropped_rows(
+    formula_by_model_position: Mapping[int, Formula],
+    *,
+    build_model_matrix: Callable[[Formula], ModelMatrix],
+    naming_model: Callable[[Formula], AbstractContextManager[None]],
+) -> Iterable[ModelMatrixBatch]:
+    """Build the model matrices of one set of fixed effects and group them.
+
+    Models whose model matrices drop the same rows form one batch. The batches
+    are in the order of their first models.
     """
     batch_by_dropped_rows: dict[frozenset[int], ModelMatrixBatch] = {}
-    for model_position, formula in enumerate(formulas):
+    for model_position, formula in formula_by_model_position.items():
         with naming_model(formula):
-            model_matrix = create_model_matrix(
-                formula=formula,
-                data=data,
-                weights=weights,
-                offset=offset,
-                drop_singletons=drop_singletons,
-                drop_intercept=drop_intercept,
-                context=context,
-            )
+            model_matrix = build_model_matrix(formula)
             dropped_row_index = model_matrix.dropped_row_index
             batch = batch_by_dropped_rows.setdefault(
                 dropped_row_index, ModelMatrixBatch(dropped_row_index)
@@ -183,4 +221,4 @@ def create_model_matrix_batches(
             batch._add(model_position, model_matrix)
         # The batch has stored it; free it before the next one is built.
         del model_matrix
-    return list(batch_by_dropped_rows.values())
+    return batch_by_dropped_rows.values()

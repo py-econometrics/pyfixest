@@ -284,6 +284,47 @@ def test_multiple_estimation_keeps_formula_order_across_batches():
     ]
 
 
+def test_multiple_estimation_keeps_preconditioners_of_fixed_effects_apart():
+    """Give each set of fixed effects its own preconditioner on one sample.
+
+    Both models use the same rows, but their fixed effects differ in their
+    number of levels, so the preconditioner of one does not fit the other.
+    """
+    data = pf.get_data(N=500, seed=17).dropna()
+    data["few"] = np.arange(len(data)) % 5
+    multi = pf.feols("Y ~ X1 | sw(f1 + f2, f1 + few)", data=data)
+    alone = pf.feols("Y ~ X1 | f1 + few", data=data)
+    np.testing.assert_allclose(multi.to_list()[1].coef(), alone.coef(), rtol=1e-10)
+
+
+def test_multiple_estimation_builds_a_set_of_fixed_effects_after_fitting_the_last(
+    monkeypatch,
+):
+    """Fit the models of one set of fixed effects before building the next.
+
+    Only the model matrices of one set are then in memory at a time.
+    """
+    events: list[str] = []
+    demean = MapDemeaner.demean
+
+    def record_build(x):
+        events.append("build")
+        return x
+
+    def record_demean(self, *args, **kwargs):
+        events.append("demean")
+        return demean(self, *args, **kwargs)
+
+    monkeypatch.setattr(MapDemeaner, "demean", record_demean)
+    pf.feols(
+        "Y ~ record_build(X1) | sw(f1, f2)",
+        data=pf.get_data(N=200, seed=17),
+        demeaner=MapDemeaner(),
+        context={"record_build": record_build},
+    )
+    assert events == ["build", "demean", "build", "demean"]
+
+
 def test_multiple_estimation_keeps_columns_of_mixed_dtypes_apart():
     """Give a later model of a batch its own columns when their dtypes differ.
 
