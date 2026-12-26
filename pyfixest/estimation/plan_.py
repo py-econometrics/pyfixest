@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import partial
 from typing import Protocol
 
@@ -15,7 +15,7 @@ from pyfixest.estimation.estimators.quantile import (
     estimate_quantile,
     estimate_quantile_process,
 )
-from pyfixest.estimation.formula.model_matrix import ModelMatrix, create_model_matrix
+from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.literals import EstimationMethod
@@ -131,23 +131,16 @@ def estimation_method_of(model_cls: type) -> EstimationMethod:
 class ModelSpec:
     """One formula to fit on one sample, with everything the runner needs.
 
-    `data` holds all rows of the call until `fit_spec` selects those of
-    `sample_split`.
+    `data` holds the rows of `sample_split`.
     """
 
     method: EstimationMethod
     estimate: EstimatorCallable
     formula: Formula
-    fixef_key: str | None
     data: pd.DataFrame
     options: EstimationOptions
     sample_split: SampleSplit | None
     quantile_process: QuantileProcess | None = None
-
-    @property
-    def cache_key(self) -> tuple[SampleSplit | None, str | None]:
-        """Specs with the same key can share a demean cache."""
-        return (self.sample_split, self.fixef_key)
 
     @property
     def n_models(self) -> int:
@@ -155,47 +148,3 @@ class ModelSpec:
         if self.quantile_process is None:
             return 1
         return len(set(self.quantile_process.quantiles))
-
-
-def _sample_of(data: pd.DataFrame, sample_split: SampleSplit | None) -> pd.DataFrame:
-    if sample_split is None:
-        return data
-    if sample_split.value is None:
-        return data.loc[data[sample_split.var].notnull()]
-    return data.loc[data[sample_split.var] == sample_split.value]
-
-
-def _model_matrices_of(spec: ModelSpec) -> list[ModelMatrix] | None:
-    """Build one model matrix per model of `spec`, or `None` without rows."""
-    if len(spec.data) == 0:
-        return None
-    options = spec.options
-    return [
-        create_model_matrix(
-            formula=spec.formula,
-            data=spec.data,
-            drop_singletons=options.drop_singletons,
-            drop_intercept=options.drop_intercept,
-            weights=options.weights,
-            offset=options.offset,
-            context=options.context,
-        )
-        for _ in range(spec.n_models)
-    ]
-
-
-def fit_spec(
-    spec: ModelSpec,
-    *,
-    demean_cache: DemeanCache,
-    vcov: VcovSpec,
-) -> tuple[Feols, ...]:
-    """Build the model matrices of one spec, fit its models and return them."""
-    sample = _sample_of(spec.data, spec.sample_split).reset_index(drop=True)
-    spec = replace(spec, data=sample)
-    return spec.estimate(
-        spec,
-        model_matrices=_model_matrices_of(spec),
-        demean_cache=demean_cache,
-        vcov=vcov,
-    )
