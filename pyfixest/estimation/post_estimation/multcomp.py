@@ -100,9 +100,9 @@ def rwolf(
     - `"wild-bootstrap"`: unweighted `Feols` fits without varying slopes or
       DiD wrappers (`Feiv`, `Fepois`, `Feglm`, `Quantreg`, varying-slope,
       `did2s()`, and weighted fits raise `NotImplementedError`).
-    - `"ri"`: unweighted `Feols` fits (without IV, varying slopes, or DiD
-      wrappers) and unweighted `Fepois` fits (`Feiv`, other `Feglm` fits,
-      `Quantreg`, and weighted fits raise `NotImplementedError`).
+    - `"ri"`: `Feols` fits (without IV, varying slopes, DiD wrappers, or
+      `fweights`) and unweighted `Fepois` fits (`Feiv`, other `Feglm` fits,
+      `Quantreg`, `fweights`, and weighted `Fepois` fits raise `NotImplementedError`).
 
     Parameters
     ----------
@@ -234,9 +234,9 @@ def wyoung(
     - `"wild-bootstrap"`: unweighted `Feols` fits without varying slopes or
       DiD wrappers (`Feiv`, `Fepois`, `Feglm`, `Quantreg`, varying-slope,
       `did2s()`, and weighted fits raise `NotImplementedError`).
-    - `"ri"`: unweighted `Feols` fits (without IV, varying slopes, or DiD
-      wrappers) and unweighted `Fepois` fits (`Feiv`, other `Feglm` fits,
-      `Quantreg`, and weighted fits raise `NotImplementedError`).
+    - `"ri"`: `Feols` fits (without IV, varying slopes, DiD wrappers, or
+      `fweights`) and unweighted `Fepois` fits (`Feiv`, other `Feglm` fits,
+      `Quantreg`, `fweights`, and weighted `Fepois` fits raise `NotImplementedError`).
 
     Parameters
     ----------

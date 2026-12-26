@@ -135,6 +135,22 @@ def test_cluster_na():
         (
             feols,
             "Y ~ X1",
+            {"weights": "weights"},
+            {"store_data": False},
+            lambda fit, data: fit.ritest("X1", reps=2),
+            "ritest",
+        ),
+        (
+            feols,
+            "Y ~ X1",
+            {"weights": "weights"},
+            {"lean": True},
+            lambda fit, data: fit.ritest("X1", reps=2),
+            "ritest",
+        ),
+        (
+            feols,
+            "Y ~ X1",
             {},
             {"store_data": False},
             lambda fit, data: fit.ccv(treatment="X1", cluster="f1"),
@@ -1173,11 +1189,44 @@ def test_ritest_error(data):
     with pytest.raises(NotImplementedError, match=r"randomization_inference is False"):
         fit_iv.ritest(resampvar="X1", reps=100)
 
-    fit_wls = pf.feols("Y ~ X1", data=data, weights="weights", store_data=False)
+    data_fweights = data.assign(fweights=np.arange(len(data)) % 3 + 1)
+    fit_fweights = pf.feols(
+        "Y ~ X1",
+        data=data_fweights,
+        weights="fweights",
+        weights_type="fweights",
+        store_data=False,
+    )
     with pytest.raises(
-        NotImplementedError, match=r"ritest\(\) does not support observation weights"
+        NotImplementedError,
+        match=r"ritest\(\) supports observation weights only with `weights_type='aweights'`",
     ):
-        fit_wls.ritest(resampvar="X1", reps=100)
+        fit_fweights.ritest(resampvar="X1", reps=100)
+
+    fit_fepois_w = pf.fepois(
+        "Y ~ X1",
+        data=pf.get_data(model="Fepois"),
+        weights="weights",
+        store_data=False,
+    )
+    with pytest.raises(
+        NotImplementedError,
+        match=r"ritest\(\) does not support observation weights on `fepois\(\)`",
+    ):
+        fit_fepois_w.ritest(resampvar="X1", reps=100)
+
+    fit_w_as_reg = pf.feols("Y ~ weights", data=data, weights="weights")
+    for algo in ("auto", "fast", "slow"):
+        with pytest.raises(
+            ValueError,
+            match=r"ritest\(\) cannot resample 'weights' because it is also the observation weights column",
+        ):
+            fit_w_as_reg.ritest(resampvar="weights", reps=5, choose_algorithm=algo)
+    with pytest.raises(
+        ValueError,
+        match=r"ritest\(\) cannot resample 'weights' because it is also the observation weights column",
+    ):
+        fit_w_as_reg.ritest(resampvar="weights=0.5", reps=5, type="randomization-t")
 
     with pytest.raises(ValueError):
         "Incorrect plot backend."
