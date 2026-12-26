@@ -10,7 +10,7 @@ toc: true
 toc-title: "On this page"
 ---
 
-# How to Get Started
+## How to Get Started
 
 This guide will focus on how to replicate the regression results you would get in Stata
 with the Python package `pyfixest` and assumes you know how to do things like install
@@ -24,7 +24,7 @@ Scheuch, Stefan Voigt, Patrick Weiss, and Christoph Frey. You can also check out
 of [stata2r](https://stata2r.github.io/fixest.html) as there is a lot of overlap between fixest and PyFixest
 syntax.
 
-# Data
+## Data
 
 `pyfixest` includes a function to generate a dataset for testing.
 
@@ -49,7 +49,7 @@ cd ~
 use pyfixest-data.dta
 ```
 
-# Basic OLS
+## Basic OLS
 
 To do a basic linear regression in `pyfixest` you would simply use
 
@@ -125,7 +125,7 @@ fit1.se() # Get the standard errors
 fit1.pvalue() # Get the p-values
 ```
 
-## Robust Standard Errors
+### Robust Standard Errors
 
 To get heteroskedasticity robust standard errors you can use
 
@@ -204,7 +204,7 @@ which matches Stata exactly.  You can read all about the small-sample correction
 implemented by `pyfixest` at
 [Small-sample corrections](../explanation/ssc.qmd).
 
-## Clustered Standard Errors
+### Clustered Standard Errors
 
 To cluster the standard errors by group you can use
 
@@ -292,7 +292,7 @@ fit8.summary()
 As a reminder, for an excellent breakdown on small-sample correction in the `pyfixest` package, you can check out
 [Small-sample corrections](../explanation/ssc.qmd).
 
-# Fixed Effect Regressions
+## Fixed Effect Regressions
 
 To do a fixed effect regression with one fixed effect you could use
 
