@@ -16,13 +16,13 @@ of the engine.
   [compatibility ledger](../developer/fixest-compatibility.md). A difference from
   earlier pyfixest versions goes into the
   [migration page](../how-to/migrate-formulas.qmd) and the changelog.
-- Syntax that the engine does not read raises an error that names a rewrite with
-  the same fit. We ask for a change in the engine only if no rewrite exists or
-  the break would hit many users.
+- Syntax that the engine does not read raises the engine's error. The migration
+  page names a rewrite with the same fit. We ask for a change in the engine only
+  if no rewrite exists or the break would hit many users.
 - No difference changes estimates, standard errors or the rows used without an
   error, unless a maintainer accepted it and the changelog names it.
 - `i()` is shorthand for `C()`, with one exception: `ref` in `i()` means `omit`,
   so the level is always left out, as in `fixest`. `ref` in `C()` only picks the
   level that goes if one has to.
-- pyfixest translates the engine's column names back to its own coefficient
-  names. The names belong to pyfixest, not to the engine.
+- Coefficients and models have the engine's names. pyfixest only calls the
+  constant `Intercept`.

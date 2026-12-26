@@ -64,8 +64,8 @@ functions. Add any other transformation to the data as a column:
 fit6 = pf.feols("Y ~ X1_abs", data=data.assign(X1_abs=data["X1"].abs()))
 ```
 
-Spellings from earlier versions, such as `np.log(x)`, raise an error that names the
-new one. See [Migrating Formulas](../how-to/migrate-formulas.qmd) for the full list.
+Spellings from earlier versions, such as `np.log(x)`, raise an error. See
+[Migrating Formulas](../how-to/migrate-formulas.qmd) for the new ones.
 
 ## Fixed Effects Syntax
 
@@ -184,9 +184,10 @@ fit_i2 = pf.feols("Y ~ i(f1, f2)", data=data)
 
 This gives one slope per level of `f1`. If the formula also contains `f2` itself, as in
 `Y ~ f2 + i(f1, f2)`, the first level gets no slope of its own and the other slopes are
-differences from it. `PyFixest` then warns and names the level. Choose it with `omit`.
+differences from it. Choose the level with `omit`.
 
-A numeric second variable such as `f2` by default enters as a continuous slope.
+A numeric second variable such as `f2` by default enters as a continuous slope. A
+Boolean variable is categorical: convert a treatment dummy to 0 and 1 first.
 To enforce that it is treated as a categorical, you can wrap it in `C()`, and leave out
 levels of both via the `omit` and `omit2` arguments.
 

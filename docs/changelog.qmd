@@ -22,8 +22,9 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 ## Formulas are read by a new engine
 
 The [`formulars`](https://github.com/py-econometrics/formulars) package replaces
-`formulaic`. Most formulas keep their estimates and coefficient names. The first
-entries under Breaking Changes list what changes without an error.
+`formulaic`. Most formulas keep their estimates. Coefficients of categorical
+variables and models with fixed effects have new names. The first entries under
+Breaking Changes list what changes without an error.
 [Migrating Formulas](/how-to/migrate-formulas.qmd) has the full list and the new
 spellings.
 :::
@@ -44,12 +45,21 @@ spellings.
 
 ### Breaking Changes
 
+- **Coefficients and models have new names.** ``C(k)[`1`]`` replaces both `C(k)[T.1]`
+  and `k::1`, `pow(x, 2)` replaces `I(x ** 2)`, and the key of `Y ~ x | f` in
+  `all_fitted_models` is `Y ~ x - 1 | f`. Update `keep`, `drop`, `labels` and the
+  names in `wald_test()` and `decompose()`.
 - **These formulas give other numbers without an error:**
+    - Boolean variables are categorical. `i(g, b)` and `b:x` have coefficients for
+      `False` and for `True`. Convert `b` to 0 and 1 for the former result.
+    - A product that repeats a variable, such as `x:I(x)`, is `x`. Write `I(x**2)`.
+    - `ref2=` and `bin2=` in `i()` turn a numeric second variable into levels.
+    - The same stepwise call twice gives every combination.
     - All models of a multiple estimation use the same rows, within each split. A
-      row that one model cannot use is dropped from all of them. A warning names
-      the models that lose rows. Fit the models in separate calls to keep them.
+      row that one model cannot use is dropped from all of them. Fit the models in
+      separate calls to keep it.
     - `x + i(g, x)` leaves out the slope of the first level of `g` instead of the
-      last, with a warning. The fit is the same, but the coefficient on `x`
+      last. The fit is the same, but the coefficient on `x`
       changes. Choose the level with `i(g, x, omit=...)`.
     - A level merged with `bin=` takes the place of its first member. It was the
       last level before, so another level can be the reference.
@@ -59,11 +69,12 @@ spellings.
       `csw0(x, z):w` has only an intercept.
     - `predict()` returns `NaN` instead of an infinite value, and for a combination
       of two factors that the estimation sample does not contain.
-- **These spellings raise an error that names the new one:** calls of `numpy` and
+- **These spellings raise an error:** calls of `numpy` and
   other Python functions, `abs()`, `log2()`, `log10()`, `standardize()`, `Q()`,
   `Treatment()` and `contr.*`, `C(g, levels=...)`, `x %in% g`, and the splines
-  `bs()` and `cr()`.
-- The names or order of some coefficients change: in `0 + h + g`, the factor whose
+  `bs()` and `cr()`. So do a Boolean dependent variable, a Boolean varying slope,
+  and an endogenous regressor that is also a regressor.
+- The reference level or order of some coefficients changes: in `0 + h + g`, the factor whose
   name sorts first keeps all levels, and `g:h` without main effects has one
   coefficient per cell. `fit.collinearity.dropped_coef_names` no longer lists the
   columns that fixed effects absorb.
@@ -300,7 +311,7 @@ and warning messages clearer across the library and fixed several bugs from
   or time periods now raise `ValueError` instead of `ZeroDivisionError`, and
   errors for empty, repeated, or missing clustering columns explain how to fix
   them ([#2086](https://github.com/py-econometrics/pyfixest/pull/2086)).
-- `FixestMulti.fetch_model()` now accepts a model key such as `"Y ~ X1 | f1"`
+- `FixestMulti.fetch_model()` now accepts a model key such as `"Y ~ 1 + X1"`
   as documented instead of failing with `ValueError: invalid literal for int()`,
   and raises `KeyError` listing the available keys when a key is not found
   ([#2052](https://github.com/py-econometrics/pyfixest/pull/2052)).

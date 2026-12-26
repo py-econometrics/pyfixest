@@ -9,12 +9,13 @@ toc-location: left
 
 PyFixest reads formulas with the
 [`formulars`](https://github.com/py-econometrics/formulars) package instead of
-`formulaic`. Most formulas keep their estimates and coefficient names. This page
-lists the ones that do not.
+`formulaic`. Most formulas keep their estimates. Coefficients of categorical
+variables and models with fixed effects have new names. This page lists what
+changes.
 
 ## Formulas that raise an error
 
-The error names the new spelling.
+The error points at the position in the formula. This table has the new spelling.
 
 | Earlier spelling | Use instead |
 |---|---|
@@ -28,9 +29,12 @@ The error names the new spelling.
 | `bs(x, df=4)`, `cr(x, df=4)` | the columns of the basis in the data. `predict()` then needs columns computed with the same knots |
 | sum contrasts, as in `C(g, contr.sum)` | columns of the data |
 | `bin={'low': list(range(10))}` | an f-string that inserts the list |
-| `sw(x, z):w + sw(x, z)`, the same stepwise call twice | one call with the terms that change together: `sw(x + x:w, z + z:w)` |
 | fixed effects `f*g` and `f/g` | `f + g + f:g` and `f + f:g` |
 | `2:x` | `I(2 * x)` |
+| a Boolean dependent variable or varying slope, as in `b ~ x` or `f[b]` | a column with 0 and 1: `data["b"].astype(int)` |
+| `i(b, ref=1)` for a Boolean `b` | `i(b, ref=True)` |
+| `i(k, ref=1)` for a pandas `Categorical` of numbers | the level as text: `i(k, ref='1')` |
+| `x + [x ~ z]`, an endogenous regressor that is also a regressor | `[x ~ z]` |
 
 The `context` argument of the estimation functions is gone as well: add the
 result of your own function to the data.
@@ -39,13 +43,24 @@ result of your own function to the data.
 
 These change without an error.
 
+- **Boolean variables are categorical.** `i(g, b)` and `b:x` with a Boolean `b`
+  have coefficients for `False` and for `True`. Before, `b` counted as 0 and 1. In
+  an event study such as `i(year, treated)`, convert the treatment first:
+  `data["treated"].astype(int)`.
+- **A product that repeats a variable** loses one of the two: `x:I(x)` is `x`.
+  Write `I(x**2)`.
+- **The same stepwise call twice** gives every combination: `sw(x, z):w + sw(x, z)`
+  has four models. For the terms that change together, write
+  `sw(x + x:w, z + z:w)`.
+- **`i(g, x, ref2=1)` and `bin2=` with a numeric `x`** treat every value of `x` as a
+  level.
 - **Multiple estimation uses one sample.** All models of a call drop the rows
   that any of them cannot use, within each split. Before, `Y ~ sw(X1, X2)` used
-  more rows for `X1` if only `X2` had missing values. PyFixest names the models
-  that lose rows this way. To use all rows, estimate the models one by one.
+  more rows for `X1` if only `X2` had missing values. To use all rows, estimate the
+  models one by one.
 - **`x + i(g, x)` leaves out the first slope** instead of the last. The fit is the
-  same, but the coefficient on `x` is now the slope of the first level. PyFixest
-  warns and names the level. Choose it with `omit`, as in `i(g, x, omit='c')`.
+  same, but the coefficient on `x` is now the slope of the first level.
+  Choose the level with `omit`, as in `i(g, x, omit='c')`.
   The same holds for the second term of `i(g, x) + i(h, x)`.
 - **A binned level takes the place of its first member.** It was the last level
   before. In `i(g, bin={'low': ['a', 'b']})` the bin `low` can therefore become
@@ -61,17 +76,40 @@ These change without an error.
   in `newdata`, for `log(0)`, and for a combination of two factors that the
   estimation sample does not contain.
 
+- **Regressors that the fixed effects absorb completely**, as in `Y ~ g | g`, give
+  a fit without coefficients and a warning. Before, this was an error.
+- **`predict()` converts a fixed effect** to the dtype it was fitted with. Before,
+  another dtype was an error.
+
 ## Formulas that give other names
 
-Fitted values and the rows used agree in these cases.
+Fitted values and the rows used agree in these cases. Update `keep`, `drop` and
+`labels` in tables and plots, and the names in `wald_test()` and `decompose()`.
 
+| Formula | Name before | Name now |
+|---|---|---|
+| `C(k)` | `C(k)[T.1]` | ``C(k)[`1`]`` |
+| `i(k)` | `k::1` | ``C(k)[`1`]`` |
+| `i(k, ref=0)` | `k::1` | ``C(k, omit=0)[`1`]`` |
+| `i(k, x)` | `k::1:x` | ``C(k)[`1`]:x`` |
+| `g`, a column of strings | `g[T.b]` | ``C(g)[`b`]`` |
+| `I(x**2)` | `I(x ** 2)` | `pow(x, 2)` |
+| `poly(x, 2)` | `poly(x, 2)[1]` | `poly(x, degree=2, raw=false)[1]` |
+
+`fit.coef().index` lists the names of a fit. `ritest()` cannot test a coefficient
+with `=` in its name, such as ``C(k, omit=0)[`1`]``. Use `C(k)`, or a pandas
+`Categorical` whose first category is the reference level.
+
+- The keys of `all_fitted_models` show a missing intercept at the end. The key of
+  `Y ~ x | f` is now `Y ~ x - 1 | f`.
+- In a product, the variable whose name sorts first comes first: `x:z`, also if the
+  formula has `z:x`.
 - In a model without an intercept, such as `Y ~ 0 + h + g`, the factor whose name
   sorts first keeps all levels. Before, the factor written first did.
 - `g:h` without main effects has one coefficient per cell, except the first cell if
   the model has an intercept. Before, it had differences within `h`.
 - A declared but unused level of a pandas `Categorical` is ignored. Before, it
   could become the reference level.
-- `poly(x, 2, raw=True)` numbers its columns from 1.
 - When fixed effects absorb a term, the warning names the term, and
   `fit.collinearity.dropped_coef_names` no longer lists its columns.
 - Rows with the logarithm of a negative number count as `infinite` in

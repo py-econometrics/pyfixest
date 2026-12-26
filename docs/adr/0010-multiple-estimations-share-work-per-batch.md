@@ -34,8 +34,7 @@ coefficients.
 - Models share a numerical result, such as a demeaned column, only for columns
   with the same engine name. The engine fits all formulas of a sample split
   together, so equal names mean equal values; `tests/test_formula_engine.py`
-  checks this. pyfixest's own names do not identify a column, because they also
-  depend on the other terms of the formula.
+  checks this.
 - A GLM shares only the preconditioner, because its working weights change in
   every iteration. If its separation check drops rows, it shares the
   preconditioner only with models of its batch that drop the same rows.

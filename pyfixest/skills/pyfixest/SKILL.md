@@ -63,7 +63,7 @@ formulas = [
     "Y ~ X1 | f1[X2]",  # f1 fixed effects plus one X2 slope per f1 level
     "Y ~ X1 + [X2 ~ Z1 + Z2] | f1",  # IV: X2 is endogenous, Z1 and Z2 instrument it
     "Y ~ X1 + C(f3)",  # dummies for a categorical variable
-    "Y ~ i(f1, ref=0)",  # dummies with reference level 0, named "f1::1.0", ...
+    "Y ~ i(f1, ref=0)",  # dummies with reference level 0, named "C(f1, omit=0)[`1.0`]", ...
     "Y ~ i(f1, X1)",  # one X1 slope per f1 level (X1 is numeric)
     "Y ~ i(f1, C(f2), ref2=1)",  # f1-by-f2 dummies; C() makes f2 a factor
     "Y ~ X1 * X2 + I(X2**2) + exp(X2)",  # X1 + X2 + X1:X2; ** for powers
@@ -164,8 +164,8 @@ fit.model.depvar, fit.model.fixed_effects  # GLMs add fit.convergence; IV fits f
 
 ```python
 multi = pf.feols("Y ~ X1 | csw0(f1, f2)", data)
-list(multi.all_fitted_models)  # ['Y ~ 1 + X1', 'Y ~ X1 | f1', 'Y ~ X1 | f1 + f2']
-multi.all_fitted_models["Y ~ X1 | f1"]  # keys are canonical: print them, do not guess
+list(multi.all_fitted_models)  # ['Y ~ 1 + X1', 'Y ~ X1 - 1 | f1', 'Y ~ X1 - 1 | f1 + f2']
+multi.all_fitted_models["Y ~ X1 - 1 | f1"]  # keys are canonical: print them, do not guess
 multi.fetch_model(0, print_fml=False)  # by position; multi.to_list() gives all
 multi.tidy()  # one DataFrame indexed by (fml, Coefficient)
 multi.vcov("hetero")  # changes inference for every model
