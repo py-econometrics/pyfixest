@@ -66,7 +66,7 @@ class EstimationBatch:
     demeaned : DemeanedData or None
         The columns demeaned so far, `None` before the first. Models look them
         up by the keys they pass, so equal keys must mean equal values; the
-        storage positions of a batch's model matrices do.
+        column keys of a batch's model matrices do.
     preconditioners : dict[frozenset[int], Preconditioner]
         The preconditioner to reuse, by the rows its models drop. A GLM whose
         separation check drops rows leaves the estimation sample of its batch,

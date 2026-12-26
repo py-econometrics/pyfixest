@@ -32,9 +32,10 @@ coefficients.
   of that batch. No result is shared between batches or between calls. The
   separation check demeans with weights of its own and uses a private one.
 - Models share a numerical result, such as a demeaned column, only for columns
-  at the same position of the batch's union of columns. The batch
-  compares the values, because equal terms and names alone do not prove that they
-  are equal.
+  with the same engine name. The engine fits all formulas of a sample split
+  together, so equal names mean equal values; `tests/test_formula_engine.py`
+  checks this. pyfixest's own names do not identify a column, because they follow
+  the spelling in the formula.
 - A GLM shares only the preconditioner, because its working weights change in
   every iteration. If its separation check drops rows, it shares the
   preconditioner only with models of its batch that drop the same rows.

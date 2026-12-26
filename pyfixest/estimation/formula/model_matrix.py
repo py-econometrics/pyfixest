@@ -3,9 +3,8 @@ from __future__ import annotations
 import copy
 import warnings
 from collections import Counter
-from collections.abc import Hashable, Mapping
 from dataclasses import replace
-from typing import Literal, TypeAlias, cast
+from typing import Literal, cast
 
 import numpy as np
 import pandas as pd
@@ -26,8 +25,6 @@ from pyfixest.estimation.formula.model_spec import (
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.literals import DropStageOptions
 from pyfixest.estimation.internals.model_state import DroppedRowCounts
-
-ColumnKey: TypeAlias = tuple[str, str]
 
 
 class ModelMatrix:
@@ -125,8 +122,6 @@ class ModelMatrix:
         self._drop_intercept = drop_intercept
         self._model_spec = design.state
         self._fixed_effect_specifications = design.state.fixed_effects
-        # Set by the batch that hands this model matrix out.
-        self._position_in_batch_by_column: Mapping[Hashable, int] | None = None
 
         columns_by_label: dict[str, LabeledColumn] = {}
         self._dependent_column_names = _collect(design.dependent, columns_by_label)
@@ -270,34 +265,14 @@ class ModelMatrix:
         )
         return filtered
 
-    def _stored_column_keys(self) -> tuple[ColumnKey, ...]:
-        """Key every stored column by its rendered term and name.
-
-        Models that are built from the same frame and options store a column
-        under the same key, whatever role it has in each model. Its values
-        can still differ between them, see `ModelMatrixBatch._add`.
-        """
-        return tuple(
-            (self._engine_name_by_label[column], column)
-            for column in self._data.columns
-        )
-
-    def _with_data(
-        self,
-        data: pd.DataFrame,
-        *,
-        position_in_batch_by_column: Mapping[Hashable, int] | None = None,
-    ) -> ModelMatrix:
+    def _with_data(self, data: pd.DataFrame) -> ModelMatrix:
         """Return a shallow copy that stores `data` in place of its own columns.
 
         The formula metadata and the dropped-row bookkeeping stay shared with
         this object. `data` holds columns of this model matrix on its rows.
-        A batch that hands the copy out passes the position of each column in
-        its union, which `storage_positions` then reports.
         """
         model_matrix = copy.copy(self)
         model_matrix._data = data
-        model_matrix._position_in_batch_by_column = position_in_batch_by_column
         return model_matrix
 
     @property
@@ -422,32 +397,18 @@ class ModelMatrix:
 
     def column_keys(
         self, role: Literal["dependent", "independent", "endogenous", "instruments"]
-    ) -> tuple[ColumnKey, ...]:
-        """Key the columns of one frame by the engine's name and pyfixest's."""
-        return tuple(
-            (self._engine_name_by_label[column], column)
-            for column in self._column_names(role)
-        )
+    ) -> tuple[str, ...]:
+        """Identify the columns of one frame by the names the engine gives them.
 
-    def storage_positions(
-        self, role: Literal["dependent", "independent", "endogenous", "instruments"]
-    ) -> tuple[int, ...]:
-        """Say where the columns of one frame are stored.
-
-        A model matrix that a batch hands out gives the positions of its
-        columns in the union of the batch's columns; any other gives their
-        positions among its own columns. Two model matrices of one batch give
-        the same position only for a column with the same values, whatever
-        role it has in each. A result computed from a column, such as its
-        demeaned values, can therefore be shared by position. `column_keys`
-        cannot show that: columns with equal keys can hold other values.
+        In all model matrices built from one `FittedSample`, columns with the
+        same key hold the same values, whatever role they have in each. A
+        result computed from a column, such as its demeaned values, can
+        therefore be shared by key. pyfixest's names cannot be keys: they
+        follow the spelling in the formula, so one column can have two.
         """
-        position_by_column = self._position_in_batch_by_column
-        if position_by_column is None:
-            position_by_column = {
-                column: position for position, column in enumerate(self._data.columns)
-            }
-        return tuple(position_by_column[column] for column in self._column_names(role))
+        return tuple(
+            self._engine_name_by_label[column] for column in self._column_names(role)
+        )
 
     def _column_names(
         self, role: Literal["dependent", "independent", "endogenous", "instruments"]

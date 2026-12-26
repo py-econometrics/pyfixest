@@ -13,7 +13,7 @@ from contextlib import AbstractContextManager
 import pandas as pd
 
 from pyfixest.estimation.formula.errors import FactorEvaluationError
-from pyfixest.estimation.formula.model_matrix import ColumnKey, ModelMatrix
+from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.model_spec import FittedSample
 from pyfixest.estimation.formula.parse import Formula
 
@@ -45,108 +45,76 @@ class ModelMatrixBatch:
         sample.
     columns : pd.DataFrame
         The union of the models' columns on the estimation sample, labeled by
-        position.
+        the names the engine gives them, see `ModelMatrix.column_keys`.
     """
 
     def __init__(self, dropped_row_index: frozenset[int]) -> None:
         self.dropped_row_index = dropped_row_index
         self.columns = pd.DataFrame()
-        # The position in the union of the first column with each key.
-        self._first_column_position_by_key: dict[ColumnKey, int] = {}
-        # Each model matrix without its columns, and the union positions of
-        # its columns by name, indexed by model position.
-        self._matrix_parts_by_model: dict[
-            int, tuple[ModelMatrix, dict[Hashable, int]]
-        ] = {}
+        # The model matrices without their columns.
+        self._metadata_by_model_position: dict[int, ModelMatrix] = {}
         # The first model's arrays can be handed out once, until the union grows.
         self._first_model_arrays_available = True
 
     @property
     def model_positions(self) -> tuple[int, ...]:
         """The positions of the batch's models, see `create_model_matrix_batches`."""
-        return tuple(self._matrix_parts_by_model)
+        return tuple(self._metadata_by_model_position)
 
-    def _add(self, model: int, model_matrix: ModelMatrix) -> None:
-        """Store the columns of `model_matrix` that the union does not hold yet.
-
-        The union holds a column when it stores equal values under the
-        column's key. The formulas of a sample split are fitted together, so
-        equal keys mean equal values; the comparison guards against a column
-        that the engine encodes differently in two formulas.
-        """
+    def _add(self, model_position: int, model_matrix: ModelMatrix) -> None:
+        """Store the columns of `model_matrix` that the union does not hold yet."""
         data = model_matrix._data
-        n_stored_columns = self.columns.shape[1]
-        union_column_positions: list[int] = []
-        new_column_indices: list[int] = []
-        # Reuse matching columns and assign positions to columns that must be added.
-        for index, key in enumerate(model_matrix._stored_column_keys()):
-            position = self._first_column_position_by_key.get(key)
-            if position is None or not self.columns[position].equals(
-                data.iloc[:, index]
-            ):
-                position = n_stored_columns + len(new_column_indices)
-                new_column_indices.append(index)
-                self._first_column_position_by_key.setdefault(key, position)
-            union_column_positions.append(position)
-        if not self._matrix_parts_by_model:
+        engine_names = list(model_matrix._engine_name_by_label.values())
+        new_column_index_by_name: dict[str, int] = {}
+        for column_index, name in enumerate(engine_names):
+            if name not in self.columns:
+                new_column_index_by_name.setdefault(name, column_index)
+        new_column_indices = list(new_column_index_by_name.values())
+        if new_column_indices == list(range(data.shape[1])):
             # The first model's frame becomes the union as it is.
-            self.columns = _relabeled(data, union_column_positions)
+            self.columns = _relabeled(data, engine_names)
         elif new_column_indices:
             # Copy: the model matrix stores its columns in one block, so a view of
             # one would keep the model's other columns in memory.
             new_columns = _relabeled(
-                data.iloc[:, new_column_indices].copy(),
-                range(n_stored_columns, n_stored_columns + len(new_column_indices)),
+                data.iloc[:, new_column_indices].copy(), new_column_index_by_name
             )
             self.columns = pd.concat([self.columns, new_columns], axis=1)
             self._first_model_arrays_available = False
-        position_by_name = dict(zip(data.columns, union_column_positions, strict=True))
-        self._matrix_parts_by_model[model] = (
-            model_matrix._with_data(
-                pd.DataFrame(index=self.columns.index),
-                position_in_batch_by_column=position_by_name,
-            ),
-            position_by_name,
+        self._metadata_by_model_position[model_position] = model_matrix._with_data(
+            pd.DataFrame(index=data.index)
         )
 
     def regression_columns(self) -> pd.DataFrame:
         """Select the dependent variables and regressors of all models of the batch.
 
-        The columns are labeled by their positions in the union. Each is
-        selected once, in the order in which the models name it, the dependent
-        variable of a model before its regressors.
+        Each is selected once, in the order in which the models name it, the
+        dependent variable of a model before its regressors.
         """
-        positions = dict.fromkeys(
-            position
-            for metadata, _ in self._matrix_parts_by_model.values()
+        keys = dict.fromkeys(
+            key
+            for metadata in self._metadata_by_model_position.values()
             for role in ("dependent", "independent")
-            for position in metadata.storage_positions(role)
+            for key in metadata.column_keys(role)
         )
-        return self.columns[list(positions)]
+        return self.columns[list(keys)]
 
     def model_matrix(self, model_position: int) -> ModelMatrix:
         """Hand out the model matrix of one model of the batch.
 
         Each call returns a model matrix with arrays of its own, so that no
-        two fitted models share them. The model matrix knows the positions of
-        its columns in the union. While the union is the first model's
+        two fitted models share them. While the union is the first model's
         frame, the first model that takes all of it gets that frame, so a
         single fit makes no copy.
         """
-        metadata, position_by_name = self._matrix_parts_by_model[model_position]
-        names, positions = position_by_name.keys(), list(position_by_name.values())
-        if self._first_model_arrays_available and positions == list(
-            self.columns.columns
-        ):
+        metadata = self._metadata_by_model_position[model_position]
+        labels = metadata._engine_name_by_label.keys()
+        engine_names = list(metadata._engine_name_by_label.values())
+        if self._first_model_arrays_available and engine_names == list(self.columns):
             self._first_model_arrays_available = False
-            return metadata._with_data(
-                _relabeled(self.columns, names),
-                position_in_batch_by_column=position_by_name,
-            )
-        columns = self.columns[positions]
+            return metadata._with_data(_relabeled(self.columns, labels))
         return metadata._with_data(
-            _relabeled(columns, names).copy(),
-            position_in_batch_by_column=position_by_name,
+            _relabeled(self.columns[engine_names], labels).copy()
         )
 
 

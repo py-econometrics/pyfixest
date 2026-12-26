@@ -169,8 +169,8 @@ def estimate_ols(
     response_within, design_within, _ = batch.demean_yx(
         dependent.to_numpy(dtype=np.float64),
         design.to_numpy(dtype=np.float64),
-        y_keys=model_matrix.storage_positions("dependent"),
-        x_keys=model_matrix.storage_positions("independent"),
+        y_keys=model_matrix.column_keys("dependent"),
+        x_keys=model_matrix.column_keys("independent"),
         fe=fixed_effects_for_demeaning(model_matrix, formula=formula),
         weights=weights,
         demeaner=options.demeaner,

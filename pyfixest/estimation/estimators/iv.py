@@ -143,8 +143,8 @@ def estimate_iv(
     response_within, design_within, _ = batch.demean_yx(
         dependent.to_numpy(dtype=np.float64),
         design.to_numpy(dtype=np.float64),
-        y_keys=model_matrix.storage_positions("dependent"),
-        x_keys=model_matrix.storage_positions("independent"),
+        y_keys=model_matrix.column_keys("dependent"),
+        x_keys=model_matrix.column_keys("independent"),
         fe=fixed_effects,
         weights=weights,
         demeaner=options.demeaner,
@@ -152,8 +152,8 @@ def estimate_iv(
     endogenous_within, instruments_within, _ = batch.demean_yx(
         endogenous.to_numpy(dtype=np.float64),
         instruments.to_numpy(dtype=np.float64),
-        y_keys=model_matrix.storage_positions("endogenous"),
-        x_keys=model_matrix.storage_positions("instruments"),
+        y_keys=model_matrix.column_keys("endogenous"),
+        x_keys=model_matrix.column_keys("instruments"),
         fe=fixed_effects,
         weights=weights,
         demeaner=options.demeaner,
