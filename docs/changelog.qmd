@@ -71,8 +71,8 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   not part of the documented API. To estimate a model again, call its estimation
   function, such as `feols()`. Use `quantreg()` in place of `fit_qreg_fn()` and
   `fit_qreg_pfn()`, and `pyfixest.estimation.demean()` in place of
-  `residualize()`. The deprecated `fit.get_performance()` now leaves the fit
-  unchanged under every retention option; `fit.fitstat` holds the statistics.
+  `residualize()`. Also removed `fit.get_performance()`, deprecated since 0.70.0:
+  use `fit.fitstat`.
 
 ### Bug Fixes
 
@@ -136,7 +136,7 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   demeaned column of an earlier model when the two columns have the same name
   and other values. This changed the coefficients of `C(x, contr.sum)` and
   `C(x, contr.poly)` when the only row of a level held an infinite value
-  ([#2330](https://github.com/py-econometrics/pyfixest/pull/2330)).
+  ([#2392](https://github.com/py-econometrics/pyfixest/pull/2392)).
 
 ### Deprecations
 
