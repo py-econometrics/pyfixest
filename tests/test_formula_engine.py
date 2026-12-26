@@ -14,6 +14,7 @@ import pyfixest as pf
 from pyfixest.errors import FactorEvaluationError, FormulaSyntaxError
 from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.formula.batch import create_model_matrix_batches
+from pyfixest.estimation.formula.model_spec import FittedSample
 from pyfixest.estimation.formula.parse import Formula
 
 
@@ -449,6 +450,54 @@ def test_fit_does_not_keep_the_columns_of_the_engine():
         tracemalloc.stop()
     assert fit.model_matrix is not None
     assert kept < 1.6 * data.memory_usage().sum()
+
+
+@pytest.mark.parametrize(
+    "fml",
+    [
+        "y ~ sw(C(g), 0 + C(g), C(g) + C(h), C(g):C(h), i(g, h)) | sw0(f)",
+        "y ~ sw(C(g, ref='b'), i(g, ref='b'), i(g, ref='c'), h, C(h))",
+        "y ~ sw(C(g):x, x + C(g):x, C(g) + C(g):x, i(g, x), x + i(g, x))",
+        "y ~ sw(scale(x), x + scale(x), poly(x, 2), poly(x, 3), log(w)) | f[z]",
+        "sw(y, w) ~ csw(z, C(g)) | sw(f, f[x], f[[x]], f:g)",
+        "y ~ z | sw0(f) | x ~ sw(w, C(g), C(g) + w)",
+    ],
+)
+def test_columns_with_one_engine_name_hold_the_same_values(fml):
+    """The models of a batch share a column by the name the engine gives it.
+
+    Factors are encoded with and without a reference level. `x` and `g` have
+    missing values, so formulas fitted one by one would learn from different rows.
+    """
+    rng = np.random.default_rng(0)
+    data = pd.DataFrame(rng.normal(size=(200, 3)), columns=["y", "x", "z"])
+    data["w"] = rng.uniform(1, 2, size=200)
+    data["g"] = rng.choice(["a", "b", "c"], size=200)
+    data["h"] = rng.integers(0, 3, size=200)
+    data["f"] = rng.integers(0, 20, size=200)
+    data.loc[:9, "x"] = np.nan
+    data.loc[5:14, "g"] = None
+    formulas = Formula.parse(fml)
+    sample = FittedSample.fit(formulas, data, weights="w", offset=None)
+
+    values_by_name: dict[str, np.ndarray] = {}
+    n_repeated = 0
+    for formula in formulas:
+        design = sample.columns_of(formula)
+        for role in (
+            design.dependent,
+            design.independent,
+            design.endogenous,
+            design.instruments,
+            design.fixed_effects,
+            design.weights,
+        ):
+            for column in role or []:
+                values = sample.values(column.data, dtype=np.float64)
+                n_repeated += column.name in values_by_name
+                expected = values_by_name.setdefault(column.name, values)
+                np.testing.assert_array_equal(values, expected, err_msg=column.name)
+    assert n_repeated > 0
 
 
 def test_batch_stores_only_the_new_columns_of_a_model():
