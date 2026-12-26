@@ -61,6 +61,8 @@ class EstimationBatch:
     ----------
     dropped_row_index : frozenset[int]
         Positions of the rows that every model of the batch drops.
+    multiple : bool
+        Whether the batch has more than one model.
     demeaned : DemeanedData or None
         The columns demeaned so far, `None` before the first. Models look them
         up by the keys they pass, so equal keys must mean equal values; the
@@ -80,6 +82,7 @@ class EstimationBatch:
         self.dropped_row_index = dropped_row_index
         # Set until the columns of all models are demeaned.
         self._model_matrices = model_matrices
+        self.multiple = model_matrices is not None
         self.demeaned: DemeanedData | None = None
         self.preconditioners: dict[frozenset[int], Preconditioner] = {}
 
