@@ -75,6 +75,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `lpdid()` now builds leads and lags by period. Before, it shifted by row, so
+  for units with missing rows it could take the outcome of a different period
+  as the baseline and return biased estimates without a warning. Panels without
+  gaps are unaffected.
 - `fit.objective_value` of `quantreg()` now returns the check loss that the fit
   minimizes, as `rho` in R `quantreg`. Before, it used the absolute residuals,
   understated the loss, and could be negative
