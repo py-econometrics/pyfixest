@@ -2,12 +2,11 @@ from __future__ import annotations
 
 import re
 import warnings
+from collections.abc import Iterator
 from enum import Enum
 from typing import Any
 
 import pandas as pd
-from formulaic.parser.algos import tokenize
-from formulaic.parser.types import Token
 
 from pyfixest.errors import (
     FeatureDeprecationError,
@@ -16,29 +15,36 @@ from pyfixest.errors import (
 )
 from pyfixest.utils.dev_utils import _find_stack_level
 
+# A quoted name, a string, `%in%`, a name, a number, white space, or any other
+# single character.
+_NUMBER = re.compile(r"\d+(?:\.\d*)?(?:[eE][+-]?\d+)?")
+_TOKEN = re.compile(
+    r"""`(?:``|[^`])*`|'(?:\\.|[^'])*'|"(?:\\.|[^"])*\""""
+    rf"""|%in%|{_NUMBER.pattern}(?!\w)|\w+|\s+|.""",
+    flags=re.DOTALL,
+)
 
-def _str_split_by_sep(string: str, separator: str = "+") -> list[str]:
-    """
-    Split on top-level *separator*, skipping any occurrences nested inside
-    brackets. The main use-case is splitting formula terms on ``+`` without
-    breaking apart multi-estimation operators like ``sw(a, b + c)`` or
-    Formulaic multistage expressions like ``[x ~ z1 + z2]``.
-    """
-    args: list[str] = []
-    depth = 0
-    current: list[str] = []
-    for c in string:
-        if c in "([{":
+
+def tokenize(source: str) -> Iterator[tuple[int, str]]:
+    """Yield the tokens of formula text with their positions."""
+    for match in _TOKEN.finditer(source):
+        yield match.start(), match.group()
+
+
+def split_top_level(source: str, separator: str) -> list[str]:
+    """Split formula text at separators outside brackets, quotes and strings."""
+    parts: list[str] = []
+    depth = start = 0
+    for position, token in tokenize(source):
+        if token in "([{":
             depth += 1
-        elif c in ")]}":
+        elif token in ")]}":
             depth -= 1
-        elif c == separator and depth == 0:
-            args.append("".join(current).strip())
-            current = []
-            continue
-        current.append(c)
-    args.append("".join(current).strip())
-    return args
+        elif token == separator and depth == 0:
+            parts.append(source[start:position].strip())
+            start = position + 1
+    parts.append(source[start:].strip())
+    return parts
 
 
 def _get_position_of_first_parenthesis_pair(string: str) -> tuple[int, int]:
@@ -109,11 +115,11 @@ def _preprocess(formula: str) -> str:
 
 def _preprocess_fixed_effect_interactions(formula: str) -> str:
     """Translate legacy top-level fixed-effect interactions to Formulaic syntax."""
-    parts = _str_split_by_sep(formula, separator="|")
+    parts = split_top_level(formula, separator="|")
     if len(parts) < 2:
         return formula
 
-    fixed_effect_parts = _str_split_by_sep(parts[1], separator="^")
+    fixed_effect_parts = split_top_level(parts[1], separator="^")
     if len(fixed_effect_parts) == 1:
         return formula
 
@@ -131,17 +137,8 @@ def _preprocess_fixed_effect_interactions(formula: str) -> str:
 
 
 def _count_formula_tildes(part: str) -> int:
-    """Count formula ``~`` operators, excluding Python expressions and names."""
-    count = 0
-    for token in tokenize(part):
-        if token.kind is Token.Kind.OPERATOR:
-            count += token.token.count("~")
-        elif token.kind is Token.Kind.PYTHON and _MULTIPLE_ESTIMATION_PATTERN.fullmatch(
-            token.token
-        ):
-            start, end = _get_position_of_first_parenthesis_pair(token.token)
-            count += _count_formula_tildes(token.token[start:end])
-    return count
+    """Count formula `~` operators outside quoted names and strings."""
+    return sum(token == "~" for _, token in tokenize(part))
 
 
 def _preprocess_fixest_instrumental_variable(formula: str) -> str:
@@ -150,14 +147,14 @@ def _preprocess_fixest_instrumental_variable(formula: str) -> str:
     ``Y ~ X1 | f1 | X2 ~ Z2`` becomes ``Y ~ X1 + [X2 ~ Z2] | f1``.
     Bracketed instrument blocks belong only in the first formula part.
     """
-    main_part, *fixef_iv_parts = _str_split_by_sep(formula, separator="|")
+    main_part, *fixef_iv_parts = split_top_level(formula, separator="|")
     supported = "Use `Y ~ X1 + [X2 ~ Z1] | f1` or `Y ~ X1 | f1 | X2 ~ Z1`."
     iv_tilde_counts = [_count_formula_tildes(part) for part in fixef_iv_parts]
     if not any(iv_tilde_counts):
         return formula
 
     iv_part = fixef_iv_parts[-1]
-    iv_sides = _str_split_by_sep(iv_part, separator="~")
+    iv_sides = split_top_level(iv_part, separator="~")
     too_many_formula_parts = len(fixef_iv_parts) > 2
     iv_before_final_part = any(iv_tilde_counts[:-1])
     iv_lacks_single_tilde = iv_tilde_counts[-1] != 1
@@ -212,7 +209,7 @@ def _preprocess_fixest_multiple_dependents(formula: str) -> str:
     dependent, rest = re.split(r"\s*~\s*", formula, maxsplit=1)
     # Only a top-level `+` separates dependents: `I(Y + Y2)` is a single
     # transformed dependent, not two.
-    dependents = _str_split_by_sep(dependent, separator="+")
+    dependents = split_top_level(dependent, separator="+")
     if len(dependents) > 1:
         formula_old = formula
         formula = f"{_MultipleEstimationType.sw.name}({', '.join(dependents)}) ~ {rest}"

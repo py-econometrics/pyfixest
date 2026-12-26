@@ -36,7 +36,7 @@ from pyfixest.estimation.formula.utils import (
     _get_position_of_first_parenthesis_pair,
     _MultipleEstimationType,
     _preprocess,
-    _str_split_by_sep,
+    split_top_level,
 )
 
 _PARSER: Final[FormulaParser] = DefaultFormulaParser(
@@ -769,8 +769,8 @@ def _expand_first_multiple_estimation(formula: str) -> list[str] | None:
     )
     parenthesis_open += match.start()
     parenthesis_closed += match.start()
-    arguments = _str_split_by_sep(
-        string=formula[parenthesis_open:parenthesis_closed],
+    arguments = split_top_level(
+        formula[parenthesis_open:parenthesis_closed],
         separator=",",
     )
     if kind is _MultipleEstimationType.mvsw:

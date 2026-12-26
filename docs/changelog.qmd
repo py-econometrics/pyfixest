@@ -146,6 +146,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   `C(x, contr.poly)` when the only row of a level held an infinite value
   ([#2392](https://github.com/py-econometrics/pyfixest/pull/2392)).
 
+- A name in backticks can contain the operators that separate the parts of a
+  formula, as in `` `a + b` ~ `c|d` ``. Such formulas raised a
+  `FormulaSyntaxError` before.
+
 ### Deprecations
 
 - `fit.get_inference()` is deprecated and will be removed in a future release.

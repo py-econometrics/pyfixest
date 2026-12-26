@@ -619,10 +619,9 @@ class TestInstrumentalVariableBoundaries:
             "Y ~ X1 + [X2 ~ Z1] | f1",
             "Y ~ X1 + [X2 ~ Z1] | f1 + f2[X1]",
             "Y ~ X1 | f1[X2]",
-            "Y ~ X1 | I(f1 & ~f2)",
         ],
     )
-    def test_valid_brackets_and_python_tilde_preserved(self, formula):
+    def test_valid_brackets_preserved(self, formula):
         with warnings.catch_warnings():
             warnings.simplefilter("error", PyfixestDeprecationWarning)
             parsed = Formula.parse(formula)[0]

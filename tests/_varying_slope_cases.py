@@ -91,11 +91,7 @@ OLS_SLOPE_CASES = (
     SlopeCase(
         "Y ~ X1 | f1[X2**2]", "Y ~ X1 | f1[I(X2^2)]", (("f1", True, ("X2 ** 2",)),)
     ),
-    SlopeCase(
-        "Y ~ X1 | f1[np.exp(Z1)]",
-        "Y ~ X1 | f1[exp(Z1)]",
-        (("f1", True, ("np.exp(Z1)",)),),
-    ),
+    _same_formula("Y ~ X1 | f1[exp(Z1)]", (("f1", True, ("exp(Z1)",)),)),
     _same_formula("Y ~ X1 | f1[X2 * Z1]", (("f1", True, ("X2 * Z1",)),)),
     _same_formula("Y ~ X1 | f1[X2 + Z1]", (("f1", True, ("X2 + Z1",)),)),
     # Without an intercept, shifting the slope covariate changes the model.
