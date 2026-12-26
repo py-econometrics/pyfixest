@@ -74,17 +74,15 @@ class DemeanCache:
     ) -> None:
         """Store the preconditioner to reuse for ``na_index``.
 
-        The first preconditioner observed is kept, unless a later solve
-        escalates an adaptive preconditioner. Retain that additive Schwarz
-        replacement for subsequent IWLS iterations and sibling models.
+        The first additive or diagonal preconditioner observed is kept. An
+        adaptive one is replaced by the latest, which holds additive Schwarz
+        once a solve has escalated: `within` reports the adaptive
+        configuration before and after, so the two cannot be told apart.
         """
         if used_preconditioner is None:
             return
         cached = self.lookup_preconditioner.get(na_index)
-        if cached is None or (
-            within_preconditioner_name(cached) == "adaptive"
-            and within_preconditioner_name(used_preconditioner) == "additive"
-        ):
+        if cached is None or within_preconditioner_name(cached) == "adaptive":
             self.lookup_preconditioner[na_index] = used_preconditioner
 
     def demean_array(
@@ -97,19 +95,8 @@ class DemeanCache:
     ) -> np.ndarray:
         """Recompute a projection with current weights and a cached preconditioner.
 
-        Unlike :meth:`demean_yx`, this does not cache demeaned columns. Within
-        a cache block, keep using the first handle or its additive replacement
-        after adaptive escalation, including for an explicitly supplied handle.
+        Unlike :meth:`demean_yx`, this does not cache demeaned columns.
         """
-        cached = self.lookup_preconditioner.get(na_index)
-        if (
-            cached is not None
-            and isinstance(demeaner, LsmrDemeaner)
-            and isinstance(demeaner.preconditioner, Preconditioner)
-        ):
-            # An explicit adaptive handle must not restart the ladder after
-            # an earlier solve has already built the additive preconditioner.
-            demeaner = replace(demeaner, preconditioner=cached)
         result, _ = self._run_or_raise(
             x=x,
             flist=flist,
@@ -127,7 +114,21 @@ class DemeanCache:
         na_index: frozenset[int],
         demeaner: AnyDemeaner,
     ) -> tuple[np.ndarray, Preconditioner | None]:
+        """Demean with the cached preconditioner and store the one used.
+
+        Within a cache block, every solve after the first starts from the
+        cached preconditioner, including after adaptive escalation and for an
+        explicitly supplied handle.
+        """
         cached_preconditioner = self.lookup_preconditioner.get(na_index)
+        if (
+            cached_preconditioner is not None
+            and isinstance(demeaner, LsmrDemeaner)
+            and isinstance(demeaner.preconditioner, Preconditioner)
+        ):
+            # An explicit adaptive handle must not restart the ladder after
+            # an earlier solve has already built the additive preconditioner.
+            demeaner = replace(demeaner, preconditioner=cached_preconditioner)
         result, success, used_preconditioner = demeaner.demean(
             x=x,
             flist=flist,
@@ -139,7 +140,10 @@ class DemeanCache:
             if isinstance(demeaner, MapDemeaner):
                 tolerances = f"fixef_tol={demeaner.fixef_tol:g}"
             else:
-                tolerances = f"fixef_atol={demeaner.fixef_atol:g}, fixef_btol={demeaner.fixef_btol:g}"
+                tolerances = (
+                    f"fixef_atol={demeaner.fixef_atol}, fixef_btol={demeaner.fixef_btol} "
+                    f"(stopping tolerance {demeaner.fixef_tol:g})"
+                )
             raise ValueError(
                 f"Demeaning with {type(demeaner).__name__}(backend={demeaner.backend!r}) "
                 f"failed to converge with {tolerances} and "
