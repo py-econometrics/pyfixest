@@ -455,7 +455,7 @@ def multiple_estimation_cases(
 
 
 def resampling_cases(pf: Any, data: pd.DataFrame, cases: dict[str, Record]) -> None:
-    """Seeded `wildboottest()`, `ritest()` and `decompose()`."""
+    """Seeded `wildboottest()`, `rwolf()`, `wyoung()`, `ritest()`, `decompose()`."""
 
     def clustered() -> Any:
         return pf.feols("y ~ x1 + x2 | group", data, vcov={"CRV1": "group"})
@@ -465,6 +465,9 @@ def resampling_cases(pf: Any, data: pd.DataFrame, cases: dict[str, Record]) -> N
             "assigned", cluster="unit", reps=50, rng=np.random.default_rng(1)
         )
 
+    def two_outcomes(vcov: Any) -> Any:
+        return pf.feols("sw(y, y2) ~ x1 + x2 | group", data, vcov=vcov)
+
     calls = {
         "wildboottest | fixed effects": lambda: clustered().wildboottest(
             reps=99, param="x1", seed=1
@@ -472,6 +475,15 @@ def resampling_cases(pf: Any, data: pd.DataFrame, cases: dict[str, Record]) -> N
         "wildboottest | no fixed effects": lambda: pf.feols(
             "y ~ x1 + x2", data, vcov={"CRV1": "group"}
         ).wildboottest(reps=99, param="x1", seed=1),
+        "rwolf | clustered": lambda: pf.rwolf(
+            two_outcomes({"CRV1": "group"}), "x1", reps=99, seed=1
+        ),
+        "rwolf | heteroskedastic": lambda: pf.rwolf(
+            two_outcomes("hetero"), "x1", reps=99, seed=1
+        ),
+        "wyoung | clustered": lambda: pf.wyoung(
+            two_outcomes({"CRV1": "group"}), "x1", reps=99, seed=1
+        ),
         "ritest | ols": randomized(pf.feols, "y ~ assigned + x1 | period"),
         "ritest | poisson": randomized(pf.fepois, "count ~ assigned + x1 | period"),
         "decompose | gelbach": lambda: (
