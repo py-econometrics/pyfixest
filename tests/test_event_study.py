@@ -47,6 +47,55 @@ def test_event_study_twfe(data):
     # ), "TWFE confidence intervals are not the same."
 
 
+@pytest.mark.parametrize("balanced", [True, False], ids=["balanced", "unbalanced"])
+def test_event_study_twfe_dynamic(data, balanced):
+    """att=False fits dynamic TWFE with event-time leads and lags."""
+    if not balanced:
+        # Without their first treated period, event time still counts from 2010.
+        units_without_2010 = data.loc[data["g"] == 2010, "unit"].unique()[:50]
+        data = data[~(data["unit"].isin(units_without_2010) & (data["year"] == 2010))]
+    dynamic = event_study(
+        data=data,
+        yname="dep_var",
+        idname="unit",
+        tname="year",
+        gname="g",
+        estimator="twfe",
+        att=False,
+    )
+
+    # Equivalent explicit regression: one indicator per observed event time
+    # except the reference period -1; never-treated units are controls with
+    # every indicator equal to zero.
+    event_time = (data["year"] - data["g"]).where(data["g"] > 0)
+    levels = sorted(int(k) for k in event_time.dropna().unique() if k != -1)
+    explicit_data = data.copy()
+    indicators = []
+    for i, k in enumerate(levels):
+        explicit_data[f"event_time_{i}"] = (event_time == k).astype(float)
+        indicators.append(f"event_time_{i}")
+    explicit = pf.feols(
+        f"dep_var ~ {' + '.join(indicators)} | unit + year",
+        data=explicit_data,
+        vcov={"CRV1": "unit"},
+    )
+    coefficient_names = [f"rel_time::{k}" for k in levels]
+
+    assert sorted(dynamic.coef().index) == sorted(coefficient_names)
+    np.testing.assert_allclose(
+        dynamic.coef()[coefficient_names].to_numpy(),
+        explicit.coef()[indicators].to_numpy(),
+        rtol=1e-8,
+        err_msg="Dynamic TWFE event-time coefficients",
+    )
+    np.testing.assert_allclose(
+        dynamic.se()[coefficient_names].to_numpy(),
+        explicit.se()[indicators].to_numpy(),
+        rtol=1e-8,
+        err_msg="Dynamic TWFE event-time standard errors",
+    )
+
+
 @pytest.mark.parametrize("xfml", [None, "C(band)"])
 def test_event_study_did2s(data, xfml):
     if xfml is not None:

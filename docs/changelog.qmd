@@ -75,6 +75,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `event_study(estimator="twfe", att=False)` now fits a dynamic TWFE event
+  study with one coefficient per event time, relative to the period before
+  treatment, and keeps never-treated units as controls. Before, `att=False`
+  fit the same static model as `att=True`
+  ([#330](https://github.com/py-econometrics/pyfixest/issues/330)).
 - `fit.objective_value` of `quantreg()` now returns the check loss that the fit
   minimizes, as `rho` in R `quantreg`. Before, it used the absolute residuals,
   understated the loss, and could be negative
