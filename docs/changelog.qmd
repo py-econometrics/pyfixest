@@ -87,6 +87,14 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   pandas `TypeError`, or a message about `keep` and `drop` patterns. On
   `Y ~ 0`, `predict(se_fit=True)` returns standard errors of zero, and
   `update()` raises a `ValueError` that names the missing regressors.
+- `feols()` fits made with `lean=True` no longer keep demeaned columns in
+  memory. Before, each fit held its own and those of other models in the same
+  multiple estimation
+  ([#2373](https://github.com/py-econometrics/pyfixest/pull/2373)).
+- `fit.preconditioner` is now always the one the model was fitted with. Before,
+  it changed when a later model of the same multiple estimation switched to the
+  additive preconditioner. Estimates are unchanged
+  ([#2373](https://github.com/py-econometrics/pyfixest/pull/2373)).
 - `quantreg()` now raises a `ValueError` when the residuals have no spread to
   estimate a density from, as with a constant outcome. Before, the `"iid"`,
   `"hetero"` and `"CRV1"` standard errors were NaN.
