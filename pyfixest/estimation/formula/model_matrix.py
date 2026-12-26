@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import copy
 import warnings
-from collections import Counter
 from dataclasses import replace
 from typing import Literal, cast
 
@@ -13,10 +12,8 @@ from scipy.sparse import csc_matrix, hstack
 from within import Effect
 
 from pyfixest.core.detect_singletons import detect_singletons
-from pyfixest.errors import FormulaSyntaxError
 from pyfixest.estimation.formula.labels import INTERCEPT
 from pyfixest.estimation.formula.model_spec import (
-    DesignColumns,
     FittedDesign,
     FittedSample,
     FixedEffectSpecification,
@@ -118,8 +115,7 @@ class ModelMatrix:
         drop_singletons: bool = True,
         drop_intercept: bool = False,
     ) -> None:
-        design = sample.columns_of(formula)
-        self._drop_intercept = drop_intercept
+        design = sample.columns_of(formula, drop_intercept=drop_intercept)
         self._model_spec = design.state
         self._fixed_effect_specifications = design.state.fixed_effects
 
@@ -130,7 +126,6 @@ class ModelMatrix:
         self._instruments_column_names = _collect(design.instruments, columns_by_label)
         self._weights_column_names = _collect(design.weights, columns_by_label)
         self._offset_column_names = _collect(design.offset, columns_by_label)
-        self._require_one_numeric_column(design)
 
         fixed_effect_columns = _collect(design.fixed_effects, columns_by_label) or []
         codes = {spec.column for spec in self._fixed_effect_specifications}
@@ -156,34 +151,6 @@ class ModelMatrix:
         )
         self._process(drop_singletons=drop_singletons)
 
-    def _require_one_numeric_column(self, design: DesignColumns) -> None:
-        """Reject models whose outcome, endogenous regressor or offset is not one number."""
-        for columns, message in (
-            (
-                design.dependent,
-                "The model must contain exactly one numeric dependent variable. "
-                "The formula produced columns {labels!r}. "
-                "Use one numeric dependent expression per model.",
-            ),
-            (
-                design.endogenous,
-                "The model must contain exactly one numeric endogenous regressor. "
-                "The instrument block produced columns {labels!r}. "
-                "Use one numeric endogenous expression.",
-            ),
-            (
-                design.offset,
-                "The offset must be numeric and evaluate to exactly one column. "
-                "It produced {labels!r}. "
-                "Pass a numeric column or expression such as offset='log(exposure)'.",
-            ),
-        ):
-            if columns is None:
-                continue
-            if len(columns) != 1 or columns[0].is_categorical:
-                labels = [column.label for column in columns]
-                raise TypeError(message.format(labels=labels))
-
     def _process(self, drop_singletons: bool = False) -> None:
         if self._weights_column_names is not None:
             # Zero-weight rows go first, so they cannot keep a singleton level.
@@ -195,19 +162,6 @@ class ModelMatrix:
                 "with zero weight.",
                 stage="zero_weight",
             )
-        absorbs_intercept = any(
-            specification.intercept
-            for specification in self._fixed_effect_specifications
-        )
-        if absorbs_intercept or self._drop_intercept:
-            if self._independent_column_names is not None:
-                self._independent_column_names = [
-                    col for col in self._independent_column_names if col != INTERCEPT
-                ]
-            if self._instruments_column_names is not None:
-                self._instruments_column_names = [
-                    col for col in self._instruments_column_names if col != INTERCEPT
-                ]
         # Singleton detection only for fixed effects without slopes.
         intercept_columns = [
             specification.column
@@ -490,13 +444,6 @@ def _collect(
     if columns is None:
         return None
     labels = [column.label for column in columns]
-    duplicated = sorted(name for name, n in Counter(labels).items() if n > 1)
-    if duplicated:
-        raise FormulaSyntaxError(
-            f"The formula produces duplicate column names {duplicated}, so "
-            "some columns would be silently dropped. Remove or rename the "
-            "repeated terms."
-        )
     for column in columns:
         columns_by_label.setdefault(column.label, column)
     return labels

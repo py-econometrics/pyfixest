@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import warnings
+from collections import Counter
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -208,6 +209,65 @@ class DesignColumns:
     weights: list[LabeledColumn] | None
     offset: list[LabeledColumn] | None
     state: FittedDesign
+
+    def __post_init__(self) -> None:
+        """Reject a design that an estimator cannot read.
+
+        A role needs distinct labels, and the outcome, the endogenous regressor
+        and the offset are one numeric column each.
+        """
+        for columns in self.columns_by_role.values():
+            labels = [column.label for column in columns]
+            duplicated = sorted(name for name, n in Counter(labels).items() if n > 1)
+            if duplicated:
+                raise FormulaSyntaxError(
+                    f"The formula produces duplicate column names {duplicated}, so "
+                    "some columns would be silently dropped. Remove or rename the "
+                    "repeated terms."
+                )
+        for columns, message in (
+            (
+                self.dependent,
+                "The model must contain exactly one numeric dependent variable. "
+                "The formula produced columns {labels!r}. "
+                "Use one numeric dependent expression per model.",
+            ),
+            (
+                self.endogenous,
+                "The model must contain exactly one numeric endogenous regressor. "
+                "The instrument block produced columns {labels!r}. "
+                "Use one numeric endogenous expression.",
+            ),
+            (
+                self.offset,
+                "The offset must be numeric and evaluate to exactly one column. "
+                "It produced {labels!r}. "
+                "Pass a numeric column or expression such as offset='log(exposure)'.",
+            ),
+        ):
+            if columns is None:
+                continue
+            if len(columns) != 1 or columns[0].is_categorical:
+                labels = [column.label for column in columns]
+                raise TypeError(message.format(labels=labels))
+
+    @property
+    def columns_by_role(self) -> dict[str, list[LabeledColumn]]:
+        """The columns of the roles that the model has."""
+        columns_by_role = {
+            "dependent": self.dependent,
+            "independent": self.independent,
+            "endogenous": self.endogenous,
+            "instruments": self.instruments,
+            "weights": self.weights,
+            "offset": self.offset,
+            "fixed_effects": self.fixed_effects,
+        }
+        return {
+            role: columns
+            for role, columns in columns_by_role.items()
+            if columns is not None
+        }
 
 
 class FittedSample:
@@ -437,8 +497,14 @@ class FittedSample:
     def _count_levels(self, variable: str) -> int:
         return len(self._levels(variable))
 
-    def columns_of(self, formula: Formula) -> DesignColumns:
+    def columns_of(
+        self, formula: Formula, *, drop_intercept: bool = False
+    ) -> DesignColumns:
         """Collect the columns of one model under pyfixest's names.
+
+        The regressors and instruments have no intercept if a fixed effect
+        absorbs it or `drop_intercept` is set. The engine encodes the factors
+        before that, so they still omit their reference level.
 
         The instruments of an IV model are its controls, as the second stage
         encodes them, followed by the columns of the excluded instruments. The
@@ -521,6 +587,11 @@ class FittedSample:
         inputs = regressor_inputs.union(
             offset_inputs, *(effect.inputs for effect in specifications)
         )
+        label_by_name = {column.name: column.label for column in independent}
+        if drop_intercept or any(effect.intercept for effect in specifications):
+            independent = _without_intercept(independent)
+            if instruments is not None:
+                instruments = _without_intercept(instruments)
         return DesignColumns(
             dependent=dependent,
             independent=independent,
@@ -534,7 +605,7 @@ class FittedSample:
                 regressors=tuple(fitted.transform(empty) for fitted in regressors),
                 main=main.transform(empty),
                 offset=None if offset is None else offset.transform(empty),
-                labels={column.name: column.label for column in independent},
+                labels=label_by_name,
                 i_columns=tuple(i_columns),
                 fixed_effects=tuple(specifications),
                 schema={
@@ -903,6 +974,10 @@ def _require_endogenous(
             "fixed effects or the exogenous regressors. "
             "See https://pyfixest.org/tutorials/instrumental-variables.html"
         )
+
+
+def _without_intercept(columns: list[LabeledColumn]) -> list[LabeledColumn]:
+    return [column for column in columns if column.label != INTERCEPT]
 
 
 def _is_categorical(column: engine.FormulaColumn) -> bool:
