@@ -4,16 +4,15 @@
    and it stores no public attribute beyond those.
 2. `vcov()` is the only public method that changes the fit (ADR 0008).
 
-`MISSING_COMPONENTS` and `WRITERS` list today's exceptions. A test also fails when
-a listed exception no longer occurs, so whoever fixes one deletes its entry.
+`WRITERS` lists today's exceptions to the second. The test also fails when a listed
+exception no longer occurs, so whoever fixes one deletes its entry.
 """
 
 import io
 import pickle
 import warnings
-from contextlib import nullcontext, suppress
+from contextlib import suppress
 from copy import deepcopy
-from dataclasses import astuple
 from inspect import getmembers, isfunction
 from types import FunctionType, MethodType
 
@@ -28,7 +27,6 @@ from pyfixest.errors import (
     EmptyVcovError,
     FeatureDeprecationError,
     MissingModelDataError,
-    PyfixestDeprecationWarning,
 )
 from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.internals.retention import require_retained
@@ -100,31 +98,16 @@ RETENTION = {
     ),
 }
 
-# Goes once fits without coefficients carry empty inference components.
-MISSING_COMPONENTS = {
-    case: {"variance_covariance", "coeftable", "wald"}
-    for case in CASES
-    if case.endswith("fixed effects only")
-}
+# Public attributes outside the declared components: every fit has them, and they
+# are `None` if the solve built or used none.
+MAY_BE_NONE = {"preconditioner"}
 
-# Steps that build a fit rather than use one. They go once each estimator returns
-# complete state and the fit is constructed from it.
-ESTIMATION_STEPS = {
-    "prepare_model_matrix",
-    "get_fit",
-    "residualize",
-    "to_array",
-    "drop_multicol_vars",
-    "fit_qreg_fn",
-    "fit_qreg_pfn",
-}
 PUBLIC_METHODS = {
     name
     for estimator in (Feols, Feiv, Fepois, Quantreg)
     for name, _ in getmembers(estimator, isfunction)
     if not name.startswith("_")
 }
-assert ESTIMATION_STEPS <= PUBLIC_METHODS, "drop the removed estimation step"
 
 # Calls of the methods that need arguments, or that only write with some.
 CALLS = {
@@ -207,19 +190,17 @@ def test_declared_components_are_present_or_omitted_by_retention_options(
 ):
     declared = CASES[case][-1]
     for fit in fits[case, retention]:
-        omitted, missing = set(), set()
+        omitted = set()
         for component in declared:
             try:
                 require_retained(fit, "test", component)
                 assert getattr(fit, component) is not None, component
             except MissingModelDataError:
                 omitted.add(component)
-            except AttributeError:
-                missing.add(component)
+                assert not hasattr(fit, component), component
         assert omitted == declared & RETENTION[retention][-1]
-        assert missing == MISSING_COMPONENTS.get(case, set())
         public = {name for name in vars(fit) if not name.startswith("_")}
-        assert public <= declared, "declare the new component for its estimators"
+        assert public <= declared | MAY_BE_NONE, "declare the new component"
 
 
 class _ValuePickler(pickle.Pickler):
@@ -245,7 +226,7 @@ def _state(fit: Feols) -> dict[str, tuple[object, bytes]]:
 
 
 @pytest.mark.filterwarnings("ignore")
-@pytest.mark.parametrize("method", sorted(PUBLIC_METHODS - ESTIMATION_STEPS - {"vcov"}))
+@pytest.mark.parametrize("method", sorted(PUBLIC_METHODS - {"vcov"}))
 def test_only_vcov_changes_a_fit(fits, data, method):
     call = CALLS.get(method, lambda fit, data: getattr(fit, method)())
     written = {}
@@ -265,9 +246,6 @@ def test_only_vcov_changes_a_fit(fits, data, method):
             has_run = True
         except REJECTIONS:
             pass
-        except (AttributeError, TypeError):
-            # summary(), for example, reads the components such a fit lacks.
-            assert case in MISSING_COMPONENTS
         after = _state(fit)
         for name in before.keys() | after.keys():
             old, old_value = before.get(name, (None, None))
@@ -280,22 +258,3 @@ def test_only_vcov_changes_a_fit(fits, data, method):
     assert written.keys() == WRITERS.get(method, set()), (
         f"{method}() changed {written}; expected {WRITERS.get(method, 'no change')}"
     )
-
-
-@pytest.mark.parametrize("retention", RETENTION)
-@pytest.mark.parametrize("case", CASES)
-def test_deprecated_get_performance_keeps_the_fit_statistics(fits, case, retention):
-    """The alias computes `fitstat` again and stores it, so it must be the same."""
-    fit = deepcopy(fits[case, retention][0])
-    before = _state(fit)
-    # Computing statistics reads state that the retention options omit. IV, quantile
-    # and fixed-effects-only fits have none to compute, so the call always works.
-    has_statistics = np.isfinite(astuple(fit.fitstat)).any()
-    may_fail = retention != "default" and has_statistics
-    with (
-        suppress(AttributeError) if may_fail else nullcontext(),
-        pytest.warns(PyfixestDeprecationWarning, match="get_performance"),
-    ):
-        fit.get_performance()
-    after = _state(fit)
-    assert [name for name in after if after[name][1] != before[name][1]] == []

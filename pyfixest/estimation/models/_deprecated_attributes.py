@@ -39,8 +39,8 @@ class Alias:
         try:
             return self.read(fit)
         except AttributeError as exc:
-            # Keep `hasattr` and `require_retained` working: state that is not
-            # published yet, or was dropped by `lean=True`, stays missing.
+            # Keep `hasattr` working: state that is not published yet, or was
+            # dropped by `lean=True`, stays missing.
             raise AttributeError(
                 f"`fit.{name}` is not available on this fit: {exc}. "
                 f"`fit.{name}` is deprecated; use `{self.replacement}` instead."
@@ -462,10 +462,6 @@ DEPRECATED_ATTRIBUTES: tuple[DeprecatedAttributeSpec, ...] = (
         "_pvalue",
         silent=True,
         Feols=_alias("fit.coeftable.pvalue", lambda fit: fit.coeftable.pvalue),
-    ),
-    _attribute_spec(
-        "get_performance",
-        Feols=_alias("fit.fitstat", lambda fit: fit._publish_fit_statistics),
     ),
     _attribute_spec(
         "_rmse",

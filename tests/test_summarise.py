@@ -149,6 +149,26 @@ def test_etable_significance_stars_follow_coef_fmt():
     assert not any("*" in str(value) for value in custom_fmt_table.to_numpy().ravel())
 
 
+@pytest.mark.filterwarnings("ignore:Empty variance-covariance matrix:UserWarning")
+@pytest.mark.parametrize("estimator", [feols, pf.fepois])
+def test_etable_of_a_model_without_coefficients(estimator):
+    """Its column has the fixed effects and the observations, but no coefficient."""
+    data = get_data().assign(Y=lambda d: d["Y"].abs())
+    empty = estimator("Y ~ 1 | f1", data)
+    fit = estimator("Y ~ X1 | f1", data)
+
+    for models, empty_column in (([empty, fit], 0), ([fit, empty], 1)):
+        table = etable(models, type="df")
+        assert table.loc[("coef", "X1")].iloc[empty_column] == ""
+        assert table.loc[("fe", "f1")].tolist() == ["x", "x"]
+        assert (
+            table.iloc[:, 1 - empty_column].tolist()
+            == etable(fit, type="df").iloc[:, 0].tolist()
+        )
+    assert "coef" not in etable(empty, type="df").index.get_level_values(0)
+    assert "Observations" in etable(empty, type="tex")
+
+
 def test_etable_correct_output_type():
     data = get_data()
     fit = feols("Y ~ X1", data=data)

@@ -167,14 +167,6 @@ def test_cluster_na():
         (
             feols,
             "Y ~ X1 + [X2 ~ Z1]",
-            {},
-            {"store_data": False},
-            lambda fit, data: fit._fit_first_stage(),
-            "_fit_first_stage",
-        ),
-        (
-            feols,
-            "Y ~ X1 + [X2 ~ Z1]",
             {"vcov": "hetero"},
             {"lean": True},
             lambda fit, data: fit.eff_F(),
@@ -1844,6 +1836,56 @@ def test_empty_vcov_error():
 
     with pytest.warns(UserWarning):
         fit.tidy()
+
+
+WITHOUT_COEFFICIENTS = {
+    "OLS with fixed effects": lambda data, **kwargs: feols(
+        "Y ~ 1 | f1", data, **kwargs
+    ),
+    "OLS": lambda data, **kwargs: feols("Y ~ 0", data, **kwargs),
+    "Poisson": lambda data, **kwargs: fepois("count ~ 1 | f1", data, **kwargs),
+    "logit": lambda data, **kwargs: pf.feglm(
+        "positive ~ 1 | f1", data, family="logit", **kwargs
+    ),
+}
+
+
+@pytest.mark.filterwarnings("ignore:Empty variance-covariance matrix:UserWarning")
+@pytest.mark.parametrize("estimator", WITHOUT_COEFFICIENTS)
+def test_fit_without_coefficients_has_empty_inference(data, capsys, estimator):
+    data = data.assign(positive=data["Y"] > 0, count=data["Y"].abs().round())
+    fit = WITHOUT_COEFFICIENTS[estimator](data, vcov={"CRV1": "f2"})
+
+    assert fit.variance_covariance.vcov.shape == (0, 0)
+    assert fit.variance_covariance.spec.clustervar == ("f2",)
+    assert fit.coeftable.conf_int.shape == (2, 0)
+    for wald in (fit.wald, fit.wald_test(), fit.wald_test(R=np.eye(2))):
+        assert np.isnan([wald.stat, wald.pvalue]).all()
+        assert (wald.df1, wald.vcov_type) == (0, "CRV1")
+
+    for table in (fit.tidy(), fit.confint(), fit.confint(inference_type="simult")):
+        assert table.empty
+        assert {"2.5%", "97.5%"} <= set(table.columns)
+    with pytest.raises(ValueError, match="No coefficients match the keep/drop"):
+        fit.confint(keep="X1")
+
+    fit.summary()
+    assert "Inference:  CRV1" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "operation, match",
+    [
+        (lambda fit: fit.wildboottest(param="X1", reps=9), "absent from the model's"),
+        (lambda fit: fit.ritest("X1", reps=9), "absent from the fitted"),
+        (lambda fit: fit.ccv("X1", cluster="f2"), "absent from the fitted"),
+        (lambda fit: fit.decompose(decomp_var="X1"), "not in the coefficient names"),
+        (lambda fit: fit.update(np.ones((1, 1)), np.ones(1)), "has no regressors"),
+    ],
+)
+def test_operation_on_a_coefficient_rejects_a_fit_without_any(data, operation, match):
+    with pytest.raises(ValueError, match=match):
+        operation(feols("Y ~ 0", data))
 
 
 def test_errors_quantreg(data):

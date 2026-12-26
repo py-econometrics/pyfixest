@@ -54,14 +54,8 @@ _RETAINED_STATE_LABELS: dict[str, str] = {
 def require_retained(model, operation: str, *names: str) -> None:
     """Fail before `operation` touches attributes omitted by the retention policy."""
     policy = model.options.retention
-    omitted = set(omitted_attributes(policy))
-    missing = []
-    for name in names:
-        if hasattr(model, name):
-            continue
-        if name not in omitted:
-            getattr(model, name)
-        missing.append(name)
+    omitted = omitted_attributes(policy)
+    missing = [name for name in names if name in omitted]
     if missing:
         remedy = "Refit with lean=False."
         if not policy.store_data and any(

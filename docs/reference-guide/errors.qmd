@@ -14,7 +14,7 @@ value, unsupported combination, or missing state and point toward a fix.
 | `UnderDeterminedIVError`, `IVIdentificationError` | Endogenous regressors, instruments, and identification | [Instrumental variables](/tutorials/instrumental-variables.qmd) |
 | `FixedEffectEvaluationError` | Fixed-effect column names, dtypes (avoid `object`), and dtype consistency in `predict()` | [Formula syntax](/tutorials/formula-syntax.qmd) |
 | `EmptyEstimationSampleError` | Missing values, zero weights, singletons, separation, or sample filters leaving zero rows | Inspect input columns and filter conditions |
-| `VcovTypeNotSupportedError`, `EmptyVcovError` | Variance estimator support for this model, or all regressors absorbed/collinear | [Model support](/reference-guide/model-support.qmd); [`fit.vcov()`](/reference/estimation.models.feols_.Feols.vcov.qmd) |
+| `VcovTypeNotSupportedError`, `EmptyVcovError` | Variance estimator support for this model, or a formula without regressors | [Model support](/reference-guide/model-support.qmd); [`fit.vcov()`](/reference/estimation.models.feols_.Feols.vcov.qmd) |
 | `NanInClusterVarError` | Missing values in a cluster variable inside the estimation sample | Drop or fill missing cluster values before fitting |
 | `NonConvergenceError` | Separation, regressor scaling, or iteration/tolerance options (`iwls_maxiter`, `iwls_tol`, demeaner tolerances) | Estimator options and [demeaner backends](/how-to/demeaner-backends.qmd) |
 | `MissingModelDataError` | State dropped by `store_data=False` or `lean=True` | Refit with the retention options named in the error; see [data retention](/reference-guide/model-retention.qmd) |
