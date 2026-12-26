@@ -415,28 +415,49 @@ def hac_term(
     "Compute the Newey-West or Driscoll-Kraay term after checking the time column."
     time_id, panel_id = spec.time_id, spec.panel_id
     detail = cast(HacVcovTypeOptions, spec.vcov_type_detail)
+    if isinstance(time.dtype, pd.DatetimeTZDtype):
+        # Order timezone-aware times by the instant they denote.
+        time = time.dt.tz_convert("UTC").dt.tz_localize(None)
     try:
-        sortable = np.issubdtype(time, np.number) or np.issubdtype(time, np.datetime64)
+        sortable = any(
+            np.issubdtype(time.dtype, kind)
+            for kind in (np.integer, np.floating, np.datetime64)
+        )
     except (TypeError, ValueError):
         sortable = False
     if not sortable:
         raise ValueError(
-            f"vcov={detail!r} needs a numeric or datetime time_id column. "
+            f"vcov={detail!r} needs a real numeric or datetime time_id column. "
             f"Column {time_id!r} has dtype {time.dtype}. Convert it to a "
             "chronologically ordered numeric or datetime column."
         )
 
     time_arr = time.to_numpy()
     panel_arr = panel.to_numpy() if panel is not None else None
-    if panel_arr is None and detail == "NW":
-        missing_time = int(pd.isna(time_arr).sum())
-        if missing_time:
-            raise ValueError(
-                f"Time-series Newey-West inference found {missing_time} missing "
-                f"values in time_id column {time_id!r} on the estimation sample. "
-                "Supply a time value for every observation before refitting. "
-                "See https://pyfixest.org/reference/estimation.models.feols_.Feols.vcov.html"
-            )
+    if detail == "DK":
+        estimator = "Driscoll-Kraay"
+    else:
+        estimator = "Time-series" if panel_arr is None else "Panel"
+        estimator += " Newey-West"
+    for option, column, values in (
+        ("time_id", time_id, time_arr),
+        ("panel_id", panel_id, panel_arr),
+    ):
+        if values is None:
+            continue
+        invalid = {"missing": pd.isna(values)}
+        if np.issubdtype(values.dtype, np.floating):
+            invalid["infinite"] = np.isinf(values)
+        for kind, mask in invalid.items():
+            count = int(mask.sum())
+            if count:
+                raise ValueError(
+                    f"{estimator} inference found {count} {kind} values in "
+                    f"{option} column {column!r} on the estimation sample. "
+                    f"Supply a finite {option} for every observation before "
+                    "refitting. See https://pyfixest.org/reference/"
+                    "estimation.models.feols_.Feols.vcov.html"
+                )
 
     meat = meat_hac(
         scores=inputs.sandwich.scores,
