@@ -1107,8 +1107,8 @@ class TestEdgeCases:
     @pytest.mark.parametrize(
         "rhs",
         [
-            "X1 - [X2 ~ Z1]",
-            "-([X2 ~ Z1])",
+            "[X2 ~ Z1] - X2",
+            "X1 + [X2 ~ Z1] - (X1 + X2)",
         ],
     )
     def test_reject_unsupported_iv_second_stage(self, rhs):
@@ -1133,6 +1133,9 @@ class TestEdgeCases:
             ("Y ~ [X2 ~ Z1]^2", "Y ~ 1 + [X2 ~ Z1]"),
             ("Y ~ X1 + [X2 ~ Z1] - 1", "Y ~ 0 + X1 + [X2 ~ Z1]"),
             ("Y ~ X1 + [X2 ~ Z1] - X1", "Y ~ 1 + [X2 ~ Z1]"),
+            ("Y ~ -X1 + [X2 ~ Z1]", "Y ~ 1 + [X2 ~ Z1]"),
+            ("Y ~ X1 + ([X2 ~ Z1] - X1) - 1", "Y ~ 0 + X1 + [X2 ~ Z1]"),
+            ("Y ~ X1 + [X2 ~ Z1 + Z3 - Z3]", "Y ~ X1 + [X2 ~ Z1]"),
             (
                 "Y ~ (X1 * X3 - X1:X3) + [X2:Z2 ~ (Z1 + Z3)^2]",
                 "Y ~ X1 + X3 + [X2:Z2 ~ Z1 + Z3 + Z1:Z3]",
