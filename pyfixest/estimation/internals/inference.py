@@ -25,6 +25,7 @@ from pyfixest.estimation.internals.model_state import (
     EstimationSample,
     FirstStage,
     FixedEffectCounts,
+    ModelDescription,
     ObservationWeights,
     SandwichComponents,
     VarianceCovariance,
@@ -934,6 +935,48 @@ class InferenceUpdate:
     coeftable: CoefficientTable
     wald: WaldTest
     first_stage: FirstStage | None = None
+
+
+def compute_inference(
+    spec: VcovSpec,
+    *,
+    inputs: VcovInputs,
+    columns: VcovColumns,
+    model: ModelDescription,
+    sample_info: EstimationSample,
+    fixef_counts: FixedEffectCounts,
+    fixed_effects: Callable[[], pd.DataFrame | None],
+    ssc_options: Ssc,
+) -> InferenceUpdate:
+    """Compute the inference components of a model with coefficients under `spec`.
+
+    Estimation and `vcov()` both call it. `columns` holds the columns that
+    `spec` names, from `vcov_columns`. `fixed_effects` returns the model's
+    fixed-effect codes; only clustered inference can read them, so fits
+    without stored data can pass it too.
+    """
+    counts = degrees_of_freedom_counts(
+        sample_info=sample_info,
+        fixef_counts=fixef_counts,
+        n_coefficients=len(inputs.coefficients),
+    )
+    return derive_inference(
+        coefficients=inputs.coefficients,
+        variance_covariance=compute_variance_covariance(
+            spec=spec,
+            inputs=inputs,
+            counts=counts,
+            columns=columns,
+            fixef_with_intercepts=fixed_effects_with_intercepts(
+                names=model.fixed_effects,
+                fixef_counts=fixef_counts,
+                fixed_effects=fixed_effects,
+            ),
+            ssc_options=ssc_options,
+        ),
+        counts=counts,
+        inference_dist=model.inference_dist,
+    )
 
 
 def derive_inference(

@@ -40,11 +40,9 @@ from pyfixest.estimation.internals.inference import (
     SandwichVcovInputs,
     VcovColumns,
     VcovInputs,
-    compute_variance_covariance,
+    compute_inference,
     degrees_of_freedom_counts,
-    derive_inference,
     empty_inference,
-    fixed_effects_with_intercepts,
     vcov_columns,
     wald_test_from_covariance,
 )
@@ -471,24 +469,16 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             # Only clustered and HAC estimators read the estimation sample.
             require_retained(self, "vcov", "_data")
             columns = vcov_columns(spec=spec, data=self._data)
-        counts = self._dof_counts()
-        return derive_inference(
-            coefficients=self._beta_hat,
-            variance_covariance=compute_variance_covariance(
-                spec=spec,
-                inputs=self._vcov_inputs(),
-                counts=counts,
-                columns=columns,
-                fixef_with_intercepts=fixed_effects_with_intercepts(
-                    names=self.model.fixed_effects,
-                    fixef_counts=self.fixef_counts,
-                    # Read only when needed: `store_data=False` drops the matrix.
-                    fixed_effects=lambda: self.model_matrix.fixed_effects,
-                ),
-                ssc_options=self.options.ssc,
-            ),
-            counts=counts,
-            inference_dist=self.model.inference_dist,
+        return compute_inference(
+            spec,
+            inputs=self._vcov_inputs(),
+            columns=columns,
+            model=self.model,
+            sample_info=self.sample_info,
+            fixef_counts=self.fixef_counts,
+            # Read only when needed: `store_data=False` drops the matrix.
+            fixed_effects=lambda: self.model_matrix.fixed_effects,
+            ssc_options=self.options.ssc,
         )
 
     def _publish_inference(self, update: InferenceUpdate) -> None:
