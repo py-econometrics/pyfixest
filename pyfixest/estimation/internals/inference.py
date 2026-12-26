@@ -238,6 +238,7 @@ def linear_vcov_inputs(
     crv3: ClosedFormCRV3 | RefitCRV3 | None = None
     if leave_cluster_out is not None:
         # Fixed effects would have to be demeaned again without the cluster.
+        # The closed form holds for OLS only; IV fits do not support CRV3.
         crv3 = (
             RefitCRV3(leave_cluster_out=leave_cluster_out)
             if model.has_fixef
