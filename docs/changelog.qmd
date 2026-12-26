@@ -1579,7 +1579,7 @@ fit2.coef()[0:8]
   import numpy as np
   import pyfixest as pf
   data = pf.get_data()
-  data["D"] = data["X1"] > 0
+  data["D"] = (data["X1"] > 0).astype(int)
   fit = pf.feols("Y ~ D + f1", data = data)
   fit.tidy()
   ```

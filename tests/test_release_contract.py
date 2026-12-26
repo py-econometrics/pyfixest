@@ -527,7 +527,6 @@ def test_quantreg(data_quantreg, fml, quantile, method, vcov, baseline):
 # not have the current alias registry. The registry test checks for omissions.
 ALIAS_EXACT = {
     "Feols": (
-        "_fml",
         "_method",
         "_fixef",
         "_has_fixef",
@@ -561,6 +560,8 @@ ALIAS_SPECIAL = {
 }
 ALIAS_EXCEPTIONS = {
     "_r2_adj": "This compatibility name was added for table integrations after 0.60.",
+    "_fml": "fit.model.formula spells out the intercept and the IV stage; "
+    "test_legacy_table_metadata compares the formulas that kept their text.",
 }
 
 
@@ -638,28 +639,8 @@ LEGACY_ALIAS_CASES = {
     ),
 }
 
-FORMULA_SPELLING = (
-    "fit.model.formula spells out the intercept and the IV stage "
-    "(changelog: fit.model.formula)"
-)
 # Differences from the release for retained aliases.
 ALIAS_CHANGES = {
-    **{
-        (case, "_fml"): FORMULA_SPELLING
-        for case in (
-            "feols",
-            "feols_weighted",
-            "feols_i_twoway",
-            "feglm",
-            "feglm_separated",
-            "fepois",
-            "fepois_offset",
-            "feols_collinear_no_fe",
-            "feiv",
-            "feiv_weighted_collinear_z",
-            "quantreg",
-        )
-    },
     ("feols_i_twoway", "_fixef"): "fit.model.fixef joins terms with '+' and no spaces.",
     ("feols_weighted", "_rmse"): "Weighted RMSE divides by the sum of weights (#1883).",
     **dict.fromkeys(

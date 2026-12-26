@@ -93,6 +93,7 @@ Fitted values and the rows used agree in these cases. Update `keep`, `drop` and
 | `i(k, ref=0)` | `k::1` | ``C(k, omit=0)[`1`]`` |
 | `i(k, x)` | `k::1:x` | ``C(k)[`1`]:x`` |
 | `g`, a column of strings | `g[T.b]` | ``C(g)[`b`]`` |
+| `b`, a Boolean column | `b` | ``C(b)[`True`]`` |
 | `I(x**2)` | `I(x ** 2)` | `pow(x, 2)` |
 | `poly(x, 2)` | `poly(x, 2)[1]` | `poly(x, degree=2, raw=false)[1]` |
 
