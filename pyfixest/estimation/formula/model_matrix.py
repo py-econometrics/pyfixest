@@ -3,7 +3,7 @@ from __future__ import annotations
 import copy
 import warnings
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Hashable, Mapping
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Any, Final, Literal, TypeAlias, cast
@@ -173,6 +173,8 @@ class ModelMatrix:
         self._model_spec = cast(_ModelSpecMapping, model_matrix.model_spec)
         self._collect_columns(model_matrix)
         self._collect_data(model_matrix)
+        # Set by the batch that hands this model matrix out.
+        self._position_in_batch_by_column: Mapping[Hashable, int] | None = None
         # formulaic's `na_action="drop"` removed `drop_rows` for missing values;
         # the later stages add the rows they drop.
         self._dropped_row_index = drop_rows
@@ -428,14 +430,22 @@ class ModelMatrix:
             (self._term_by_column[column], column) for column in self._data.columns
         )
 
-    def _with_data(self, data: pd.DataFrame) -> ModelMatrix:
+    def _with_data(
+        self,
+        data: pd.DataFrame,
+        *,
+        position_in_batch_by_column: Mapping[Hashable, int] | None = None,
+    ) -> ModelMatrix:
         """Return a shallow copy that stores `data` in place of its own columns.
 
         The formula metadata and the dropped-row bookkeeping stay shared with
         this object. `data` holds columns of this model matrix on its rows.
+        A batch that hands the copy out passes the position of each column in
+        its union, which `storage_positions` then reports.
         """
         model_matrix = copy.copy(self)
         model_matrix._data = data
+        model_matrix._position_in_batch_by_column = position_in_batch_by_column
         return model_matrix
 
     @property
@@ -575,13 +585,9 @@ class ModelMatrix:
         and ``i(f3, np.exp(X2 / 5))``, so names alone cannot share cached
         demeaned columns across models.
         """
-        columns = {
-            "dependent": self._dependent_column_names,
-            "independent": self._independent_column_names,
-            "endogenous": self._endogenous_column_names,
-            "instruments": self._instruments_column_names,
-        }[role]
-        if columns is None:
+        columns = self._column_names(role)
+        if not columns:
+            # Only an IV formula has a first stage to look terms up in.
             return ()
         stage, side = _ROLE_PATHS[role]
         term_by_column: dict[str, str] = {}
@@ -589,6 +595,38 @@ class ModelMatrix:
             for column in encoded_columns:
                 term_by_column[column] = render_term(term)
         return tuple((term_by_column[column], column) for column in columns)
+
+    def storage_positions(
+        self, role: Literal["dependent", "independent", "endogenous", "instruments"]
+    ) -> tuple[int, ...]:
+        """Say where the columns of one frame are stored.
+
+        A model matrix that a batch hands out gives the positions of its
+        columns in the union of the batch's columns; any other gives their
+        positions among its own columns. Two model matrices of one batch give
+        the same position only for a column with the same values, whatever
+        role it has in each. A result computed from a column, such as its
+        demeaned values, can therefore be shared by position. `column_keys`
+        cannot show that: columns with equal keys can hold other values.
+        """
+        position_by_column = self._position_in_batch_by_column
+        if position_by_column is None:
+            position_by_column = {
+                column: position for position, column in enumerate(self._data.columns)
+            }
+        return tuple(position_by_column[column] for column in self._column_names(role))
+
+    def _column_names(
+        self, role: Literal["dependent", "independent", "endogenous", "instruments"]
+    ) -> list[str]:
+        """Name the columns of one frame, none for a frame the model lacks."""
+        columns = {
+            "dependent": self._dependent_column_names,
+            "independent": self._independent_column_names,
+            "endogenous": self._endogenous_column_names,
+            "instruments": self._instruments_column_names,
+        }[role]
+        return [] if columns is None else columns
 
     @property
     def weights(self) -> pd.DataFrame | None:

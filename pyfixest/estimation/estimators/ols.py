@@ -161,13 +161,11 @@ def estimate_ols(
     fixef_counts = _fixed_effect_counts(model_matrix)
 
     # Demeaning
-    dependent_keys = model_matrix.column_keys("dependent")
-    design_keys = model_matrix.column_keys("independent")
     response_within, design_within, _ = demean_cache.demean_yx(
         dependent.to_numpy(dtype=np.float64),
         design.to_numpy(dtype=np.float64),
-        y_keys=dependent_keys,
-        x_keys=design_keys,
+        y_keys=model_matrix.storage_positions("dependent"),
+        x_keys=model_matrix.storage_positions("independent"),
         fe=fixed_effects_for_demeaning(model_matrix, formula=formula),
         weights=weights,
         na_index=sample_info.dropped_row_index,
