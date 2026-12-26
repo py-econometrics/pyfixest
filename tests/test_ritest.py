@@ -7,7 +7,10 @@ import pytest
 
 import pyfixest as pf
 from pyfixest.estimation.formula.parse import Formula
-from pyfixest.estimation.post_estimation.ritest import _assignment_units
+from pyfixest.estimation.post_estimation.ritest import (
+    _assignment_units,
+    _get_ritest_pvalue,
+)
 
 matplotlib.use("Agg")  # Use a non-interactive backend
 
@@ -308,6 +311,73 @@ def test_ritest_preserves_treatment_names(estimator, statistic, monkeypatch):
 
 def _fail_on_reparse(*args, **kwargs):
     raise AssertionError("Randomization inference must reuse the parsed formula.")
+
+
+@pytest.mark.parametrize(
+    "statistic,algorithm",
+    [
+        ("randomization-c", "fast"),
+        ("randomization-c", "slow"),
+        ("randomization-t", "slow"),
+    ],
+)
+def test_ritest_counts_tied_draws(statistic, algorithm):
+    """Six clusters have 20 assignments, so many draws tie with the observed one.
+
+    With equal cluster sizes and three treated clusters, both statistics order the
+    assignments by the treated minus the control total. In tenths, these totals are
+    integers, which gives the exact count.
+    """
+    reps = 50
+    assignments = np.array([1, 1, 1, 0, 0, 0])
+    cluster = np.repeat(np.arange(6), 10)
+    for seed in range(7):
+        tenths = np.random.default_rng(seed).integers(0, 50, 60)
+        data = pd.DataFrame(
+            {"y": tenths / 10, "D": assignments[cluster], "cluster": cluster}
+        )
+        result = pf.feols("y ~ D", data=data).ritest(
+            "D",
+            cluster="cluster",
+            type=statistic,
+            choose_algorithm=algorithm,
+            reps=reps,
+            rng=np.random.default_rng(seed),
+        )
+
+        cluster_totals = np.bincount(cluster, weights=tenths)
+        sample_gap = abs(cluster_totals @ (2 * assignments - 1))
+        draw_rng = np.random.default_rng(seed)
+        draw_gaps = [
+            abs(cluster_totals @ (2 * draw_rng.permutation(assignments) - 1))
+            for _ in range(reps)
+        ]
+        # The p-value leaves out one draw (GH 1653), which moves it by at most 1 / reps.
+        np.testing.assert_allclose(
+            result["Pr(>|t|)"],
+            np.mean(np.array(draw_gaps) >= sample_gap),
+            rtol=0,
+            atol=1 / reps + 1e-12,
+        )
+
+
+@pytest.mark.parametrize(
+    "method,sample_stat,tied_draw",
+    [
+        ("two-sided", 0.1 + 0.2, -0.3),
+        ("lower", 0.1 + 0.2, 0.3),
+        ("greater", 0.3, 0.1 + 0.2),
+    ],
+)
+def test_ritest_pvalue_tie_tolerance(method, sample_stat, tied_draw):
+    """0.1 + 0.2 and 0.3 differ in the last bit; 1e32 must not widen the tolerance."""
+    pvalue, _, _ = _get_ritest_pvalue(
+        sample_stat=np.array(sample_stat),
+        ri_stats=np.array([0.1, 0.2, tied_draw, 0.5, 1e32]),
+        method=method,
+        level=0.95,
+    )
+    assert pvalue == 0.6
 
 
 @pytest.mark.parametrize("h0", [-0.25, 0.25])

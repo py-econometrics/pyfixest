@@ -309,12 +309,20 @@ def _get_ritest_pvalue(
     reps = len(ri_stats)
     ci_sides = [0, 1]
 
+    # A draw that repeats or mirrors the observed assignment equals the sample
+    # statistic only up to rounding, and must still count. The upper quartile
+    # sets the scale, so a few extreme draws cannot widen the tolerance.
+    finite_stats = ri_stats[np.isfinite(ri_stats)]
+    tie_tolerance = (
+        1e-8 * np.quantile(np.abs(finite_stats), 0.75) if finite_stats.size else 0.0
+    )
+
     if method == "two-sided":
-        probs = np.abs(ri_stats) >= np.abs(sample_stat)
+        probs = np.abs(ri_stats) >= np.abs(sample_stat) - tie_tolerance
     elif method == "greater":
-        probs = ri_stats <= sample_stat
+        probs = ri_stats <= sample_stat + tie_tolerance
     elif method == "lower":
-        probs = ri_stats >= sample_stat
+        probs = ri_stats >= sample_stat - tie_tolerance
     else:
         raise ValueError(
             "The `method` argument must be one of 'two-sided', 'right', 'left'."
