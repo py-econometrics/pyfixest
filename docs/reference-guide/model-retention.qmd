@@ -8,7 +8,7 @@ sidebar: reference
 `lean=True` also drops large arrays—residuals, fitted values, demeaned data,
 and solver state. In both modes the fitted model keeps its coefficients,
 inference, model and sample metadata, and estimation options; omitted attributes
-are deleted rather than set to `None`.
+are absent from the fit rather than set to `None`.
 
 The table below shows ordinary unweighted OLS **without fixed effects**. Fits
 with fixed effects, clustering, or other estimators can need more retained state.
