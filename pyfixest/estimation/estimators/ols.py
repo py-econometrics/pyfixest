@@ -138,8 +138,8 @@ def estimate_ols(
     capabilities = restrict_capabilities(
         Feols._declared_capabilities, formula=formula, options=options
     )
-    dependent, design = model_matrix.dependent, model_matrix.independent
-    has_regressors = design.shape[1] > 0
+    dependent, regressors = model_matrix.dependent, model_matrix.regressors
+    has_regressors = regressors.shape[1] > 0
     if has_regressors:
         check_vcov_support(
             vcov,
@@ -159,7 +159,7 @@ def estimate_ols(
     design_keys = model_matrix.column_keys("independent")
     response_within, design_within, _ = demean_cache.demean_yx(
         dependent.to_numpy(dtype=np.float64),
-        design.to_numpy(dtype=np.float64),
+        regressors,
         y_keys=dependent_keys,
         x_keys=design_keys,
         fe=fixed_effects_for_demeaning(model_matrix, formula=formula),
@@ -174,7 +174,7 @@ def estimate_ols(
         # Rank check on the unweighted demeaned regressors
         design_within, collinearity = drop_multicollinear_variables(
             design_within,
-            design.columns.tolist(),
+            model_matrix.regressor_names,
             options.collin_tol,
         )
 

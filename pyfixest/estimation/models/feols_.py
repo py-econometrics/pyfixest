@@ -29,6 +29,7 @@ from pyfixest.estimation.formula.model_spec import (
     replay_fixed_effect_codes,
     replay_offset,
 )
+from pyfixest.estimation.formula.structured_design import predict_structured
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
     DegreesOfFreedomCounts,
@@ -1713,6 +1714,21 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             assert model_spec is not None, (
                 "predict() runs after the model matrix is built"
             )
+            if (
+                not self.model.has_fixef
+                and self.options.offset is None
+                and interval is None
+            ):
+                prediction = predict_structured(
+                    model_spec["second_stage"].rhs,
+                    newdata,
+                    context=context,
+                    coefnames=self._coefnames,
+                    beta=self._beta_hat,
+                    vcov=self.variance_covariance.vcov if se_fit else None,
+                )
+                if prediction is not None:
+                    return prediction
             X_mm, unseen = replay_design_matrix_with_unseen_levels(
                 model_spec, newdata, context=context
             )

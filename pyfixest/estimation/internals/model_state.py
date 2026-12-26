@@ -26,6 +26,10 @@ from pyfixest.estimation.internals.literals import (
     WeightsTypeOptions,
 )
 from pyfixest.estimation.internals.retention import RetentionPolicy
+from pyfixest.estimation.internals.structured_matrix import (
+    ReadsStructuredMatrices,
+    StructuredMatrix,
+)
 from pyfixest.utils.utils import Ssc
 
 if TYPE_CHECKING:
@@ -602,11 +606,13 @@ class CollinearityCheck:
         """
         if not self.any_dropped:
             return columns
+        if isinstance(columns, StructuredMatrix):
+            return columns.without_columns(self.mask)
         return np.delete(columns, np.asarray(self.mask), axis=1)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class WithinLinearData:
+class WithinLinearData(ReadsStructuredMatrices):
     """Dependent variable and regressors after demeaning by fixed effects.
 
     Stored as `fit.within_data` on OLS and quantile-regression fits (removed
@@ -675,7 +681,7 @@ class WithinIvData(WithinLinearData):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class GlmWorkingState:
+class GlmWorkingState(ReadsStructuredMatrices):
     """Final demeaned IWLS state of a GLM fit.
 
     Stored as `fit.working_state` on GLM and Poisson fits (removed by
@@ -754,7 +760,7 @@ class FittedValues:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SandwichComponents:
+class SandwichComponents(ReadsStructuredMatrices):
     """Components used to compute a sandwich variance-covariance matrix.
 
     Stored as `fit.sandwich`. Absent on quantile-regression and

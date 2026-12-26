@@ -69,6 +69,9 @@ plots = [
     # lets-plot publishes neither cp315 wheels nor an sdist.
     "lets-plot>=4.0.0; python_version < '3.15'",
 ]
+xtx = [
+    "XtX>=0.0.2",
+]
 benchmarks = [
     "linearmodels",
     "pyarrow",

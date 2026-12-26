@@ -179,6 +179,7 @@ def _model_matrices_of(spec: ModelSpec) -> list[ModelMatrix] | None:
             weights=options.weights,
             offset=options.offset,
             context=options.context,
+            defer_design=spec.method != "quantreg",
         )
         for _ in range(spec.n_models)
     ]
