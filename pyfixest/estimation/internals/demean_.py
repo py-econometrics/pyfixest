@@ -12,6 +12,7 @@ from pyfixest.core.demean import (
     within_preconditioner_name,
 )
 from pyfixest.demeaners import AnyDemeaner, LsmrDemeaner, MapDemeaner
+from pyfixest.estimation.internals.structured_matrix import StructuredMatrix
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -204,6 +205,8 @@ class DemeanCache:
             effects, inputs pass through without changing their writeability.
         """
         Y_array = np.asarray(Y, dtype=np.float64)
+        if fe is None and isinstance(X, StructuredMatrix):
+            return Y_array, X, None
         X_array = np.asarray(X, dtype=np.float64)
         if fe is None:
             return Y_array, X_array, None

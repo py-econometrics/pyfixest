@@ -16,6 +16,7 @@ from pyfixest.estimation.internals.model_state import (
     SandwichComponents,
 )
 from pyfixest.estimation.internals.solvers import solve_ols
+from pyfixest.estimation.internals.structured_matrix import StructuredMatrix
 
 DemeanFn = Callable[
     [np.ndarray, np.ndarray, np.ndarray, float],
@@ -130,7 +131,7 @@ def _step_halving(
 
 
 def fit_glm_irls(
-    X: np.ndarray,
+    X: np.ndarray | StructuredMatrix,
     Y: np.ndarray,
     *,
     family: GlmFamily,
@@ -154,8 +155,9 @@ def fit_glm_irls(
 
     Parameters
     ----------
-    X : np.ndarray
-        Design matrix, shape (N, k). Un-demeaned.
+    X : np.ndarray or StructuredMatrix
+        Design matrix, shape (N, k). Un-demeaned. A structured matrix needs a
+        model without fixed effects.
     Y : np.ndarray
         Dependent variable, shape (N,) or (N, 1).
     family : GlmFamily
@@ -256,14 +258,16 @@ def fit_glm_irls(
             )
             X_eff = collinearity.select(X_eff)
 
-        design_solver = sqrt_working_weights.flatten()[:, None] * X_tilde
-        response_solver = sqrt_working_weights.flatten() * z_tilde
+        if isinstance(X_tilde, StructuredMatrix):
+            tXX = X_tilde.crossprod(working_weights.flatten())
+            tXz = X_tilde.transpose_product(working_weights.flatten() * z_tilde)
+        else:
+            design_solver = sqrt_working_weights.flatten()[:, None] * X_tilde
+            response_solver = sqrt_working_weights.flatten() * z_tilde
+            tXX = design_solver.T @ design_solver
+            tXz = design_solver.T @ response_solver
 
-        beta = solve_ols(
-            design_solver.T @ design_solver,
-            design_solver.T @ response_solver,
-            solver,
-        )
+        beta = solve_ols(tXX, tXz, solver)
 
         e_new = z_tilde - X_tilde @ beta
         eta_new = (z - e_new) + offset_flat
@@ -323,9 +327,15 @@ def fit_glm_irls(
         response_residuals=Y_flat - mu.flatten(),
         working_residuals=working_residuals,
     )
-    hessian = X_tilde_final.T @ (working_weights[:, None] * X_tilde_final)
+    score_weights = working_weights * working_residuals
+    if isinstance(X_tilde_final, StructuredMatrix):
+        hessian = X_tilde_final.crossprod(working_weights)
+        scores = X_tilde_final.scale_rows(score_weights)
+    else:
+        hessian = X_tilde_final.T @ (working_weights[:, None] * X_tilde_final)
+        scores = X_tilde_final * score_weights[:, None]
     sandwich = SandwichComponents(
-        scores=X_tilde_final * (working_weights * working_residuals)[:, None],
+        scores=scores,
         hessian=hessian,
         bread=np.linalg.inv(hessian),
     )

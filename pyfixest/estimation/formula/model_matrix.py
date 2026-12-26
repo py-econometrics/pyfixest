@@ -31,9 +31,14 @@ from pyfixest.estimation.formula.parse import (
     Formula,
     render_term,
 )
+from pyfixest.estimation.formula.structured_design import (
+    finite_rows,
+    structured_design,
+)
 from pyfixest.estimation.formula.utils import _get_weights, capture_context
 from pyfixest.estimation.internals.literals import DropStageOptions
 from pyfixest.estimation.internals.model_state import DroppedRowCounts
+from pyfixest.estimation.internals.structured_matrix import StructuredMatrix
 
 _ModelSpecMapping: TypeAlias = Mapping[str, formulaic.ModelSpec]
 _ModelMatrixRole: TypeAlias = Literal[
@@ -108,6 +113,10 @@ class ModelMatrix:
     fixed_effect_specifications : tuple[FixedEffectSpecification, ...], default ()
         Parsed fixed effects, which say whether each effect has an intercept
         and which varying slopes it has.
+    design : XtX.Design, optional
+        The regressors as factor codes. The rows of `model_matrix` must be rows of
+        this design, and its regressors are ignored. `independent` builds the
+        dense regressors when it is first read.
 
     Examples
     --------
@@ -167,17 +176,47 @@ class ModelMatrix:
         drop_singletons: bool = True,
         drop_intercept: bool = False,
         fixed_effect_specifications: tuple[FixedEffectSpecification, ...] = (),
+        design: Any | None = None,
     ) -> None:
+        self._design = design
         self._drop_intercept = drop_intercept
         self._fixed_effect_specifications = fixed_effect_specifications
         self._model_spec = cast(_ModelSpecMapping, model_matrix.model_spec)
         self._collect_columns(model_matrix)
         self._collect_data(model_matrix)
+        if design is not None:
+            self._use_design(design)
         # formulaic's `na_action="drop"` removed `drop_rows` for missing values;
         # the later stages add the rows they drop.
         self._dropped_row_index = drop_rows
         self._dropped_by_stage = DroppedRowCounts(missing=len(drop_rows))
         self._process(drop_singletons=drop_singletons)
+
+    def _use_design(self, design: Any) -> None:
+        """Take the regressors from `design`, for the rows that both keep."""
+        self._data = self._data.loc[self._data.index.isin(design.index)]
+        if len(self._data) < len(design):
+            design = design[pd.Index(design.index).get_indexer(self._data.index)]
+        self._design = design
+        self._independent_column_names = list(design.columns)
+        main = _ModelMatrixKey.main
+        specs = cast(Any, self._model_spec)
+        self._model_spec = specs._update(
+            **{main: specs[main]._update(rhs=design.model_spec)}
+        )
+
+    def _build_dense_design(self) -> None:
+        """Replace the factor codes by the dense regressors."""
+        if self._design is not None:
+            dense = pd.DataFrame(self._design.to_formulaic("pandas").__wrapped__)
+            new = ~dense.columns.isin(self._data.columns)
+            self._data = pd.concat([self._data, dense.loc[:, new]], axis=1)
+            self._design = None
+
+    def __getstate__(self) -> dict[str, Any]:
+        """Copy and pickle the dense regressors, which do not need XtX."""
+        self._build_dense_design()
+        return self.__dict__
 
     @staticmethod
     def _get_columns(mm: ModelMatrices, *, role: _ModelMatrixRole) -> list[str] | None:
@@ -305,6 +344,8 @@ class ModelMatrix:
         is_finite_row = cast(
             "NDArray[np.bool_]", np.isfinite(maybe_infinite.to_numpy()).all(axis=1)
         )
+        if self._design is not None:
+            is_finite_row = is_finite_row & finite_rows(self._design)
         self._drop(
             ~is_finite_row,
             "with an infinite value.",
@@ -387,6 +428,8 @@ class ModelMatrix:
             counts, **{stage: getattr(counts, stage) + n_dropped}
         )
         self._data = self._data.loc[~is_dropped]
+        if self._design is not None:
+            self._design = self._design[~is_dropped]
         rows = "row" if n_dropped == 1 else "rows"
         warnings.warn(f"Dropped {n_dropped} {rows} {reason}")
 
@@ -435,7 +478,24 @@ class ModelMatrix:
             Intercept columns are excluded when a fixed effect has level
             intercepts or `drop_intercept=True`.
         """
+        self._build_dense_design()
         return self._data.loc[:, self._independent_column_names or []]
+
+    @property
+    def regressor_names(self) -> list[str]:
+        """Column names of `independent`, without building it."""
+        return list(self._independent_column_names or [])
+
+    @property
+    def regressors(self) -> NDArray[np.float64] | StructuredMatrix:
+        """The values of `independent`, as factor codes if they are available."""
+        if self._design is None:
+            return self.independent.to_numpy(dtype=np.float64)
+        matrix = StructuredMatrix(self._design)
+        names = self.regressor_names
+        if len(names) == matrix.shape[1]:
+            return matrix
+        return matrix.without_columns(~np.isin(self._design.columns, names))
 
     @property
     def fixed_effects(self) -> pd.DataFrame | None:
@@ -634,6 +694,7 @@ def create_model_matrix(
     drop_intercept: bool = False,
     ensure_full_rank: bool = True,
     context: int | Mapping[str, Any] | None = None,
+    defer_design: bool = False,
 ) -> ModelMatrix:
     r"""
     Create a `ModelMatrix` from a formula and data.
@@ -679,6 +740,10 @@ def create_model_matrix(
         `None` uses the data and pyfixest's own transforms only, and does not
         read the caller's locals. An integer is a stack frame depth. A mapping
         supplies names directly, such as custom transformations.
+    defer_design : bool, default=False
+        If `True`, keep the regressors of a large design with categorical factors
+        as factor codes until `independent` is read. This needs the optional
+        package XtX, and a formula without fixed effects or instruments.
 
     Returns
     -------
@@ -715,6 +780,18 @@ def create_model_matrix(
     )
     captured_context = {} if context is None else capture_context(context)
     evaluation_context = FORMULAIC_TRANSFORMS | {**captured_context}
+    design = None
+    if (
+        defer_design
+        and ensure_full_rank
+        and not (formula.is_fixed_effects or formula.is_instrumental_variable)
+    ):
+        design = structured_design(
+            formula.second_stage.rhs, data, context=evaluation_context
+        )
+    if design is not None:
+        main = formulaic.Formula(lhs=formula.second_stage.lhs, rhs=["1"])
+        formula_formulaic = formula_formulaic._update(**{_ModelMatrixKey.main: main})
     model_matrix = formula_formulaic.get_model_matrix(
         data=data,
         ensure_full_rank=ensure_full_rank,
@@ -722,8 +799,11 @@ def create_model_matrix(
         output="pandas",
         context=evaluation_context,
     )
+    kept = model_matrix[_ModelMatrixKey.main]["lhs"].index
+    if design is not None:
+        kept = kept[kept.isin(design.index)]
     drop_rows = _dropped_rows(
-        kept=model_matrix[_ModelMatrixKey.main]["lhs"].index,
+        kept=kept,
         n_observations=n_observations,
     )
     return ModelMatrix(
@@ -732,6 +812,7 @@ def create_model_matrix(
         drop_singletons=drop_singletons,
         drop_intercept=drop_intercept,
         fixed_effect_specifications=formula.fixed_effect_specifications,
+        design=design,
     )
 
 

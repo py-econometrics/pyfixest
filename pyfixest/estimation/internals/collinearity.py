@@ -7,6 +7,7 @@ import numpy as np
 
 from pyfixest.core.collinear import find_collinear_variables
 from pyfixest.estimation.internals.model_state import CollinearityCheck
+from pyfixest.estimation.internals.structured_matrix import StructuredMatrix
 from pyfixest.utils.dev_utils import _find_stack_level
 
 
@@ -40,7 +41,8 @@ def drop_multicollinear_variables(
         the value so that a fitted model can publish the check without keeping
         the design alive under `lean=True`.
     """
-    tXX = np.ascontiguousarray(X.T @ X, dtype=np.float64)
+    tXX = X.crossprod() if isinstance(X, StructuredMatrix) else X.T @ X
+    tXX = np.ascontiguousarray(tXX, dtype=np.float64)
     id_excl, n_excl, all_removed = find_collinear_variables(tXX, collin_tol)
 
     collin_vars: list[str] = []
@@ -81,7 +83,10 @@ def drop_multicollinear_variables(
             stacklevel=_find_stack_level(),
         )
 
-        X = np.delete(X, id_excl, axis=1)
+        if isinstance(X, StructuredMatrix):
+            X = X.without_columns(id_excl)
+        else:
+            X = np.delete(X, id_excl, axis=1)
         names_array = np.delete(names_array, id_excl)
         collin_index = np.asarray(id_excl, dtype=bool)
 
