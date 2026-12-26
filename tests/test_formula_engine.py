@@ -4,7 +4,6 @@ import gc
 import re
 import tracemalloc
 import warnings
-from contextlib import nullcontext
 
 import numpy as np
 import pandas as pd
@@ -478,25 +477,17 @@ def test_columns_with_one_engine_name_hold_the_same_values(fml):
     data.loc[:9, "x"] = np.nan
     data.loc[5:14, "g"] = None
     formulas = Formula.parse(fml)
-    sample = FittedSample.fit(formulas, data, weights="w", offset=None)
+    sample = FittedSample(formulas, data, weights="w", offset=None)
 
     values_by_name: dict[str, np.ndarray] = {}
     n_repeated = 0
     for formula in formulas:
-        design = sample.columns_of(formula)
-        for role in (
-            design.dependent,
-            design.independent,
-            design.endogenous,
-            design.instruments,
-            design.fixed_effects,
-            design.weights,
-        ):
-            for column in role or []:
-                values = sample.values(column.data, dtype=np.float64)
-                n_repeated += column.name in values_by_name
-                expected = values_by_name.setdefault(column.name, values)
-                np.testing.assert_array_equal(values, expected, err_msg=column.name)
+        _, column_by_name = sample.columns_of(formula)
+        for name, column in column_by_name.items():
+            values = sample.values(column, dtype=np.float64)
+            n_repeated += name in values_by_name
+            expected = values_by_name.setdefault(name, values)
+            np.testing.assert_array_equal(values, expected, err_msg=name)
     assert n_repeated > 0
 
 
@@ -516,7 +507,6 @@ def test_models_with_the_same_fixed_effects_form_one_batch(data):
             offset=None,
             drop_singletons=True,
             drop_intercept=False,
-            naming_model=lambda formula: nullcontext(),
         )
     )
 
@@ -573,7 +563,6 @@ def test_batch_stores_only_the_new_columns_of_a_model():
             offset=None,
             drop_singletons=True,
             drop_intercept=False,
-            naming_model=lambda formula: nullcontext(),
         )
         gc.collect()
         kept, _ = tracemalloc.get_traced_memory()

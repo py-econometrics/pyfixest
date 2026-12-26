@@ -11,7 +11,6 @@ Tests cover:
 - Multiple i() terms
 """
 
-import re
 import warnings
 
 import numpy as np
@@ -22,6 +21,7 @@ from rpy2.rinterface_lib.embedded import RRuntimeError
 from rpy2.robjects.packages import importr
 
 from pyfixest.estimation import feols
+from tests._coefficient_names import common_name
 
 fixest = importr("fixest")
 stats = importr("stats")
@@ -36,26 +36,6 @@ ATOL = 1e-8
 # =============================================================================
 
 
-def normalize_coef_name(name: str) -> str:
-    """Normalize coefficient name for comparison between R and Python."""
-    name = str(name)
-    # R uses (Intercept), Python uses Intercept
-    if name == "(Intercept)":
-        return "Intercept"
-
-    # Normalize float formatting in factor levels (1.0 vs 1)
-    def normalize_float_level(match):
-        prefix = match.group(1)
-        num = float(match.group(2))
-        suffix = match.group(3) or ""
-        if num == int(num):
-            return f"{prefix}{int(num)}{suffix}"
-        return match.group(0)
-
-    name = re.sub(r"(::)(-?\d+\.0)(\b|:)", normalize_float_level, name)
-    return name.replace("::-Inf", "::-inf")
-
-
 def get_r_coef_names(fit_r) -> list[str]:
     """Extract coefficient names from R fixest fit."""
     ro.globalenv["fit_tmp"] = fit_r
@@ -63,7 +43,7 @@ def get_r_coef_names(fit_r) -> list[str]:
     ro.r("rm(fit_tmp)")
     if names is ro.NULL or names is None:
         return []
-    return [normalize_coef_name(n) for n in names]
+    return [common_name(n) for n in names]
 
 
 def get_r_coef_values(fit_r) -> np.ndarray:
@@ -86,6 +66,10 @@ def assert_models_match(
         f"Coefficient count mismatch: py={len(py_names)}, r={len(r_names)}"
     )
     if check_names:
+        # The engine sorts the factors of a product, so the order can differ.
+        order, order_r = np.argsort(py_names), np.argsort(r_names)
+        py_names, py_values = sorted(py_names), np.asarray(py_values)[order]
+        r_names, r_values = sorted(r_names), np.asarray(r_values)[order_r]
         assert py_names == r_names, f"Name mismatch:\n  py={py_names}\n  r={r_names}"
     np.testing.assert_allclose(py_values, r_values, rtol=RTOL, atol=ATOL)
 
@@ -100,7 +84,7 @@ def compare_with_r(
     """
     py_formula = py_fml if py_fml is not None else r_fml
     fit_py = feols(py_formula, df)
-    py_names = [normalize_coef_name(str(n)) for n in fit_py._coefnames]
+    py_names = [common_name(str(n)) for n in fit_py._coefnames]
     py_values = fit_py.coef().values
 
     fit_r = fixest.feols(ro.Formula(r_fml), df)
@@ -444,7 +428,7 @@ def test_factor_x_boolean(df_test, fml, dtype):
     # rpy2 converts object NaNs to TRUE; nullable booleans preserve R logical NAs.
     fit_r = fixest.feols(ro.Formula(fml), df_test.assign(flag=flag.astype("boolean")))
     assert_models_match(
-        [normalize_coef_name(str(n)) for n in fit_py.coef().index],
+        [common_name(str(n)) for n in fit_py.coef().index],
         fit_py.coef().values,
         get_r_coef_names(fit_r),
         get_r_coef_values(fit_r),
@@ -548,7 +532,7 @@ def test_levels_only_on_dropped_rows_are_ignored(df_unused_categories, fml):
     fit = feols(fml, df)
     fit_r = fixest.feols(ro.Formula(fml), df.dropna(subset=["Y"]))
     assert_models_match(
-        [normalize_coef_name(str(name)) for name in fit._coefnames],
+        [common_name(str(name)) for name in fit._coefnames],
         fit.coef().values,
         get_r_coef_names(fit_r),
         get_r_coef_values(fit_r),
