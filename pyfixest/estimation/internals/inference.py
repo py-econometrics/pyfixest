@@ -32,6 +32,8 @@ from pyfixest.estimation.internals.model_state import (
     VarianceCovariance,
     VcovSpec,
     WaldTest,
+    WithinIvData,
+    WithinLinearData,
 )
 from pyfixest.estimation.internals.vcov_ import (
     jackknife_vcov,
@@ -217,6 +219,39 @@ class SandwichVcovInputs:
     observation_weights: ObservationWeights
     normal_equation_weights: NDArray[np.float64] | None
     crv3: ClosedFormCRV3 | RefitCRV3 | None
+
+
+def linear_vcov_inputs(
+    *,
+    model: ModelDescription,
+    within_data: WithinLinearData | WithinIvData,
+    coefficients: NDArray[np.float64],
+    residuals: NDArray[np.float64],
+    sandwich: SandwichComponents,
+    observation_weights: ObservationWeights,
+    leave_cluster_out: LeaveClusterOut | None,
+) -> SandwichVcovInputs:
+    """State what the variance estimators read from an OLS or IV fit.
+
+    `leave_cluster_out` is `None` for fits that do not support CRV3 inference.
+    """
+    crv3: ClosedFormCRV3 | RefitCRV3 | None = None
+    if leave_cluster_out is not None:
+        # Fixed effects would have to be demeaned again without the cluster.
+        crv3 = (
+            RefitCRV3(leave_cluster_out=leave_cluster_out)
+            if model.has_fixef
+            else ClosedFormCRV3(response=within_data.response)
+        )
+    return SandwichVcovInputs(
+        sandwich=sandwich,
+        coefficients=coefficients,
+        design=within_data.design,
+        iid=ResidualVariance(residuals=residuals),
+        observation_weights=observation_weights,
+        normal_equation_weights=observation_weights.values,
+        crv3=crv3,
+    )
 
 
 def glm_vcov_inputs(
