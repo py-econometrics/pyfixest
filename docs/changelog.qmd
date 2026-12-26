@@ -131,6 +131,13 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   instead of raising `ZeroDivisionError`; the identified coefficients and R²
   are preserved
   ([#1536](https://github.com/py-econometrics/pyfixest/issues/1536)).
+- Fitted models now keep the names from `context` as they were at fit time.
+  Before, with `context=0`, redefining a function after the fit could change
+  `fit.predict(newdata=...)` and refits such as `fit.vcov({"CRV3": "f1"})`, and a
+  later loop variable `i` could break `predict()` for models with `i()`. With
+  `context=0`, the fit now stores only the names that occur in the formula and
+  the offset, and no longer keeps the calling frame alive
+  ([#1798](https://github.com/py-econometrics/pyfixest/issues/1798)).
 
 ### Deprecations
 

@@ -250,7 +250,7 @@ def fepois(
     # Thin wrapper: fepois is exactly feglm(family="poisson"). Capture the
     # context here, as an integer frame offset passed on to feglm would resolve
     # relative to this frame rather than the user's.
-    context = {} if context is None else capture_context(context)
+    context = {} if context is None else capture_context(context, fml, offset)
     return feglm(
         fml=fml,
         data=data,

@@ -301,7 +301,7 @@ def feglm(
         separation_check = ["fe"]
     ssc = _resolve_ssc(ssc)
 
-    context = {} if context is None else capture_context(context)
+    context = {} if context is None else capture_context(context, fml, offset)
     demeaner = _resolve_demeaner(demeaner)
     _warn_if_experimental_torch_demeaner(demeaner)
 

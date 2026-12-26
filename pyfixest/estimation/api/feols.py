@@ -233,7 +233,7 @@ def feols(
     prediction, and post-estimation workflows.
     """
     ssc = _resolve_ssc(ssc)
-    context = {} if context is None else capture_context(context)
+    context = {} if context is None else capture_context(context, fml)
     demeaner = _resolve_demeaner(demeaner)
     _warn_if_experimental_torch_demeaner(demeaner)
 

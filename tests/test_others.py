@@ -1,10 +1,14 @@
+import gc
+import weakref
+from functools import partial
+
 import numpy as np
 import pandas as pd
 import polars as pl
 import pytest
 
 from pyfixest.errors import PyfixestDeprecationWarning
-from pyfixest.estimation import feols, fepois
+from pyfixest.estimation import feglm, feols, fepois, quantreg
 from pyfixest.estimation.formula.utils import capture_context
 from pyfixest.report.utils import (
     rename_categoricals,
@@ -408,6 +412,44 @@ def test_context_capture():
 
     context = capture_context({"_foo": _foo})
     assert context == {"_foo": _foo}
+
+
+def _double(x):
+    return 2 * x
+
+
+@pytest.mark.parametrize("context", [0, globals()], ids=["frame", "mapping"])
+@pytest.mark.parametrize("name, value", [("_double", np.square), ("i", 0)])
+def test_predict_uses_names_as_bound_at_fit_time(monkeypatch, context, name, value):
+    data = get_data().dropna()
+    fit = feols("Y ~ _double(X2) + i(f1)", data=data, context=context)
+    monkeypatch.setitem(globals(), name, value)
+    np.testing.assert_allclose(fit.predict(newdata=data), fit.predict())
+
+
+@pytest.mark.parametrize("estimator", [fepois, partial(feglm, family="poisson")])
+def test_predict_uses_local_names_as_bound_at_fit_time(estimator):
+    # From Python 3.13 on, a captured frame shows later changes of its locals.
+    data = get_data(model="Fepois").dropna()
+    _transform, _µ̄ = np.negative, 2.0
+    fml = "Y ~ X1 +\u2028_transform(X2)"
+    fit = estimator(fml, data, offset="I(X1 - _µ̄)", context=0)
+    _transform, _µ̄ = np.square, 100.0
+    np.testing.assert_allclose(fit.predict(newdata=data), fit.predict())
+
+
+@pytest.mark.parametrize(
+    "estimator", [feols, fepois, partial(feglm, family="poisson"), quantreg]
+)
+def test_fit_releases_unused_objects_of_the_caller(estimator):
+    def fit_in_own_frame():
+        X = get_data()
+        fit = estimator("I(Y**2) ~ _double(X2)", get_data(), context=0)
+        return fit, weakref.ref(X)
+
+    _fit, unused = fit_in_own_frame()
+    gc.collect()
+    assert unused() is None
 
 
 def _fixef_test_data(n=500, with_nan=False, seed=11):

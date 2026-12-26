@@ -243,7 +243,7 @@ def quantreg(
 
     ssc = _resolve_ssc(ssc)
 
-    context = {} if context is None else capture_context(context)
+    context = {} if context is None else capture_context(context, fml)
 
     if isinstance(vcov, str) and vcov in ["HC1", "HC2", "HC3"]:
         vcov = "hetero"
