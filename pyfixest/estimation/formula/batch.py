@@ -125,11 +125,30 @@ class ModelMatrixBatch:
             )
             self.columns = pd.concat([self.columns, new_columns], axis=1)
             self._first_model_arrays_available = False
+        position_by_name = dict(zip(data.columns, union_column_positions, strict=True))
         self._matrix_parts_by_model[model] = (
-            model_matrix._with_data(pd.DataFrame(index=self.columns.index)),
-            dict(zip(data.columns, union_column_positions, strict=True)),
+            model_matrix._with_data(
+                pd.DataFrame(index=self.columns.index),
+                position_in_batch_by_column=position_by_name,
+            ),
+            position_by_name,
         )
         return True
+
+    def regression_columns(self) -> pd.DataFrame:
+        """Select the dependent variables and regressors of all models of the batch.
+
+        The columns are labeled by their positions in the union. Each is
+        selected once, in the order in which the models name it, the dependent
+        variable of a model before its regressors.
+        """
+        positions = dict.fromkeys(
+            position
+            for metadata, _ in self._matrix_parts_by_model.values()
+            for role in ("dependent", "independent")
+            for position in metadata.storage_positions(role)
+        )
+        return self.columns[list(positions)]
 
     def model_matrix(self, model_position: int) -> ModelMatrix:
         """Hand out the model matrix of one model of the batch.

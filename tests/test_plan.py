@@ -365,11 +365,20 @@ def test_multiple_estimation_keeps_equally_named_columns_of_other_values_apart(
     np.testing.assert_allclose(multi.to_list()[1].coef(), alone.coef(), rtol=1e-10)
 
 
-def test_multiple_estimation_keeps_models_with_other_slope_values_apart():
+@pytest.mark.parametrize(
+    "regressor",
+    [
+        pytest.param("x", id="regressor of both models"),
+        pytest.param("times(x)", id="columns of the second model only"),
+    ],
+)
+def test_multiple_estimation_keeps_models_with_other_slope_values_apart(regressor):
     """Fit a model on its own fixed effects when its slope has other values.
 
     Both models render the fixed effects `f[change(z)]`, but `change()`
-    returns `z` for the first model and `z**2` for the second.
+    returns `z` for the first model and `z**2` for the second. `times()`
+    doubles the regressor of the second model, so that model shares no
+    column with the first.
     """
     rng = np.random.default_rng(7)
     n = 600
@@ -384,13 +393,20 @@ def test_multiple_estimation_keeps_models_with_other_slope_values_apart():
             "f": np.repeat(np.arange(20), 30),
         }
     )
-    powers = iter([1, 2])
+    powers, factors = iter([1, 2]), iter([1, 2])
     multi = pf.feols(
-        "sw(y, v) ~ x | f[change(z)]",
+        f"sw(y, v) ~ {regressor} | f[change(z)]",
         data,
-        context={"change": lambda z: z ** next(powers)},
+        context={
+            "change": lambda z: z ** next(powers),
+            "times": lambda x: x * next(factors),
+        },
     )
-    alone = pf.feols("v ~ x | f[change(z)]", data, context={"change": lambda z: z**2})
+    alone = pf.feols(
+        f"v ~ {regressor} | f[change(z)]",
+        data,
+        context={"change": lambda z: z**2, "times": lambda x: 2 * x},
+    )
     second = multi.to_list()[1]
     assert second.sample_info.n_rows == n
     np.testing.assert_allclose(second.coef(), alone.coef(), rtol=1e-10)
@@ -400,10 +416,10 @@ def test_multiple_estimation_keeps_models_with_other_slope_values_apart():
 @pytest.mark.parametrize(
     "fml, n_demeaned_columns",
     [
-        pytest.param("Y ~ csw(X1, X2) | f1", [2, 1], id="regressor of two models"),
+        pytest.param("Y ~ csw(X1, X2) | f1", [3], id="regressor of two models"),
         pytest.param(
             "Y + Y2 ~ X2 | f1 | X1 ~ Z1",
-            [3, 1, 3, 1, 3],
+            [4, 1, 3, 3],
             id="regressor, endogenous variable and instrument",
         ),
     ],
@@ -414,9 +430,10 @@ def test_models_of_a_batch_demean_a_shared_column_once(
     """Demean a column once for all models and roles of a batch that hold it.
 
     `X1` is a regressor and the endogenous variable of both IV models, `X2`
-    a regressor and an instrument. The first model demeans `Y`, `X1` and
-    `X2`, then the instrument `Z1`; the second only `Y2`. The first stage of
-    each is a fit of its own and demeans its three columns again.
+    a regressor and an instrument. One call demeans the dependent variables
+    and regressors of both, `Y`, `Y2`, `X1` and `X2`; the first model then
+    demeans the instrument `Z1`. The first stage of each is a fit of its own
+    and demeans its three columns again.
     """
     demean = MapDemeaner.demean
     demeaned: list[int] = []
