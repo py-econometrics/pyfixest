@@ -120,7 +120,6 @@ website:
     - contents:
       - reference/estimation.formula.parse.Formula.qmd
       - reference/estimation.formula.model_matrix.create_model_matrix.qmd
-      - reference/estimation.formula.transforms.factor_interaction.factor_interaction.qmd
       - reference/estimation.demean.qmd
       - reference/demeaners.BaseDemeaner.qmd
       - reference/core.demean.Preconditioner.qmd
