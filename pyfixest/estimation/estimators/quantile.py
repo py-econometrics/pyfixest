@@ -428,6 +428,7 @@ def construct_quantreg(
             ),
             counts=counts,
             columns=vcov_columns(spec=vcov, data=data),
+            fixef_with_intercepts=None,
             ssc_options=options.ssc,
         ),
         counts=counts,

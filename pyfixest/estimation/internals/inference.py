@@ -203,8 +203,6 @@ class SandwichVcovInputs:
         observation weights for OLS, the final IWLS weights for GLMs.
     crv3 : ClosedFormCRV3 or RefitCRV3 or None
         Leave-one-cluster-out method, or ``None`` for unsupported fits.
-    fixef_with_intercepts : FixedEffectsWithIntercepts or None
-        Fixed effects with level-specific intercepts, if any.
     """
 
     sandwich: SandwichComponents
@@ -214,7 +212,6 @@ class SandwichVcovInputs:
     observation_weights: ObservationWeights
     normal_equation_weights: NDArray[np.float64] | None
     crv3: ClosedFormCRV3 | RefitCRV3 | None
-    fixef_with_intercepts: FixedEffectsWithIntercepts | None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -261,6 +258,7 @@ def compute_variance_covariance(
     inputs: VcovInputs,
     counts: DegreesOfFreedomCounts,
     columns: VcovColumns,
+    fixef_with_intercepts: FixedEffectsWithIntercepts | None,
     ssc_options: Ssc,
 ) -> VarianceCovariance:
     """Compute the variance-covariance matrix of the variance estimator `spec`.
@@ -280,6 +278,8 @@ def compute_variance_covariance(
         cluster and time-period counts are set here.
     columns : VcovColumns
         The estimation-sample columns `spec` names, from `vcov_columns`.
+    fixef_with_intercepts : FixedEffectsWithIntercepts or None
+        Fixed effects with level-specific intercepts, if any.
     ssc_options : Ssc
         The small-sample correction options.
     """
@@ -293,10 +293,7 @@ def compute_variance_covariance(
         cluster = prepare_cluster_state(
             cluster_df=columns.clusters,
             ssc=ssc_options,
-            # quantile regression has no fixed effects
-            fixef=None
-            if isinstance(inputs, QuantileVcovInputs)
-            else inputs.fixef_with_intercepts,
+            fixef=fixef_with_intercepts,
         )
         G = tuple(int(g) for g in cluster.G)
         correction = get_ssc(

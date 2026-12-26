@@ -479,6 +479,12 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 inputs=self._vcov_inputs(),
                 counts=counts,
                 columns=columns,
+                fixef_with_intercepts=fixed_effects_with_intercepts(
+                    names=self.model.fixed_effects,
+                    fixef_counts=self.fixef_counts,
+                    # Read only when needed: `store_data=False` drops the matrix.
+                    fixed_effects=lambda: self.model_matrix.fixed_effects,
+                ),
                 ssc_options=self.options.ssc,
             ),
             counts=counts,
@@ -533,12 +539,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             observation_weights=self.observation_weights,
             normal_equation_weights=normal_equation_weights,
             crv3=crv3,
-            fixef_with_intercepts=fixed_effects_with_intercepts(
-                names=self.model.fixed_effects,
-                fixef_counts=self.fixef_counts,
-                # Read only when needed: `store_data=False` drops the matrix.
-                fixed_effects=lambda: self.model_matrix.fixed_effects,
-            ),
         )
 
     def _leave_cluster_out_coefficients(

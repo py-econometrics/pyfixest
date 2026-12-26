@@ -250,14 +250,14 @@ def estimate_glm(
                     # They already contain the observation weights.
                     normal_equation_weights=working_state.working_weights,
                     crv3=crv3,
-                    fixef_with_intercepts=fixed_effects_with_intercepts(
-                        names=model.fixed_effects,
-                        fixef_counts=fixef_counts,
-                        fixed_effects=lambda: model_matrix.fixed_effects,
-                    ),
                 ),
                 counts=counts,
                 columns=vcov_columns(spec=vcov, data=data),
+                fixef_with_intercepts=fixed_effects_with_intercepts(
+                    names=model.fixed_effects,
+                    fixef_counts=fixef_counts,
+                    fixed_effects=lambda: model_matrix.fixed_effects,
+                ),
                 ssc_options=options.ssc,
             ),
             counts=counts,
