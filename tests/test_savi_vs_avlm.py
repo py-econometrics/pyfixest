@@ -5,6 +5,7 @@ from rpy2.robjects.packages import importr
 
 import pyfixest as pf
 from pyfixest.estimation import feols
+from pyfixest.estimation.post_estimation.savi import _savi_confidence_radius
 from pyfixest.utils.check_r_install import check_r_install
 from pyfixest.utils.utils import ssc
 
@@ -44,8 +45,12 @@ _VCOV_TYPES = ["iid", "HC1", "HC2", "HC3"]
 _MIXTURE_PRECISIONS = [1.0, 2.5, "optimal"]
 # Cross-language linear algebra agrees to near machine precision on this data.
 _INFERENCE_RTOL = 1e-10
-# R and SciPy use different bounded optimizers with slightly different stopping rules.
-_OPTIMIZER_RTOL = 1e-6
+# avlm::optimal_g() minimizes over log(g) with R's optimize() at its default
+# tolerance, .Machine$double.eps^0.25 (about 1.2e-4), so its result is only that
+# close to the minimizer: 4.9e-6 away for (1000, 5, 0.10). SciPy's bounded
+# optimizer in pyfixest stops much closer, so the precisions are compared at
+# R's tolerance and the radii, which pin the optimum, much more tightly.
+_OPTIMIZER_RTOL = 2e-4
 
 
 @pytest.fixture(scope="module")
@@ -114,10 +119,23 @@ def test_optimal_mixture_precision_matches_avlm(nobs, number_of_coefficients, al
         number_of_coefficients=number_of_coefficients,
         alpha=alpha,
     )
-    avlm_result = avlm.optimal_g(nobs, number_of_coefficients, alpha)
+    avlm_result = avlm.optimal_g(nobs, number_of_coefficients, alpha)[0]
 
     np.testing.assert_allclose(
         pyfixest_result,
         avlm_result,
         rtol=_OPTIMIZER_RTOL,
     )
+
+    # pyfixest's precision is at least as good as avlm's: its radius, which
+    # matches avlm's at a given precision (see the confint tests above), is no
+    # larger at pyfixest's optimum than at avlm's.
+    def radius(mixture_precision):
+        return _savi_confidence_radius(
+            alpha=alpha,
+            mixture_precision=mixture_precision,
+            nobs=nobs,
+            dfd=nobs - number_of_coefficients,
+        )
+
+    assert radius(pyfixest_result) <= radius(avlm_result) * (1 + 1e-12)
