@@ -2,24 +2,26 @@ from __future__ import annotations
 
 import copy
 import warnings
-from collections.abc import Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from itertools import chain
 from typing import Literal, cast
 
 import numpy as np
 import pandas as pd
-from numpy.typing import DTypeLike, NDArray
+import polars as pl
+from numpy.typing import NDArray
 from scipy.sparse import csc_matrix, hstack
 from within import Effect
 
 from pyfixest.core.detect_singletons import detect_singletons
-from pyfixest.estimation.formula.labels import INTERCEPT
 from pyfixest.estimation.formula.model_spec import (
+    INTERCEPT,
     DesignColumns,
     FittedDesign,
+    FittedFixedEffect,
     FittedSample,
-    FixedEffectSpecification,
-    LabeledColumn,
+    fixed_effect_levels,
 )
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.literals import DropStageOptions
@@ -58,41 +60,34 @@ class SampleColumns:
     def collect(
         cls,
         sample: FittedSample,
-        designs: Sequence[DesignColumns],
+        design: DesignColumns,
+        column_by_name: Mapping[str, pl.Series],
         *,
         drop_singletons: bool,
     ) -> SampleColumns:
-        """Copy the columns of `designs` out of the engine and drop rows.
+        """Copy columns out of the engine and drop rows.
 
+        `design` is any of the models, which share fixed effects and weights.
         Rows with zero weight go first, so they cannot keep a singleton level.
         """
-        # All designs have the same fixed effects and weights.
-        fixed_effects = designs[0].state.fixed_effects
-        weight_names = [column.name for column in designs[0].weights or []]
-        dtype_by_name: dict[str, DTypeLike] = {
-            effect.column: np.int32 for effect in fixed_effects
-        }
-        dtype_by_name |= dict.fromkeys(weight_names, sample.weights_dtype)
-        data_by_name = {
-            column.name: column.data
-            for design in designs
-            for columns in design.columns_by_role.values()
-            for column in columns
-        }
+        fixed_effects = design.state.fixed_effects
+        code_names = {effect.codes.name for effect in fixed_effects}
         values_by_name = {
-            name: sample.values(data, dtype=dtype_by_name.get(name, np.float64))
-            for name, data in data_by_name.items()
+            name: sample.values(
+                column, dtype=np.int32 if name in code_names else np.float64
+            )
+            for name, column in column_by_name.items()
         }
 
         is_kept = np.ones(len(sample.rows), dtype=np.bool_)
-        for name in weight_names:
+        for name in design.names_by_role.get("weights", []):
             is_kept &= values_by_name[name] != 0
         n_zero_weight = int((~is_kept).sum())
         _warn_dropped(n_zero_weight, "with zero weight.")
         n_singletons = 0
         # Singleton detection only for fixed effects without slopes.
         level_codes = [
-            values_by_name[effect.column][is_kept]
+            values_by_name[effect.codes.name][is_kept]
             for effect in fixed_effects
             if effect.intercept
         ]
@@ -211,23 +206,10 @@ class ModelMatrix:
         self, design: DesignColumns, sample_columns: SampleColumns, *, copy: bool
     ) -> None:
         self._model_spec = design.state
-        # Keep the names only: the columns of the design hold the input data in
-        # memory. A label that two roles share names one column.
-        self._engine_name_by_label: dict[str, str] = {}
-        for columns in design.columns_by_role.values():
-            for column in columns:
-                self._engine_name_by_label.setdefault(column.label, column.name)
-        self._dependent_column_names = _labels(design.dependent)
-        self._independent_column_names = _labels(design.independent)
-        self._endogenous_column_names = _labels(design.endogenous)
-        self._instruments_column_names = _labels(design.instruments)
-        self._weights_column_names = _labels(design.weights)
-        self._offset_column_names = _labels(design.offset)
+        self._names_by_role = design.names_by_role
+        names = dict.fromkeys(chain.from_iterable(self._names_by_role.values()))
         self._data = pd.DataFrame(
-            {
-                label: sample_columns.values_by_name[name]
-                for label, name in self._engine_name_by_label.items()
-            },
+            {name: sample_columns.values_by_name[name] for name in names},
             index=sample_columns.rows,
             copy=copy,
         )
@@ -265,7 +247,7 @@ class ModelMatrix:
             `DataFrame` containing the dependent variable (left-hand side
             of the main equation).
         """
-        return self._data.loc[:, self._dependent_column_names or []]
+        return self._data.loc[:, self._names_by_role["dependent"]]
 
     @property
     def independent(self) -> pd.DataFrame:
@@ -279,7 +261,7 @@ class ModelMatrix:
             Intercept columns are excluded when a fixed effect has level
             intercepts or `drop_intercept=True`.
         """
-        return self._data.loc[:, self._independent_column_names or []]
+        return self._data.loc[:, self._names_by_role["independent"]]
 
     @property
     def fixed_effects(self) -> pd.DataFrame | None:
@@ -293,23 +275,23 @@ class ModelMatrix:
             or `None` if no fixed effects are specified in the model.
         """
         name_by_column = {
-            spec.column: spec.name for spec in self.fixed_effect_specifications
+            effect.codes.name: str(effect.effect)
+            for effect in self.fixed_effect_specifications
         }
         if not name_by_column:
             return None
         return self._data.loc[:, list(name_by_column)].rename(columns=name_by_column)
 
     @property
-    def fixed_effect_specifications(self) -> tuple[FixedEffectSpecification, ...]:
+    def fixed_effect_specifications(self) -> tuple[FittedFixedEffect, ...]:
         """
-        Get the specification of each materialized fixed effect.
+        Get the engine's record of each materialized fixed effect.
 
         Returns
         -------
-        tuple[FixedEffectSpecification, ...]
-            Specifications in the column order of `fixed_effects`, which say
-            whether each effect has an intercept and which slopes it has.
-            Empty without fixed effects.
+        tuple[formulars.FittedFixedEffect, ...]
+            The effects in the column order of `fixed_effects`, with their
+            intercept, loadings and levels. Empty without fixed effects.
         """
         return self._model_spec.fixed_effects
 
@@ -331,12 +313,12 @@ class ModelMatrix:
         return [
             Effect(
                 levels=np.ascontiguousarray(
-                    self._data[specification.column], dtype=np.uint32
+                    self._data[specification.codes.name], dtype=np.uint32
                 ),
                 intercept=specification.intercept,
                 slopes=[
                     np.ascontiguousarray(self._data[slope], dtype=np.float64)
-                    for slope in specification.slopes
+                    for slope in specification.loadings.columns
                 ],
             )
             for specification in self.fixed_effect_specifications
@@ -352,9 +334,7 @@ class ModelMatrix:
         pd.DataFrame or None
             The endogenous regressor in an IV model, or `None` for other models.
         """
-        if self._endogenous_column_names is None:
-            return None
-        return self._data.loc[:, self._endogenous_column_names]
+        return self._frame("endogenous")
 
     @property
     def instruments(self) -> pd.DataFrame | None:
@@ -369,37 +349,24 @@ class ModelMatrix:
             using instrumental variables. Intercept columns are excluded when
             fixed effects are present.
         """
-        if self._instruments_column_names is None:
-            return None
-        return self._data.loc[:, self._instruments_column_names]
+        return self._frame("instruments")
 
     def column_keys(
         self, role: Literal["dependent", "independent", "endogenous", "instruments"]
     ) -> tuple[str, ...]:
-        """Identify the columns of one frame by the names the engine gives them.
+        """Name the columns of one frame, none for a frame the model lacks.
 
         In all model matrices built from one `FittedSample`, columns with the
-        same key hold the same values, whatever role they have in each. A
+        same name hold the same values, whatever role they have in each. A
         result computed from a column, such as its demeaned values, can
-        therefore be shared by key. pyfixest's names cannot be keys, because
-        one column can have two: the slope of `x` for level `b` is called
-        `C(g)[b]:x` in `C(g):x` and `C(g)[T.b]:x` in `x + C(g):x`.
+        therefore be shared by name.
         """
-        return tuple(
-            self._engine_name_by_label[column] for column in self._column_names(role)
-        )
+        return tuple(self._names_by_role.get(role, []))
 
-    def _column_names(
-        self, role: Literal["dependent", "independent", "endogenous", "instruments"]
-    ) -> list[str]:
-        """Name the columns of one frame, none for a frame the model lacks."""
-        columns = {
-            "dependent": self._dependent_column_names,
-            "independent": self._independent_column_names,
-            "endogenous": self._endogenous_column_names,
-            "instruments": self._instruments_column_names,
-        }[role]
-        return [] if columns is None else columns
+    def _frame(self, role: str) -> pd.DataFrame | None:
+        """Return the columns of one role, or `None` if the model lacks it."""
+        names = self._names_by_role.get(role)
+        return None if names is None else self._data.loc[:, names]
 
     @property
     def weights(self) -> pd.DataFrame | None:
@@ -412,9 +379,7 @@ class ModelMatrix:
             `DataFrame` containing the observation weights (must be non-negative
             numeric values), or `None` if no weights are specified.
         """
-        if self._weights_column_names is None:
-            return None
-        return self._data.loc[:, self._weights_column_names]
+        return self._frame("weights")
 
     @property
     def offset(self) -> pd.DataFrame | None:
@@ -428,9 +393,7 @@ class ModelMatrix:
             added to the linear predictor with a fixed coefficient of 1, or
             `None` if no offset is specified.
         """
-        if self._offset_column_names is None:
-            return None
-        return self._data.loc[:, self._offset_column_names]
+        return self._frame("offset")
 
     @property
     def model_spec(self) -> FittedDesign:
@@ -462,10 +425,6 @@ def _warn_dropped(n_dropped: int, reason: str) -> None:
     if n_dropped:
         rows = "row" if n_dropped == 1 else "rows"
         warnings.warn(f"Dropped {n_dropped} {rows} {reason}")
-
-
-def _labels(columns: list[LabeledColumn] | None) -> list[str] | None:
-    return None if columns is None else [column.label for column in columns]
 
 
 def create_model_matrix(
@@ -544,13 +503,12 @@ def create_model_matrix(
     [ModelMatrix](/reference/estimation.state.ModelMatrix.qmd) : Inspect frames, offsets, and dropped rows.
     [Formula syntax](/tutorials/formula-syntax.qmd) : Public formula interface.
     """
-    sample = FittedSample.fit(
+    sample = FittedSample(
         [formula], data, weights=weights, offset=offset, full_rank=ensure_full_rank
     )
-    sample.warn_about_dropped_rows([formula])
-    design = sample.columns_of(formula, drop_intercept=drop_intercept)
+    design, columns = sample.columns_of(formula, drop_intercept=drop_intercept)
     sample_columns = SampleColumns.collect(
-        sample, [design], drop_singletons=drop_singletons
+        sample, design, columns, drop_singletons=drop_singletons
     )
     return ModelMatrix(design, sample_columns, copy=False)
 
@@ -585,10 +543,11 @@ def create_design_with_fixed_effects_as_regressors(
     n_rows = matrix.n_rows
     blocks = [csc_matrix(np.ones((n_rows, 1))), csc_matrix(regressors.to_numpy())]
     names = [INTERCEPT, *regressors.columns]
-    for specification in matrix.fixed_effect_specifications:
-        row_codes = matrix._data[specification.column].to_numpy()
+    for effect in matrix.fixed_effect_specifications:
+        row_codes = matrix._data[effect.codes.name].to_numpy()
         # The engine numbers the levels in no particular order.
-        codes = specification.sorted_codes()
+        levels = fixed_effect_levels(effect)
+        codes = levels.index.to_numpy()
         codes = codes[np.isin(codes, row_codes)]
         position_by_code = np.empty(codes.max() + 1, dtype=np.intp)
         position_by_code[codes] = np.arange(len(codes))
@@ -600,9 +559,11 @@ def create_design_with_fixed_effects_as_regressors(
                 shape=(n_rows, len(codes) - 1),
             )
         )
-        levels = zip(*specification.decode(codes=codes), strict=True)
-        labels = [":".join(map(str, level)) for level in levels]
-        names += [f"C({specification.name})[T.{label}]" for label in labels[1:]]
+        labels = [
+            ":".join(map(str, level))
+            for level in levels.loc[codes].itertuples(index=False)
+        ]
+        names += [f"C({effect.effect})[{label}]" for label in labels[1:]]
     design = cast(csc_matrix, hstack(blocks, format="csc"))
     dependent = matrix.dependent.to_numpy().flatten()
     if output == "sparse":

@@ -9,7 +9,10 @@ import pandas as pd
 from numpy._typing import NDArray
 from scipy.sparse import csc_matrix
 
-from pyfixest.estimation.formula.model_spec import FixedEffectSpecification
+from pyfixest.estimation.formula.model_spec import (
+    FittedFixedEffect,
+    fixed_effect_levels,
+)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -152,21 +155,23 @@ class FixedEffectDummies:
 def build_fixed_effects(
     alpha: np.ndarray,
     dummies: FixedEffectDummies,
-    encodings: Mapping[str, FixedEffectSpecification],
+    encodings: Mapping[str, FittedFixedEffect],
 ) -> dict[str, FixedEffect]:
     """Build fixed-effect coefficient records keyed by column name."""
     fixed_effects: dict[str, FixedEffect] = {}
     for column, positions in dummies.coefficient_positions.items():
-        encoding = encodings[column]
-        coefficients = np.full(len(encoding.code_index), np.nan, dtype=np.float64)
+        levels = fixed_effect_levels(encodings[column])
+        coefficients = np.full(len(levels), np.nan, dtype=np.float64)
         # Observed reference levels are zero; removed levels remain NaN.
         coefficients[positions.observed_codes] = 0.0
         coefficients[positions.coefficient_codes] = alpha[positions.coefficient_indices]
         fixed_effects[column] = FixedEffect(
             column=column,
-            name=encoding.name,
+            name=str(encodings[column].effect),
             observed_codes=positions.observed_codes,
-            level_values=encoding.decode(codes=positions.observed_codes),
+            level_values=tuple(
+                levels.loc[positions.observed_codes, name].to_numpy() for name in levels
+            ),
             coefficients=coefficients,
         )
     return fixed_effects
@@ -209,7 +214,7 @@ def sum_fixed_effects(
 def build_fixed_effect_dummies(
     *,
     codes: pd.DataFrame,
-    encodings: Mapping[str, FixedEffectSpecification],
+    encodings: Mapping[str, FittedFixedEffect],
 ) -> FixedEffectDummies:
     """Build sparse dummies directly from retained estimation-sample codes.
 
@@ -260,7 +265,7 @@ def build_fixed_effect_dummies(
     ):
         row_codes = codes[code_column].to_numpy(dtype=np.int64)
         observed_codes, observed_positions = index_observed_codes(
-            row_codes, encodings[column].sorted_codes()
+            row_codes, fixed_effect_levels(encodings[column]).index.to_numpy()
         )
         coefficient_codes, dummy_rows, first_coefficient_position = (
             select_coefficient_levels(

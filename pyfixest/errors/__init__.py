@@ -1,30 +1,28 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
 
-if TYPE_CHECKING:
-    from pyfixest.estimation.formula.errors import (
-        FactorEvaluationError as FactorEvaluationError,
-    )
-    from pyfixest.estimation.formula.errors import (
-        FixedEffectEvaluationError as FixedEffectEvaluationError,
-    )
+class FactorEvaluationError(ValueError):
+    """
+    A term of the formula could not be evaluated on the data.
 
-# Loaded on first access: the formula module imports this module, so importing
-# it here would be circular.
-_FORMULA_MODULE_ERRORS = ("FactorEvaluationError", "FixedEffectEvaluationError")
+    See Also
+    --------
+    [Errors and remedies](/reference-guide/errors.qmd) : Common errors and fixes.
+    """
 
 
-def __getattr__(name: str) -> Any:
-    if name in _FORMULA_MODULE_ERRORS:
-        from pyfixest.estimation.formula import errors
+class FixedEffectEvaluationError(FactorEvaluationError):
+    r"""
+    A fixed-effect column could not be encoded.
 
-        return getattr(errors, name)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    Check that the column exists in `data` and keeps the same dtype when
+    passed to `predict()`.
 
-
-def __dir__() -> list[str]:
-    return sorted({*globals(), *_FORMULA_MODULE_ERRORS})
+    See Also
+    --------
+    [Errors and remedies](/reference-guide/errors.qmd) : Common errors and fixes.
+    [Formula syntax](/tutorials/formula-syntax.qmd) : Supported model formulas.
+    """
 
 
 class FixedEffectInteractionError(Exception):

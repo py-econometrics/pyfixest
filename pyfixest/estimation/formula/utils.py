@@ -2,9 +2,8 @@ from __future__ import annotations
 
 import re
 import warnings
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass
-from typing import Any, Final
+from collections.abc import Iterator
+from typing import Any
 
 import pandas as pd
 
@@ -14,8 +13,6 @@ from pyfixest.errors import (
     PyfixestDeprecationWarning,
 )
 from pyfixest.utils.dev_utils import _find_stack_level
-
-MULTIPLE_ESTIMATION_OPERATORS: Final = frozenset({"sw", "sw0", "csw", "csw0", "mvsw"})
 
 # A quoted name, a string, `%in%`, a name, a number, white space, or any other
 # single character.
@@ -41,173 +38,6 @@ def is_name(token: str) -> bool:
     return is_word and _NUMBER.fullmatch(token) is None
 
 
-def unquote(name: str) -> str:
-    """Remove the backticks of a quoted name."""
-    if len(name) > 1 and name[0] == name[-1] == "`":
-        return name[1:-1].replace("``", "`")
-    return name
-
-
-@dataclass(frozen=True, slots=True)
-class VariableUses:
-    """The input columns of a formula by the way it reads them.
-
-    Attributes
-    ----------
-    numeric : frozenset[str]
-        Columns that enter as they are: outside `C()`, and as varying slopes. A
-        string column is in this set as well, as the text does not show dtypes.
-    categorical : frozenset[str]
-        Columns whose values are levels: inside `C()`, and as fixed effects.
-    fixed_effects : frozenset[str]
-        The columns that form fixed effects, which `categorical` contains too.
-    """
-
-    numeric: frozenset[str]
-    categorical: frozenset[str]
-    fixed_effects: frozenset[str]
-
-    @property
-    def all(self) -> frozenset[str]:
-        """Every input column."""
-        return self.numeric | self.categorical
-
-    @classmethod
-    def of(cls, source: str) -> VariableUses:
-        """Find the input columns in the engine's canonical text."""
-        uses: dict[str, set[str]] = {"numeric": set(), "levels": set(), "group": set()}
-        # The function in front of each open bracket, and None for other brackets.
-        functions: list[str | None] = []
-        # The number of open brackets around the value of a parameter, which
-        # holds no columns: `omit=[true]`.
-        value_depth: int | None = None
-        is_fixed_effect_part = False
-        tokens = [token for _, token in tokenize(source) if not token.isspace()]
-        for before, token, after in zip(
-            ["", *tokens], tokens, [*tokens[1:], ""], strict=False
-        ):
-            if token in "([{":
-                functions.append(before if token == "(" and before != "" else None)
-            elif token in ")]}":
-                functions.pop()
-                if value_depth is not None and len(functions) < value_depth:
-                    value_depth = None
-            elif token == "=":
-                value_depth = len(functions)
-            elif token == "," and value_depth == len(functions):
-                value_depth = None
-            elif token == "|" and not functions:
-                is_fixed_effect_part = True
-            # Skip functions and the names of parameters.
-            elif is_name(token) and after not in ("(", "=") and value_depth is None:
-                if is_fixed_effect_part:
-                    use = "numeric" if functions else "group"
-                else:
-                    use = "levels" if "C" in functions else "numeric"
-                uses[use].add(unquote(token))
-        return cls(
-            numeric=frozenset(uses["numeric"]),
-            categorical=frozenset(uses["levels"] | uses["group"]),
-            fixed_effects=frozenset(uses["group"]),
-        )
-
-
-def variables_in(source: str) -> frozenset[str]:
-    """Return the input columns that the engine's canonical text names."""
-    return VariableUses.of(source).all
-
-
-@dataclass(frozen=True, slots=True)
-class Call:
-    """A function call in formula text; `text` is `source[start:end]`."""
-
-    name: str
-    text: str
-    start: int
-    end: int
-
-
-def find_calls(source: str) -> list[Call]:
-    """List the function calls in formula text, nested ones included.
-
-    Arithmetic in braces, as in `{x + z}`, is a call without a name.
-    """
-    calls: list[Call] = []
-    # The name in front of each open bracket, None for a plain bracket.
-    open_brackets: list[tuple[int, str] | None] = []
-    previous: tuple[int, str] | None = None
-    for start, token in tokenize(source):
-        if token.isspace():
-            continue
-        if token in "([{":
-            opened = None
-            if token == "(" and previous is not None and is_name(previous[1]):
-                opened = previous
-            elif token == "{" and (previous is None or previous[1] != "="):
-                opened = (start, "")
-            open_brackets.append(opened)
-        elif token in ")]}" and open_brackets:
-            opened = open_brackets.pop()
-            if opened is not None:
-                end = start + 1
-                calls.append(Call(opened[1], source[opened[0] : end], opened[0], end))
-        previous = (start, token)
-    return calls
-
-
-def _replace_spans(source: str, replacements: set[tuple[int, int, str]]) -> str:
-    """Replace the text at `(start, end)` by the third entry of each tuple."""
-    for start, end, text in sorted(replacements, reverse=True):
-        source = source[:start] + text + source[end:]
-    return source
-
-
-def convert_level_literals(source: str, convert: Callable[[str, str], str]) -> str:
-    """Rewrite the numbers and Booleans that name levels in `C()` and `i()`.
-
-    `convert(variable, literal)` returns the spelling for the variable's dtype.
-    """
-    replacements: set[tuple[int, int, str]] = set()
-    for call in find_calls(source):
-        if call.name not in ("C", "i"):
-            continue
-        depth = 0
-        variables: list[str] = []
-        parameter: str | None = None
-        tokens = [(i, token) for i, token in tokenize(call.text) if not token.isspace()]
-        followers = [token for _, token in tokens[1:]] + [""]
-        previous = [(0, ""), *tokens]
-        for (start, token), following, (sign_start, sign) in zip(
-            tokens, followers, previous, strict=False
-        ):
-            is_literal = False
-            if token in "([{":
-                depth += 1
-            elif token in ")]}":
-                depth -= 1
-            elif token == "," and depth == 1:
-                parameter = None
-            elif token.lower() in ("true", "false") and parameter is not None:
-                is_literal = True
-            elif is_name(token):
-                if following == "=" and depth == 1:
-                    parameter = token
-                elif following != "(" and parameter is None:
-                    variables.append(unquote(token))
-            else:
-                is_literal = token[0].isdigit() and parameter is not None
-            if is_literal and parameter is not None:
-                # `omit2` and the like describe the second variable.
-                position = 1 if parameter.endswith("2") else 0
-                if position < len(variables):
-                    end = call.start + start + len(token)
-                    if sign == "-":
-                        start, token = sign_start, f"-{token}"
-                    number = convert(variables[position], token)
-                    replacements.add((call.start + start, end, number))
-    return _replace_spans(source, replacements)
-
-
 def split_top_level(source: str, separator: str) -> list[str]:
     """Split formula text at separators outside brackets, quotes and strings."""
     parts: list[str] = []
@@ -222,11 +52,6 @@ def split_top_level(source: str, separator: str) -> list[str]:
             start = position + 1
     parts.append(source[start:].strip())
     return parts
-
-
-def split_factors(term: str) -> list[str]:
-    """Split a term in the engine's spelling, such as `C(g):x`."""
-    return split_top_level(term, ":")
 
 
 def _get_weights(data: pd.DataFrame, weights: str) -> pd.Series:

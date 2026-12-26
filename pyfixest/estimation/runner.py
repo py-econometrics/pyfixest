@@ -4,7 +4,6 @@ import warnings
 from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
-from functools import partial
 
 import pandas as pd
 
@@ -247,7 +246,6 @@ def _fit_sample_split(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
         offset=options.offset,
         drop_singletons=options.drop_singletons,
         drop_intercept=options.drop_intercept,
-        naming_model=partial(_naming_model, sample_split=sample_split),
     ):
         estimation_batch = EstimationBatch(
             batch.dropped_row_index,

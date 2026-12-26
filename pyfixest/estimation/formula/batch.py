@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import AbstractContextManager
+from collections.abc import Iterator, Mapping, Sequence
 
 import numpy as np
 import pandas as pd
+import polars as pl
 from numpy.typing import NDArray
 
-from pyfixest.estimation.formula.errors import FactorEvaluationError
 from pyfixest.estimation.formula.model_matrix import ModelMatrix, SampleColumns
 from pyfixest.estimation.formula.model_spec import DesignColumns, FittedSample
 from pyfixest.estimation.formula.parse import Formula
@@ -56,9 +55,10 @@ class ModelMatrixBatch:
         """
         keys = tuple(
             dict.fromkeys(
-                column.name
+                name
                 for design in self._design_by_model_position.values()
-                for column in [*design.dependent, *design.independent]
+                for role in ("dependent", "independent")
+                for name in design.names_by_role[role]
             )
         )
         values_by_name = self._sample_columns.values_by_name
@@ -87,7 +87,6 @@ def create_model_matrix_batches(
     offset: str | None,
     drop_singletons: bool,
     drop_intercept: bool,
-    naming_model: Callable[[Formula], AbstractContextManager[None]],
 ) -> Iterator[ModelMatrixBatch]:
     """Build the model matrices of one sample split and yield them batch by batch.
 
@@ -109,19 +108,13 @@ def create_model_matrix_batches(
         The rows of the sample split. It is not modified.
     weights, offset, drop_singletons, drop_intercept
         As in `create_model_matrix`, for every model.
-    naming_model : Callable[[Formula], AbstractContextManager[None]]
-        Returns the context in which the model matrix of a formula is built,
-        so that the caller can add the model's name to an error.
 
     Yields
     ------
     ModelMatrixBatch
         One batch per set of fixed effects, in the order of `formulas`.
     """
-    sample = _fit_naming_model(
-        formulas, data, weights=weights, offset=offset, naming_model=naming_model
-    )
-    sample.warn_about_dropped_rows(formulas)
+    sample = FittedSample(formulas, data, weights=weights, offset=offset)
 
     model_positions_by_fixed_effects: dict[str | None, list[int]] = {}
     for model_position, formula in enumerate(formulas):
@@ -130,39 +123,16 @@ def create_model_matrix_batches(
         ).append(model_position)
     for model_positions in model_positions_by_fixed_effects.values():
         design_by_model_position: dict[int, DesignColumns] = {}
+        column_by_name: dict[str, pl.Series] = {}
         for model_position in model_positions:
-            formula = formulas[model_position]
-            with naming_model(formula):
-                design_by_model_position[model_position] = sample.columns_of(
-                    formula, drop_intercept=drop_intercept
-                )
-        yield ModelMatrixBatch(
-            design_by_model_position,
-            SampleColumns.collect(
-                sample,
-                list(design_by_model_position.values()),
-                drop_singletons=drop_singletons,
-            ),
+            design, columns = sample.columns_of(
+                formulas[model_position], drop_intercept=drop_intercept
+            )
+            design_by_model_position[model_position] = design
+            column_by_name |= columns
+        sample_columns = SampleColumns.collect(
+            sample, design, column_by_name, drop_singletons=drop_singletons
         )
-
-
-def _fit_naming_model(
-    formulas: Sequence[Formula],
-    data: pd.DataFrame,
-    *,
-    weights: str | None,
-    offset: str | None,
-    naming_model: Callable[[Formula], AbstractContextManager[None]],
-) -> FittedSample:
-    """Fit all formulas together, and name the formula that makes this fail.
-
-    The engine's error does not say which formula it concerns. After an error
-    the formulas are fitted one by one until one fails as well.
-    """
-    try:
-        return FittedSample.fit(formulas, data, weights=weights, offset=offset)
-    except FactorEvaluationError:
-        for formula in formulas:
-            with naming_model(formula):
-                FittedSample.fit([formula], data, weights=weights, offset=offset)
-        raise
+        # The engine's columns hold the input data in memory.
+        del columns, column_by_name
+        yield ModelMatrixBatch(design_by_model_position, sample_columns)

@@ -14,7 +14,6 @@ from within import Effect
 
 from pyfixest.core.demean import Preconditioner
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
-from pyfixest.estimation.formula.model_spec import i_columns
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
 from pyfixest.estimation.internals.demean_ import EstimationBatch
@@ -326,7 +325,7 @@ def describe_model(
         inference_dist=inference_dist,
         depvar=model_matrix.dependent.columns[0],
         fixed_effects=_fixed_effect_names(model_matrix),
-        interacted_covariates=i_columns(model_matrix.model_spec),
+        interacted_covariates=model_matrix.model_spec.categorical_names,
         model_spec=model_matrix.model_spec,
     )
 
