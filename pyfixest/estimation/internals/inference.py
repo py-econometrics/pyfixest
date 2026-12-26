@@ -340,6 +340,14 @@ def compute_variance_covariance(
                 inputs=inputs, spec=spec, time=columns.time, panel=columns.panel
             )
             time_periods = (np.unique(np.asarray(columns.time)).shape[0],)
+            if time_periods[0] < 2:
+                # One period leaves the Driscoll-Kraay score sum at zero and
+                # df_t = 0 for every HAC estimator, whatever the ssc settings.
+                raise ValueError(
+                    f"vcov={spec.vcov_type_detail!r} requires at least two time "
+                    "periods on the estimation sample; time_id column "
+                    f"{spec.time_id!r} has {time_periods[0]}."
+                )
         else:
             raise ValueError(
                 f"The variance estimator family {spec.vcov_type!r} has no "
@@ -610,6 +618,7 @@ def prepare_cluster_state(
     `cluster_df` holds one column per cluster variable.
     """
     check_cluster_df(cluster_df=cluster_df)
+    check_cluster_counts(cluster_df=cluster_df)
 
     cluster_df, vcov_signs = prepare_multiway_clustering(cluster_df=cluster_df)
 
@@ -661,6 +670,22 @@ def check_cluster_df(cluster_df: pd.DataFrame):
             f"Cluster-robust inference found missing values on the estimation sample "
             f"in {columns}. Check the cluster identifiers and refit with valid values."
         )
+
+
+def check_cluster_counts(cluster_df: pd.DataFrame):
+    """Raise when a cluster column has fewer than two clusters.
+
+    With one cluster the score sum is zero by construction, so the
+    cluster-robust variance is degenerate whatever the `ssc` settings.
+    """
+    for column in cluster_df.columns:
+        n_clusters = cluster_df[column].nunique()
+        if n_clusters < 2:
+            raise ValueError(
+                "Cluster-robust inference requires at least two clusters on the "
+                f"estimation sample; cluster column {column!r} has {n_clusters}. "
+                "Cluster by a variable with more levels or use vcov='hetero'."
+            )
 
 
 def count_clusters(cluster_df: pd.DataFrame, G_df: str) -> list[int]:
