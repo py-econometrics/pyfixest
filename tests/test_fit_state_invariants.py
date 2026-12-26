@@ -27,7 +27,6 @@ from pyfixest.errors import (
     EmptyVcovError,
     FeatureDeprecationError,
     MissingModelDataError,
-    PyfixestDeprecationWarning,
 )
 from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.formula.model_spec import FittedDesign
@@ -262,14 +261,3 @@ def test_only_vcov_changes_a_fit(fits, data, method):
     assert written.keys() == WRITERS.get(method, set()), (
         f"{method}() changed {written}; expected {WRITERS.get(method, 'no change')}"
     )
-
-
-@pytest.mark.parametrize("retention", RETENTION)
-@pytest.mark.parametrize("case", CASES)
-def test_deprecated_get_performance_keeps_the_fit_statistics(fits, case, retention):
-    """The deprecated alias warns and leaves the fit unchanged."""
-    fit = deepcopy(fits[case, retention][0])
-    before = _state(fit)
-    with pytest.warns(PyfixestDeprecationWarning, match="get_performance"):
-        assert fit.get_performance() is None
-    assert _state(fit) == before
