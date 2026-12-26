@@ -44,6 +44,9 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   longer public. They are internal to the estimators: choose the correction with
   `pf.ssc()`. Standard errors are unchanged
   ([#2248](https://github.com/py-econometrics/pyfixest/pull/2248)).
+- `fit.pvalue_savi()` returns a `Series` named `"p_value"` instead of
+  `"Pr(>|t|)"`. A sequential p-value is `min(1, 1 / evalue)`, not a tail
+  probability of the t distribution.
 - `fit.wald_test()` returns its result and no longer stores it in `fit.wald`.
   `fit.wald` is now always the joint test that every coefficient is zero under
   the current variance estimator. Code that read `fit.wald` after

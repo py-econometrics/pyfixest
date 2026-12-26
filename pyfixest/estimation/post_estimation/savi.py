@@ -235,7 +235,7 @@ def _pvalue_savi(
     """Compute coefficient-wise SAVI sequential p-values for a validated model."""
     e_values = _evalue(model=model, mixture_precision=mixture_precision)
     values = np.minimum(1.0, 1.0 / e_values.to_numpy())
-    return pd.Series(values, index=e_values.index, name="Pr(>|t|)")
+    return pd.Series(values, index=e_values.index, name="p_value")
 
 
 def _confint(
