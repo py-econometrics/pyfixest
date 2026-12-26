@@ -75,6 +75,14 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- CRV3 inference on models with fixed effects and on `fepois()` now raises a
+  `ValueError` that names the cluster and the coefficients when a
+  leave-one-cluster-out refit has a different set of coefficient names, as with
+  a dummy variable that varies in a single cluster or a change in which
+  collinear regressors are retained. Before, `feols()` could
+  report wrong standard errors when one coefficient was left, and other fits
+  failed with a shape error
+  ([#2385](https://github.com/py-econometrics/pyfixest/issues/2385)).
 - `fit.objective_value` of `quantreg()` now returns the check loss that the fit
   minimizes, as `rho` in R `quantreg`. Before, it used the absolute residuals,
   understated the loss, and could be negative
