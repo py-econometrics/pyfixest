@@ -188,7 +188,7 @@ def test_encoder_state_guard_raises_loudly() -> None:
     )
 
     with pytest.raises(FormulaicCompatibilityError, match="encoder_state structure"):
-        list(iter_i_categorical_levels(malformed_spec, pd.DataFrame({"f1": [1]})))
+        list(iter_i_categorical_levels(malformed_spec, {}))
 
 
 @pytest.mark.parametrize(
@@ -289,6 +289,12 @@ def test_evaluated_factor_cache_guard_raises_loudly(data: pd.DataFrame) -> None:
     with pytest.raises(FormulaicCompatibilityError, match="evaluated factor"):
         rows_with_unseen_contrast_levels(rhs_spec, data, {})
 
+    fit = pf.feols("Y ~ i(f1)", data=data)
+    rhs_spec = fit.model.model_spec["second_stage"].rhs
+
+    with pytest.raises(FormulaicCompatibilityError, match="evaluated factor"):
+        list(iter_i_categorical_levels(rhs_spec, {}))
+
 
 @pytest.mark.xfail(
     strict=True,
@@ -367,6 +373,49 @@ def test_unseen_level_of_transformed_categorical_is_nan(data: pd.DataFrame) -> N
 
     assert np.isnan(pred[0])
     assert np.all(np.isfinite(pred[1:]))
+
+
+@pytest.mark.parametrize(
+    "fml",
+    [
+        "Y ~ X1 + i(np.floor(X2))",
+        "Y ~ X1 + i(k + 1)",
+        "Y ~ X1 + i(k * 10, X2)",
+        "Y ~ X1 + i(k * 10, bin={'low': [10, 20]})",
+        "Y ~ X1 + i(a, C(k + 1))",
+        "Y ~ X1 + i(a.str.upper())",
+        "Y ~ X1 + i(a + b)",
+        "Y ~ X1 + i(k + 1, a + b)",
+        "Y ~ X1 + i(k, C(k % 2))",
+    ],
+)
+def test_unseen_level_of_transformed_i_is_nan(fml: str) -> None:
+    """i() compares the evaluated levels of transformed variables."""
+    rng = np.random.default_rng(1)
+    n = 300
+    data = pd.DataFrame(
+        {
+            "Y": rng.normal(size=n),
+            "X1": rng.normal(size=n),
+            "X2": rng.uniform(0, 4, size=n),
+            "a": rng.choice(["a1", "a2"], n),
+            "b": rng.choice(["b1", "b2", "b3"], n),
+            "k": rng.choice([1, 2, 3, 4], n),
+        }
+    )
+    fit = pf.feols(fml, data=data)
+    np.testing.assert_allclose(
+        fit.predict(newdata=data), fit.predict(), rtol=1e-10, atol=1e-10
+    )
+
+    newdata = data.iloc[:20].copy()
+    # every column holds an unseen value, and k + 1 of the first row looks like
+    # the fitted level 1 of k
+    newdata.loc[newdata.index[0], ["X2", "a", "b", "k"]] = [-7.5, "a9", "b9", 0]
+    pred = fit.predict(newdata=newdata)
+
+    assert np.isnan(pred[0])
+    np.testing.assert_allclose(pred[1:], fit.predict()[1:20], rtol=1e-10, atol=1e-10)
 
 
 @pytest.mark.parametrize("arity", [1, 2, 3])

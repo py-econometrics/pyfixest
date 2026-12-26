@@ -24,6 +24,7 @@ from pyfixest import __version__
 from pyfixest.errors import FormulaSyntaxError
 from pyfixest.estimation.formula.transforms.factor_interaction import (
     bin_mapping_state_key,
+    evaluated_i_variables,
     is_i_contrast_state_key,
     variable_from_contrast_state_key,
 )
@@ -312,12 +313,10 @@ def materialize_model_spec_with_unseen_mask(
     unseen = rows_with_unseen_contrast_levels(
         rhs_spec, newdata, materializer.factor_cache
     )
-    for variable, levels, state in iter_i_categorical_levels(rhs_spec, newdata):
-        column = newdata[variable]
-        bin_key = bin_mapping_state_key(variable)
-        if bin_key in state:
-            column = column.replace(state[bin_key])
-        unseen |= (~column.isin(levels) & column.notna()).to_numpy()
+    for values, levels in iter_i_categorical_levels(
+        rhs_spec, materializer.factor_cache
+    ):
+        unseen |= (~values.isin(levels) & values.notna()).to_numpy()
     return model_matrix, unseen
 
 
@@ -380,18 +379,32 @@ def i_term_columns(rhs_spec: ModelSpec) -> list[str]:
 
 
 def iter_i_categorical_levels(
-    rhs_spec: ModelSpec, newdata: pd.DataFrame
-) -> Iterator[tuple[str, set[Any], dict[str, Any]]]:
-    """Yield the levels pyfixest's `i()` transform recorded for each variable."""
-    for _factor_expr, value in rhs_spec.encoder_state.items():
+    rhs_spec: ModelSpec, evaluated_factors: Mapping[str, Any]
+) -> Iterator[tuple[pd.Series, set[Any]]]:
+    """Yield the evaluated, binned values and fitted levels of each `i()` variable.
+
+    Like `rows_with_unseen_contrast_levels`, this reads the evaluated factors:
+    `i(k + 1)` stores levels of `k + 1`, but under the name of the column `k`.
+    """
+    for factor_expr, value in rhs_spec.encoder_state.items():
         kind, state = _unpack_encoder_state(value)
-        if kind is not Factor.Kind.CATEGORICAL:
+        contrast_keys = [key for key in state if is_i_contrast_state_key(key)]
+        if kind is not Factor.Kind.CATEGORICAL or not contrast_keys:
             continue
-        for key, substate in state.items():
-            if is_i_contrast_state_key(key):
-                variable = variable_from_contrast_state_key(key)
-                if variable in newdata.columns and "categories" in substate:
-                    yield variable, set(substate["categories"]), state
+        evaluated_factor = evaluated_factors.get(factor_expr)
+        if evaluated_factor is None or not hasattr(evaluated_factor, "values"):
+            raise FormulaicCompatibilityError(
+                "formulaic materializer factor cache changed: expected an "
+                f"evaluated factor for '{factor_expr}'."
+            )
+        variables = evaluated_i_variables(evaluated_factor.values)
+        for key in contrast_keys:
+            variable = variable_from_contrast_state_key(key)
+            values = variables[variable]
+            bin_key = bin_mapping_state_key(variable)
+            if bin_key in state:
+                values = values.replace(state[bin_key])
+            yield values, set(state[key]["categories"])
 
 
 def _unpack_encoder_state(value: Any) -> tuple[Factor.Kind, dict[str, Any]]:
