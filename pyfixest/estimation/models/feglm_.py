@@ -251,7 +251,9 @@ class Feglm(Feols):
         Notes
         -----
         Retention options limit which predictions remain available; see
-        [data retention](/reference-guide/model-retention.qmd).
+        [data retention](/reference-guide/model-retention.qmd). `atol` and
+        `btol` follow the fixed-effect cache rule of
+        [Feols.predict()](/reference/estimation.models.feols_.Feols.predict.qmd).
         """
         yhat = super().predict(
             newdata=newdata,

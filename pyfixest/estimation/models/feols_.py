@@ -1613,6 +1613,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             ),
             alpha=alpha,
             sumFE=D.dot(alpha),
+            atol=atol,
+            btol=btol,
         )
 
         return fixed_effects_to_frame(self.fixef_estimates.fixed_effects)
@@ -1694,6 +1696,11 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         IV, varying-slope, and DID2S fits do not support prediction. Retention
         options limit which predictions remain available; see
         [data retention](/reference-guide/model-retention.qmd).
+
+        Out-of-sample prediction with fixed effects reuses the estimates cached
+        by `fixef()`. When `atol` or `btol` is tighter than the cached value,
+        `predict()` recomputes them at the smaller of the requested and cached
+        value of each tolerance; looser values reuse the cache.
         """
         self._require_capability(capability="prediction", method="predict")
 
@@ -1770,6 +1777,12 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 if not hasattr(self, "fixef_estimates"):
                     require_retained(self, "predict", "_data")
                     self.fixef(atol, btol)
+                else:
+                    cached_atol = self.fixef_estimates.atol
+                    cached_btol = self.fixef_estimates.btol
+                    if atol < cached_atol or btol < cached_btol:
+                        require_retained(self, "predict", "_data")
+                        self.fixef(min(atol, cached_atol), min(btol, cached_btol))
                 fe_hat = sum_fixed_effects(
                     codes=fe_mm.loc[valid_idx],
                     fixed_effects=self.fixef_estimates.fixed_effects,

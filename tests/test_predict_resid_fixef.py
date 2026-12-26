@@ -523,6 +523,37 @@ def test_context_capture_with_out_of_sample_predict():
         )
 
 
+def test_predict_honors_lsqr_tolerance_after_caching(data):
+    """`atol`/`btol` must apply on every call, not only the first one."""
+    fml = "Y ~ X1 + X2 | f1 + f2"
+
+    fresh = pf.feols(fml, data=data)
+    tight = fresh.predict(newdata=data, atol=1e-12, btol=1e-12)
+
+    cached = pf.feols(fml, data=data)
+    cached.predict(newdata=data)
+    after_cache = cached.predict(newdata=data, atol=1e-12, btol=1e-12)
+
+    np.testing.assert_allclose(
+        after_cache,
+        tight,
+        rtol=0,
+        atol=1e-10,
+        err_msg="tighter predict() after caching",
+    )
+
+    # a looser later request must not discard already tighter fixed effects
+    downgraded = pf.feols(fml, data=data)
+    downgraded.fixef(atol=1e-12, btol=1e-12)
+    np.testing.assert_allclose(
+        downgraded.predict(newdata=data),
+        tight,
+        rtol=0,
+        atol=1e-10,
+        err_msg="looser predict() after tight fixef()",
+    )
+
+
 def test_prediction_uses_one_context_for_regressors_and_offset():
     data = pd.DataFrame({"y": [2, 3, 4, 3, 5, 4], "x": range(6), "z": 1.0})
 

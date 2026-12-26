@@ -139,6 +139,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   instead of raising `ZeroDivisionError`; the identified coefficients and R²
   are preserved
   ([#1536](https://github.com/py-econometrics/pyfixest/issues/1536)).
+- Out-of-sample `predict()` now recomputes cached fixed effects when either
+  `atol` or `btol` is tighter than the cached tolerance. Looser requests
+  continue to use the cached estimates
+  ([#1460](https://github.com/py-econometrics/pyfixest/pull/1460)).
 
 ### Deprecations
 

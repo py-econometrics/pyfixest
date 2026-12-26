@@ -66,7 +66,9 @@ class FixedEffectEstimates:
     """Fixed-effect estimates recovered by `fixef()`.
 
     Populated by `fit.fixef()` and stored on the fitted model as
-    `fit.fixef_estimates`.
+    `fit.fixef_estimates`. `predict()` recomputes them for a tighter `atol`
+    or `btol`; see
+    [predict()](/reference/estimation.models.feols_.Feols.predict.qmd).
 
     `fixef()` solves the least-squares problem in `alpha` under treatment
     coding, which drops a reference level of the second and every further
@@ -87,6 +89,10 @@ class FixedEffectEstimates:
         Fixed-effect contribution of each observation, shape `(n_rows,)`, in
         the units of the dependent variable. For GLMs it is on the scale of
         the linear predictor and excludes the offset. Named as in `fixest`.
+    atol : float, default 1e-6
+        Stopping tolerance `lsqr()` solved at.
+    btol : float, default 1e-6
+        Second stopping tolerance `lsqr()` solved at.
 
     Examples
     --------
@@ -111,6 +117,8 @@ class FixedEffectEstimates:
     fixed_effects: Mapping[str, FixedEffect]
     alpha: NDArray[np.float64]
     sumFE: NDArray[np.float64]
+    atol: float = 1e-6
+    btol: float = 1e-6
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
