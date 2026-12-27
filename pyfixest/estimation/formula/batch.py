@@ -119,7 +119,7 @@ def create_model_matrix_batches(
     Parameters
     ----------
     formulas : Sequence[Formula]
-        One formula per model, all with the same fixed effects. A batch names
+        One formula per model matrix, all with the same fixed effects. A batch names
         its models by their positions in this sequence. A formula that occurs
         twice is evaluated twice.
     data : pd.DataFrame

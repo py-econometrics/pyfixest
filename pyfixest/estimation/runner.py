@@ -3,9 +3,9 @@ from __future__ import annotations
 import warnings
 from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
+from copy import deepcopy
 from dataclasses import dataclass
 from functools import partial
-from itertools import groupby
 
 import pandas as pd
 
@@ -210,9 +210,9 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
 
     Every model matrix is built before the first model is fitted, because the
     rows a model drops decide its batch. The models of a batch are fitted one
-    after the other. A quantile process has one model per quantile, each with
-    a model matrix of its own, and is fitted once it has all of them. The
-    fitted models come back in the order of `specs`.
+    after the other. A quantile process counts as one model of its batch: its
+    formula is evaluated once, and every quantile gets its own copy of the model
+    matrix. The fitted models come back in the order of `specs`.
     """
     first = specs[0]
     sample_split = first.sample_split
@@ -225,15 +225,9 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
                 first, model_matrices=None, demean_cache=demean_cache, vcov=vcov
             )
 
-    # A quantile process has one model per quantile, every other spec has one.
-    spec_index_by_model_position = [
-        spec_index
-        for spec_index, spec in enumerate(specs)
-        for _ in range(spec.n_models)
-    ]
     fits_by_spec_index: dict[int, tuple[Feols, ...]] = {}
     for batch in create_model_matrix_batches(
-        [specs[spec_index].formula for spec_index in spec_index_by_model_position],
+        [spec.formula for spec in specs],
         first.data,
         weights=options.weights,
         offset=options.offset,
@@ -242,18 +236,15 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
         context=options.context,
         name_model_in_errors=partial(_name_model_in_errors, sample_split=sample_split),
     ):
-        # The quantiles of a process have the same formula, hence the same batch.
-        for spec_index, model_positions in groupby(
-            batch.model_positions, key=spec_index_by_model_position.__getitem__
-        ):
+        for spec_index in batch.model_positions:
             spec = specs[spec_index]
+            model_matrix = batch.model_matrix(spec_index)
+            # The models of a quantile process share neither arrays nor formula state.
+            copies = [deepcopy(model_matrix) for _ in range(spec.n_models - 1)]
             with _name_model_in_errors(spec.formula, sample_split=sample_split):
                 fits_by_spec_index[spec_index] = spec.estimate(
                     spec,
-                    model_matrices=[
-                        batch.model_matrix(model_position)
-                        for model_position in model_positions
-                    ],
+                    model_matrices=[model_matrix, *copies],
                     demean_cache=demean_cache,
                     vcov=vcov,
                 )
