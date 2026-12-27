@@ -262,13 +262,6 @@ class ModelMatrix:
             raise ValueError("All design matrix data must have the same index.")
         data = pd.concat(datas, ignore_index=False, axis=1)
         self._data = data.loc[:, ~data.columns.duplicated()]
-        # Of several equally named columns the first is stored, so its term
-        # is the one that identifies the stored column.
-        self._term_by_column: dict[str, str] = {}
-        for data in datas:
-            for term, _, columns in data.model_spec.structure:
-                for column in columns:
-                    self._term_by_column.setdefault(column, render_term(term))
 
     def _process(self, drop_singletons: bool = False) -> None:
         if self.model_spec[_ModelMatrixKey.main].lhs.factor_contrasts:
@@ -416,17 +409,6 @@ class ModelMatrix:
             counts, **{stage: getattr(counts, stage) + n_dropped}
         )
         return filtered
-
-    def _stored_column_keys(self) -> tuple[ColumnKey, ...]:
-        """Key every stored column by its rendered term and name.
-
-        Models that are built from the same frame and options store a column
-        under the same key, whatever role it has in each model. Its values
-        can still differ between them, see `ModelMatrixBatch._add`.
-        """
-        return tuple(
-            (self._term_by_column[column], column) for column in self._data.columns
-        )
 
     def _with_data(self, data: pd.DataFrame) -> ModelMatrix:
         """Return a shallow copy that stores `data` in place of its own columns.

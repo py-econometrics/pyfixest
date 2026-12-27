@@ -7,11 +7,7 @@ from typing import Any
 
 import pandas as pd
 
-from pyfixest.estimation.formula.model_matrix import (
-    ColumnKey,
-    ModelMatrix,
-    create_model_matrix,
-)
+from pyfixest.estimation.formula.model_matrix import ModelMatrix, create_model_matrix
 from pyfixest.estimation.formula.parse import Formula
 
 
@@ -44,7 +40,7 @@ class ModelMatrixBatch:
     def __init__(self, dropped_row_index: frozenset[int]) -> None:
         self.dropped_row_index = dropped_row_index
         self._stored_columns: list[pd.Series] = []
-        self._storage_position_by_key: dict[ColumnKey, int] = {}
+        self._storage_positions_by_name: dict[Hashable, list[int]] = {}
         self._stored_model_by_position: dict[int, _StoredModel] = {}
 
     @property
@@ -59,22 +55,24 @@ class ModelMatrixBatch:
     def _add(self, model_position: int, model_matrix: ModelMatrix) -> None:
         """Add a model, storing only the columns that the batch does not hold yet.
 
-        Columns with equal keys can hold different values: a contrast depends on
-        the levels in the rows without missing values, and a function from
-        `context` can return other values on each call. A stored column is
-        therefore reused only when its values are equal.
+        Columns with equal names can hold different values: `i(f, X1)` and
+        `i(f, np.exp(X1))` name their columns alike, a contrast depends on the
+        levels in the rows without missing values, and a function from `context`
+        can return other values on each call. A stored column is therefore reused
+        only when its values are equal.
         """
         is_first_model = not self._stored_model_by_position
         storage_position_by_name: dict[Hashable, int] = {}
-        for key, (name, column) in zip(
-            model_matrix._stored_column_keys(), model_matrix._data.items(), strict=True
-        ):
-            position = self._storage_position_by_key.get(key)
-            if position is None or not self._stored_columns[position].equals(column):
+        for name, column in model_matrix._data.items():
+            same_name = self._storage_positions_by_name.setdefault(name, [])
+            for position in same_name:
+                if self._stored_columns[position].equals(column):
+                    break
+            else:
                 position = len(self._stored_columns)
                 # A copy lets pandas 2 free the other columns of a later model.
                 self._stored_columns.append(column if is_first_model else column.copy())
-                self._storage_position_by_key.setdefault(key, position)
+                same_name.append(position)
             storage_position_by_name[name] = position
         no_columns = model_matrix._data[[]]
         self._stored_model_by_position[model_position] = _StoredModel(
