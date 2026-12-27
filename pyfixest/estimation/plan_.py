@@ -1,14 +1,23 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from functools import partial
+from typing import Protocol
 
 import pandas as pd
 
-from pyfixest.core.demean import Preconditioner
 from pyfixest.estimation.config import QuantileProcess
+from pyfixest.estimation.estimators.glm import estimate_glm
+from pyfixest.estimation.estimators.iv import estimate_iv
+from pyfixest.estimation.estimators.ols import estimate_ols
+from pyfixest.estimation.estimators.quantile import (
+    estimate_quantile,
+    estimate_quantile_process,
+)
+from pyfixest.estimation.formula.model_matrix import ModelMatrix, create_model_matrix
 from pyfixest.estimation.formula.parse import Formula
-from pyfixest.estimation.internals.demean_ import DemeanedData
+from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.literals import EstimationMethod
 from pyfixest.estimation.internals.model_state import (
     EstimationOptions,
@@ -23,94 +32,111 @@ from pyfixest.estimation.models.felogit_ import Felogit
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
 from pyfixest.estimation.models.feprobit_ import Feprobit
-from pyfixest.estimation.protocols import FittedModel, ModelFactory
 from pyfixest.estimation.quantreg.quantreg_ import Quantreg
-from pyfixest.estimation.quantreg.QuantregMulti import QuantregMulti
+
+
+class EstimatorCallable(Protocol):
+    """One estimator as a function from a model spec to its fitted models."""
+
+    def __call__(
+        self,
+        spec: ModelSpec,
+        *,
+        model_matrices: Sequence[ModelMatrix] | None,
+        demean_cache: DemeanCache,
+        vcov: VcovSpec,
+    ) -> tuple[Feols, ...]:
+        """Fit the models of `spec`: one, or one per quantile of a quantile process.
+
+        `model_matrices` is `None` if the sample split has no rows; the estimator
+        then raises the error that names its model. It rejects an unsupported
+        `vcov` before fitting. The fitted models are constructed without the
+        state that the options of `spec` omit.
+        """
+        ...
 
 
 @dataclass(frozen=True)
 class ModelEntry:
-    """How to build the model for one estimation method.
+    """How to fit the models of one estimation method.
 
-    Attributes
-    ----------
-    model_cls
-        The model class to create, e.g. `Feols`.
-    estimator
-        The name of the estimator in messages, e.g. "Poisson regression".
-    options_cls
-        The type of options the model expects, e.g. `GlmEstimationOptions`
-        for GLMs.
-    iv_model_cls
-        The model class to use instead when the formula has an IV part.
-    quantile_process_model_cls
-        The model class to use instead when the call fits a quantile process.
-    accepts_preconditioner
-        Whether the model can reuse the runner's shared preconditioner cache.
+    `estimate_iv` and `estimate_quantile_process` replace `estimate` for an IV
+    formula and for a quantile process. `model_classes` are the classes of the
+    fitted models (see `estimation_method_of`). `estimator` is the name used in
+    messages.
     """
 
-    model_cls: ModelFactory
+    estimate: EstimatorCallable
+    model_classes: tuple[type[Feols], ...]
     estimator: str
     options_cls: type[EstimationOptions] = EstimationOptions
-    iv_model_cls: ModelFactory | None = None
-    quantile_process_model_cls: ModelFactory | None = None
-    # Quantile regression does not absorb fixed effects, so it neither
-    # demeans nor shares the runner's preconditioner cache.
-    accepts_preconditioner: bool = True
+    estimate_iv: EstimatorCallable | None = None
+    estimate_quantile_process: EstimatorCallable | None = None
 
 
 MODEL_REGISTRY: dict[EstimationMethod, ModelEntry] = {
-    "feols": ModelEntry(Feols, estimator="OLS", iv_model_cls=Feiv),
+    "feols": ModelEntry(
+        estimate=estimate_ols,
+        estimate_iv=estimate_iv,
+        model_classes=(Feols, Feiv),
+        estimator="OLS",
+    ),
     "fepois": ModelEntry(
-        Fepois, estimator="Poisson regression", options_cls=GlmEstimationOptions
+        estimate=partial(estimate_glm, Fepois),
+        model_classes=(Fepois,),
+        estimator="Poisson regression",
+        options_cls=GlmEstimationOptions,
     ),
     "feglm-logit": ModelEntry(
-        Felogit, estimator="logit regression", options_cls=GlmEstimationOptions
+        estimate=partial(estimate_glm, Felogit),
+        model_classes=(Felogit,),
+        estimator="logit regression",
+        options_cls=GlmEstimationOptions,
     ),
     "feglm-probit": ModelEntry(
-        Feprobit, estimator="probit regression", options_cls=GlmEstimationOptions
+        estimate=partial(estimate_glm, Feprobit),
+        model_classes=(Feprobit,),
+        estimator="probit regression",
+        options_cls=GlmEstimationOptions,
     ),
     "feglm-gaussian": ModelEntry(
-        Fegaussian,
+        estimate=partial(estimate_glm, Fegaussian),
+        model_classes=(Fegaussian,),
         estimator="Gaussian GLM regression",
         options_cls=GlmEstimationOptions,
     ),
     "quantreg": ModelEntry(
-        Quantreg,
+        estimate=estimate_quantile,
+        estimate_quantile_process=estimate_quantile_process,
+        model_classes=(Quantreg,),
         estimator="quantile regression",
         options_cls=QuantregEstimationOptions,
-        quantile_process_model_cls=QuantregMulti,
-        accepts_preconditioner=False,
     ),
 }
 
 
 def estimation_method_of(model_cls: type) -> EstimationMethod:
-    """Find the method the registry dispatches to `model_cls`.
+    """Find the method whose fitted models have the class `model_cls`.
 
     Leave-out and resampled refits rerun a fitted model through the
     pipeline, which dispatches by method rather than by model class.
     """
     for method, entry in MODEL_REGISTRY.items():
-        if model_cls in (entry.model_cls, entry.iv_model_cls):
+        if model_cls in entry.model_classes:
             return method
     raise ValueError(f"{model_cls.__name__} is not a registered model class.")
 
 
 @dataclass(frozen=True)
 class ModelSpec:
-    """A single model to fit, with everything the runner needs to do it.
+    """One formula to fit on one sample, with everything the runner needs.
 
-    The fields are the constructor inputs that don't change over the
-    course of the run; `fit_one` passes them to `model_cls`. The cache
-    dicts (`lookup_demeaned_data` and, for non-quantreg methods,
-    `lookup_preconditioner`) are deliberately *not* in here — the runner
-    injects them at fit time so that specs sharing the same `cache_key`
-    can share the cache.
+    `data` holds all rows of the call until `fit_spec` selects those of
+    `sample_split`.
     """
 
     method: EstimationMethod
-    model_cls: ModelFactory
+    estimate: EstimatorCallable
     formula: Formula
     fixef_key: str | None
     data: pd.DataFrame
@@ -120,55 +146,56 @@ class ModelSpec:
 
     @property
     def cache_key(self) -> tuple[SampleSplit | None, str | None]:
-        """Specs with the same key can share demean / preconditioner caches."""
+        """Specs with the same key can share a demean cache."""
         return (self.sample_split, self.fixef_key)
 
+    @property
+    def n_models(self) -> int:
+        """One, or one per distinct quantile of a quantile process."""
+        if self.quantile_process is None:
+            return 1
+        return len(set(self.quantile_process.quantiles))
 
-def fit_one(
+
+def _sample_of(data: pd.DataFrame, sample_split: SampleSplit | None) -> pd.DataFrame:
+    if sample_split is None:
+        return data
+    if sample_split.value is None:
+        return data.loc[data[sample_split.var].notnull()]
+    return data.loc[data[sample_split.var] == sample_split.value]
+
+
+def _model_matrices_of(spec: ModelSpec) -> list[ModelMatrix] | None:
+    """Build one model matrix per model of `spec`, or `None` without rows."""
+    if len(spec.data) == 0:
+        return None
+    options = spec.options
+    return [
+        create_model_matrix(
+            formula=spec.formula,
+            data=spec.data,
+            drop_singletons=options.drop_singletons,
+            drop_intercept=options.drop_intercept,
+            weights=options.weights,
+            offset=options.offset,
+            context=options.context,
+        )
+        for _ in range(spec.n_models)
+    ]
+
+
+def fit_spec(
     spec: ModelSpec,
     *,
-    lookup_demeaned_data: dict[frozenset[int], DemeanedData],
-    lookup_preconditioner: dict[frozenset[int], Preconditioner],
+    demean_cache: DemeanCache,
     vcov: VcovSpec,
-) -> FittedModel:
-    """Run the full fit pipeline for one model spec.
-
-    Constructs the model class and runs prepare → fit → fit statistics →
-    inference.
-    The model keeps all its state; `run_estimation` applies the storage
-    options when its caller asks for it.
-    `vcov` was parsed at the API boundary; the model rejects an estimator it
-    does not support before fitting.
-    The two per-cache-block dicts are injected here so they're shared
-    across every spec in the block.
-
-    Returns the fitted model.
-    """
-    entry = MODEL_REGISTRY[spec.method]
-    model_kwargs: dict[str, Any] = {
-        "FixestFormula": spec.formula,
-        "data": spec.data,
-        "options": spec.options,
-        "sample_split": spec.sample_split,
-        "lookup_demeaned_data": lookup_demeaned_data,
-    }
-    if entry.accepts_preconditioner:
-        model_kwargs["lookup_preconditioner"] = lookup_preconditioner
-    if spec.quantile_process is not None:
-        model_kwargs["quantile"] = spec.quantile_process.quantiles
-        model_kwargs["multi_method"] = spec.quantile_process.multi_method
-
-    FIT: FittedModel = spec.model_cls(**model_kwargs)
-
-    FIT.prepare_model_matrix()
-    FIT._validate_response()
-    # if X is empty: no inference (empty X only as shorthand for demeaning)
-    if not FIT._X_is_empty:
-        FIT._check_vcov_support(vcov)
-    FIT.get_fit()
-    FIT._publish_fit_statistics()
-    if not FIT._X_is_empty:
-        FIT._vcov_from_spec(vcov)
-        FIT._finalize_fit()
-
-    return FIT
+) -> tuple[Feols, ...]:
+    """Build the model matrices of one spec, fit its models and return them."""
+    sample = _sample_of(spec.data, spec.sample_split).reset_index(drop=True)
+    spec = replace(spec, data=sample)
+    return spec.estimate(
+        spec,
+        model_matrices=_model_matrices_of(spec),
+        demean_cache=demean_cache,
+        vcov=vcov,
+    )
