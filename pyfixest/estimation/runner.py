@@ -1,18 +1,21 @@
 from __future__ import annotations
 
 import warnings
-from collections.abc import Mapping
+from collections.abc import Generator, Iterator, Mapping
+from contextlib import contextmanager
+from copy import deepcopy
 from dataclasses import dataclass
-from typing import Any
+from functools import partial
 
 import pandas as pd
 
 from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
+from pyfixest.estimation.formula.batch import create_model_matrix_batches
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.literals import EstimationMethod
-from pyfixest.estimation.internals.model_state import SampleSplit
+from pyfixest.estimation.internals.model_state import SampleSplit, VcovSpec
 from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
@@ -20,7 +23,6 @@ from pyfixest.estimation.plan_ import (
     MODEL_REGISTRY,
     EstimatorCallable,
     ModelSpec,
-    fit_spec,
 )
 from pyfixest.utils.dev_utils import (
     _find_stack_level,
@@ -140,6 +142,15 @@ def _build_all_splits(
     return all_splits
 
 
+def _sample_of(data: pd.DataFrame, sample_split: SampleSplit | None) -> pd.DataFrame:
+    """Select the rows of `data` that the models of one sample split are fitted on."""
+    if sample_split is None:
+        return data
+    if sample_split.value is None:
+        return data.loc[data[sample_split.var].notnull()]
+    return data.loc[data[sample_split.var] == sample_split.value]
+
+
 def _expand_specs(
     *,
     config: EstimationConfig,
@@ -147,11 +158,11 @@ def _expand_specs(
     formula_dict: Mapping[str | None, list[Formula]],
     data: pd.DataFrame,
     splits: list[SampleSplit | None],
-) -> list[ModelSpec]:
-    """Build one `ModelSpec` per model the user's call expands into.
+) -> Iterator[list[ModelSpec]]:
+    """Yield the `ModelSpec`s of the call, one list per sample split and fixed effects.
 
-    Specs with the same `cache_key` must be adjacent, because the runner holds
-    one demean cache at a time.
+    The specs of one sample split share its rows, which are selected when the
+    first of them is requested.
     """
     entry = MODEL_REGISTRY[config.method]
     if not isinstance(config.options, entry.options_cls):
@@ -160,20 +171,91 @@ def _expand_specs(
             f"got {type(config.options).__name__}."
         )
 
+    for sample_split in splits:
+        sample = _sample_of(data, sample_split)
+        for formulas in formula_dict.values():
+            yield [
+                ModelSpec(
+                    method=config.method,
+                    estimate=estimate,
+                    formula=formula,
+                    data=sample,
+                    options=config.options,
+                    sample_split=sample_split,
+                    quantile_process=config.quantile_process,
+                )
+                for formula in formulas
+            ]
+
+
+@contextmanager
+def _name_model_in_errors(
+    formula: Formula, *, sample_split: SampleSplit | None
+) -> Generator[None]:
+    """Add a note that names the model and its sample split to an error."""
+    try:
+        yield
+    except Exception as exc:
+        if sample_split is not None:
+            sample = (
+                "all nonmissing rows"
+                if sample_split.value is None
+                else repr(sample_split.value)
+            )
+            exc.add_note(
+                f"While fitting {formula.render()!r} for "
+                f"{sample_split.var!r} = {sample}."
+            )
+        raise
+
+
+def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
+    """Fit the models of one sample split that have the same fixed effects.
+
+    Every model matrix is built before the first model is fitted, because the
+    rows a model drops decide its batch. The models of a batch are fitted one
+    after the other. A quantile process counts as one model of its batch: its
+    formula is evaluated once, and every quantile gets its own copy of the model
+    matrix. The fitted models come back in the order of `specs`.
+    """
+    first = specs[0]
+    sample_split = first.sample_split
+    options = first.options
+    demean_cache = DemeanCache()
+    if len(first.data) == 0:
+        with _name_model_in_errors(first.formula, sample_split=sample_split):
+            # Raises: the estimator reports the missing rows.
+            first.estimate(
+                first, model_matrices=None, demean_cache=demean_cache, vcov=vcov
+            )
+
+    fits_by_spec_index: dict[int, tuple[Feols, ...]] = {}
+    for batch in create_model_matrix_batches(
+        [spec.formula for spec in specs],
+        first.data,
+        weights=options.weights,
+        offset=options.offset,
+        drop_singletons=options.drop_singletons,
+        drop_intercept=options.drop_intercept,
+        context=options.context,
+        name_model_in_errors=partial(_name_model_in_errors, sample_split=sample_split),
+    ):
+        for spec_index in batch.model_positions:
+            spec = specs[spec_index]
+            model_matrix = batch.model_matrix(spec_index)
+            # The models of a quantile process share neither arrays nor formula state.
+            copies = [deepcopy(model_matrix) for _ in range(spec.n_models - 1)]
+            with _name_model_in_errors(spec.formula, sample_split=sample_split):
+                fits_by_spec_index[spec_index] = spec.estimate(
+                    spec,
+                    model_matrices=[model_matrix, *copies],
+                    demean_cache=demean_cache,
+                    vcov=vcov,
+                )
     return [
-        ModelSpec(
-            method=config.method,
-            estimate=estimate,
-            formula=formula,
-            fixef_key=fixef_key,
-            data=data,
-            options=config.options,
-            sample_split=sample_split,
-            quantile_process=config.quantile_process,
-        )
-        for sample_split in splits
-        for fixef_key in formula_dict
-        for formula in formula_dict[fixef_key]
+        fit
+        for spec_index in range(len(specs))
+        for fit in fits_by_spec_index[spec_index]
     ]
 
 
@@ -202,38 +284,16 @@ def run_estimation(config: EstimationConfig) -> Feols | Fepois | Feiv | FixestMu
         data=data,
     )
 
-    specs = _expand_specs(
+    duplicate_model_names: list[str] = []
+
+    for specs in _expand_specs(
         config=config,
         estimate=estimate,
         formula_dict=plan.formula_dict,
         data=data,
         splits=all_splits,
-    )
-
-    _NO_CACHE_KEY: Any = object()
-    prev_cache_key: Any = _NO_CACHE_KEY
-    demean_cache = DemeanCache()
-    duplicate_model_names: list[str] = []
-
-    for spec in specs:
-        if spec.cache_key != prev_cache_key:
-            demean_cache = DemeanCache()
-            prev_cache_key = spec.cache_key
-
-        try:
-            fits = fit_spec(spec, demean_cache=demean_cache, vcov=config.vcov)
-        except Exception as exc:
-            split = spec.sample_split
-            if split is not None:
-                sample = (
-                    "all nonmissing rows" if split.value is None else repr(split.value)
-                )
-                exc.add_note(
-                    f"While fitting {spec.formula.render()!r} for {split.var!r} = {sample}."
-                )
-            raise
-
-        for fit in fits:
+    ):
+        for fit in _fit_by_batch(specs, vcov=config.vcov):
             model_name = fit.model.model_name
             if model_name in fixest.all_fitted_models:
                 duplicate_model_names.append(model_name)
