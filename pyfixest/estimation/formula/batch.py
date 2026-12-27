@@ -64,15 +64,16 @@ class ModelMatrixBatch:
         is_first_model = not self._stored_model_by_position
         storage_position_by_name: dict[Hashable, int] = {}
         for name, column in model_matrix._data.items():
-            same_name = self._storage_positions_by_name.setdefault(name, [])
-            for position in same_name:
-                if self._stored_columns[position].equals(column):
-                    break
-            else:
+            known_positions = self._storage_positions_by_name.setdefault(name, [])
+            position = next(
+                (p for p in known_positions if self._stored_columns[p].equals(column)),
+                None,
+            )
+            if position is None:
                 position = len(self._stored_columns)
                 # A copy lets pandas 2 free the other columns of a later model.
                 self._stored_columns.append(column if is_first_model else column.copy())
-                same_name.append(position)
+                known_positions.append(position)
             storage_position_by_name[name] = position
         no_columns = model_matrix._data[[]]
         self._stored_model_by_position[model_position] = _StoredModel(
