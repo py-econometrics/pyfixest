@@ -304,6 +304,21 @@ def test_multiple_estimation_keeps_equally_named_columns_of_other_values_apart()
     np.testing.assert_allclose(multi.to_list()[1].coef(), alone.coef(), rtol=1e-10)
 
 
+def test_models_of_a_batch_demean_a_shared_column_once(monkeypatch):
+    """Demean `Y`, `X1` and `X2` for the first model and only `Y2` for the second."""
+    demean = MapDemeaner.demean
+    n_demeaned_columns: list[int] = []
+
+    def count_columns(self, x, *args, **kwargs):
+        n_demeaned_columns.append(x.shape[1])
+        return demean(self, x, *args, **kwargs)
+
+    monkeypatch.setattr(MapDemeaner, "demean", count_columns)
+    data = pf.get_data(N=200, seed=17).dropna()
+    pf.feols("sw(Y, Y2) ~ X1 + X2 | f1", data=data, demeaner=MapDemeaner())
+    assert n_demeaned_columns == [3, 1]
+
+
 @pytest.mark.filterwarnings("ignore:The Quantile Regression implementation")
 def test_quantile_process_models_keep_their_own_transform_state():
     """Predict from one quantile's model without changing another's predictions.
