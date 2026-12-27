@@ -139,6 +139,9 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   instead of raising `ZeroDivisionError`; the identified coefficients and R²
   are preserved
   ([#1536](https://github.com/py-econometrics/pyfixest/issues/1536)).
+- Subtracting an instrument block, as in `Y ~ X2 - [X2 ~ Z1] + X2`, now raises
+  a `FormulaSyntaxError`. Before, `feols()` silently fitted the IV model
+  ([#1958](https://github.com/py-econometrics/pyfixest/issues/1958)).
 
 ### Deprecations
 

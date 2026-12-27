@@ -149,6 +149,26 @@ def _interaction_without_iv(
     return result
 
 
+def _subtraction_without_iv(
+    *operands: OrderedSet[Term] | Structured[OrderedSet[Term]],
+    operator: Operator,
+    context: Mapping[str, Any],
+) -> OrderedSet[Term] | Structured[OrderedSet[Term]]:
+    """Reject subtracting an instrument block, in unary and binary subtraction."""
+    # Subtraction would remove the endogenous term but keep the block in `.deps`,
+    # so adding the term back would still fit the IV model.
+    subtracted_terms = operands[-1]
+    if count_multistage_blocks(subtracted_terms):
+        raise FormulaSyntaxError(
+            "Subtracting an `[endogenous ~ instruments]` block is not supported. "
+            "Remove the block from the formula. To treat its endogenous regressor "
+            "as exogenous, write the regressor outside the brackets."
+        )
+    return Structured._merge(
+        *operands, merger=partial(operator.to_terms, context=context)
+    )
+
+
 class PyfixestOperatorResolver(DefaultOperatorResolver):
     """Keep IV terms in dependencies without generating placeholder regressors.
 
@@ -168,7 +188,7 @@ class PyfixestOperatorResolver(DefaultOperatorResolver):
 
     @property
     def operators(self) -> list[Operator]:
-        """Preserve IV terms and reject implicit interactions around instrument blocks."""
+        """Preserve IV terms and reject unsupported algebra on instrument blocks."""
         operators = super().operators
         multistage_operator_positions = [
             position
@@ -195,17 +215,22 @@ class PyfixestOperatorResolver(DefaultOperatorResolver):
         )
         for position, operator in enumerate(operators):
             if operator.symbol in {"*", ":", "/", "in", "^", "**"}:
-                operators[position] = Operator(
-                    operator.symbol,
-                    arity=operator.arity,
-                    precedence=operator.precedence,
-                    associativity=operator.associativity,
-                    fixity=operator.fixity,
-                    to_terms=partial(_interaction_without_iv, operator=operator),
-                    accepts_context=operator.accepts_context,
-                    structural=True,
-                    disabled=operator.disabled,
-                )
+                to_terms = partial(_interaction_without_iv, operator=operator)
+            elif operator.symbol == "-":
+                to_terms = partial(_subtraction_without_iv, operator=operator)
+            else:
+                continue
+            operators[position] = Operator(
+                operator.symbol,
+                arity=operator.arity,
+                precedence=operator.precedence,
+                associativity=operator.associativity,
+                fixity=operator.fixity,
+                to_terms=to_terms,
+                accepts_context=operator.accepts_context,
+                structural=True,
+                disabled=operator.disabled,
+            )
         return operators
 
 
