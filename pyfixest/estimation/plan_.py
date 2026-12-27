@@ -15,7 +15,7 @@ from pyfixest.estimation.estimators.quantile import (
     estimate_quantile,
     estimate_quantile_process,
 )
-from pyfixest.estimation.formula.model_matrix import ModelMatrix, create_model_matrix
+from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.literals import EstimationMethod
@@ -148,37 +148,3 @@ class ModelSpec:
         if self.quantile_process is None:
             return 1
         return len(set(self.quantile_process.quantiles))
-
-
-def _model_matrices_of(spec: ModelSpec) -> list[ModelMatrix] | None:
-    """Build one model matrix per model of `spec`, or `None` without rows."""
-    if len(spec.data) == 0:
-        return None
-    options = spec.options
-    return [
-        create_model_matrix(
-            formula=spec.formula,
-            data=spec.data,
-            drop_singletons=options.drop_singletons,
-            drop_intercept=options.drop_intercept,
-            weights=options.weights,
-            offset=options.offset,
-            context=options.context,
-        )
-        for _ in range(spec.n_models)
-    ]
-
-
-def fit_spec(
-    spec: ModelSpec,
-    *,
-    demean_cache: DemeanCache,
-    vcov: VcovSpec,
-) -> tuple[Feols, ...]:
-    """Build the model matrices of one spec, fit its models and return them."""
-    return spec.estimate(
-        spec,
-        model_matrices=_model_matrices_of(spec),
-        demean_cache=demean_cache,
-        vcov=vcov,
-    )

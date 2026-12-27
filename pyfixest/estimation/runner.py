@@ -4,11 +4,14 @@ import warnings
 from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import partial
+from itertools import groupby
 
 import pandas as pd
 
 from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
+from pyfixest.estimation.formula.batch import create_model_matrix_batches
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.literals import EstimationMethod
@@ -20,7 +23,6 @@ from pyfixest.estimation.plan_ import (
     MODEL_REGISTRY,
     EstimatorCallable,
     ModelSpec,
-    fit_spec,
 )
 from pyfixest.utils.dev_utils import _find_stack_level, _narwhals_to_pandas
 
@@ -203,14 +205,63 @@ def _name_model_in_errors(
         raise
 
 
-def _fit_specs(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
-    """Fit the models of one sample split that have the same fixed effects."""
+def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
+    """Fit the models of one sample split that have the same fixed effects.
+
+    Every model matrix is built before the first model is fitted, because the
+    rows a model drops decide its batch. The models of a batch are fitted one
+    after the other. A quantile process has one model per quantile, each with
+    a model matrix of its own, and is fitted once it has all of them. The
+    fitted models come back in the order of `specs`.
+    """
+    first = specs[0]
+    sample_split = first.sample_split
+    options = first.options
     demean_cache = DemeanCache()
-    fits: list[Feols] = []
-    for spec in specs:
-        with _name_model_in_errors(spec.formula, sample_split=spec.sample_split):
-            fits.extend(fit_spec(spec, demean_cache=demean_cache, vcov=vcov))
-    return fits
+    if len(first.data) == 0:
+        with _name_model_in_errors(first.formula, sample_split=sample_split):
+            # Raises: the estimator reports the missing rows.
+            first.estimate(
+                first, model_matrices=None, demean_cache=demean_cache, vcov=vcov
+            )
+
+    # A quantile process has one model per quantile, every other spec has one.
+    spec_index_by_model_position = [
+        spec_index
+        for spec_index, spec in enumerate(specs)
+        for _ in range(spec.n_models)
+    ]
+    fits_by_spec_index: dict[int, tuple[Feols, ...]] = {}
+    for batch in create_model_matrix_batches(
+        [specs[spec_index].formula for spec_index in spec_index_by_model_position],
+        first.data,
+        weights=options.weights,
+        offset=options.offset,
+        drop_singletons=options.drop_singletons,
+        drop_intercept=options.drop_intercept,
+        context=options.context,
+        name_model_in_errors=partial(_name_model_in_errors, sample_split=sample_split),
+    ):
+        # The quantiles of a process have the same formula, hence the same batch.
+        for spec_index, model_positions in groupby(
+            batch.model_positions, key=spec_index_by_model_position.__getitem__
+        ):
+            spec = specs[spec_index]
+            with _name_model_in_errors(spec.formula, sample_split=sample_split):
+                fits_by_spec_index[spec_index] = spec.estimate(
+                    spec,
+                    model_matrices=[
+                        batch.model_matrix(model_position)
+                        for model_position in model_positions
+                    ],
+                    demean_cache=demean_cache,
+                    vcov=vcov,
+                )
+    return [
+        fit
+        for spec_index in range(len(specs))
+        for fit in fits_by_spec_index[spec_index]
+    ]
 
 
 def run_estimation(config: EstimationConfig) -> Feols | Fepois | Feiv | FixestMulti:
@@ -247,7 +298,7 @@ def run_estimation(config: EstimationConfig) -> Feols | Fepois | Feiv | FixestMu
         data=data,
         splits=all_splits,
     ):
-        for fit in _fit_specs(specs, vcov=config.vcov):
+        for fit in _fit_by_batch(specs, vcov=config.vcov):
             model_name = fit.model.model_name
             if model_name in fixest.all_fitted_models:
                 duplicate_model_names.append(model_name)
