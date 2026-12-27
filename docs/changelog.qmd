@@ -63,13 +63,49 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   in the caller's frame are no longer visible inside formulas unless passed via
   `context`. Pass `context=0` or a mapping to restore the previous behavior
   ([#1816](https://github.com/py-econometrics/pyfixest/issues/1816)).
+- Removed the methods of fitted models that were internal steps of the
+  estimation: `prepare_model_matrix()` and `get_fit()` on every fit,
+  `residualize()` on GLM fits, and `to_array()`, `drop_multicol_vars()`,
+  `fit_qreg_fn()` and `fit_qreg_pfn()` on quantile regression fits. They were
+  not part of the documented API. To estimate a model again, call its estimation
+  function, such as `feols()`. Use `quantreg()` in place of `fit_qreg_fn()` and
+  `fit_qreg_pfn()`, and `pyfixest.estimation.demean()` in place of
+  `residualize()`. Also removed `fit.get_performance()`, deprecated since 0.70.0:
+  use `fit.fitstat`.
 
 ### Bug Fixes
 
+- `quantreg(method="pfn")` now preprocesses as Portnoy and Koenker (1997)
+  describe. It replaced a missing warm start with zeros before checking for
+  one, so it never fitted its initial subsample, and its band kept at least
+  all `N` observations, so it solved the full problem (at the median, nothing
+  was ever set aside). The band is now centred on a subsample fit, holds about
+  `0.8 (kN)^(2/3)` observations, and scales residuals by their leverage, as R's
+  `rq.fit.pfn`; on 50,000 observations a fit takes 0.03 instead of 16 seconds
+  on average. When preprocessing keeps failing it fits all observations with
+  `"fn"` and warns, instead of looping forever. The quantile process passes
+  its seeded generator to the warm-started fits
+  ([#1651](https://github.com/py-econometrics/pyfixest/issues/1651)).
 - `fit.objective_value` of `quantreg()` now returns the check loss that the fit
   minimizes, as `rho` in R `quantreg`. Before, it used the absolute residuals,
   understated the loss, and could be negative
   ([#2197](https://github.com/py-econometrics/pyfixest/issues/2197)).
+- Fits without coefficients, such as `feols("Y ~ 1 | f1")`, now have empty
+  inference components: a 0 x 0 `fit.variance_covariance`, a `fit.coeftable`
+  without rows, and a `fit.wald` with a NaN statistic. `fit.vcov()` records the
+  new variance estimator on them. `summary()`, `etable()`, `confint()`,
+  `wald_test()` and `decompose()` no longer fail with an `AttributeError`, a
+  pandas `TypeError`, or a message about `keep` and `drop` patterns. On
+  `Y ~ 0`, `predict(se_fit=True)` returns standard errors of zero, and
+  `update()` raises a `ValueError` that names the missing regressors.
+- `feols()` fits made with `lean=True` no longer keep demeaned columns in
+  memory. Before, each fit held its own and those of other models in the same
+  multiple estimation
+  ([#2373](https://github.com/py-econometrics/pyfixest/pull/2373)).
+- `fit.preconditioner` is now always the one the model was fitted with. Before,
+  it changed when a later model of the same multiple estimation switched to the
+  additive preconditioner. Estimates are unchanged
+  ([#2373](https://github.com/py-econometrics/pyfixest/pull/2373)).
 - `quantreg()` now raises a `ValueError` when the residuals have no spread to
   estimate a density from, as with a constant outcome. Before, the `"iid"`,
   `"hetero"` and `"CRV1"` standard errors were NaN.
@@ -118,17 +154,6 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   solver now converges in tens of iterations and returns the exact vertex of
   the linear program, so the residuals of the interpolated observations are
   zero and clustered standard errors no longer depend on the solver path.
-- `quantreg(method="pfn")` now preprocesses as Portnoy and Koenker (1997)
-  describe. It replaced a missing warm start with zeros before checking for
-  one, so it never fitted its initial subsample, and its band kept at least
-  all `N` observations, so it solved the full problem (at the median, nothing
-  was ever set aside). The band is now centred on a subsample fit, holds about
-  `0.8 (kN)^(2/3)` observations, and scales residuals by their leverage, as R's
-  `rq.fit.pfn`; on 50,000 observations a fit takes 0.03 instead of 16 seconds
-  on average. When preprocessing keeps failing it fits all observations with
-  `"fn"` and warns, instead of looping forever. The quantile process passes
-  its seeded generator to the warm-started fits
-  ([#1651](https://github.com/py-econometrics/pyfixest/issues/1651)).
 - Saturated `feols()` and `feglm(family="gaussian")` fits with no residual
   degrees of freedom now return `NaN` for adjusted R² and adjusted within R²
   instead of raising `ZeroDivisionError`; the identified coefficients and R²
@@ -148,6 +173,12 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   longer fail when `reps` exceeds `2**G`; randomization inference now keeps all
   `reps` draws instead of applying the wild-bootstrap enumeration limit
   ([#2200](https://github.com/py-econometrics/pyfixest/issues/2200)).
+
+### Bug Fixes
+
+- `Feols.decompose()` no longer overwrites compiled regular expressions in the
+  caller's `combine_covariates` dictionary with the matched regressor names
+  ([#2232](https://github.com/py-econometrics/pyfixest/pull/2232)).
 
 ## PyFixest 0.70.1
 
