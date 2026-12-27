@@ -137,16 +137,10 @@ class ModelSpec:
     method: EstimationMethod
     estimate: EstimatorCallable
     formula: Formula
-    fixef_key: str | None
     data: pd.DataFrame
     options: EstimationOptions
     sample_split: SampleSplit | None
     quantile_process: QuantileProcess | None = None
-
-    @property
-    def cache_key(self) -> tuple[SampleSplit | None, str | None]:
-        """Specs with the same key can share a demean cache."""
-        return (self.sample_split, self.fixef_key)
 
     @property
     def n_models(self) -> int:
