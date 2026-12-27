@@ -3,17 +3,23 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from functools import partial
-from typing import Any, Protocol
+from typing import Protocol
 
 import pandas as pd
 
 from pyfixest.estimation.config import QuantileProcess
+from pyfixest.estimation.estimators.glm import estimate_glm
+from pyfixest.estimation.estimators.iv import estimate_iv
+from pyfixest.estimation.estimators.ols import estimate_ols
+from pyfixest.estimation.estimators.quantile import (
+    estimate_quantile,
+    estimate_quantile_process,
+)
 from pyfixest.estimation.formula.model_matrix import ModelMatrix, create_model_matrix
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.literals import EstimationMethod
 from pyfixest.estimation.internals.model_state import (
-    DroppedRowCounts,
     EstimationOptions,
     GlmEstimationOptions,
     QuantregEstimationOptions,
@@ -26,9 +32,7 @@ from pyfixest.estimation.models.felogit_ import Felogit
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
 from pyfixest.estimation.models.feprobit_ import Feprobit
-from pyfixest.estimation.protocols import ModelFactory
 from pyfixest.estimation.quantreg.quantreg_ import Quantreg
-from pyfixest.estimation.quantreg.QuantregMulti import QuantregMulti
 
 
 class EstimatorCallable(Protocol):
@@ -46,49 +50,10 @@ class EstimatorCallable(Protocol):
 
         `model_matrices` is `None` if the sample split has no rows; the estimator
         then raises the error that names its model. It rejects an unsupported
-        `vcov` before fitting. The fitted models keep all their state.
+        `vcov` before fitting. The fitted models are constructed without the
+        state that the options of `spec` omit.
         """
         ...
-
-
-def _estimate_in_steps(
-    model_cls: ModelFactory,
-    spec: ModelSpec,
-    *,
-    model_matrices: Sequence[ModelMatrix] | None,
-    demean_cache: DemeanCache,
-    vcov: VcovSpec,
-) -> tuple[Feols, ...]:
-    """Construct `model_cls` and run its fit step by step."""
-    model_kwargs: dict[str, Any] = {
-        "FixestFormula": spec.formula,
-        "data": spec.data,
-        "options": spec.options,
-        "sample_split": spec.sample_split,
-        "demean_cache": demean_cache,
-    }
-    if spec.quantile_process is not None:
-        model_kwargs["quantile"] = spec.quantile_process.quantiles
-        model_kwargs["multi_method"] = spec.quantile_process.multi_method
-    FIT = model_cls(**model_kwargs)
-
-    if model_matrices is None:
-        # Constructed first, so that the model names itself in the error.
-        first_model = next(iter(FIT._iter_models()))
-        first_model._raise_empty_sample(dropped=DroppedRowCounts())
-    for model, model_matrix in zip(FIT._iter_models(), model_matrices, strict=True):
-        model.prepare_model_matrix(model_matrix)
-    FIT._validate_response()
-    # if X is empty: no inference (empty X only as shorthand for demeaning)
-    if not FIT._X_is_empty:
-        FIT._check_vcov_support(vcov)
-    FIT.get_fit()
-    FIT._publish_fit_statistics()
-    if not FIT._X_is_empty:
-        FIT._vcov_from_spec(vcov)
-        FIT._finalize_fit()
-
-    return tuple(FIT._iter_models())
 
 
 @dataclass(frozen=True)
@@ -111,38 +76,38 @@ class ModelEntry:
 
 MODEL_REGISTRY: dict[EstimationMethod, ModelEntry] = {
     "feols": ModelEntry(
-        estimate=partial(_estimate_in_steps, Feols),
-        estimate_iv=partial(_estimate_in_steps, Feiv),
+        estimate=estimate_ols,
+        estimate_iv=estimate_iv,
         model_classes=(Feols, Feiv),
         estimator="OLS",
     ),
     "fepois": ModelEntry(
-        estimate=partial(_estimate_in_steps, Fepois),
+        estimate=partial(estimate_glm, Fepois),
         model_classes=(Fepois,),
         estimator="Poisson regression",
         options_cls=GlmEstimationOptions,
     ),
     "feglm-logit": ModelEntry(
-        estimate=partial(_estimate_in_steps, Felogit),
+        estimate=partial(estimate_glm, Felogit),
         model_classes=(Felogit,),
         estimator="logit regression",
         options_cls=GlmEstimationOptions,
     ),
     "feglm-probit": ModelEntry(
-        estimate=partial(_estimate_in_steps, Feprobit),
+        estimate=partial(estimate_glm, Feprobit),
         model_classes=(Feprobit,),
         estimator="probit regression",
         options_cls=GlmEstimationOptions,
     ),
     "feglm-gaussian": ModelEntry(
-        estimate=partial(_estimate_in_steps, Fegaussian),
+        estimate=partial(estimate_glm, Fegaussian),
         model_classes=(Fegaussian,),
         estimator="Gaussian GLM regression",
         options_cls=GlmEstimationOptions,
     ),
     "quantreg": ModelEntry(
-        estimate=partial(_estimate_in_steps, Quantreg),
-        estimate_quantile_process=partial(_estimate_in_steps, QuantregMulti),
+        estimate=estimate_quantile,
+        estimate_quantile_process=estimate_quantile_process,
         model_classes=(Quantreg,),
         estimator="quantile regression",
         options_cls=QuantregEstimationOptions,

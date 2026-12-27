@@ -66,7 +66,7 @@ class EstimationOptions:
     weights : str or None
         Name of the observation-weight column, or ``None`` for an unweighted
         fit.
-    weights_type : str or None
+    weights_type : str
         Configured weight interpretation: ``"aweights"`` (analytic) or
         ``"fweights"`` (frequency). An unweighted fit can still retain
         ``"aweights"`` here; check ``weights`` or ``has_weights`` to determine
@@ -104,7 +104,7 @@ class EstimationOptions:
     drop_singletons: bool
     drop_intercept: bool
     weights: str | None
-    weights_type: WeightsTypeOptions | None
+    weights_type: WeightsTypeOptions
     offset: str | None
     collin_tol: float
     solver: SolverOptions
@@ -133,7 +133,7 @@ class EstimationOptions:
 
     @property
     def retention(self) -> RetentionPolicy:
-        """Retention policy applied when cleaning up the fitted model."""
+        """Retention policy that decides which state the fitted model keeps."""
         return RetentionPolicy(store_data=self.store_data, lean=self.lean)
 
 
@@ -964,6 +964,8 @@ class VarianceCovariance:
     """Variance-covariance estimate of the coefficients and its building blocks.
 
     Access as ``fit.variance_covariance``. Published by estimation and ``vcov()``.
+    A fit without coefficients, such as ``Y ~ 1 | f1``, has a 0 x 0 matrix and
+    NaN degrees of freedom; only `spec` says which estimator was requested.
 
     Parameters
     ----------
