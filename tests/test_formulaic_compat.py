@@ -188,7 +188,7 @@ def test_encoder_state_guard_raises_loudly() -> None:
     )
 
     with pytest.raises(FormulaicCompatibilityError, match="encoder_state structure"):
-        list(iter_i_categorical_levels(malformed_spec, {}))
+        list(iter_i_categorical_levels(malformed_spec, pd.DataFrame(), {}))
 
 
 @pytest.mark.parametrize(
@@ -293,7 +293,7 @@ def test_evaluated_factor_cache_guard_raises_loudly(data: pd.DataFrame) -> None:
     rhs_spec = fit.model.model_spec["second_stage"].rhs
 
     with pytest.raises(FormulaicCompatibilityError, match="evaluated factor"):
-        list(iter_i_categorical_levels(rhs_spec, {}))
+        list(iter_i_categorical_levels(rhs_spec, data, {}))
 
 
 @pytest.mark.xfail(
@@ -416,6 +416,29 @@ def test_unseen_level_of_transformed_i_is_nan(fml: str) -> None:
 
     assert np.isnan(pred[0])
     np.testing.assert_allclose(pred[1:], fit.predict()[1:20], rtol=1e-10, atol=1e-10)
+
+
+@pytest.mark.parametrize(
+    "fml",
+    [
+        "Y ~ i(a, C(k + 1))",
+        "Y ~ i(a, C(k + 1), bin2={'low': [1, 2]})",
+        "Y ~ i(a, a + k.astype(str))",
+        "Y ~ i(k % 2, C(k))",
+    ],
+)
+def test_unseen_level_of_second_i_variable_is_nan(fml: str) -> None:
+    """The first variable has a fitted level in every row of the new data."""
+    data = pd.DataFrame(
+        {"Y": np.arange(20.0), "a": ["a1", "a2"] * 10, "k": [0, 1] * 10}
+    )
+    fit = pf.feols(fml, data=data)
+
+    newdata = pd.DataFrame({"a": ["a1", "a2", "a1"], "k": [0, 1, 2]})
+    pred = fit.predict(newdata=newdata)
+
+    np.testing.assert_allclose(pred[:2], fit.predict()[:2])
+    assert np.isnan(pred[2])
 
 
 @pytest.mark.parametrize("arity", [1, 2, 3])

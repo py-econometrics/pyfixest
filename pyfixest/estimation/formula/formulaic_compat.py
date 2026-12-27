@@ -314,7 +314,7 @@ def materialize_model_spec_with_unseen_mask(
         rhs_spec, newdata, materializer.factor_cache
     )
     for values, levels in iter_i_categorical_levels(
-        rhs_spec, materializer.factor_cache
+        rhs_spec, newdata, materializer.factor_cache
     ):
         unseen |= (~values.isin(levels) & values.notna()).to_numpy()
     return model_matrix, unseen
@@ -379,7 +379,7 @@ def i_term_columns(rhs_spec: ModelSpec) -> list[str]:
 
 
 def iter_i_categorical_levels(
-    rhs_spec: ModelSpec, evaluated_factors: Mapping[str, Any]
+    rhs_spec: ModelSpec, newdata: pd.DataFrame, evaluated_factors: Mapping[str, Any]
 ) -> Iterator[tuple[pd.Series, set[Any]]]:
     """Yield the evaluated, binned values and fitted levels of each `i()` variable.
 
@@ -399,8 +399,15 @@ def iter_i_categorical_levels(
             )
         variables = evaluated_i_variables(evaluated_factor.values)
         for key in contrast_keys:
+            if "categories" not in state[key]:
+                continue
             variable = variable_from_contrast_state_key(key)
-            values = variables[variable]
+            if variable in variables:
+                values = variables[variable]
+            elif variable in newdata.columns:  # two factors have this name
+                values = newdata[variable]
+            else:
+                continue
             bin_key = bin_mapping_state_key(variable)
             if bin_key in state:
                 values = values.replace(state[bin_key])
