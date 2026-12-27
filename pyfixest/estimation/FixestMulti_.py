@@ -230,8 +230,7 @@ class FixestMulti(TidyColumnAccessors):
         models = list(self.all_fitted_models.values())
         updates = [model._compute_vcov_update(vcov, vcov_kwargs) for model in models]
         for model, update in zip(models, updates, strict=True):
-            if update is not None:
-                model._publish_inference(update)
+            model._publish_inference(update)
         return self
 
     def tidy(self) -> pd.DataFrame:
