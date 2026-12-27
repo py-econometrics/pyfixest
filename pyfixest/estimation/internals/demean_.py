@@ -173,7 +173,8 @@ class DemeanCache:
 
         New columns are appended to the cache in their requested order. Returned
         arrays always follow ``y_keys`` and ``x_keys``, independently of the
-        cache's insertion order.
+        cache's insertion order. A column whose key is cached for ``na_index``
+        is not demeaned again, so equal keys must mean equal values.
 
         Parameters
         ----------
