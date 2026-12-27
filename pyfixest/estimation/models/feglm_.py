@@ -1,35 +1,30 @@
 from __future__ import annotations
 
-from dataclasses import replace
-from numbers import Integral
-from typing import Any, ClassVar, cast
+from typing import TYPE_CHECKING, ClassVar, cast
 
 import numpy as np
 import pandas as pd
-from within import Effect
 
-from pyfixest.estimation.formula.model_matrix import ModelMatrix
-from pyfixest.estimation.formula.parse import Formula as FixestFormula
-from pyfixest.estimation.internals.demean_ import DemeanCache
 from pyfixest.estimation.internals.families import GlmFamily
-from pyfixest.estimation.internals.fit_glm_ import fit_glm_irls
-from pyfixest.estimation.internals.fit_statistics import FitStatistics
-from pyfixest.estimation.internals.inference import BreadOnly, SandwichVcovInputs
+from pyfixest.estimation.internals.inference import (
+    InferenceUpdate,
+    SandwichVcovInputs,
+    glm_vcov_inputs,
+)
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
-    FittedValues,
     GlmEstimationOptions,
-    ModelDescription,
-    SampleSplit,
 )
 from pyfixest.estimation.internals.retention import require_retained
-from pyfixest.estimation.internals.separation import check_for_separation
 from pyfixest.estimation.models.feols_ import (
     Feols,
     PredictionErrorOptions,
     PredictionType,
 )
 from pyfixest.utils.dev_utils import DataFrameType
+
+if TYPE_CHECKING:
+    from pyfixest.estimation.estimators.glm import GlmComponents
 
 
 class Feglm(Feols):
@@ -110,137 +105,13 @@ class Feglm(Feols):
         anytime_valid_inference=False,
     )
 
-    def __init__(
-        self,
-        FixestFormula: FixestFormula,
-        data: pd.DataFrame,
-        *,
-        options: GlmEstimationOptions,
-        demean_cache: DemeanCache,
-        sample_split: SampleSplit | None = None,
-    ) -> None:
-        super().__init__(
-            FixestFormula=FixestFormula,
-            data=data,
-            options=options,
-            demean_cache=demean_cache,
-            sample_split=sample_split,
-        )
-
-        _glm_input_checks(
-            tol=options.tol,
-            maxiter=options.maxiter,
-        )
-
-    def _describe_model(self, **kwargs: Any) -> ModelDescription:
-        """Describe a GLM fit by its family's method and inference distribution."""
-        return replace(
-            super()._describe_model(**kwargs),
-            method=self._family.method,
-            inference_dist=self._family.inference_dist,
-        )
-
-    def prepare_model_matrix(self, model_matrix: ModelMatrix) -> None:
-        "Publish the model matrix, then drop the rows a separation check finds."
-        super().prepare_model_matrix(model_matrix)
-
-        na_separation: list[int] = []
-        if (
-            # Families without outcome bounds, such as Gaussian, cannot separate.
-            self._family.outcome_bounds
-            and model_matrix.fixed_effects is not None
-            and self.options.separation_check is not None
-            and self.options.separation_check
-        ):
-            na_separation = check_for_separation(
-                Y=model_matrix.dependent,
-                X=model_matrix.independent,
-                fe=model_matrix.fixed_effects.loc[
-                    :,
-                    [
-                        spec.intercept
-                        for spec in model_matrix.fixed_effect_specifications
-                    ],
-                ],
-                effects=self._fixed_effects_for_demeaning(),
-                outcome_bounds=self._family.outcome_bounds,
-                demeaner=self.options.demeaner,
-                collin_tol=self.options.collin_tol,
-                methods=self.options.separation_check,
-            )
-
-        if na_separation:
-            self._data = self._data.drop(na_separation, axis=0)
-            model_matrix = model_matrix.without_rows(na_separation, stage="separation")
-            self._publish_model_matrix(model_matrix)
-
-    def get_fit(self) -> None:
-        "Fit the GLM via IWLS and write results onto `self.*` attributes."
-        model_matrix = self.model_matrix
-        response = model_matrix.dependent.to_numpy()
-        design = model_matrix.independent.to_numpy()
-        fixed_effect_frame = model_matrix.fixed_effects
-        offset_frame = model_matrix.offset
-        fixed_effects = (
-            None if fixed_effect_frame is None else self._fixed_effects_for_demeaning()
-        )
-        offset = (
-            None if offset_frame is None else offset_frame.to_numpy().reshape((-1, 1))
-        )
-
-        def _demean(
-            v: np.ndarray, X: np.ndarray, weights: np.ndarray, tol: float
-        ) -> tuple[np.ndarray, np.ndarray]:
-            return self.residualize(
-                v=v,
-                X=X,
-                flist=fixed_effects,
-                weights=weights,
-                tol=tol,
-            )
-
-        fit = fit_glm_irls(
-            X=design,
-            Y=response,
-            family=self._family,
-            demean=_demean,
-            coefnames=self._coefnames,
-            collin_tol=self.options.collin_tol,
-            accelerate=self.options.accelerate and fixed_effects is not None,
-            offset=offset,
-            weights=self.observation_weights.values,
-            solver=self.options.solver,
-            maxiter=self.options.maxiter,
-            tol=self.options.tol,
-            fixef_tol=self.options.fixef_tol,
-        )
-
-        self.collinearity = fit.collinearity
-        self._coefnames = list(fit.collinearity.coefnames)
-        working_state = fit.working_state
-        self.working_state = working_state
-        self.fitted_values = FittedValues(
-            link=working_state.eta, response=working_state.mu
-        )
-        design_within = working_state.design_within
-        self._X_is_empty = design_within.shape[1] == 0
-        self._k = design_within.shape[1]
-
-        self._beta_hat = fit.beta
-        self.sandwich = fit.sandwich
-        self.convergence = fit.converged
-
-    def _fit_statistics(self) -> FitStatistics:
-        """Compute the deviance of the final IWLS iteration.
-
-        Families with further measures extend this in their subclass.
-        """
-        deviance = self._family.deviance(
-            self.model_matrix.dependent.to_numpy().flatten(),
-            self.working_state.mu,
-            self.observation_weights.values,
-        )
-        return FitStatistics(deviance=deviance)
+    def __init__(self, components: GlmComponents, inference: InferenceUpdate) -> None:
+        omitted = self._init_components(components, inference)
+        if "working_state" not in omitted:
+            self.working_state = components.working_state
+        if "sandwich" not in omitted:
+            self.sandwich = components.sandwich
+        self.convergence = components.convergence
 
     def _prediction_design(self) -> np.ndarray:
         """Supply the final IWLS design to the inherited predict() method.
@@ -270,16 +141,18 @@ class Feglm(Feols):
 
     def _vcov_inputs(self) -> SandwichVcovInputs:
         "Pass the final IWLS iteration to the sandwich variance estimators."
-        # The IWLS design is unpremultiplied, so the HC2/HC3 leverage takes the
-        # final IWLS weights, which already contain the observation weights.
         require_retained(
             self, "vcov", "working_state", "sandwich", "observation_weights"
         )
-        working_state = self.working_state
-        return self._sandwich_inputs(
-            design=working_state.design_within,
-            iid=BreadOnly(),
-            normal_equation_weights=working_state.working_weights,
+        return glm_vcov_inputs(
+            family=self._family,
+            working_state=self.working_state,
+            coefficients=self._beta_hat,
+            sandwich=self.sandwich,
+            observation_weights=self.observation_weights,
+            leave_cluster_out=self._leave_cluster_out_coefficients
+            if self.capabilities.crv3_inference
+            else None,
         )
 
     def resid(self, type: str = "response") -> np.ndarray:
@@ -317,28 +190,6 @@ class Feglm(Feols):
         if type == "response":
             return self.working_state.response_residuals.flatten()
         return self.working_state.working_residuals.flatten()
-
-    def residualize(
-        self,
-        v: np.ndarray,
-        X: np.ndarray,
-        flist: np.ndarray | list[Effect] | None,
-        weights: np.ndarray,
-        tol: float,
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """Demean v and X with current working weights and a reused preconditioner."""
-        if flist is None:
-            return v, X
-
-        effective_demeaner = self.options.demeaner.with_tol(tol)
-        vX_tilde = self._demean_cache.demean_array(
-            x=np.c_[v, X],
-            flist=flist,
-            weights=weights.flatten(),
-            na_index=self.sample_info.dropped_row_index,
-            demeaner=effective_demeaner,
-        )
-        return vX_tilde[:, 0], vX_tilde[:, 1:]
 
     def predict(
         self,
@@ -419,24 +270,3 @@ class Feglm(Feols):
             )
         else:
             return yhat
-
-    def _validate_response(self) -> None:
-        """Validate the prepared response against the family's constraints."""
-        try:
-            self._family.check_y(self.model_matrix.dependent.to_numpy())
-        except ValueError as exc:
-            exc.add_note(f"Dependent variable {self.model.depvar!r}.")
-            raise
-
-
-def _glm_input_checks(tol: float, maxiter: int) -> None:
-    if not isinstance(tol, (int, float)):
-        raise TypeError(f"iwls_tol must be numeric; got {tol!r}.")
-    if not 0 < tol < 1:
-        raise ValueError(
-            f"iwls_tol must be greater than 0 and less than 1; got {tol!r}."
-        )
-    if isinstance(maxiter, bool) or not isinstance(maxiter, Integral):
-        raise TypeError(f"iwls_maxiter must be an integer; got {maxiter!r}.")
-    if maxiter <= 0:
-        raise ValueError(f"iwls_maxiter must be greater than 0; got {maxiter!r}.")
