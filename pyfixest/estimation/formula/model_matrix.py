@@ -410,6 +410,16 @@ class ModelMatrix:
         )
         return filtered
 
+    def _with_data(self, data: pd.DataFrame) -> ModelMatrix:
+        """Return a shallow copy that stores `data` in place of its own columns.
+
+        The formula metadata and the dropped-row bookkeeping stay shared with
+        this object. `data` holds columns of this model matrix on its rows.
+        """
+        model_matrix = copy.copy(self)
+        model_matrix._data = data
+        return model_matrix
+
     @property
     def dependent(self) -> pd.DataFrame:
         """
