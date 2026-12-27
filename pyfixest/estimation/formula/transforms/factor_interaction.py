@@ -165,6 +165,26 @@ def _get_series_name(data: Any, default: str = "var") -> str:
     return default
 
 
+def evaluated_i_variables(values: Any) -> dict[str, pd.Series]:
+    """Return the evaluated factors of an `i()` term by contrast state name.
+
+    `i(k + 1)` maps `k` to the values of `k + 1`, because arithmetic keeps the
+    name of the source column. Two factors with the same name, as in
+    `i(k, C(k % 2))`, share one contrast state and are left out.
+    """
+    values = unwrap_factor_values(values)
+    if not (isinstance(values, dict) and "__data__" in values):
+        values = {"__data__": values, "__var2__": None}
+    first, second = values["__data__"], values["__var2__"]
+    factors = {_get_series_name(first, default="factor"): first}
+    if second is not None and _is_factor_interaction(var2=second):
+        name = _get_series_name(second, default="var")
+        factors = {} if name in factors else {**factors, name: second}
+    return {
+        name: pd.Series(unwrap_factor_values(value)) for name, value in factors.items()
+    }
+
+
 def _encode_i(
     values: Any,
     factor_name: str,

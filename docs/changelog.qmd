@@ -139,6 +139,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   instead of raising `ZeroDivisionError`; the identified coefficients and R²
   are preserved
   ([#1536](https://github.com/py-econometrics/pyfixest/issues/1536)).
+- `fit.predict(newdata=...)` now compares the levels of `i()` on the evaluated
+  expression, as it does for `C()`. Before, with expressions such as
+  `i(k + 1)` or `i(a + b)`, rows with a fitted level could be NaN, and rows
+  with an unseen level could get the prediction of the reference level
+  ([#1761](https://github.com/py-econometrics/pyfixest/issues/1761)).
 
 ### Deprecations
 
