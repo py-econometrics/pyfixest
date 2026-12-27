@@ -1,7 +1,7 @@
 """Tests for estimation planning.
 
-Covers the model registry, `fit_one`, and the order and model classes of
-fitted models returned by estimation functions.
+Covers the model registry, and the order and model classes of fitted models
+returned by estimation functions.
 """
 
 from __future__ import annotations
@@ -14,34 +14,13 @@ import pytest
 
 import pyfixest as pf
 from pyfixest.demeaners import MapDemeaner
-from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.model_state import (
     EstimationOptions,
     GlmEstimationOptions,
     QuantregEstimationOptions,
-    VcovSpec,
 )
 from pyfixest.estimation.models.feiv_ import Feiv
-from pyfixest.estimation.plan_ import MODEL_REGISTRY, ModelSpec, fit_one
-from pyfixest.estimation.quantreg.QuantregMulti import QuantregMulti
-from pyfixest.utils.utils import Ssc
-
-_SHARED_OPTIONS = dict(
-    ssc=Ssc(),
-    drop_singletons=True,
-    drop_intercept=False,
-    weights=None,
-    weights_type="aweights",
-    offset=None,
-    collin_tol=1e-9,
-    solver="scipy.linalg.solve",
-    demeaner=MapDemeaner(),
-    store_data=True,
-    copy_data=True,
-    lean=False,
-    context={},
-)
-
+from pyfixest.estimation.plan_ import MODEL_REGISTRY
 
 # ---------------------------------------------------------------------------
 # Model registry
@@ -264,7 +243,7 @@ def test_multiple_estimation_models_share_the_estimation_options():
 
 
 def test_quantile_process_children_get_distinct_quantiles_shared_options():
-    """Each child `Quantreg` in `QuantregMulti` carries its own quantile but
+    """Each child `Quantreg` of a quantile process carries its own quantile but
     shares every other option, notably `seed`, so bootstrap-style draws stay
     reproducible across the quantiles fit within one process.
     """
@@ -289,105 +268,6 @@ def test_public_feols_matches_legacy_behavior():
     fit = pf.feols("Y ~ X1 + X2 | f1 + f2", data)
     # If the planner regressed anything, coefficients would shift.
     assert abs(fit.coef().iloc[0] - (-0.9240461507764969)) < 1e-10
-
-
-def test_fit_one_uses_the_structural_lifecycle_contract():
-    """The generic pipeline delegates estimator-specific work through hooks."""
-    events: list[str] = []
-
-    class StubModel:
-        _X_is_empty = False
-
-        def __init__(self, **kwargs):
-            self.events = events
-
-        def prepare_model_matrix(self):
-            self.events.append("prepare")
-
-        def _validate_response(self):
-            self.events.append("validate")
-
-        def get_fit(self):
-            self.events.append("fit")
-
-        def _publish_fit_statistics(self):
-            self.events.append("fit statistics")
-
-        def _check_vcov_support(self, spec):
-            assert spec == iid
-            self.events.append("check vcov")
-
-        def _vcov_from_spec(self, spec):
-            assert spec == iid
-            self.events.append("vcov")
-
-        def _finalize_fit(self):
-            self.events.append("finalize")
-
-        def _clear_attributes(self):
-            self.events.append("clear")
-
-        def _iter_fitted_models(self):
-            return ()
-
-    iid = VcovSpec.from_user_input("iid")
-    formula = Formula.parse("Y ~ X1")[0]
-    spec = ModelSpec(
-        method="quantreg",
-        model_cls=StubModel,
-        formula=formula,
-        fixef_key=None,
-        data=pf.get_data(),
-        options=EstimationOptions(**_SHARED_OPTIONS),
-        sample_split=None,
-    )
-
-    fit_one(
-        spec,
-        lookup_demeaned_data={},
-        lookup_preconditioner={},
-        vcov=iid,
-    )
-
-    assert events == [
-        "prepare",
-        "validate",
-        "check vcov",
-        "fit",
-        "fit statistics",
-        "vcov",
-        "finalize",
-    ], "fit_one returns complete models; the estimation functions apply retention"
-
-
-def test_quantreg_multi_prepares_children_in_lifecycle_hook():
-    """Multi-quantile construction is deferred to the preparation phase."""
-    events: list[str] = []
-
-    class StubQuantreg:
-        def prepare_model_matrix(self):
-            events.append("prepare")
-
-        def to_array(self):
-            events.append("to_array")
-
-        def drop_multicol_vars(self):
-            events.append("drop_multicol_vars")
-
-    fit = QuantregMulti.__new__(QuantregMulti)
-    fit.all_quantregs = {0.25: StubQuantreg(), 0.75: StubQuantreg()}
-
-    fit.prepare_model_matrix()
-
-    assert events == [
-        "prepare",
-        "to_array",
-        "drop_multicol_vars",
-        "prepare",
-        "to_array",
-        "drop_multicol_vars",
-    ]
-    assert fit._X_is_empty is False
 
 
 @pytest.mark.parametrize("weights", [None, "weights"])

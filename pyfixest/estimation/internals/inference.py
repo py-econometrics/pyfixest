@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
-from itertools import combinations
+from itertools import combinations, compress
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
@@ -22,12 +22,18 @@ from pyfixest.estimation.internals.literals import (
 )
 from pyfixest.estimation.internals.model_state import (
     CoefficientTable,
+    EstimationSample,
     FirstStage,
+    FixedEffectCounts,
+    GlmWorkingState,
+    ModelDescription,
     ObservationWeights,
     SandwichComponents,
     VarianceCovariance,
     VcovSpec,
     WaldTest,
+    WithinIvData,
+    WithinLinearData,
 )
 from pyfixest.estimation.internals.vcov_ import (
     jackknife_vcov,
@@ -48,7 +54,7 @@ from pyfixest.utils.dev_utils import _narwhals_to_pandas
 from pyfixest.utils.utils import Ssc
 
 if TYPE_CHECKING:
-    from pyfixest.estimation.internals.families import InferenceDist
+    from pyfixest.estimation.internals.families import GlmFamily, InferenceDist
     from pyfixest.estimation.quantreg.frisch_newton_ip import QuantregSolution
 
 
@@ -123,6 +129,34 @@ class FixedEffectsWithIntercepts:
     codes: Callable[[], pd.DataFrame | None]
 
 
+def fixed_effects_with_intercepts(
+    *,
+    names: tuple[str, ...],
+    fixef_counts: FixedEffectCounts,
+    fixed_effects: Callable[[], pd.DataFrame | None],
+) -> FixedEffectsWithIntercepts | None:
+    """Describe the fixed effects with level intercepts, which clusters can nest.
+
+    `names` and the columns that `fixed_effects` returns cover every fixed
+    effect, in the order of `fixef_counts`.
+    """
+    has_intercept = fixef_counts.has_intercept_by_fe
+    if not any(has_intercept):
+        return None
+
+    def codes() -> pd.DataFrame | None:
+        all_codes = fixed_effects()
+        if all_codes is None:
+            return None
+        return all_codes.loc[:, list(has_intercept)]
+
+    return FixedEffectsWithIntercepts(
+        names=tuple(compress(names, has_intercept)),
+        n_levels=tuple(compress(fixef_counts.n_levels_by_fe, has_intercept)),
+        codes=codes,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class BreadOnly:
     """Use the bread directly for iid inference."""
@@ -133,6 +167,9 @@ class ResidualVariance:
     """Scale the bread by the variance estimated from these residuals."""
 
     residuals: NDArray[np.float64]
+
+
+LeaveClusterOut = Callable[[NDArray[np.bool_]], NDArray[np.float64]]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -146,7 +183,7 @@ class ClosedFormCRV3:
 class RefitCRV3:
     """Refit on the rows selected by a Boolean mask and return the coefficients."""
 
-    leave_cluster_out: Callable[[NDArray[np.bool_]], NDArray[np.float64]]
+    leave_cluster_out: LeaveClusterOut
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -173,8 +210,6 @@ class SandwichVcovInputs:
         observation weights for OLS, the final IWLS weights for GLMs.
     crv3 : ClosedFormCRV3 or RefitCRV3 or None
         Leave-one-cluster-out method, or ``None`` for unsupported fits.
-    fixef_with_intercepts : FixedEffectsWithIntercepts or None
-        Fixed effects with level-specific intercepts, if any.
     """
 
     sandwich: SandwichComponents
@@ -184,7 +219,71 @@ class SandwichVcovInputs:
     observation_weights: ObservationWeights
     normal_equation_weights: NDArray[np.float64] | None
     crv3: ClosedFormCRV3 | RefitCRV3 | None
-    fixef_with_intercepts: FixedEffectsWithIntercepts | None
+
+
+def linear_vcov_inputs(
+    *,
+    model: ModelDescription,
+    within_data: WithinLinearData | WithinIvData,
+    coefficients: NDArray[np.float64],
+    residuals: NDArray[np.float64],
+    sandwich: SandwichComponents,
+    observation_weights: ObservationWeights,
+    leave_cluster_out: LeaveClusterOut | None,
+) -> SandwichVcovInputs:
+    """State what the variance estimators read from an OLS or IV fit.
+
+    `leave_cluster_out` is `None` for fits that do not support CRV3 inference.
+    """
+    crv3: ClosedFormCRV3 | RefitCRV3 | None = None
+    if leave_cluster_out is not None:
+        # Fixed effects would have to be demeaned again without the cluster.
+        # The closed form holds for OLS only; IV fits do not support CRV3.
+        crv3 = (
+            RefitCRV3(leave_cluster_out=leave_cluster_out)
+            if model.has_fixef
+            else ClosedFormCRV3(response=within_data.response)
+        )
+    return SandwichVcovInputs(
+        sandwich=sandwich,
+        coefficients=coefficients,
+        design=within_data.design,
+        iid=ResidualVariance(residuals=residuals),
+        observation_weights=observation_weights,
+        normal_equation_weights=observation_weights.values,
+        crv3=crv3,
+    )
+
+
+def glm_vcov_inputs(
+    *,
+    family: GlmFamily,
+    working_state: GlmWorkingState,
+    coefficients: NDArray[np.float64],
+    sandwich: SandwichComponents,
+    observation_weights: ObservationWeights,
+    leave_cluster_out: LeaveClusterOut | None,
+) -> SandwichVcovInputs:
+    """State what the variance estimators read from the final IWLS iteration.
+
+    `leave_cluster_out` is `None` for fits that do not support CRV3 inference.
+    """
+    return SandwichVcovInputs(
+        sandwich=sandwich,
+        coefficients=coefficients,
+        design=working_state.design_within,
+        # The identity link puts the working residuals in the units of the
+        # dependent variable.
+        iid=ResidualVariance(residuals=working_state.working_residuals)
+        if family.name == "gaussian"
+        else BreadOnly(),
+        observation_weights=observation_weights,
+        # They already contain the observation weights.
+        normal_equation_weights=working_state.working_weights,
+        crv3=None
+        if leave_cluster_out is None
+        else RefitCRV3(leave_cluster_out=leave_cluster_out),
+    )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -231,6 +330,7 @@ def compute_variance_covariance(
     inputs: VcovInputs,
     counts: DegreesOfFreedomCounts,
     columns: VcovColumns,
+    fixef_with_intercepts: FixedEffectsWithIntercepts | None,
     ssc_options: Ssc,
 ) -> VarianceCovariance:
     """Compute the variance-covariance matrix of the variance estimator `spec`.
@@ -250,6 +350,8 @@ def compute_variance_covariance(
         cluster and time-period counts are set here.
     columns : VcovColumns
         The estimation-sample columns `spec` names, from `vcov_columns`.
+    fixef_with_intercepts : FixedEffectsWithIntercepts or None
+        Fixed effects with level-specific intercepts, if any.
     ssc_options : Ssc
         The small-sample correction options.
     """
@@ -263,10 +365,7 @@ def compute_variance_covariance(
         cluster = prepare_cluster_state(
             cluster_df=columns.clusters,
             ssc=ssc_options,
-            # quantile regression has no fixed effects
-            fixef=None
-            if isinstance(inputs, QuantileVcovInputs)
-            else inputs.fixef_with_intercepts,
+            fixef=fixef_with_intercepts,
         )
         G = tuple(int(g) for g in cluster.G)
         correction = get_ssc(
@@ -703,6 +802,26 @@ class DegreesOfFreedomCounts:
     G: tuple[int, ...] = ()
 
 
+def degrees_of_freedom_counts(
+    *,
+    sample_info: EstimationSample,
+    fixef_counts: FixedEffectCounts,
+    n_coefficients: int,
+) -> DegreesOfFreedomCounts:
+    """Bundle the model counts that enter get_ssc().
+
+    The group counts and the nested fixed-effect counts depend on the
+    variance estimator; `compute_variance_covariance` sets them.
+    """
+    return DegreesOfFreedomCounts(
+        N=sample_info.n_obs,
+        k=n_coefficients,
+        k_fe=fixef_counts.n_levels,
+        n_fe=fixef_counts.n_fixef,
+        k_slopes=fixef_counts.n_slope_coefficients,
+    )
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class SmallSampleCorrection:
     """Result of `get_ssc()`.
@@ -880,14 +999,55 @@ class InferenceUpdate:
         Joint test that every coefficient is zero.
     first_stage : FirstStage or None
         An IV fit's first stage under the same variance estimator; ``None``
-        for other fits, and during estimation, which fits the first stage
-        afterwards.
+        for other fits.
     """
 
     variance_covariance: VarianceCovariance
     coeftable: CoefficientTable
     wald: WaldTest
     first_stage: FirstStage | None = None
+
+
+def compute_inference(
+    spec: VcovSpec,
+    *,
+    inputs: VcovInputs,
+    columns: VcovColumns,
+    model: ModelDescription,
+    sample_info: EstimationSample,
+    fixef_counts: FixedEffectCounts,
+    fixed_effect_codes: Callable[[], pd.DataFrame | None],
+    ssc_options: Ssc,
+) -> InferenceUpdate:
+    """Compute the inference components of a model with coefficients under `spec`.
+
+    Estimation and `vcov()` both call it. `columns` holds the columns that
+    `spec` names, from `vcov_columns`. `fixed_effect_codes` returns the level
+    of each row for every fixed effect; only clustered inference can read them,
+    so fits without stored data can pass it too.
+    """
+    counts = degrees_of_freedom_counts(
+        sample_info=sample_info,
+        fixef_counts=fixef_counts,
+        n_coefficients=len(inputs.coefficients),
+    )
+    return derive_inference(
+        coefficients=inputs.coefficients,
+        variance_covariance=compute_variance_covariance(
+            spec=spec,
+            inputs=inputs,
+            counts=counts,
+            columns=columns,
+            fixef_with_intercepts=fixed_effects_with_intercepts(
+                names=model.fixed_effects,
+                fixef_counts=fixef_counts,
+                fixed_effects=fixed_effect_codes,
+            ),
+            ssc_options=ssc_options,
+        ),
+        counts=counts,
+        inference_dist=model.inference_dist,
+    )
 
 
 def derive_inference(
@@ -927,4 +1087,42 @@ def derive_inference(
             alpha=0.05,
         ),
         wald=wald,
+    )
+
+
+def empty_inference(spec: VcovSpec) -> InferenceUpdate:
+    """Return the inference of a fit without coefficients.
+
+    Nothing is computed: the components record `spec` and are otherwise empty,
+    and their degrees of freedom are NaN.
+    """
+    empty = np.empty(0)
+    return InferenceUpdate(
+        variance_covariance=VarianceCovariance(
+            vcov=np.empty((0, 0)),
+            meat=None,
+            ssc=empty,
+            df_k=0,
+            df_t=np.nan,
+            spec=spec,
+            G=(),
+        ),
+        coeftable=CoefficientTable(
+            estimate=empty,
+            se=empty,
+            tstat=empty,
+            pvalue=empty,
+            conf_int=np.empty((2, 0)),
+            alpha=0.05,
+        ),
+        wald=WaldTest(
+            stat=np.nan,
+            pvalue=np.nan,
+            df1=0,
+            df2=np.nan,
+            distribution="F",
+            vcov_type=spec.vcov_type_detail,
+            wald_statistic=np.nan,
+            f_statistic=np.nan,
+        ),
     )
