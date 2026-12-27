@@ -3,7 +3,7 @@ from __future__ import annotations
 import copy
 import warnings
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Hashable, Mapping
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Any, Final, Literal, TypeAlias, cast
@@ -178,6 +178,10 @@ class ModelMatrix:
         self._dropped_row_index = drop_rows
         self._dropped_by_stage = DroppedRowCounts(missing=len(drop_rows))
         self._process(drop_singletons=drop_singletons)
+        # A batch replaces these by the positions in its own stored columns.
+        self._storage_position_by_name: Mapping[Hashable, int] = {
+            name: position for position, name in enumerate(self._data.columns)
+        }
 
     @staticmethod
     def _get_columns(mm: ModelMatrices, *, role: _ModelMatrixRole) -> list[str] | None:
@@ -410,14 +414,18 @@ class ModelMatrix:
         )
         return filtered
 
-    def _with_data(self, data: pd.DataFrame) -> ModelMatrix:
+    def _with_data(
+        self, data: pd.DataFrame, *, storage_position_by_name: Mapping[Hashable, int]
+    ) -> ModelMatrix:
         """Return a shallow copy that stores `data` in place of its own columns.
 
         The formula metadata and the dropped-row bookkeeping stay shared with
-        this object. `data` holds columns of this model matrix on its rows.
+        this object. `data` holds columns of this model matrix on its rows, and
+        `storage_position_by_name` says where a batch stores each column.
         """
         model_matrix = copy.copy(self)
         model_matrix._data = data
+        model_matrix._storage_position_by_name = storage_position_by_name
         return model_matrix
 
     @property
