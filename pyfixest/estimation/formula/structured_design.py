@@ -128,8 +128,10 @@ def predict_structured(
     if list(design.columns) != coefnames:  # collinear columns were dropped
         design = design[:, coefnames]
     result = np.full(len(newdata), np.nan)
-    result[rows] = (
-        design @ beta if vcov is None else np.sqrt(XtX.quadratic_diagonal(design, vcov))
-    )
+    if vcov is None:
+        result[rows] = design @ beta
+    else:
+        variance = XtX.design_products(design, V=vcov, outputs="diag_xvxt")
+        result[rows] = np.sqrt(variance["diag_xvxt"])
     result[unseen] = np.nan
     return result

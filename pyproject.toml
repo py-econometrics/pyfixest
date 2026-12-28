@@ -70,7 +70,7 @@ plots = [
     "lets-plot>=4.0.0; python_version < '3.15'",
 ]
 xtx = [
-    "XtX>=0.0.2",
+    "XtX>=0.0.3",
 ]
 benchmarks = [
     "linearmodels",
