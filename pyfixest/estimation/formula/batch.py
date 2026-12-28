@@ -2,25 +2,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
 from typing import Any
 
 import pandas as pd
 
 from pyfixest.estimation.formula.model_matrix import ModelMatrix, create_model_matrix
 from pyfixest.estimation.formula.parse import Formula
-
-
-@dataclass(frozen=True)
-class _StoredModel:
-    """One model of a batch, whose columns are stored in the batch.
-
-    `model_matrix_shell` is its model matrix without the data. The columns at
-    `storage_position_by_name` fill it when the model is handed out.
-    """
-
-    model_matrix_shell: ModelMatrix
-    storage_position_by_name: dict[Hashable, int]
 
 
 class ModelMatrixBatch:
@@ -41,7 +28,9 @@ class ModelMatrixBatch:
         self.dropped_row_index = dropped_row_index
         self._stored_columns: list[pd.Series] = []
         self._storage_positions_by_name: dict[Hashable, list[int]] = {}
-        self._stored_model_by_position: dict[int, _StoredModel] = {}
+        # A shell is a model matrix without its data. It knows which stored
+        # columns fill it when the model is handed out.
+        self._shell_by_model_position: dict[int, ModelMatrix] = {}
 
     @property
     def model_positions(self) -> tuple[int, ...]:
@@ -50,7 +39,7 @@ class ModelMatrixBatch:
         `Y ~ sw(X1, X2, X3)` with missing values in `X2` alone gives one batch with
         the positions `(0, 2)` and one with `(1,)`.
         """
-        return tuple(self._stored_model_by_position)
+        return tuple(self._shell_by_model_position)
 
     def _add(self, model_position: int, model_matrix: ModelMatrix) -> None:
         """Add a model, storing only the columns that the batch does not hold yet.
@@ -61,7 +50,7 @@ class ModelMatrixBatch:
         can return other values on each call. A stored column is therefore reused
         only when its values are equal.
         """
-        is_first_model = not self._stored_model_by_position
+        is_first_model = not self._shell_by_model_position
         storage_position_by_name: dict[Hashable, int] = {}
         for name, column in model_matrix._data.items():
             known_positions = self._storage_positions_by_name.setdefault(name, [])
@@ -76,9 +65,8 @@ class ModelMatrixBatch:
                 known_positions.append(position)
             storage_position_by_name[name] = position
         no_columns = model_matrix._data[[]]
-        self._stored_model_by_position[model_position] = _StoredModel(
-            model_matrix_shell=model_matrix._with_data(no_columns),
-            storage_position_by_name=storage_position_by_name,
+        self._shell_by_model_position[model_position] = model_matrix._with_data(
+            no_columns, storage_position_by_name=storage_position_by_name
         )
 
     def model_matrix(self, model_position: int) -> ModelMatrix:
@@ -88,14 +76,16 @@ class ModelMatrixBatch:
         its columns. The only model of a batch gets the stored arrays, so a
         single fit makes no copy.
         """
-        model = self._stored_model_by_position[model_position]
+        shell = self._shell_by_model_position[model_position]
+        storage_position_by_name = shell._storage_position_by_name
         columns = {
             name: self._stored_columns[position]
-            for name, position in model.storage_position_by_name.items()
+            for name, position in storage_position_by_name.items()
         }
-        is_only_model = len(self._stored_model_by_position) == 1
-        return model.model_matrix_shell._with_data(
-            pd.DataFrame(columns, copy=not is_only_model)
+        is_only_model = len(self._shell_by_model_position) == 1
+        return shell._with_data(
+            pd.DataFrame(columns, copy=not is_only_model),
+            storage_position_by_name=storage_position_by_name,
         )
 
 
