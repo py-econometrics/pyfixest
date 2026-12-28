@@ -423,7 +423,7 @@ def test_public_feols_matches_legacy_behavior():
 
 @pytest.mark.parametrize("weights", [None, "weights"])
 def test_distinct_structures_with_same_display_survive(weights):
-    """#1776: model identity and demean-cache scopes use parsed semantics."""
+    """#1776: model identity and shared demeaned columns use parsed semantics."""
     data = pf.get_data(N=400, seed=123).dropna()
     references = ["Y ~ {X1 + X2} | f1", "Y ~ X1 + X2 | f1"]
     multi = pf.feols(
@@ -458,15 +458,15 @@ def test_distinct_structures_with_same_display_survive(weights):
     ],
 )
 @pytest.mark.parametrize("reverse_order", [False, True], ids=["forward", "reversed"])
-def test_demean_cache_distinguishes_colliding_columns(
+def test_a_batch_distinguishes_colliding_columns(
     first_term, second_term, reverse_order
 ):
-    """Sharing a demeaning cache must not change either model's results.
+    """Sharing demeaned columns must not change either model's results.
 
     Here, "colliding" means equal encoded column names but different values,
     e.g. a literal ``X1 ** 2`` column versus the evaluated square of ``X1``.
     Each model in ``sw(...)`` must match its own separate fit in coefficients,
-    standard errors, and predictions, whichever model populates the cache first.
+    standard errors, and predictions, whichever model comes first.
     """
     data = pf.get_data(N=1000, seed=7).dropna().reset_index(drop=True)
     # The literal column must differ from the calculated square.
@@ -478,7 +478,7 @@ def test_demean_cache_distinguishes_colliding_columns(
     first_alone = pf.feols(f"Y ~ {first_term} | f1", data=data, fixef_rm="none")
     second_alone = pf.feols(f"Y ~ {second_term} | f1", data=data, fixef_rm="none")
 
-    # These models share a cache because they use the same fixed effects.
+    # These models share a batch because they use the same fixed effects.
     stepwise_fits = pf.feols(
         f"Y ~ sw({first_term}, {second_term}) | f1", data=data, fixef_rm="none"
     ).to_list()
