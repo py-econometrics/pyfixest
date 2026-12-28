@@ -855,6 +855,30 @@ def test_estimator_integration_maxiter(estimator, demeaner):
     assert model is not None
 
 
+def test_failed_demeaning_of_a_batch_does_not_blame_one_model():
+    """Say that the column that failed can belong to any model of the batch.
+
+    `Y` and `X1` are already demeaned, so only the second model fails to
+    converge in two iterations.
+    """
+    data = pf.get_data(N=500, seed=17).dropna()
+    for variable in ["Y", "X1"]:
+        data[variable] = pf.feols(f"{variable} ~ 1 | f1 + f2", data=data).resid()
+    demeaner = MapDemeaner(fixef_maxiter=2)
+
+    pf.feols("Y ~ X1 | f1 + f2", data=data, demeaner=demeaner)
+    with pytest.raises(ValueError, match="failed to converge") as alone:
+        pf.feols("Y ~ X2 | f1 + f2", data=data, demeaner=demeaner)
+    assert not hasattr(alone.value, "__notes__")
+    with pytest.raises(ValueError, match="failed to converge") as together:
+        pf.feols(
+            "Y ~ sw(X1, X2) | f1 + f2", data.assign(s=1), demeaner=demeaner, split="s"
+        )
+    batch_note, split_note = together.value.__notes__
+    assert "it can belong to any of them" in batch_note
+    assert "for 's' = 1" in split_note
+
+
 @pytest.mark.parametrize("demeaner", MODEL_DEMEANERS)
 def test_demean_complex_fixed_effects(benchmark, demeaner):
     """Benchmark demean functions with complex multi-level fixed effects."""

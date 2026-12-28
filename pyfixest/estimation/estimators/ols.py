@@ -272,12 +272,23 @@ def demean_batch(
     # In a batch of several models, this is a copy that the demeaning can do without.
     del model_matrix
     columns = batch.columns_to_demean()
-    values, preconditioner = demean_or_raise(
-        columns.to_numpy(dtype=np.float64),
-        flist=fixed_effects,
-        weights=weights,
-        demeaner=options.demeaner,
-    )
+    try:
+        values, preconditioner = demean_or_raise(
+            columns.to_numpy(dtype=np.float64),
+            flist=fixed_effects,
+            weights=weights,
+            demeaner=options.demeaner,
+        )
+    except ValueError as exc:
+        n_models = len(batch.model_positions)
+        if n_models > 1:
+            # The demeaner does not report which column failed.
+            exc.add_note(
+                f"The columns of {n_models} models with the same estimation sample "
+                "and fixed effects were demeaned together. If a column caused the "
+                "error, it can belong to any of them."
+            )
+        raise
     values.setflags(write=False)
     return DemeanedColumns(
         values=values,
