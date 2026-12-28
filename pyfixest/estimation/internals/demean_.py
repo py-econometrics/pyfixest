@@ -39,6 +39,43 @@ class DemeanedData:
     column_keys: tuple[Hashable, ...]
 
 
+def demean_or_raise(
+    x: np.ndarray,
+    *,
+    flist: np.ndarray | list[Effect],
+    weights: np.ndarray | None,
+    demeaner: AnyDemeaner,
+    cached_preconditioner: Preconditioner | None = None,
+) -> tuple[np.ndarray, Preconditioner | None]:
+    """Demean the columns of `x`, or raise if the demeaner does not converge.
+
+    Also returns the preconditioner that the demeaner used, `None` without one.
+    """
+    result, success, used_preconditioner = demeaner.demean(
+        x=x,
+        flist=flist,
+        weights=weights,
+        cached_preconditioner=cached_preconditioner,
+    )
+    if not success:
+        if isinstance(demeaner, MapDemeaner):
+            tolerances = f"fixef_tol={demeaner.fixef_tol:g}"
+        else:
+            tolerances = f"fixef_atol={demeaner.fixef_atol:g}, fixef_btol={demeaner.fixef_btol:g}"
+        raise ValueError(
+            f"Demeaning with {type(demeaner).__name__}(backend={demeaner.backend!r}) "
+            f"failed to converge with {tolerances} and "
+            f"fixef_maxiter={demeaner.fixef_maxiter}. Check regressor scales and "
+            "fixed-effect structure, raise fixef_maxiter if the solver needs "
+            "more iterations, or select a different demeaner backend, for "
+            'example demeaner=LsmrDemeaner(backend="within") or '
+            'demeaner=MapDemeaner(backend="rust"). See '
+            "https://pyfixest.org/how-to/demeaner-backends.html for the "
+            "available backends."
+        )
+    return result, used_preconditioner
+
+
 class DemeanCache:
     """Model-side helper around the demeaner strategies, with two caches.
 
@@ -127,30 +164,14 @@ class DemeanCache:
         na_index: frozenset[int],
         demeaner: AnyDemeaner,
     ) -> tuple[np.ndarray, Preconditioner | None]:
-        cached_preconditioner = self.lookup_preconditioner.get(na_index)
-        result, success, used_preconditioner = demeaner.demean(
-            x=x,
+        result, used_preconditioner = demean_or_raise(
+            x,
             flist=flist,
             weights=weights,
-            cached_preconditioner=cached_preconditioner,
+            demeaner=demeaner,
+            cached_preconditioner=self.lookup_preconditioner.get(na_index),
         )
         self.seed_preconditioner(na_index, used_preconditioner)
-        if not success:
-            if isinstance(demeaner, MapDemeaner):
-                tolerances = f"fixef_tol={demeaner.fixef_tol:g}"
-            else:
-                tolerances = f"fixef_atol={demeaner.fixef_atol:g}, fixef_btol={demeaner.fixef_btol:g}"
-            raise ValueError(
-                f"Demeaning with {type(demeaner).__name__}(backend={demeaner.backend!r}) "
-                f"failed to converge with {tolerances} and "
-                f"fixef_maxiter={demeaner.fixef_maxiter}. Check regressor scales and "
-                "fixed-effect structure, raise fixef_maxiter if the solver needs "
-                "more iterations, or select a different demeaner backend, for "
-                'example demeaner=LsmrDemeaner(backend="within") or '
-                'demeaner=MapDemeaner(backend="rust"). See '
-                "https://pyfixest.org/how-to/demeaner-backends.html for the "
-                "available backends."
-            )
         return result, used_preconditioner
 
     def demean_yx(
