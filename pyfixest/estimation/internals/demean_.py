@@ -48,10 +48,10 @@ class DemeanCache:
     - `lookup_preconditioner`: the preconditioner from the first fit on a
        data set / na index combination.
 
-    The index for both caches is the frozen set of `na_index` - as all fits
-    operate on the same fixed effects / data structure. One cache serves the
-    models of one estimation call that share a sample split and fixed effects,
-    and so the same observation weights; never share it across those blocks.
+    One cache serves the models of one batch, which share their estimation
+    sample, fixed effects and weights; never share it across batches. The index
+    for both caches is `na_index`, the dropped rows, because a separation check
+    can drop further rows from a GLM of the batch.
 
     OLS/IV models call :meth:`demean_yx`. GLMs call :meth:`demean_array` to
     recompute each weighted projection while reusing the preconditioner.

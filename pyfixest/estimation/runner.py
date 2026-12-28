@@ -217,12 +217,11 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
     first = specs[0]
     sample_split = first.sample_split
     options = first.options
-    demean_cache = DemeanCache()
     if len(first.data) == 0:
         with _name_model_in_errors(first.formula, sample_split=sample_split):
             # Raises: the estimator reports the missing rows.
             first.estimate(
-                first, model_matrices=None, demean_cache=demean_cache, vcov=vcov
+                first, model_matrices=None, demean_cache=DemeanCache(), vcov=vcov
             )
 
     fits_by_spec_index: dict[int, tuple[Feols, ...]] = {}
@@ -236,6 +235,7 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
         context=options.context,
         name_model_in_errors=partial(_name_model_in_errors, sample_split=sample_split),
     ):
+        demean_cache = DemeanCache()
         for spec_index in batch.model_positions:
             spec = specs[spec_index]
             model_matrix = batch.model_matrix(spec_index)
