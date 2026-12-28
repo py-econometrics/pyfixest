@@ -471,6 +471,42 @@ def test_demean_cache_distinguishes_colliding_columns(
         )
 
 
+@pytest.mark.parametrize(
+    "models, second_model, weights",
+    [
+        pytest.param(
+            "Y ~ sw(np.exp(X1), X2) | f1", "Y ~ X2 | f1", "np.exp(X1)", id="weights"
+        ),
+        pytest.param(
+            "sw(`np.exp(X1)`, Y) ~ X2 | f1[np.exp(X1)]",
+            "Y ~ X2 | f1[np.exp(X1)]",
+            None,
+            id="varying_slopes",
+        ),
+    ],
+)
+def test_models_with_other_weights_or_slopes_are_not_demeaned_together(
+    models, second_model, weights
+):
+    """The column `np.exp(X1)` is named like the expression, with other values.
+
+    Only the first model uses both, so its weights or slopes differ from those of
+    the second model.
+    """
+    data = pf.get_data(N=1000, seed=7).dropna().reset_index(drop=True)
+    data["np.exp(X1)"] = 2 + np.sin(data.X2)
+    fit = partial(pf.feols, data=data, weights=weights, vcov="iid")
+
+    second_fit = fit(models).to_list()[1]
+    separate_fit = fit(second_model)
+
+    np.testing.assert_allclose(second_fit.coef(), separate_fit.coef(), rtol=1e-8)
+    np.testing.assert_allclose(second_fit.se(), separate_fit.se(), rtol=1e-8)
+    np.testing.assert_allclose(
+        second_fit.resid(), separate_fit.resid(), rtol=1e-8, atol=1e-8
+    )
+
+
 def test_full_sample_and_group_named_all_have_distinct_identity():
     data = pf.get_data(N=300).dropna()
     data["group"] = np.resize(["all", "'all'", "rest"], len(data))

@@ -95,6 +95,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   it changed when a later model of the same multiple estimation switched to the
   additive preconditioner. Estimates are unchanged
   ([#2373](https://github.com/py-econometrics/pyfixest/pull/2373)).
+- Models of one multiple estimation are no longer demeaned with the fixed
+  effects or weights of another model when these have equal names and other
+  values, as with a data column named `np.exp(X1)` next to the expression
+  `np.exp(X1)`, or a function from `context` that returns other values on each
+  call. Before, the later model could report other estimates than its single fit.
 - `quantreg()` now raises a `ValueError` when the residuals have no spread to
   estimate a density from, as with a constant outcome. Before, the `"iid"`,
   `"hetero"` and `"CRV1"` standard errors were NaN.

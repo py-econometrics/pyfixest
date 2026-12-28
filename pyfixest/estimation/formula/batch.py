@@ -41,6 +41,28 @@ class ModelMatrixBatch:
         """
         return tuple(self._shell_by_model_position)
 
+    def _accepts(self, candidate: ModelMatrix) -> bool:
+        """Say whether a model has the rows, fixed effects and weights of the batch.
+
+        Equal names do not imply equal values, see `_add`. The models of a batch
+        are demeaned together, so the values are compared.
+        """
+        if candidate.dropped_row_index != self.dropped_row_index:
+            return False
+        # The later models were accepted for being equal to the first one.
+        first_shell = self._shell_by_model_position[self.model_positions[0]]
+        names_to_compare = [
+            *(first_shell._fixed_effects_column_names or []),
+            *first_shell._slope_column_by_term.values(),
+            *(first_shell._weights_column_names or []),
+        ]
+        for name in names_to_compare:
+            storage_position = first_shell._storage_position_by_name[name]
+            stored_column = self._stored_columns[storage_position]
+            if not stored_column.equals(candidate._data[name]):
+                return False
+        return True
+
     def _add(self, model_position: int, model_matrix: ModelMatrix) -> None:
         """Add a model, storing only the columns that the batch does not hold yet.
 
@@ -103,8 +125,7 @@ def create_model_matrix_batches(
     """Build the model matrices of formulas with the same fixed effects as batches.
 
     Each model matrix is built on its own. Models whose model matrices drop
-    the same rows form one batch. All models share the weights, so the models
-    of a batch do too.
+    the same rows and hold equal fixed effects and weights form one batch.
 
     Parameters
     ----------
@@ -125,7 +146,7 @@ def create_model_matrix_batches(
     list[ModelMatrixBatch]
         The batches in the order of their first models.
     """
-    batch_by_dropped_rows: dict[frozenset[int], ModelMatrixBatch] = {}
+    batches: list[ModelMatrixBatch] = []
     for model_position, formula in enumerate(formulas):
         with name_model_in_errors(formula):
             model_matrix = create_model_matrix(
@@ -137,11 +158,11 @@ def create_model_matrix_batches(
                 drop_intercept=drop_intercept,
                 context=context,
             )
-            dropped_row_index = model_matrix.dropped_row_index
-            batch = batch_by_dropped_rows.setdefault(
-                dropped_row_index, ModelMatrixBatch(dropped_row_index)
-            )
+            batch = next((b for b in batches if b._accepts(model_matrix)), None)
+            if batch is None:
+                batch = ModelMatrixBatch(model_matrix.dropped_row_index)
+                batches.append(batch)
             batch._add(model_position, model_matrix)
         # The batch has stored it; free it before the next one is built.
         del model_matrix
-    return list(batch_by_dropped_rows.values())
+    return batches
