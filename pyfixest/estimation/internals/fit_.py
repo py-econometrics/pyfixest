@@ -8,6 +8,7 @@ from numpy.typing import NDArray
 from pyfixest.estimation.internals.literals import SolverOptions
 from pyfixest.estimation.internals.model_state import SandwichComponents
 from pyfixest.estimation.internals.solvers import solve_ols
+from pyfixest.estimation.internals.structured_matrix import StructuredMatrix
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,7 +54,7 @@ class IvFit:
 
 
 def fit_ols(
-    X: np.ndarray,
+    X: np.ndarray | StructuredMatrix,
     Y: np.ndarray,
     *,
     weights: np.ndarray | None = None,
@@ -74,24 +75,31 @@ def fit_ols(
     solver : SolverOptions
         Solver passed through to ``solve_ols``.
     """
-    if weights is None:
-        X_solver = X
-        Y_solver = Y
-        weight_values = None
+    weight_values = None if weights is None else weights.reshape(-1)
+    if isinstance(X, StructuredMatrix):
+        hessian = X.crossprod(weight_values)
+        tXy = X.transpose_product(
+            Y if weight_values is None else Y * weight_values[:, None]
+        )
     else:
-        weight_values = weights.reshape(-1)
-        sqrt_weights = np.sqrt(weight_values)[:, None]
-        X_solver = X * sqrt_weights
-        Y_solver = Y * sqrt_weights
+        if weight_values is None:
+            X_solver = X
+            Y_solver = Y
+        else:
+            sqrt_weights = np.sqrt(weight_values)[:, None]
+            X_solver = X * sqrt_weights
+            Y_solver = Y * sqrt_weights
+        hessian = X_solver.T @ X_solver
+        tXy = X_solver.T @ Y_solver
 
-    hessian = X_solver.T @ X_solver
-    tXy = X_solver.T @ Y_solver
     beta = solve_ols(hessian, tXy, solver)
     residuals = Y.flatten() - (X @ beta).flatten()
-    if weight_values is None:
-        scores = X * residuals[:, None]
-    else:
-        scores = X * (weight_values * residuals)[:, None]
+    multiplier = residuals if weight_values is None else weight_values * residuals
+    scores = (
+        X.scale_rows(multiplier)
+        if isinstance(X, StructuredMatrix)
+        else X * multiplier[:, None]
+    )
     return OlsFit(
         beta=beta,
         residuals=residuals,

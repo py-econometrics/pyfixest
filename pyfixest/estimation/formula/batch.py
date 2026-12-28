@@ -48,7 +48,8 @@ class ModelMatrixBatch:
         `i(f, np.exp(X1))` name their columns alike, a contrast depends on the
         levels in the rows without missing values, and a function from `context`
         can return other values on each call. A stored column is therefore reused
-        only when its values are equal.
+        only when its values are equal. Regressors kept as factor codes stay with
+        their model.
         """
         is_first_model = not self._shell_by_model_position
         storage_position_by_name: dict[Hashable, int] = {}
@@ -98,6 +99,7 @@ def create_model_matrix_batches(
     drop_singletons: bool,
     drop_intercept: bool,
     context: Mapping[str, Any],
+    defer_design: bool = False,
     name_model_in_errors: Callable[[Formula], AbstractContextManager[None]],
 ) -> list[ModelMatrixBatch]:
     """Build the model matrices of formulas with the same fixed effects as batches.
@@ -114,7 +116,7 @@ def create_model_matrix_batches(
         twice is evaluated twice.
     data : pd.DataFrame
         The rows of the sample split. It is not modified.
-    weights, offset, drop_singletons, drop_intercept, context
+    weights, offset, drop_singletons, drop_intercept, context, defer_design
         Passed to `create_model_matrix` for every model.
     name_model_in_errors : Callable[[Formula], AbstractContextManager[None]]
         Returns the context in which the model matrix of a formula is built,
@@ -136,6 +138,7 @@ def create_model_matrix_batches(
                 drop_singletons=drop_singletons,
                 drop_intercept=drop_intercept,
                 context=context,
+                defer_design=defer_design,
             )
             dropped_row_index = model_matrix.dropped_row_index
             batch = batch_by_dropped_rows.setdefault(

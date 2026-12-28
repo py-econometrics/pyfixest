@@ -35,6 +35,11 @@ from pyfixest.estimation.internals.model_state import (
     WithinIvData,
     WithinLinearData,
 )
+from pyfixest.estimation.internals.structured_matrix import (
+    ReadsStructuredMatrices,
+    StructuredMatrix,
+    stored,
+)
 from pyfixest.estimation.internals.vcov_ import (
     jackknife_vcov,
     meat_crv1,
@@ -187,7 +192,7 @@ class RefitCRV3:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SandwichVcovInputs:
+class SandwichVcovInputs(ReadsStructuredMatrices):
     """What the sandwich variance estimators read from an OLS, IV, or GLM fit.
 
     Attributes
@@ -247,7 +252,7 @@ def linear_vcov_inputs(
     return SandwichVcovInputs(
         sandwich=sandwich,
         coefficients=coefficients,
-        design=within_data.design,
+        design=stored(within_data, "design"),
         iid=ResidualVariance(residuals=residuals),
         observation_weights=observation_weights,
         normal_equation_weights=observation_weights.values,
@@ -271,7 +276,7 @@ def glm_vcov_inputs(
     return SandwichVcovInputs(
         sandwich=sandwich,
         coefficients=coefficients,
-        design=working_state.design_within,
+        design=stored(working_state, "design_within"),
         # The identity link puts the working residuals in the units of the
         # dependent variable.
         iid=ResidualVariance(residuals=working_state.working_residuals)
@@ -459,6 +464,13 @@ def hetero_term(
 ) -> VcovTerm:
     "Compute the HC1, HC2, or HC3 term."
     observation_weights = inputs.observation_weights.values
+    scores = stored(inputs.sandwich, "scores")
+    if (
+        isinstance(scores, StructuredMatrix)
+        and vcov_type_detail in ("hetero", "HC1")
+        and inputs.observation_weights.weights_type != "fweights"
+    ):
+        return sandwich_term(inputs=inputs, meat=scores.crossprod())
     meat = meat_hetero(
         sandwich=inputs.sandwich,
         X=inputs.design,
@@ -581,9 +593,12 @@ def cluster_term(
         return VcovTerm(vcov=vcov, meat=None)
 
     if vcov_type_detail == "CRV1":
-        meat = meat_crv1(
-            scores=inputs.sandwich.scores, clustid=clustid, cluster_col=cluster_col
-        )
+        scores = stored(inputs.sandwich, "scores")
+        if isinstance(scores, StructuredMatrix):
+            sums = scores.group_sums(cluster_col)
+            meat = sums.T @ sums
+        else:
+            meat = meat_crv1(scores=scores, clustid=clustid, cluster_col=cluster_col)
         return sandwich_term(inputs=inputs, meat=meat)
 
     if isinstance(inputs.crv3, ClosedFormCRV3):

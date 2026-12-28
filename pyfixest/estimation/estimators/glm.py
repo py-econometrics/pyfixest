@@ -123,8 +123,8 @@ def estimate_glm(
         model_class._declared_capabilities, formula=formula, options=options
     )
     response = model_matrix.dependent.to_numpy()
-    design = model_matrix.independent
-    has_regressors = design.shape[1] > 0
+    regressors = model_matrix.regressors
+    has_regressors = regressors.shape[1] > 0
     try:
         family.check_y(response)
     except ValueError as exc:
@@ -165,11 +165,11 @@ def estimate_glm(
 
     offset = model_matrix.offset
     fit = fit_glm_irls(
-        X=design.to_numpy(),
+        X=regressors,
         Y=response,
         family=family,
         demean=residualize,
-        coefnames=design.columns.tolist(),
+        coefnames=model_matrix.regressor_names,
         collin_tol=options.collin_tol,
         accelerate=options.accelerate and fixed_effects is not None,
         offset=None if offset is None else offset.to_numpy(),

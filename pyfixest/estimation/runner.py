@@ -234,6 +234,7 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
         drop_singletons=options.drop_singletons,
         drop_intercept=options.drop_intercept,
         context=options.context,
+        defer_design=first.method != "quantreg",
         name_model_in_errors=partial(_name_model_in_errors, sample_split=sample_split),
     ):
         for spec_index in batch.model_positions:
