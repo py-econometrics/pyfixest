@@ -158,8 +158,8 @@ def estimate_ols(
     response_within, design_within, _ = demean_cache.demean_yx(
         dependent.to_numpy(dtype=np.float64),
         design.to_numpy(dtype=np.float64),
-        y_keys=model_matrix.storage_positions(dependent.columns),
-        x_keys=model_matrix.storage_positions(design.columns),
+        y_keys=model_matrix._storage_positions(dependent.columns),
+        x_keys=model_matrix._storage_positions(design.columns),
         fe=fixed_effects_for_demeaning(model_matrix, formula=formula),
         weights=weights,
         na_index=sample_info.dropped_row_index,

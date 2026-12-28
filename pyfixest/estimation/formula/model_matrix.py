@@ -563,7 +563,7 @@ class ModelMatrix:
 
         Distinct terms can encode columns with equal names, e.g. ``i(f3, X2)``
         and ``i(f3, np.exp(X2 / 5))``. Columns with equal keys can still hold
-        other values in another model, see `storage_positions`.
+        other values in another model, see `_storage_positions`.
         """
         columns = {
             "dependent": self._dependent_column_names,
@@ -580,7 +580,7 @@ class ModelMatrix:
                 term_by_column[column] = render_term(term)
         return tuple((term_by_column[column], column) for column in columns)
 
-    def storage_positions(self, names: Iterable[Hashable]) -> tuple[int, ...]:
+    def _storage_positions(self, names: Iterable[Hashable]) -> tuple[int, ...]:
         """Return the positions at which the batch stores the named columns.
 
         Two models of a batch have a column at the same position only if its

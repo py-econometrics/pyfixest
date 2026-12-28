@@ -284,10 +284,26 @@ def test_multiple_estimation_keeps_formula_order_across_batches():
     ]
 
 
+@pytest.fixture
+def contrast_data() -> pd.DataFrame:
+    """Return data whose last row a model of `y` and a model of `v` both drop."""
+    return pd.DataFrame(
+        {
+            "y": [1, 4, 3, 6, 2, 7, 5, 9, np.inf],
+            "v": [1, 4, 3, 6, 2, 7, 5, 9, np.nan],
+            "g": [0, 1, 0, 1, 0, 1, 0, 1, 2],
+            "f": [0, 0, 0, 0, 1, 1, 1, 1, 0],
+            "x": [2, 3, 1, 7, 3, 5, 4, 8, 1],
+            "z": [1, 2, 0, 4, 1, 1, 3, 5, 2],
+            "w": [1, 2, 1, 3, 2, 1, 2, 1, 1],
+        }
+    )
+
+
 @pytest.mark.parametrize("fixed_effects", ["", " | f"])
 @pytest.mark.filterwarnings("ignore:Dropped 1 row", "ignore:1 collinear regressor")
 def test_multiple_estimation_keeps_equally_named_columns_of_other_values_apart(
-    fixed_effects,
+    contrast_data, fixed_effects
 ):
     """Give a model of a batch its own column when another model's has its name.
 
@@ -296,17 +312,28 @@ def test_multiple_estimation_keeps_equally_named_columns_of_other_values_apart(
     model of `v` encodes it without the level of the last row. With fixed
     effects, the model of `v` must also demean its own column.
     """
-    data = pd.DataFrame(
-        {
-            "y": [1, 4, 3, 6, 2, 7, 5, 9, np.inf],
-            "v": [1, 4, 3, 6, 2, 7, 5, 9, np.nan],
-            "g": [0, 1, 0, 1, 0, 1, 0, 1, 2],
-            "f": [0, 0, 0, 0, 1, 1, 1, 1, 0],
-        }
-    )
-    multi = pf.feols(f"sw(y, v) ~ C(g, contr.sum){fixed_effects}", data=data)
-    alone = pf.feols(f"v ~ C(g, contr.sum){fixed_effects}", data=data)
+    multi = pf.feols(f"sw(y, v) ~ C(g, contr.sum){fixed_effects}", data=contrast_data)
+    alone = pf.feols(f"v ~ C(g, contr.sum){fixed_effects}", data=contrast_data)
     np.testing.assert_allclose(multi.to_list()[1].coef(), alone.coef(), rtol=1e-10)
+
+
+@pytest.mark.filterwarnings("ignore:Dropped 1 row", "ignore:1 column of the instrument")
+def test_multiple_iv_estimation_keeps_equally_named_instruments_apart(contrast_data):
+    """Give an IV model its own instruments when another model's have their names.
+
+    The contrast of `g` differs between the models as in the test above. The
+    test compares the demeaned instruments because the coefficient of `x` would
+    not show a mix-up: after demeaning, the other model's contrast column is a
+    multiple of the right one.
+    """
+    formula = "{} ~ 1 + [x ~ C(g, contr.sum) + z] | f"
+    multi = pf.feols(formula.format("sw(y, v)"), data=contrast_data, weights="w")
+    alone = pf.feols(formula.format("v"), data=contrast_data, weights="w")
+    np.testing.assert_allclose(
+        multi.to_list()[1].within_data.instruments,
+        alone.within_data.instruments,
+        rtol=1e-10,
+    )
 
 
 def test_models_of_a_batch_demean_a_shared_column_once(monkeypatch):
