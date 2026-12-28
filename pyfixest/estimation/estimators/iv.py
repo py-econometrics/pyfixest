@@ -136,21 +136,21 @@ def estimate_iv(
 
     # Demeaning
     fixed_effects = fixed_effects_for_demeaning(model_matrix, formula=formula)
-    response_within, design_within, _ = demean_cache.demean_yx(
+    response_demeaned, design_demeaned, _ = demean_cache.demean_yx(
         dependent.to_numpy(dtype=np.float64),
         design.to_numpy(dtype=np.float64),
-        y_keys=model_matrix._storage_positions(dependent.columns),
-        x_keys=model_matrix._storage_positions(design.columns),
+        y_keys=model_matrix._column_ids(dependent.columns),
+        x_keys=model_matrix._column_ids(design.columns),
         fe=fixed_effects,
         weights=weights,
         na_index=sample_info.dropped_row_index,
         demeaner=options.demeaner,
     )
-    endogenous_within, instruments_within, _ = demean_cache.demean_yx(
+    endogenous_demeaned, instruments_demeaned, _ = demean_cache.demean_yx(
         endogenous.to_numpy(dtype=np.float64),
         instruments.to_numpy(dtype=np.float64),
-        y_keys=model_matrix._storage_positions(endogenous.columns),
-        x_keys=model_matrix._storage_positions(instruments.columns),
+        y_keys=model_matrix._column_ids(endogenous.columns),
+        x_keys=model_matrix._column_ids(instruments.columns),
         fe=fixed_effects,
         weights=weights,
         na_index=sample_info.dropped_row_index,
@@ -158,24 +158,24 @@ def estimate_iv(
     )
 
     # Projection of the regressors onto the instruments
-    instruments_within, collinearity_instruments = drop_multicollinear_variables(
-        instruments_within,
+    instruments_demeaned, collinearity_instruments = drop_multicollinear_variables(
+        instruments_demeaned,
         instruments.columns.tolist(),
         options.collin_tol,
         matrix="instrument",
     )
     sqrt_weights = None if weights is None else np.sqrt(weights)[:, None]
     projected_design = project_onto_design(
-        response=design_within,
-        design=instruments_within,
+        response=design_demeaned,
+        design=instruments_demeaned,
         sqrt_weights=sqrt_weights,
         solver=options.solver,
     )
     within_data = WithinIvData(
-        response=response_within,
-        design=design_within,
-        instruments=instruments_within,
-        endogenous=endogenous_within,
+        response=response_demeaned,
+        design=design_demeaned,
+        instruments=instruments_demeaned,
+        endogenous=endogenous_demeaned,
     )
     check_iv_identification(
         within_data,
@@ -188,16 +188,16 @@ def estimate_iv(
     )
 
     # Rank check on the unweighted demeaned regressors
-    design_within, collinearity = drop_multicollinear_variables(
-        design_within, design.columns.tolist(), options.collin_tol
+    design_demeaned, collinearity = drop_multicollinear_variables(
+        design_demeaned, design.columns.tolist(), options.collin_tol
     )
-    within_data = replace(within_data, design=design_within)
+    within_data = replace(within_data, design=design_demeaned)
 
     # Two-stage least squares
     fit = fit_iv(
-        X=design_within,
+        X=design_demeaned,
         X_hat=collinearity.select(projected_design),
-        Y=response_within,
+        Y=response_demeaned,
         weights=weights,
         solver=options.solver,
     )

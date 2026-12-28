@@ -26,11 +26,11 @@ class ModelMatrixBatch:
 
     def __init__(self, dropped_row_index: frozenset[int]) -> None:
         self.dropped_row_index = dropped_row_index
+        # A column's id is its position in this list: the same id, the same values.
         self._stored_columns: list[pd.Series] = []
-        self._storage_positions_by_name: dict[Hashable, list[int]] = {}
-        # A shell is a model matrix without its data. It knows which stored
-        # columns fill it when the model is handed out.
-        self._shell_by_model_position: dict[int, ModelMatrix] = {}
+        self._column_ids_by_name: dict[Hashable, list[int]] = {}
+        # Each knows the ids of the stored columns that fill it when it is handed out.
+        self._empty_model_matrix_by_model_position: dict[int, ModelMatrix] = {}
 
     @property
     def model_positions(self) -> tuple[int, ...]:
@@ -39,7 +39,7 @@ class ModelMatrixBatch:
         `Y ~ sw(X1, X2, X3)` with missing values in `X2` alone gives one batch with
         the positions `(0, 2)` and one with `(1,)`.
         """
-        return tuple(self._shell_by_model_position)
+        return tuple(self._empty_model_matrix_by_model_position)
 
     def _accepts(self, candidate: ModelMatrix) -> bool:
         """Say whether a model has the rows, fixed effects and weights of the batch.
@@ -50,15 +50,17 @@ class ModelMatrixBatch:
         if candidate.dropped_row_index != self.dropped_row_index:
             return False
         # The later models were accepted for being equal to the first one.
-        first_shell = self._shell_by_model_position[self.model_positions[0]]
+        first_model_matrix = self._empty_model_matrix_by_model_position[
+            self.model_positions[0]
+        ]
         names_to_compare = [
-            *(first_shell._fixed_effects_column_names or []),
-            *first_shell._slope_column_by_term.values(),
-            *(first_shell._weights_column_names or []),
+            *(first_model_matrix._fixed_effects_column_names or []),
+            *first_model_matrix._slope_column_by_term.values(),
+            *(first_model_matrix._weights_column_names or []),
         ]
         for name in names_to_compare:
-            storage_position = first_shell._storage_position_by_name[name]
-            stored_column = self._stored_columns[storage_position]
+            column_id = first_model_matrix._column_id_by_name[name]
+            stored_column = self._stored_columns[column_id]
             if not stored_column.equals(candidate._data[name]):
                 return False
         return True
@@ -72,23 +74,23 @@ class ModelMatrixBatch:
         can return other values on each call. A stored column is therefore reused
         only when its values are equal.
         """
-        is_first_model = not self._shell_by_model_position
-        storage_position_by_name: dict[Hashable, int] = {}
+        is_first_model = not self._empty_model_matrix_by_model_position
+        column_id_by_name: dict[Hashable, int] = {}
         for name, column in model_matrix._data.items():
-            known_positions = self._storage_positions_by_name.setdefault(name, [])
-            position = next(
-                (p for p in known_positions if self._stored_columns[p].equals(column)),
+            known_column_ids = self._column_ids_by_name.setdefault(name, [])
+            column_id = next(
+                (i for i in known_column_ids if self._stored_columns[i].equals(column)),
                 None,
             )
-            if position is None:
-                position = len(self._stored_columns)
+            if column_id is None:
+                column_id = len(self._stored_columns)
                 # A copy lets pandas 2 free the other columns of a later model.
                 self._stored_columns.append(column if is_first_model else column.copy())
-                known_positions.append(position)
-            storage_position_by_name[name] = position
+                known_column_ids.append(column_id)
+            column_id_by_name[name] = column_id
         no_columns = model_matrix._data[[]]
-        self._shell_by_model_position[model_position] = model_matrix._with_data(
-            no_columns, storage_position_by_name=storage_position_by_name
+        self._empty_model_matrix_by_model_position[model_position] = (
+            model_matrix._with_data(no_columns, column_id_by_name=column_id_by_name)
         )
 
     def model_matrix(self, model_position: int) -> ModelMatrix:
@@ -98,16 +100,16 @@ class ModelMatrixBatch:
         its columns. The only model of a batch gets the stored arrays, so a
         single fit makes no copy.
         """
-        shell = self._shell_by_model_position[model_position]
-        storage_position_by_name = shell._storage_position_by_name
+        empty_model_matrix = self._empty_model_matrix_by_model_position[model_position]
+        column_id_by_name = empty_model_matrix._column_id_by_name
         columns = {
-            name: self._stored_columns[position]
-            for name, position in storage_position_by_name.items()
+            name: self._stored_columns[column_id]
+            for name, column_id in column_id_by_name.items()
         }
-        is_only_model = len(self._shell_by_model_position) == 1
-        return shell._with_data(
+        is_only_model = len(self._empty_model_matrix_by_model_position) == 1
+        return empty_model_matrix._with_data(
             pd.DataFrame(columns, copy=not is_only_model),
-            storage_position_by_name=storage_position_by_name,
+            column_id_by_name=column_id_by_name,
         )
 
 

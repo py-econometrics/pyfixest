@@ -155,11 +155,11 @@ def estimate_ols(
     fixef_counts = _fixed_effect_counts(model_matrix)
 
     # Demeaning
-    response_within, design_within, _ = demean_cache.demean_yx(
+    response_demeaned, design_demeaned, _ = demean_cache.demean_yx(
         dependent.to_numpy(dtype=np.float64),
         design.to_numpy(dtype=np.float64),
-        y_keys=model_matrix._storage_positions(dependent.columns),
-        x_keys=model_matrix._storage_positions(design.columns),
+        y_keys=model_matrix._column_ids(dependent.columns),
+        x_keys=model_matrix._column_ids(design.columns),
         fe=fixed_effects_for_demeaning(model_matrix, formula=formula),
         weights=weights,
         na_index=sample_info.dropped_row_index,
@@ -170,16 +170,16 @@ def estimate_ols(
     fitstat = FitStatistics()
     if has_regressors:
         # Rank check on the unweighted demeaned regressors
-        design_within, collinearity = drop_multicollinear_variables(
-            design_within,
+        design_demeaned, collinearity = drop_multicollinear_variables(
+            design_demeaned,
             design.columns.tolist(),
             options.collin_tol,
         )
 
         # Least squares
         fit = fit_ols(
-            X=design_within,
-            Y=response_within,
+            X=design_demeaned,
+            Y=response_demeaned,
             weights=weights,
             solver=options.solver,
         )
@@ -188,20 +188,20 @@ def estimate_ols(
         # Fit statistics
         fitstat = linear_fit_statistics(
             Y=dependent.to_numpy(),
-            Y_within=response_within,
+            Y_within=response_demeaned,
             residuals=residuals,
             weights=weights,
             N=sample_info.n_obs,
-            k=design_within.shape[1],
+            k=design_demeaned.shape[1],
             k_fe=fixef_counts.fixef_dof,
             has_intercept=not options.drop_intercept,
             has_fixef=model.has_fixef,
         )
     else:
         collinearity = CollinearityCheck(dropped_coef_names=(), mask=(), coefnames=())
-        coefficients, residuals = np.empty(0), response_within.flatten()
+        coefficients, residuals = np.empty(0), response_demeaned.flatten()
 
-    within_data = WithinLinearData(response=response_within, design=design_within)
+    within_data = WithinLinearData(response=response_demeaned, design=design_demeaned)
     # The dependent variable minus the residual carries the fixed-effect
     # contribution, which `design @ coefficients` alone would omit.
     fitted = dependent.to_numpy().flatten() - residuals
