@@ -27,7 +27,7 @@ from pyfixest.estimation.estimators.ols import (
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
-from pyfixest.estimation.internals.demean_ import DemeanCache, DemeanedColumns
+from pyfixest.estimation.internals.demean_ import DemeanedColumns, PreconditionerCache
 from pyfixest.estimation.internals.fit_ import fit_iv, project_onto_design
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
@@ -83,7 +83,7 @@ def estimate_iv(
     *,
     model_matrices: Sequence[ModelMatrix] | None,
     demeaned: DemeanedColumns | None,
-    demean_cache: DemeanCache,
+    preconditioner_cache: PreconditionerCache,
     vcov: VcovSpec,
 ) -> tuple[Feiv, ...]:
     """Fit the IV model of `spec`; see `EstimatorCallable` for the arguments.

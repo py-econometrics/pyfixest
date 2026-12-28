@@ -18,8 +18,8 @@ from pyfixest.estimation.formula.model_spec import i_columns
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
 from pyfixest.estimation.internals.demean_ import (
-    DemeanCache,
     DemeanedColumns,
+    PreconditionerCache,
     demean_or_raise,
 )
 from pyfixest.estimation.internals.families import T_DIST, InferenceDist
@@ -124,7 +124,7 @@ def estimate_ols(
     *,
     model_matrices: Sequence[ModelMatrix] | None,
     demeaned: DemeanedColumns | None,
-    demean_cache: DemeanCache,
+    preconditioner_cache: PreconditionerCache,
     vcov: VcovSpec,
 ) -> tuple[Feols, ...]:
     """Fit the OLS model of `spec`; see `EstimatorCallable` for the arguments.

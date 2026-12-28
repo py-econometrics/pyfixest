@@ -14,7 +14,7 @@ from pyfixest.estimation.estimators.ols import demean_batch
 from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.formula.batch import create_model_matrix_batches
 from pyfixest.estimation.formula.parse import Formula
-from pyfixest.estimation.internals.demean_ import DemeanCache
+from pyfixest.estimation.internals.demean_ import PreconditionerCache
 from pyfixest.estimation.internals.literals import EstimationMethod
 from pyfixest.estimation.internals.model_state import SampleSplit, VcovSpec
 from pyfixest.estimation.models.feiv_ import Feiv
@@ -227,7 +227,7 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
                 first,
                 model_matrices=None,
                 demeaned=None,
-                demean_cache=DemeanCache(),
+                preconditioner_cache=PreconditionerCache(),
                 vcov=vcov,
             )
 
@@ -247,7 +247,7 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
             spec = specs[batch.model_positions[0]]
             with _name_model_in_errors(spec.formula, sample_split=sample_split):
                 demeaned = demean_batch(batch, spec=spec, vcov=vcov)
-        demean_cache = DemeanCache()
+        preconditioner_cache = PreconditionerCache()
         for spec_index in batch.model_positions:
             spec = specs[spec_index]
             model_matrix = batch.model_matrix(spec_index)
@@ -258,7 +258,7 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
                     spec,
                     model_matrices=[model_matrix, *copies],
                     demeaned=demeaned,
-                    demean_cache=demean_cache,
+                    preconditioner_cache=preconditioner_cache,
                     vcov=vcov,
                 )
     return [

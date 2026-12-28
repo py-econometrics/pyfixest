@@ -16,8 +16,8 @@ from pyfixest.core import demean as demean_rs
 from pyfixest.core.demean import demean_within, within_preconditioner_name
 from pyfixest.demeaners import LsmrDemeaner, MapDemeaner, _resolve_preconditioner
 from pyfixest.estimation.internals.demean_ import (
-    DemeanCache,
     DemeanedColumns,
+    PreconditionerCache,
     demean_or_raise,
 )
 from pyfixest.estimation.numba.demean_nb import demean as demean_numba
@@ -409,7 +409,7 @@ def test_lsmr_within_reuses_cached_preconditioner(preconditioner, demean_data):
     Context
     -------
     `LsmrDemeaner.demean`` is the strategy entry point that the model-side
-    `DemeanCache` calls to demean working data on each iteration. The
+    `PreconditionerCache` calls to demean working data on each iteration. The
     `cached_preconditioner` argument is the callsite-supplied
     factorization that turns IWLS's "build the factorization once, reuse it
     across iterations" claim into reality. The method returns the
@@ -541,7 +541,7 @@ def test_lsmr_within_reuses_cached_preconditioner(preconditioner, demean_data):
     )
 
 
-def test_demean_cache_replaces_unescalated_adaptive_preconditioner(demean_data):
+def test_preconditioner_cache_replaces_unescalated_adaptive_preconditioner(demean_data):
     """Keep the additive preconditioner once it replaces a cached adaptive one.
 
     Build the preconditioners separately and check three cache rules: additive
@@ -559,14 +559,14 @@ def test_demean_cache_replaces_unescalated_adaptive_preconditioner(demean_data):
     _, _, diagonal = demean_within(x, flist, weights, preconditioner="diagonal")
     na_index = frozenset()
 
-    cache = DemeanCache()
+    cache = PreconditionerCache()
     cache.seed_preconditioner(na_index, adaptive)
     cache.seed_preconditioner(na_index, additive)
     assert cache.lookup_preconditioner[na_index] is additive
     cache.seed_preconditioner(na_index, adaptive)
     assert cache.lookup_preconditioner[na_index] is additive
 
-    cache = DemeanCache()
+    cache = PreconditionerCache()
     cache.seed_preconditioner(na_index, diagonal)
     cache.seed_preconditioner(na_index, additive)
     assert cache.lookup_preconditioner[na_index] is diagonal
@@ -607,7 +607,7 @@ def test_iwls_cache_keeps_later_adaptive_escalation(demean_data, monkeypatch):
         return result
 
     monkeypatch.setattr(demeaners, "demean_within", record_solve)
-    cache = DemeanCache()
+    cache = PreconditionerCache()
     sample = frozenset()
     cache.demean_array(
         x=np.zeros_like(x),

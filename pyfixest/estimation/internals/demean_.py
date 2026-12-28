@@ -82,14 +82,14 @@ def demean_or_raise(
     return result, used_preconditioner
 
 
-class DemeanCache:
+class PreconditionerCache:
     """The preconditioners that the GLMs of one batch reuse.
 
     A GLM demeans in every iteration, because its working weights change, so no
     demeaned column can be reused. The preconditioner of an earlier call can: it
-    changes how fast the demeaner converges, not the result. Preconditioners are
-    stored by dropped rows, because a separation check can drop further rows from
-    one GLM of the batch.
+    changes how fast the demeaner converges, and the result only within the
+    tolerance. Preconditioners are stored by dropped rows, because a separation
+    check can drop further rows from one GLM of the batch.
     """
 
     def __init__(self) -> None:

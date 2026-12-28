@@ -17,7 +17,7 @@ from pyfixest.estimation.estimators.quantile import (
 )
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula
-from pyfixest.estimation.internals.demean_ import DemeanCache, DemeanedColumns
+from pyfixest.estimation.internals.demean_ import DemeanedColumns, PreconditionerCache
 from pyfixest.estimation.internals.literals import EstimationMethod
 from pyfixest.estimation.internals.model_state import (
     EstimationOptions,
@@ -44,7 +44,7 @@ class EstimatorCallable(Protocol):
         *,
         model_matrices: Sequence[ModelMatrix] | None,
         demeaned: DemeanedColumns | None,
-        demean_cache: DemeanCache,
+        preconditioner_cache: PreconditionerCache,
         vcov: VcovSpec,
     ) -> tuple[Feols, ...]:
         """Fit the models of `spec`: one, or one per quantile of a quantile process.
@@ -53,7 +53,7 @@ class EstimatorCallable(Protocol):
         then raises the error that names its model. OLS and IV take their columns
         from `demeaned`, which is `None` without fixed effects and for the other
         estimators. GLMs demean in every iteration and reuse the preconditioners
-        in `demean_cache`. The estimator rejects an unsupported `vcov` before
+        in `preconditioner_cache`. The estimator rejects an unsupported `vcov` before
         fitting. The fitted models are constructed without the state that the
         options of `spec` omit.
         """
