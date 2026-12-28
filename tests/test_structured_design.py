@@ -156,6 +156,16 @@ def test_copies_and_pickles(data, no_limits, estimator):
         )
 
 
+def test_shallow_copies_keep_the_factor_codes(data, no_limits):
+    model_matrix = pf.feols("y ~ x * g", data).model_matrix
+    rows = list(model_matrix._data.index[[0, 5]])
+    filtered = model_matrix.without_rows(rows, stage="separation")
+    assert filtered._design is not None and model_matrix._design is not None
+    pd.testing.assert_frame_equal(
+        filtered.independent, model_matrix.independent.drop(index=rows)
+    )
+
+
 def test_design_does_not_follow_later_changes_to_the_data(data, no_limits):
     frame = data.copy()
     expected = pf.feols("y ~ x * g", data).within_data.design
@@ -179,14 +189,30 @@ def test_errors_are_those_of_the_dense_design(data, no_limits):
 
 
 def test_split_samples_and_multiple_estimation(data, no_limits, monkeypatch):
-    def coefs():
-        fits = pf.feols("y ~ csw(g, h, x)", data, split="k").to_list()
-        return [fit.coef() for fit in fits]
+    def fit():
+        return pf.feols("y ~ csw(g, h, x)", data, split="k").to_list()
 
-    actual = coefs()
+    actual = fit()
+    assert all(a.model_matrix._design is not None for a in actual)
     monkeypatch.setattr(structured_design, "XtX", None)
-    for a, b in zip(actual, coefs(), strict=True):
-        pd.testing.assert_series_equal(a, b)
+    for a, b in zip(actual, fit(), strict=True):
+        pd.testing.assert_series_equal(a.coef(), b.coef())
+        pd.testing.assert_frame_equal(
+            a.model_matrix.independent, b.model_matrix.independent
+        )
+
+
+@pytest.mark.parametrize("estimator", ["feols", "fepois"])
+def test_batch_keeps_the_factor_codes_of_each_model(data, no_limits, estimator):
+    """The first and the third model drop the same rows and form one batch."""
+    fits = getattr(pf, estimator)("count ~ sw(g, x:g, g:h)", data).to_list()
+    for fit, rhs in zip(fits, ["g", "x:g", "g:h"], strict=True):
+        assert fit.model_matrix._design is not None
+        alone = getattr(pf, estimator)(f"count ~ {rhs}", data)
+        pd.testing.assert_series_equal(fit.coef(), alone.coef())
+        pd.testing.assert_frame_equal(
+            fit.model_matrix.independent, alone.model_matrix.independent
+        )
 
 
 VCOVS = [

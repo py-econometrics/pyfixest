@@ -154,15 +154,17 @@ def estimate_ols(
     sample_info = describe_sample(model_matrix, observation_weights=observation_weights)
     fixef_counts = _fixed_effect_counts(model_matrix)
 
-    # Demeaning
-    dependent_keys = model_matrix.column_keys("dependent")
-    design_keys = model_matrix.column_keys("independent")
+    # Demeaning. Only demeaned regressors need keys, and factor codes have none.
+    fixed_effects = fixed_effects_for_demeaning(model_matrix, formula=formula)
+    design_keys: tuple[int, ...] = ()
+    if fixed_effects is not None:
+        design_keys = model_matrix._storage_positions(model_matrix.regressor_names)
     response_within, design_within, _ = demean_cache.demean_yx(
         dependent.to_numpy(dtype=np.float64),
         regressors,
-        y_keys=dependent_keys,
+        y_keys=model_matrix._storage_positions(dependent.columns),
         x_keys=design_keys,
-        fe=fixed_effects_for_demeaning(model_matrix, formula=formula),
+        fe=fixed_effects,
         weights=weights,
         na_index=sample_info.dropped_row_index,
         demeaner=options.demeaner,
