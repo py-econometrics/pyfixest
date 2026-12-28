@@ -93,6 +93,25 @@ class ModelMatrixBatch:
             model_matrix._with_data(no_columns, column_id_by_name=column_id_by_name)
         )
 
+    def columns_to_demean(self) -> pd.DataFrame:
+        """Select the columns that OLS or IV models demean, for all models at once.
+
+        These are the dependent variables, regressors, endogenous regressors and
+        instruments. A column that several models use occurs once. The columns
+        are labeled by their ids.
+        """
+        columns: dict[int, pd.Series] = {}
+        for model_matrix in self._empty_model_matrix_by_model_position.values():
+            names = [
+                *(model_matrix._dependent_column_names or []),
+                *(model_matrix._independent_column_names or []),
+                *(model_matrix._endogenous_column_names or []),
+                *(model_matrix._instruments_column_names or []),
+            ]
+            for column_id in model_matrix._column_ids(names):
+                columns[column_id] = self._stored_columns[column_id]
+        return pd.DataFrame(columns, copy=False)
+
     def model_matrix(self, model_position: int) -> ModelMatrix:
         """Hand out the model matrix of one model of the batch.
 

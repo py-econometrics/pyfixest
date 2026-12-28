@@ -39,6 +39,37 @@ class DemeanedData:
     column_keys: tuple[Hashable, ...]
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DemeanedColumns:
+    """The demeaned columns of the OLS or IV models of one batch.
+
+    Attributes
+    ----------
+    values : NDArray[np.float64]
+        Demeaned columns, read-only because the models share them.
+    column_ids : tuple[int, ...]
+        The id that each column of `values` has in the batch.
+    preconditioner : Preconditioner or None
+        The one the columns were demeaned with, `None` without one.
+    """
+
+    values: NDArray[np.float64]
+    column_ids: tuple[int, ...]
+    preconditioner: Preconditioner | None
+
+    def select(self, column_ids: Sequence[int]) -> NDArray[np.float64]:
+        """Return the columns with these ids, in that order and read-only."""
+        index_by_column_id = {c: i for i, c in enumerate(self.column_ids)}
+        column_indices = [index_by_column_id[c] for c in column_ids]
+        if column_indices == list(range(len(column_indices))):
+            # The leading columns need no copy. The models of `csw()` then share
+            # memory, but one of them keeps the columns of the whole batch alive.
+            return self.values[:, : len(column_indices)]
+        selected = self.values[:, column_indices]
+        selected.setflags(write=False)
+        return selected
+
+
 def demean_or_raise(
     x: np.ndarray,
     *,

@@ -16,6 +16,7 @@ from formulaic.utils.stateful_transforms import stateful_transform
 
 import pyfixest as pf
 from pyfixest.demeaners import MapDemeaner
+from pyfixest.errors import VcovTypeNotSupportedError
 from pyfixest.estimation.internals.model_state import (
     EstimationOptions,
     GlmEstimationOptions,
@@ -336,8 +337,16 @@ def test_multiple_iv_estimation_keeps_equally_named_instruments_apart(contrast_d
     )
 
 
-def test_models_of_a_batch_demean_a_shared_column_once(monkeypatch):
-    """Demean `Y`, `X1` and `X2` for the first model and only `Y2` for the second."""
+@pytest.mark.parametrize(
+    "fml, expected",
+    [
+        pytest.param("sw(Y, Y2) ~ X1 + X2 | f1", [4], id="ols"),
+        # The columns of both models, then the first stage of each model.
+        pytest.param("sw(Y, Y2) ~ X2 | f1 | X1 ~ Z1", [5, 3, 3], id="iv"),
+    ],
+)
+def test_models_of_a_batch_demean_their_columns_in_one_call(monkeypatch, fml, expected):
+    """Demean every column of the batch once, in one call before the first model."""
     demean = MapDemeaner.demean
     n_demeaned_columns: list[int] = []
 
@@ -347,8 +356,25 @@ def test_models_of_a_batch_demean_a_shared_column_once(monkeypatch):
 
     monkeypatch.setattr(MapDemeaner, "demean", count_columns)
     data = pf.get_data(N=200, seed=17).dropna()
-    pf.feols("sw(Y, Y2) ~ X1 + X2 | f1", data=data, demeaner=MapDemeaner())
-    assert n_demeaned_columns == [3, 1]
+    pf.feols(fml, data=data, demeaner=MapDemeaner())
+    assert n_demeaned_columns == expected
+
+
+@pytest.mark.parametrize(
+    "fml, vcov",
+    [("Y ~ sw(X1, X2) | f1", "HC3"), ("Y ~ X2 | f1 | X1 ~ Z1", {"CRV3": "f1"})],
+    ids=["ols", "iv"],
+)
+def test_unsupported_vcov_is_rejected_before_demeaning(monkeypatch, fml, vcov):
+    """Do not let the user wait for the demeaning, which can take long."""
+
+    def fail(self, x, *args, **kwargs):
+        pytest.fail("The columns were demeaned first.")
+
+    monkeypatch.setattr(MapDemeaner, "demean", fail)
+    data = pf.get_data(N=200, seed=17).dropna()
+    with pytest.raises(VcovTypeNotSupportedError):
+        pf.feols(fml, data=data, vcov=vcov, demeaner=MapDemeaner())
 
 
 @pytest.mark.filterwarnings("ignore:The Quantile Regression implementation")

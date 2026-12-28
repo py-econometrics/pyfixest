@@ -17,7 +17,11 @@ from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.model_spec import i_columns
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
-from pyfixest.estimation.internals.demean_ import DemeanCache
+from pyfixest.estimation.internals.demean_ import (
+    DemeanCache,
+    DemeanedColumns,
+    demean_or_raise,
+)
 from pyfixest.estimation.internals.families import T_DIST, InferenceDist
 from pyfixest.estimation.internals.fit_ import fit_ols
 from pyfixest.estimation.internals.fit_statistics import (
@@ -51,6 +55,7 @@ from pyfixest.estimation.internals.model_state import (
     VcovSpec,
     WithinLinearData,
 )
+from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.models.feols_ import (
     Feols,
     _fixed_effect_counts,
@@ -59,6 +64,7 @@ from pyfixest.estimation.models.feols_ import (
 from pyfixest.estimation.refit import refit_model
 
 if TYPE_CHECKING:
+    from pyfixest.estimation.formula.batch import ModelMatrixBatch
     from pyfixest.estimation.plan_ import ModelSpec
 
 
@@ -117,53 +123,34 @@ def estimate_ols(
     spec: ModelSpec,
     *,
     model_matrices: Sequence[ModelMatrix] | None,
+    demeaned: DemeanedColumns | None,
     demean_cache: DemeanCache,
     vcov: VcovSpec,
 ) -> tuple[Feols, ...]:
     """Fit the OLS model of `spec`; see `EstimatorCallable` for the arguments.
 
-    Without regressors, the call demeans the dependent variable: the residuals
-    are the demeaned values, and the fit has empty inference components.
+    Without regressors, the residuals are the demeaned dependent variable, and
+    the fit has empty inference components.
     """
     formula, options = spec.formula, spec.options
     model_name = name_model(formula, sample_split=spec.sample_split)
-    if formula.has_varying_slopes:
-        check_varying_slopes_support(options.demeaner)
 
     # Estimation sample
     model_matrix = single_model_matrix(model_matrices, model_name=model_name)
-    model = describe_model(
-        spec, model_matrix, model_name=model_name, method="feols", inference_dist=T_DIST
-    )
-    capabilities = restrict_capabilities(
-        Feols._declared_capabilities, formula=formula, options=options
-    )
     dependent, design = model_matrix.dependent, model_matrix.independent
     has_regressors = design.shape[1] > 0
-    if has_regressors:
-        check_vcov_support(
-            vcov,
-            model=model,
-            options=options,
-            capabilities=capabilities,
-            model_class=Feols,
-        )
+    model, capabilities = describe_linear_model(
+        spec, model_matrix, vcov=vcov if has_regressors else None
+    )
     data = estimation_data(spec, model_matrix, copy=options.copy_data)
     observation_weights = collect_observation_weights(model_matrix, options=options)
     weights = observation_weights.values
     sample_info = describe_sample(model_matrix, observation_weights=observation_weights)
     fixef_counts = _fixed_effect_counts(model_matrix)
 
-    # Demeaning
-    response_demeaned, design_demeaned, _ = demean_cache.demean_yx(
-        dependent.to_numpy(dtype=np.float64),
-        design.to_numpy(dtype=np.float64),
-        y_keys=model_matrix._column_ids(dependent.columns),
-        x_keys=model_matrix._column_ids(design.columns),
-        fe=fixed_effects_for_demeaning(model_matrix, formula=formula),
-        weights=weights,
-        na_index=sample_info.dropped_row_index,
-        demeaner=options.demeaner,
+    # Demeaned columns
+    response_demeaned, design_demeaned = select_demeaned(
+        dependent, design, model_matrix=model_matrix, demeaned=demeaned
     )
 
     sandwich = None
@@ -241,9 +228,7 @@ def estimate_ols(
         options=options,
         capabilities=capabilities,
         data=data,
-        preconditioner=demean_cache.lookup_preconditioner.get(
-            sample_info.dropped_row_index
-        ),
+        preconditioner=None if demeaned is None else demeaned.preconditioner,
         model_matrix=model_matrix,
         sample_info=sample_info,
         observation_weights=observation_weights,
@@ -257,6 +242,66 @@ def estimate_ols(
         sandwich=sandwich,
     )
     return (Feols(components, inference),)
+
+
+def demean_batch(
+    batch: ModelMatrixBatch, *, spec: ModelSpec, vcov: VcovSpec
+) -> DemeanedColumns | None:
+    """Demean the columns of all OLS or IV models of `batch` in one call.
+
+    `spec` belongs to the first model of the batch. Returns `None` if there is
+    nothing to demean: without fixed effects, or without rows, which the first
+    model then reports.
+    """
+    formula, options = spec.formula, spec.options
+    if not formula.is_fixed_effects:
+        return None
+    if formula.has_varying_slopes:
+        check_varying_slopes_support(options.demeaner)
+    # Every model of the batch has these fixed effects and weights.
+    model_matrix = batch.model_matrix(batch.model_positions[0])
+    fixed_effects = fixed_effects_for_demeaning(model_matrix, formula=formula)
+    if fixed_effects is None or model_matrix.n_rows == 0:
+        return None
+    weights = collect_observation_weights(model_matrix, options=options).values
+
+    # The models check this too, but only after the demeaning, which can take long.
+    if model_matrix.independent.shape[1] > 0:
+        describe_linear_model(spec, model_matrix, vcov=vcov)
+
+    # In a batch of several models, this is a copy that the demeaning can do without.
+    del model_matrix
+    columns = batch.columns_to_demean()
+    values, preconditioner = demean_or_raise(
+        columns.to_numpy(dtype=np.float64),
+        flist=fixed_effects,
+        weights=weights,
+        demeaner=options.demeaner,
+    )
+    values.setflags(write=False)
+    return DemeanedColumns(
+        values=values,
+        column_ids=tuple(columns.columns),
+        preconditioner=preconditioner,
+    )
+
+
+def select_demeaned(
+    left: pd.DataFrame,
+    right: pd.DataFrame,
+    *,
+    model_matrix: ModelMatrix,
+    demeaned: DemeanedColumns | None,
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Return the demeaned columns of two frames of a model matrix.
+
+    Without fixed effects, `demeaned` is `None` and the columns stay as they are.
+    """
+    if demeaned is None:
+        return left.to_numpy(dtype=np.float64), right.to_numpy(dtype=np.float64)
+    names = [*left.columns, *right.columns]
+    values = demeaned.select(model_matrix._column_ids(names))
+    return values[:, : left.shape[1]], values[:, left.shape[1] :]
 
 
 def name_model(formula: Formula, *, sample_split: SampleSplit | None) -> str:
@@ -302,6 +347,38 @@ def describe_model(
         interacted_covariates=i_columns(model_matrix.model_spec),
         model_spec=model_matrix.model_spec,
     )
+
+
+def describe_linear_model(
+    spec: ModelSpec, model_matrix: ModelMatrix, *, vcov: VcovSpec | None
+) -> tuple[ModelDescription, Capabilities]:
+    """Describe an OLS or IV model, and reject a `vcov` that it does not support.
+
+    `vcov` is `None` for a model without regressors, which has no inference.
+    """
+    formula, options = spec.formula, spec.options
+    is_iv = formula.is_instrumental_variable
+    model_class = Feiv if is_iv else Feols
+    model = describe_model(
+        spec,
+        model_matrix,
+        model_name=name_model(formula, sample_split=spec.sample_split),
+        method="feols",
+        inference_dist=T_DIST,
+        is_iv=is_iv,
+    )
+    capabilities = restrict_capabilities(
+        model_class._declared_capabilities, formula=formula, options=options
+    )
+    if vcov is not None:
+        check_vcov_support(
+            vcov,
+            model=model,
+            options=options,
+            capabilities=capabilities,
+            model_class=model_class,
+        )
+    return model, capabilities
 
 
 def restrict_capabilities(

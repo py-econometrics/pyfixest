@@ -17,19 +17,17 @@ from pyfixest.estimation.estimators.ols import (
     EstimationComponents,
     OlsComponents,
     collect_observation_weights,
-    describe_model,
+    describe_linear_model,
     describe_sample,
     estimation_data,
-    fixed_effects_for_demeaning,
     name_model,
-    restrict_capabilities,
+    select_demeaned,
     single_model_matrix,
 )
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
-from pyfixest.estimation.internals.demean_ import DemeanCache
-from pyfixest.estimation.internals.families import T_DIST
+from pyfixest.estimation.internals.demean_ import DemeanCache, DemeanedColumns
 from pyfixest.estimation.internals.fit_ import fit_iv, project_onto_design
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
@@ -37,10 +35,6 @@ from pyfixest.estimation.internals.inference import (
     compute_inference,
     linear_vcov_inputs,
     vcov_columns,
-)
-from pyfixest.estimation.internals.model_checks import (
-    check_varying_slopes_support,
-    check_vcov_support,
 )
 from pyfixest.estimation.internals.model_state import (
     CollinearityCheck,
@@ -88,6 +82,7 @@ def estimate_iv(
     spec: ModelSpec,
     *,
     model_matrices: Sequence[ModelMatrix] | None,
+    demeaned: DemeanedColumns | None,
     demean_cache: DemeanCache,
     vcov: VcovSpec,
 ) -> tuple[Feiv, ...]:
@@ -98,22 +93,9 @@ def estimate_iv(
     """
     formula, options = spec.formula, spec.options
     model_name = name_model(formula, sample_split=spec.sample_split)
-    if formula.has_varying_slopes:
-        check_varying_slopes_support(options.demeaner)
 
     # Estimation sample
     model_matrix = single_model_matrix(model_matrices, model_name=model_name)
-    model = describe_model(
-        spec,
-        model_matrix,
-        model_name=model_name,
-        method="feols",
-        inference_dist=T_DIST,
-        is_iv=True,
-    )
-    capabilities = restrict_capabilities(
-        Feiv._declared_capabilities, formula=formula, options=options
-    )
     dependent, design = model_matrix.dependent, model_matrix.independent
     endogenous, instruments = model_matrix.endogenous, model_matrix.instruments
     if endogenous is None or instruments is None:
@@ -121,40 +103,19 @@ def estimate_iv(
             f"The model matrix of {model_name!r} has no instruments. "
             "Please report this pyfixest bug."
         )
-    check_vcov_support(
-        vcov,
-        model=model,
-        options=options,
-        capabilities=capabilities,
-        model_class=Feiv,
-    )
+    model, capabilities = describe_linear_model(spec, model_matrix, vcov=vcov)
     data = estimation_data(spec, model_matrix, copy=options.copy_data)
     observation_weights = collect_observation_weights(model_matrix, options=options)
     weights = observation_weights.values
     sample_info = describe_sample(model_matrix, observation_weights=observation_weights)
     fixef_counts = _fixed_effect_counts(model_matrix)
 
-    # Demeaning
-    fixed_effects = fixed_effects_for_demeaning(model_matrix, formula=formula)
-    response_demeaned, design_demeaned, _ = demean_cache.demean_yx(
-        dependent.to_numpy(dtype=np.float64),
-        design.to_numpy(dtype=np.float64),
-        y_keys=model_matrix._column_ids(dependent.columns),
-        x_keys=model_matrix._column_ids(design.columns),
-        fe=fixed_effects,
-        weights=weights,
-        na_index=sample_info.dropped_row_index,
-        demeaner=options.demeaner,
+    # Demeaned columns
+    response_demeaned, design_demeaned = select_demeaned(
+        dependent, design, model_matrix=model_matrix, demeaned=demeaned
     )
-    endogenous_demeaned, instruments_demeaned, _ = demean_cache.demean_yx(
-        endogenous.to_numpy(dtype=np.float64),
-        instruments.to_numpy(dtype=np.float64),
-        y_keys=model_matrix._column_ids(endogenous.columns),
-        x_keys=model_matrix._column_ids(instruments.columns),
-        fe=fixed_effects,
-        weights=weights,
-        na_index=sample_info.dropped_row_index,
-        demeaner=options.demeaner,
+    endogenous_demeaned, instruments_demeaned = select_demeaned(
+        endogenous, instruments, model_matrix=model_matrix, demeaned=demeaned
     )
 
     # Projection of the regressors onto the instruments
@@ -227,9 +188,7 @@ def estimate_iv(
 
     # First stage. Free the projection first: memory use peaks in this fit.
     del projected_design, sqrt_weights
-    preconditioner = demean_cache.lookup_preconditioner.get(
-        sample_info.dropped_row_index
-    )
+    preconditioner = None if demeaned is None else demeaned.preconditioner
     first_stage = fit_first_stage(
         formula=formula,
         options=options,

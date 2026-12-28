@@ -10,6 +10,7 @@ from functools import partial
 import pandas as pd
 
 from pyfixest.estimation.config import EstimationConfig
+from pyfixest.estimation.estimators.ols import demean_batch
 from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.formula.batch import create_model_matrix_batches
 from pyfixest.estimation.formula.parse import Formula
@@ -209,10 +210,12 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
     """Fit the models of one sample split that have the same fixed effects.
 
     Every model matrix is built before the first model is fitted, because the
-    rows a model drops decide its batch. The models of a batch are fitted one
-    after the other. A quantile process counts as one model of its batch: its
-    formula is evaluated once, and every quantile gets its own copy of the model
-    matrix. The fitted models come back in the order of `specs`.
+    rows a model drops decide its batch. For OLS and IV, the columns of all
+    models of a batch are then demeaned in one call, which is usually faster than
+    one call per model. The models of a batch are fitted one after the other. A
+    quantile process counts as one model of its batch: its formula is evaluated
+    once, and every quantile gets its own copy of the model matrix. The fitted
+    models come back in the order of `specs`.
     """
     first = specs[0]
     sample_split = first.sample_split
@@ -221,7 +224,11 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
         with _name_model_in_errors(first.formula, sample_split=sample_split):
             # Raises: the estimator reports the missing rows.
             first.estimate(
-                first, model_matrices=None, demean_cache=DemeanCache(), vcov=vcov
+                first,
+                model_matrices=None,
+                demeaned=None,
+                demean_cache=DemeanCache(),
+                vcov=vcov,
             )
 
     fits_by_spec_index: dict[int, tuple[Feols, ...]] = {}
@@ -235,6 +242,11 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
         context=options.context,
         name_model_in_errors=partial(_name_model_in_errors, sample_split=sample_split),
     ):
+        demeaned = None
+        if MODEL_REGISTRY[first.method].demeans_batch:
+            spec = specs[batch.model_positions[0]]
+            with _name_model_in_errors(spec.formula, sample_split=sample_split):
+                demeaned = demean_batch(batch, spec=spec, vcov=vcov)
         demean_cache = DemeanCache()
         for spec_index in batch.model_positions:
             spec = specs[spec_index]
@@ -245,6 +257,7 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
                 fits_by_spec_index[spec_index] = spec.estimate(
                     spec,
                     model_matrices=[model_matrix, *copies],
+                    demeaned=demeaned,
                     demean_cache=demean_cache,
                     vcov=vcov,
                 )

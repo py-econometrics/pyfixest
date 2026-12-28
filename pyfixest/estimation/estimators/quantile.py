@@ -23,7 +23,7 @@ from pyfixest.estimation.estimators.ols import (
 )
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
-from pyfixest.estimation.internals.demean_ import DemeanCache
+from pyfixest.estimation.internals.demean_ import DemeanCache, DemeanedColumns
 from pyfixest.estimation.internals.families import T_DIST
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
@@ -101,6 +101,7 @@ def estimate_quantile(
     spec: ModelSpec,
     *,
     model_matrices: Sequence[ModelMatrix] | None,
+    demeaned: DemeanedColumns | None,
     demean_cache: DemeanCache,
     vcov: VcovSpec,
 ) -> tuple[Quantreg, ...]:
@@ -142,6 +143,7 @@ def estimate_quantile_process(
     spec: ModelSpec,
     *,
     model_matrices: Sequence[ModelMatrix] | None,
+    demeaned: DemeanedColumns | None,
     demean_cache: DemeanCache,
     vcov: VcovSpec,
 ) -> tuple[Quantreg, ...]:

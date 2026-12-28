@@ -24,7 +24,7 @@ from pyfixest.estimation.estimators.ols import (
 )
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula
-from pyfixest.estimation.internals.demean_ import DemeanCache
+from pyfixest.estimation.internals.demean_ import DemeanCache, DemeanedColumns
 from pyfixest.estimation.internals.families import GlmFamily
 from pyfixest.estimation.internals.fit_glm_ import check_iwls_options, fit_glm_irls
 from pyfixest.estimation.internals.fit_statistics import (
@@ -82,6 +82,7 @@ def estimate_glm(
     spec: ModelSpec,
     *,
     model_matrices: Sequence[ModelMatrix] | None,
+    demeaned: DemeanedColumns | None,
     demean_cache: DemeanCache,
     vcov: VcovSpec,
 ) -> tuple[Feglm, ...]:
