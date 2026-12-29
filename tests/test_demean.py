@@ -857,7 +857,7 @@ def test_estimator_integration_maxiter(estimator, demeaner):
 
 
 def test_failed_demeaning_of_a_batch_does_not_blame_one_model():
-    """Say that the column that failed can belong to any model of the batch.
+    """Tell the user to fit the models separately to find the one that fails.
 
     `Y` and `X1` are already demeaned, so only the second model fails to
     converge in two iterations.
@@ -876,7 +876,7 @@ def test_failed_demeaning_of_a_batch_does_not_blame_one_model():
             "Y ~ sw(X1, X2) | f1 + f2", data.assign(s=1), demeaner=demeaner, split="s"
         )
     batch_note, split_note = together.value.__notes__
-    assert "it can belong to any of them" in batch_note
+    assert "Fit each model separately" in batch_note
     assert "for 's' = 1" in split_note
 
 

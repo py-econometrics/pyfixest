@@ -288,8 +288,8 @@ def demean_batch(
             # The demeaner does not report which column failed.
             exc.add_note(
                 f"The columns of {n_models} models with the same estimation sample "
-                "and fixed effects were demeaned together. If a column caused the "
-                "error, it can belong to any of them."
+                "and fixed effects were demeaned together. Fit each model separately "
+                "to find the one that fails."
             )
         raise
     values.setflags(write=False)
