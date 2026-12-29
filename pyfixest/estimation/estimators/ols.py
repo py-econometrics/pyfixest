@@ -143,7 +143,7 @@ def estimate_ols(
     model, capabilities = describe_linear_model(
         spec, model_matrix, vcov=vcov if has_regressors else None
     )
-    data = estimation_data(spec, model_matrix, copy=options.copy_data)
+    data = estimation_data(spec, model_matrix)
     observation_weights = collect_observation_weights(model_matrix, options=options)
     weights = observation_weights.values
     sample_info = describe_sample(model_matrix, observation_weights=observation_weights)
@@ -416,14 +416,11 @@ def restrict_capabilities(
     return capabilities
 
 
-def estimation_data(
-    spec: ModelSpec, model_matrix: ModelMatrix, *, copy: bool
-) -> pd.DataFrame:
+def estimation_data(spec: ModelSpec, model_matrix: ModelMatrix) -> pd.DataFrame:
     """Return the rows of the data that the model is estimated on."""
-    # reset_index gives each fit an independent frame.
+    # Each fit gets a frame of its own. From pandas 3 on, the frames share memory
+    # until one of them is changed.
     data = spec.data.reset_index(drop=True)
-    if copy:
-        data = data.copy()
     # an empty drop still rebuilds the whole frame, so guard it
     if model_matrix.dropped_row_index:
         data = data.drop(index=list(model_matrix.dropped_row_index))

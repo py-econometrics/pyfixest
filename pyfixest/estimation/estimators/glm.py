@@ -139,7 +139,7 @@ def estimate_glm(
             capabilities=capabilities,
             model_class=model_class,
         )
-    data = estimation_data(spec, model_matrix, copy=options.copy_data)
+    data = estimation_data(spec, model_matrix)
     observation_weights = collect_observation_weights(model_matrix, options=options)
     sample_info = describe_sample(model_matrix, observation_weights=observation_weights)
     fixef_counts = _fixed_effect_counts(model_matrix)
