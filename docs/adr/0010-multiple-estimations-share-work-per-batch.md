@@ -37,7 +37,7 @@ can give other coefficients.
   to those of the second stage. The separation check demeans with weights of its
   own and uses a private `PreconditionerCache`.
 - Models share a numerical result, such as a demeaned column, only for columns
-  that the batch stores at the same position. Equal terms and names do not imply
+  that have the same id in the batch. Equal terms and names do not imply
   equal values: a contrast can be encoded on other levels, and a function can
   return other values on each call.
 - A test that compares a multiple estimation with single fits uses the tolerance
