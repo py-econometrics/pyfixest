@@ -880,6 +880,17 @@ def test_failed_demeaning_of_a_batch_does_not_blame_one_model():
     assert "for 's' = 1" in split_note
 
 
+def test_demeaning_error_of_every_model_has_no_batch_note():
+    """Fitting the models separately finds nothing if all of them fail alike."""
+    data = pf.get_data(N=600, seed=3).dropna()
+    other_fixed_effects = pf.feols("Y ~ X1 | f1 + f3", data).preconditioner
+    demeaner = LsmrDemeaner(preconditioner=other_fixed_effects)
+
+    with pytest.raises(ValueError, match="preconditioner shape") as error:
+        pf.feols("Y ~ sw(X1, X2) | f1 + f2", data, demeaner=demeaner)
+    assert not hasattr(error.value, "__notes__")
+
+
 @pytest.mark.parametrize("demeaner", MODEL_DEMEANERS)
 def test_demean_complex_fixed_effects(benchmark, demeaner):
     """Benchmark demean functions with complex multi-level fixed effects."""

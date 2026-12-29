@@ -47,6 +47,10 @@ class DemeanedColumns:
         return selected
 
 
+class DemeaningNonConvergenceError(ValueError):
+    """The demeaner did not converge; users see and catch a `ValueError`."""
+
+
 def demean_or_raise(
     x: np.ndarray,
     *,
@@ -70,7 +74,7 @@ def demean_or_raise(
             tolerances = f"fixef_tol={demeaner.fixef_tol:g}"
         else:
             tolerances = f"fixef_atol={demeaner.fixef_atol:g}, fixef_btol={demeaner.fixef_btol:g}"
-        raise ValueError(
+        raise DemeaningNonConvergenceError(
             f"Demeaning with {type(demeaner).__name__}(backend={demeaner.backend!r}) "
             f"failed to converge with {tolerances} and "
             f"fixef_maxiter={demeaner.fixef_maxiter}. Check regressor scales and "

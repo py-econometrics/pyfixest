@@ -19,6 +19,7 @@ from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
 from pyfixest.estimation.internals.demean_ import (
     DemeanedColumns,
+    DemeaningNonConvergenceError,
     PreconditionerCache,
     demean_or_raise,
 )
@@ -282,7 +283,7 @@ def demean_batch(
             weights=weights,
             demeaner=options.demeaner,
         )
-    except ValueError as exc:
+    except DemeaningNonConvergenceError as exc:
         n_models = len(batch.model_positions)
         if n_models > 1:
             # The demeaner does not report which column failed.
