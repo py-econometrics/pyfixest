@@ -428,6 +428,27 @@ class ModelMatrix:
         model_matrix._column_id_by_name = column_id_by_name
         return model_matrix
 
+    def _as_first_stage(self) -> ModelMatrix:
+        """Return the model matrix of the first stage of this IV model.
+
+        No term is evaluated again. The endogenous regressor becomes the dependent
+        variable, and the instrument matrix the design matrix. Fixed effects,
+        varying slopes and weights stay as they are. The rows are the estimation
+        sample, numbered from zero, so none of them counts as dropped.
+        """
+        first_stage = self._with_data(
+            self._data.reset_index(drop=True),
+            column_id_by_name=self._column_id_by_name,
+        )
+        first_stage._dependent_column_names = self._endogenous_column_names
+        first_stage._independent_column_names = self._instruments_column_names
+        first_stage._endogenous_column_names = None
+        first_stage._instruments_column_names = None
+        first_stage._dropped_row_index = frozenset()
+        first_stage._dropped_by_stage = DroppedRowCounts()
+        first_stage._model_spec = _first_stage_model_spec(self._model_spec)
+        return first_stage
+
     @property
     def dependent(self) -> pd.DataFrame:
         """
@@ -806,6 +827,59 @@ def _dropped_rows(kept: pd.Index, n_observations: int) -> frozenset[int]:
     is_kept = np.zeros(n_observations, dtype=bool)
     is_kept[kept.to_numpy()] = True
     return frozenset(np.flatnonzero(~is_kept).tolist())
+
+
+def _first_stage_model_spec(model_spec: _ModelSpecMapping) -> _ModelSpecMapping:
+    """Return the model specification of the first stage of an IV model.
+
+    Formulaic stores how it encoded a factor, such as the levels of a categorical,
+    only in the part of the formula that it evaluates first. An instrument `C(g)`
+    can therefore have its levels in the main equation. They are copied, because
+    predictions of the first stage need them.
+    """
+    main = model_spec[_ModelMatrixKey.main]
+    instrumental_variable = model_spec[_ModelMatrixKey.instrumental_variable]
+    shared = {
+        key: model_spec[key]
+        for key in (
+            _ModelMatrixKey.fixed_effects,
+            _ModelMatrixKey.fixed_effect_slopes,
+            _ModelMatrixKey.weights,
+        )
+        if key in model_spec
+    }
+    encoder_state: dict[str, Any] = {}
+    for part in (
+        main.lhs,
+        main.rhs,
+        instrumental_variable.lhs,
+        instrumental_variable.rhs,
+        *shared.values(),
+    ):
+        encoder_state |= part.encoder_state
+
+    def with_encoder_state(part: formulaic.ModelSpec) -> formulaic.ModelSpec:
+        factors = {factor.expr for factor in part.factors}
+        return part.update(
+            encoder_state={
+                factor: state
+                for factor, state in encoder_state.items()
+                if factor in factors
+            }
+        )
+
+    return cast(
+        _ModelSpecMapping,
+        formulaic.ModelSpecs(
+            **{
+                _ModelMatrixKey.main: formulaic.ModelSpecs(
+                    lhs=with_encoder_state(instrumental_variable.lhs),
+                    rhs=with_encoder_state(instrumental_variable.rhs),
+                ),
+                **shared,
+            }
+        ),
+    )
 
 
 def _get_formulaic_formula(
