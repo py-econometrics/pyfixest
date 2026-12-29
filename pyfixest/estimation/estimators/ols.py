@@ -128,13 +128,8 @@ def estimate_ols(
     preconditioner_cache: PreconditionerCache,
     vcov: VcovSpec,
 ) -> tuple[Feols, ...]:
-    """Fit the OLS model of `spec`; see `EstimatorCallable` for the arguments.
-
-    Without regressors, the residuals are the demeaned dependent variable, and
-    the fit has empty inference components.
-    """
-    formula, options = spec.formula, spec.options
-    model_name = name_model(formula, sample_split=spec.sample_split)
+    """Fit the OLS model of `spec`; see `EstimatorCallable` for the arguments."""
+    model_name = name_model(spec.formula, sample_split=spec.sample_split)
 
     # Estimation sample
     model_matrix = single_model_matrix(model_matrices, model_name=model_name)
@@ -143,11 +138,6 @@ def estimate_ols(
     model, capabilities = describe_linear_model(
         spec, model_matrix, vcov=vcov if has_regressors else None
     )
-    data = estimation_data(spec, model_matrix, copy=options.copy_data)
-    observation_weights = collect_observation_weights(model_matrix, options=options)
-    weights = observation_weights.values
-    sample_info = describe_sample(model_matrix, observation_weights=observation_weights)
-    fixef_counts = _fixed_effect_counts(model_matrix)
 
     # Demeaned columns
     response_demeaned = look_up_demeaned_values(
@@ -157,16 +147,59 @@ def estimate_ols(
         design, model_matrix=model_matrix, demeaned=demeaned
     )
 
-    sandwich = None
-    fitstat = FitStatistics()
+    # Rank check on the unweighted demeaned regressors
+    collinearity = CollinearityCheck(dropped_coef_names=(), mask=(), coefnames=())
     if has_regressors:
-        # Rank check on the unweighted demeaned regressors
         design_demeaned, collinearity = drop_multicollinear_variables(
-            design_demeaned,
-            design.columns.tolist(),
-            options.collin_tol,
+            design_demeaned, design.columns.tolist(), spec.options.collin_tol
         )
 
+    fit = estimate_demeaned_ols(
+        spec,
+        model_matrix=model_matrix,
+        model=model,
+        capabilities=capabilities,
+        within_data=WithinLinearData(
+            response=response_demeaned, design=design_demeaned
+        ),
+        collinearity=collinearity,
+        preconditioner=None if demeaned is None else demeaned.preconditioner,
+        vcov=vcov,
+    )
+    return (fit,)
+
+
+def estimate_demeaned_ols(
+    spec: ModelSpec,
+    *,
+    model_matrix: ModelMatrix,
+    model: ModelDescription,
+    capabilities: Capabilities,
+    within_data: WithinLinearData,
+    collinearity: CollinearityCheck,
+    preconditioner: Preconditioner | None,
+    vcov: VcovSpec,
+) -> Feols:
+    """Fit an OLS model whose columns are demeaned and checked for collinearity.
+
+    `within_data` holds the demeaned dependent variable and the regressors that
+    `collinearity` retains. Without regressors, the residuals are the demeaned
+    dependent variable, and the fit has empty inference components.
+    """
+    formula, options = spec.formula, spec.options
+    dependent = model_matrix.dependent
+    response_demeaned, design_demeaned = within_data.response, within_data.design
+
+    # Estimation sample
+    data = estimation_data(spec, model_matrix, copy=options.copy_data)
+    observation_weights = collect_observation_weights(model_matrix, options=options)
+    weights = observation_weights.values
+    sample_info = describe_sample(model_matrix, observation_weights=observation_weights)
+    fixef_counts = _fixed_effect_counts(model_matrix)
+
+    sandwich = None
+    fitstat = FitStatistics()
+    if design_demeaned.shape[1] > 0:
         # Least squares
         fit = fit_ols(
             X=design_demeaned,
@@ -189,10 +222,8 @@ def estimate_ols(
             has_fixef=model.has_fixef,
         )
     else:
-        collinearity = CollinearityCheck(dropped_coef_names=(), mask=(), coefnames=())
         coefficients, residuals = np.empty(0), response_demeaned.flatten()
 
-    within_data = WithinLinearData(response=response_demeaned, design=design_demeaned)
     # The dependent variable minus the residual carries the fixed-effect
     # contribution, which `design @ coefficients` alone would omit.
     fitted = dependent.to_numpy().flatten() - residuals
@@ -232,7 +263,7 @@ def estimate_ols(
         options=options,
         capabilities=capabilities,
         data=data,
-        preconditioner=None if demeaned is None else demeaned.preconditioner,
+        preconditioner=preconditioner,
         model_matrix=model_matrix,
         sample_info=sample_info,
         observation_weights=observation_weights,
@@ -245,7 +276,7 @@ def estimate_ols(
         residuals=residuals,
         sandwich=sandwich,
     )
-    return (Feols(components, inference),)
+    return Feols(components, inference)
 
 
 def demean_batch(
