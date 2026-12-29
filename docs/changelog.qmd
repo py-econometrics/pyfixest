@@ -142,6 +142,13 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 - `summary()` prints the sample line only for split fits. Before, every other
   fit showed `sample: None = all`
   ([#1608](https://github.com/py-econometrics/pyfixest/issues/1608)).
+- A multiple estimation with fixed effects no longer gives a model the
+  demeaned column of an earlier model when both columns have the same name but
+  other values. The coefficients of sum, Helmert and polynomial contrasts such
+  as `C(x, contr.sum)` could be wrong when two models dropped the same rows for
+  different reasons, for example a missing value in one and a singleton fixed
+  effect in the other
+  ([#1915](https://github.com/py-econometrics/pyfixest/issues/1915)).
 
 ### Deprecations
 

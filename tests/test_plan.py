@@ -10,7 +10,9 @@ import re
 from functools import partial
 
 import numpy as np
+import pandas as pd
 import pytest
+from formulaic.utils.stateful_transforms import stateful_transform
 
 import pyfixest as pf
 from pyfixest.demeaners import MapDemeaner
@@ -260,6 +262,129 @@ def test_quantile_process_children_get_distinct_quantiles_shared_options():
 # ---------------------------------------------------------------------------
 # End-to-end smoke: planner output matches the public API
 # ---------------------------------------------------------------------------
+
+
+def test_multiple_estimation_keeps_formula_order_across_batches():
+    """Return models in formula order when a batch's models are not adjacent.
+
+    `X2` has missing values, so the first and the third model share an
+    estimation sample and the second has its own.
+    """
+    data = pf.get_data(N=200, seed=17).dropna()
+    data.loc[data.index[::4], "X2"] = np.nan
+    multi = pf.feols("Y ~ sw(X1, X2, Z1) | f1", data=data)
+    assert list(multi.all_fitted_models) == [
+        "Y ~ X1 | f1",
+        "Y ~ X2 | f1",
+        "Y ~ Z1 | f1",
+    ]
+    assert [fit.sample_info.n_rows for fit in multi.to_list()] == [
+        pf.feols(f"Y ~ {regressor} | f1", data=data).sample_info.n_rows
+        for regressor in ["X1", "X2", "Z1"]
+    ]
+
+
+@pytest.fixture
+def contrast_data() -> pd.DataFrame:
+    """Return data whose last row a model of `y` and a model of `v` both drop."""
+    return pd.DataFrame(
+        {
+            "y": [1, 4, 3, 6, 2, 7, 5, 9, np.inf],
+            "v": [1, 4, 3, 6, 2, 7, 5, 9, np.nan],
+            "g": [0, 1, 0, 1, 0, 1, 0, 1, 2],
+            "f": [0, 0, 0, 0, 1, 1, 1, 1, 0],
+            "x": [2, 3, 1, 7, 3, 5, 4, 8, 1],
+            "z": [1, 2, 0, 4, 1, 1, 3, 5, 2],
+            "w": [1, 2, 1, 3, 2, 1, 2, 1, 1],
+        }
+    )
+
+
+@pytest.mark.parametrize("fixed_effects", ["", " | f"])
+@pytest.mark.filterwarnings("ignore:Dropped 1 row", "ignore:1 collinear regressor")
+def test_multiple_estimation_keeps_equally_named_columns_of_other_values_apart(
+    contrast_data, fixed_effects
+):
+    """Give a model of a batch its own column when another model's has its name.
+
+    Both models drop the last row: `y` is infinite there and `v` is missing.
+    A contrast is encoded on the rows without missing values, so only the
+    model of `v` encodes it without the level of the last row. With fixed
+    effects, the model of `v` must also demean its own column.
+    """
+    multi = pf.feols(f"sw(y, v) ~ C(g, contr.sum){fixed_effects}", data=contrast_data)
+    alone = pf.feols(f"v ~ C(g, contr.sum){fixed_effects}", data=contrast_data)
+    np.testing.assert_allclose(multi.to_list()[1].coef(), alone.coef(), rtol=1e-10)
+
+
+@pytest.mark.filterwarnings("ignore:Dropped 1 row", "ignore:1 column of the instrument")
+def test_multiple_iv_estimation_keeps_equally_named_instruments_apart(contrast_data):
+    """Give an IV model its own instruments when another model's have their names.
+
+    The contrast of `g` differs between the models as in the test above. The
+    test compares the demeaned instruments because the coefficient of `x` would
+    not show a mix-up: after demeaning, the other model's contrast column is a
+    multiple of the right one.
+    """
+    formula = "{} ~ 1 + [x ~ C(g, contr.sum) + z] | f"
+    multi = pf.feols(formula.format("sw(y, v)"), data=contrast_data, weights="w")
+    alone = pf.feols(formula.format("v"), data=contrast_data, weights="w")
+    np.testing.assert_allclose(
+        multi.to_list()[1].within_data.instruments,
+        alone.within_data.instruments,
+        rtol=1e-10,
+    )
+
+
+def test_models_of_a_batch_demean_a_shared_column_once(monkeypatch):
+    """Demean `Y`, `X1` and `X2` for the first model and only `Y2` for the second."""
+    demean = MapDemeaner.demean
+    n_demeaned_columns: list[int] = []
+
+    def count_columns(self, x, *args, **kwargs):
+        n_demeaned_columns.append(x.shape[1])
+        return demean(self, x, *args, **kwargs)
+
+    monkeypatch.setattr(MapDemeaner, "demean", count_columns)
+    data = pf.get_data(N=200, seed=17).dropna()
+    pf.feols("sw(Y, Y2) ~ X1 + X2 | f1", data=data, demeaner=MapDemeaner())
+    assert n_demeaned_columns == [3, 1]
+
+
+@pytest.mark.filterwarnings("ignore:The Quantile Regression implementation")
+def test_quantile_process_models_keep_their_own_transform_state():
+    """Predict from one quantile's model without changing another's predictions.
+
+    `change()` stores the last value it saw, so a prediction changes the
+    state it reads. The model of each quantile has a model matrix of its own
+    and with it a state of its own.
+    """
+
+    @stateful_transform
+    def change(x, _state=None):
+        previous = _state.get("previous", 0)
+        _state["previous"] = x.iloc[-1]
+        return x - x.shift(1, fill_value=previous)
+
+    data = pf.get_data(N=200, seed=17).dropna()
+    newdata = pd.DataFrame({"X1": [1.0, 2.0]})
+
+    def predict_upper(*, lower_first: bool) -> np.ndarray:
+        lower, upper = pf.quantreg(
+            "Y ~ change(X1)",
+            data,
+            quantile=[0.25, 0.75],
+            vcov="iid",
+            seed=1,
+            context={"change": change},
+        ).to_list()
+        if lower_first:
+            lower.predict(newdata=newdata)
+        return upper.predict(newdata=newdata)
+
+    np.testing.assert_array_equal(
+        predict_upper(lower_first=True), predict_upper(lower_first=False)
+    )
 
 
 def test_public_feols_matches_legacy_behavior():

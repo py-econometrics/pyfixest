@@ -3,7 +3,7 @@ from __future__ import annotations
 import copy
 import warnings
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Hashable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Any, Final, Literal, TypeAlias, cast
@@ -178,6 +178,10 @@ class ModelMatrix:
         self._dropped_row_index = drop_rows
         self._dropped_by_stage = DroppedRowCounts(missing=len(drop_rows))
         self._process(drop_singletons=drop_singletons)
+        # A batch replaces these by the positions in its own stored columns.
+        self._storage_position_by_name: Mapping[Hashable, int] = {
+            name: position for position, name in enumerate(self._data.columns)
+        }
 
     @staticmethod
     def _get_columns(mm: ModelMatrices, *, role: _ModelMatrixRole) -> list[str] | None:
@@ -410,6 +414,20 @@ class ModelMatrix:
         )
         return filtered
 
+    def _with_data(
+        self, data: pd.DataFrame, *, storage_position_by_name: Mapping[Hashable, int]
+    ) -> ModelMatrix:
+        """Return a shallow copy that stores `data` in place of its own columns.
+
+        The formula metadata and the dropped-row bookkeeping stay shared with
+        this object. `data` holds columns of this model matrix on its rows, and
+        `storage_position_by_name` says where a batch stores each column.
+        """
+        model_matrix = copy.copy(self)
+        model_matrix._data = data
+        model_matrix._storage_position_by_name = storage_position_by_name
+        return model_matrix
+
     @property
     def dependent(self) -> pd.DataFrame:
         """
@@ -544,8 +562,8 @@ class ModelMatrix:
         """Key the columns of one frame by their rendered term and name.
 
         Distinct terms can encode columns with equal names, e.g. ``i(f3, X2)``
-        and ``i(f3, np.exp(X2 / 5))``, so names alone cannot share cached
-        demeaned columns across models.
+        and ``i(f3, np.exp(X2 / 5))``. Columns with equal keys can still hold
+        other values in another model, see `_storage_positions`.
         """
         columns = {
             "dependent": self._dependent_column_names,
@@ -561,6 +579,14 @@ class ModelMatrix:
             for column in encoded_columns:
                 term_by_column[column] = render_term(term)
         return tuple((term_by_column[column], column) for column in columns)
+
+    def _storage_positions(self, names: Iterable[Hashable]) -> tuple[int, ...]:
+        """Return the positions at which the batch stores the named columns.
+
+        Two models of a batch have a column at the same position only if its
+        values are equal, so results computed from it can be shared.
+        """
+        return tuple(self._storage_position_by_name[name] for name in names)
 
     @property
     def weights(self) -> pd.DataFrame | None:
