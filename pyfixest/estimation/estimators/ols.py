@@ -149,8 +149,11 @@ def estimate_ols(
     fixef_counts = _fixed_effect_counts(model_matrix)
 
     # Demeaned columns
-    response_demeaned, design_demeaned = select_demeaned(
-        dependent, design, model_matrix=model_matrix, demeaned=demeaned
+    response_demeaned = look_up_demeaned_values(
+        dependent, model_matrix=model_matrix, demeaned=demeaned
+    )
+    design_demeaned = look_up_demeaned_values(
+        design, model_matrix=model_matrix, demeaned=demeaned
     )
 
     sandwich = None
@@ -297,22 +300,20 @@ def demean_batch(
     )
 
 
-def select_demeaned(
-    left: pd.DataFrame,
-    right: pd.DataFrame,
+def look_up_demeaned_values(
+    columns: pd.DataFrame,
     *,
     model_matrix: ModelMatrix,
     demeaned: DemeanedColumns | None,
-) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Return the demeaned columns of two frames of a model matrix.
+) -> NDArray[np.float64]:
+    """Return the demeaned values of some columns of `model_matrix`.
 
-    Without fixed effects, `demeaned` is `None` and the columns stay as they are.
+    Nothing is demeaned here: `demeaned` holds the values for the whole batch.
+    Without fixed effects it is `None`, and the original values are returned.
     """
     if demeaned is None:
-        return left.to_numpy(dtype=np.float64), right.to_numpy(dtype=np.float64)
-    names = [*left.columns, *right.columns]
-    values = demeaned.select(model_matrix._column_ids(names))
-    return values[:, : left.shape[1]], values[:, left.shape[1] :]
+        return columns.to_numpy(dtype=np.float64)
+    return demeaned.select(model_matrix._column_ids(columns.columns))
 
 
 def name_model(formula: Formula, *, sample_split: SampleSplit | None) -> str:

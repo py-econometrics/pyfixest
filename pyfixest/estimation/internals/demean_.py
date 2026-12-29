@@ -36,10 +36,12 @@ class DemeanedColumns:
         """Return the columns with these ids, in that order and read-only."""
         index_by_column_id = {c: i for i, c in enumerate(self.column_ids)}
         column_indices = [index_by_column_id[c] for c in column_ids]
-        if column_indices == list(range(len(column_indices))):
-            # The leading columns need no copy. The models of `csw()` then share
+        first_index = column_indices[0] if column_indices else 0
+        end_index = first_index + len(column_indices)
+        if column_indices == list(range(first_index, end_index)):
+            # Neighbouring columns need no copy. The models of a batch then share
             # memory, but one of them keeps the columns of the whole batch alive.
-            return self.values[:, : len(column_indices)]
+            return self.values[:, first_index:end_index]
         selected = self.values[:, column_indices]
         selected.setflags(write=False)
         return selected

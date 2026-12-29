@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -20,8 +21,8 @@ from pyfixest.estimation.estimators.ols import (
     describe_linear_model,
     describe_sample,
     estimation_data,
+    look_up_demeaned_values,
     name_model,
-    select_demeaned,
     single_model_matrix,
 )
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
@@ -111,12 +112,13 @@ def estimate_iv(
     fixef_counts = _fixed_effect_counts(model_matrix)
 
     # Demeaned columns
-    response_demeaned, design_demeaned = select_demeaned(
-        dependent, design, model_matrix=model_matrix, demeaned=demeaned
+    demeaned_values_of = partial(
+        look_up_demeaned_values, model_matrix=model_matrix, demeaned=demeaned
     )
-    endogenous_demeaned, instruments_demeaned = select_demeaned(
-        endogenous, instruments, model_matrix=model_matrix, demeaned=demeaned
-    )
+    response_demeaned = demeaned_values_of(dependent)
+    design_demeaned = demeaned_values_of(design)
+    endogenous_demeaned = demeaned_values_of(endogenous)
+    instruments_demeaned = demeaned_values_of(instruments)
 
     # Projection of the regressors onto the instruments
     instruments_demeaned, collinearity_instruments = drop_multicollinear_variables(

@@ -776,7 +776,7 @@ def test_feols_warns_for_experimental_torch_demeaner():
 
 
 def test_demeaned_columns_follow_the_requested_order():
-    """Select columns by storage position, and never hand out a writable array."""
+    """Select columns by their ids, and never hand out a writable array."""
     values = np.arange(12.0).reshape(4, 3)
     values.setflags(write=False)
     demeaned = DemeanedColumns(values=values, column_ids=(0, 1, 5), preconditioner=None)
@@ -784,6 +784,7 @@ def test_demeaned_columns_follow_the_requested_order():
     for column_ids, expected in (
         ((0, 1, 5), values),
         ((0, 1), values[:, :2]),
+        ((1, 5), values[:, 1:]),
         ((5, 0), values[:, [2, 0]]),
         ((1, 0), values[:, [1, 0]]),
         ((), values[:, :0]),
