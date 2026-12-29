@@ -265,7 +265,7 @@ def demean_batch(
         return None
     weights = collect_observation_weights(model_matrix, options=options).values
 
-    # The models check this too, but only after the demeaning, which can take long.
+    # Check `vcov` early, before demeaning.
     if model_matrix.independent.shape[1] > 0:
         describe_linear_model(spec, model_matrix, vcov=vcov)
 

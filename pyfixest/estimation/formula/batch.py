@@ -110,6 +110,7 @@ class ModelMatrixBatch:
             ]
             for column_id in model_matrix._column_ids(names):
                 columns[column_id] = self._stored_columns[column_id]
+        # Shares memory with the stored columns, so it must only be read.
         return pd.DataFrame(columns, copy=False)
 
     def model_matrix(self, model_position: int) -> ModelMatrix:
