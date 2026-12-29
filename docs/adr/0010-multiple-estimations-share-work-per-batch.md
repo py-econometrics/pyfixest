@@ -30,10 +30,12 @@ can give other coefficients.
   of a batch share only a `PreconditionerCache`. If the separation check drops
   rows from one of them, it shares the preconditioner only with models that drop
   the same rows.
-- No demeaned column is shared between batches or between calls. A refit on the
-  same rows, such as the first stage of an IV fit, starts from the preconditioner
-  of its fit. The separation check demeans with weights of its own and uses a
-  private `PreconditionerCache`.
+- No demeaned column is shared between batches or between calls. A refit of a
+  fitted model on the same rows starts from the preconditioner of its fit. The
+  first stage of an IV fit does not: it demeans the instruments again and repeats
+  their rank check, so it starts as the batch did, which keeps its columns closer
+  to those of the second stage. The separation check demeans with weights of its
+  own and uses a private `PreconditionerCache`.
 - Models share a numerical result, such as a demeaned column, only for columns
   that the batch stores at the same position. Equal terms and names do not imply
   equal values: a contrast can be encoded on other levels, and a function can

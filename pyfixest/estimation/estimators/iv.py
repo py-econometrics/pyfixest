@@ -12,7 +12,6 @@ import pandas as pd
 from numpy.typing import NDArray
 
 from pyfixest.core.collinear import find_collinear_variables
-from pyfixest.core.demean import Preconditioner
 from pyfixest.errors import IVIdentificationError
 from pyfixest.estimation.estimators.ols import (
     EstimationComponents,
@@ -190,11 +189,9 @@ def estimate_iv(
 
     # First stage. Free the projection first: memory use peaks in this fit.
     del projected_design, sqrt_weights
-    preconditioner = None if demeaned is None else demeaned.preconditioner
     first_stage = fit_first_stage(
         formula=formula,
         options=options,
-        preconditioner=preconditioner,
         data=data,
         n_obs=sample_info.n_obs,
         vcov=vcov,
@@ -207,7 +204,7 @@ def estimate_iv(
         options=options,
         capabilities=capabilities,
         data=data,
-        preconditioner=preconditioner,
+        preconditioner=None if demeaned is None else demeaned.preconditioner,
         model_matrix=model_matrix,
         sample_info=sample_info,
         observation_weights=observation_weights,
@@ -308,7 +305,6 @@ def fit_first_stage(
     *,
     formula: Formula,
     options: EstimationOptions,
-    preconditioner: Preconditioner | None,
     data: pd.DataFrame,
     n_obs: int | float,
     vcov: VcovSpec,
@@ -318,10 +314,9 @@ def fit_first_stage(
     """Fit the first stage on the rows and with the options of the second stage.
 
     `formula`, `options`, `n_obs` and `coefnames` are those of the second
-    stage, `data` is its estimation sample, and `preconditioner` the one it was
-    demeaned with. `coefnames_instruments` names the retained columns of the
-    instrument matrix. The fitted model omits what `options` omit; the arrays of
-    the first stage itself are always kept.
+    stage, and `data` is its estimation sample. `coefnames_instruments` names the
+    retained columns of the instrument matrix. The fitted model omits what
+    `options` omit; the arrays of the first stage itself are always kept.
     """
     model = refit_model(
         method="feols",
@@ -330,7 +325,10 @@ def fit_first_stage(
         data=data,
         vcov=vcov,
         same_sample=True,
-        preconditioner=preconditioner,
+        # The first stage demeans the instruments again and repeats their rank
+        # check. Started from the preconditioner of the fit, their values can
+        # differ enough that the two stages drop different instruments.
+        preconditioner=None,
     )
     # A term such as a lag loses rows when it is evaluated on the sample again.
     if model.sample_info.n_obs != n_obs:
