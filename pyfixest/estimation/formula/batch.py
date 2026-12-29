@@ -26,11 +26,11 @@ class ModelMatrixBatch:
 
     def __init__(self, dropped_row_index: frozenset[int]) -> None:
         self.dropped_row_index = dropped_row_index
+        # A column's id is its position in this list: the same id, the same values.
         self._stored_columns: list[pd.Series] = []
-        self._storage_positions_by_name: dict[Hashable, list[int]] = {}
-        # A shell is a model matrix without its data. It knows which stored
-        # columns fill it when the model is handed out.
-        self._shell_by_model_position: dict[int, ModelMatrix] = {}
+        self._column_ids_by_name: dict[Hashable, list[int]] = {}
+        # Each knows the ids of the stored columns that fill it when it is handed out.
+        self._empty_model_matrix_by_model_position: dict[int, ModelMatrix] = {}
 
     @property
     def model_positions(self) -> tuple[int, ...]:
@@ -39,7 +39,31 @@ class ModelMatrixBatch:
         `Y ~ sw(X1, X2, X3)` with missing values in `X2` alone gives one batch with
         the positions `(0, 2)` and one with `(1,)`.
         """
-        return tuple(self._shell_by_model_position)
+        return tuple(self._empty_model_matrix_by_model_position)
+
+    def _accepts(self, candidate: ModelMatrix) -> bool:
+        """Say whether a model has the rows, fixed effects and weights of the batch.
+
+        Equal names do not imply equal values, see `_add`. The models of a batch
+        are demeaned together, so the values are compared.
+        """
+        if candidate.dropped_row_index != self.dropped_row_index:
+            return False
+        # The later models were accepted for being equal to the first one.
+        first_model_matrix = self._empty_model_matrix_by_model_position[
+            self.model_positions[0]
+        ]
+        names_to_compare = [
+            *(first_model_matrix._fixed_effects_column_names or []),
+            *first_model_matrix._slope_column_by_term.values(),
+            *(first_model_matrix._weights_column_names or []),
+        ]
+        for name in names_to_compare:
+            column_id = first_model_matrix._column_id_by_name[name]
+            stored_column = self._stored_columns[column_id]
+            if not stored_column.equals(candidate._data[name]):
+                return False
+        return True
 
     def _add(self, model_position: int, model_matrix: ModelMatrix) -> None:
         """Add a model, storing only the columns that the batch does not hold yet.
@@ -50,24 +74,44 @@ class ModelMatrixBatch:
         can return other values on each call. A stored column is therefore reused
         only when its values are equal.
         """
-        is_first_model = not self._shell_by_model_position
-        storage_position_by_name: dict[Hashable, int] = {}
+        is_first_model = not self._empty_model_matrix_by_model_position
+        column_id_by_name: dict[Hashable, int] = {}
         for name, column in model_matrix._data.items():
-            known_positions = self._storage_positions_by_name.setdefault(name, [])
-            position = next(
-                (p for p in known_positions if self._stored_columns[p].equals(column)),
+            known_column_ids = self._column_ids_by_name.setdefault(name, [])
+            column_id = next(
+                (i for i in known_column_ids if self._stored_columns[i].equals(column)),
                 None,
             )
-            if position is None:
-                position = len(self._stored_columns)
+            if column_id is None:
+                column_id = len(self._stored_columns)
                 # A copy lets pandas 2 free the other columns of a later model.
                 self._stored_columns.append(column if is_first_model else column.copy())
-                known_positions.append(position)
-            storage_position_by_name[name] = position
+                known_column_ids.append(column_id)
+            column_id_by_name[name] = column_id
         no_columns = model_matrix._data[[]]
-        self._shell_by_model_position[model_position] = model_matrix._with_data(
-            no_columns, storage_position_by_name=storage_position_by_name
+        self._empty_model_matrix_by_model_position[model_position] = (
+            model_matrix._with_data(no_columns, column_id_by_name=column_id_by_name)
         )
+
+    def columns_to_demean(self) -> pd.DataFrame:
+        """Select the columns that OLS or IV models demean, for all models at once.
+
+        These are the dependent variables, regressors, endogenous regressors and
+        instruments. A column that several models use occurs once. The columns
+        are labeled by their ids.
+        """
+        columns: dict[int, pd.Series] = {}
+        for model_matrix in self._empty_model_matrix_by_model_position.values():
+            names = [
+                *(model_matrix._dependent_column_names or []),
+                *(model_matrix._independent_column_names or []),
+                *(model_matrix._endogenous_column_names or []),
+                *(model_matrix._instruments_column_names or []),
+            ]
+            for column_id in model_matrix._column_ids(names):
+                columns[column_id] = self._stored_columns[column_id]
+        # Shares memory with the stored columns, so it must only be read.
+        return pd.DataFrame(columns, copy=False)
 
     def model_matrix(self, model_position: int) -> ModelMatrix:
         """Hand out the model matrix of one model of the batch.
@@ -76,16 +120,16 @@ class ModelMatrixBatch:
         its columns. The only model of a batch gets the stored arrays, so a
         single fit makes no copy.
         """
-        shell = self._shell_by_model_position[model_position]
-        storage_position_by_name = shell._storage_position_by_name
+        empty_model_matrix = self._empty_model_matrix_by_model_position[model_position]
+        column_id_by_name = empty_model_matrix._column_id_by_name
         columns = {
-            name: self._stored_columns[position]
-            for name, position in storage_position_by_name.items()
+            name: self._stored_columns[column_id]
+            for name, column_id in column_id_by_name.items()
         }
-        is_only_model = len(self._shell_by_model_position) == 1
-        return shell._with_data(
+        is_only_model = len(self._empty_model_matrix_by_model_position) == 1
+        return empty_model_matrix._with_data(
             pd.DataFrame(columns, copy=not is_only_model),
-            storage_position_by_name=storage_position_by_name,
+            column_id_by_name=column_id_by_name,
         )
 
 
@@ -103,8 +147,7 @@ def create_model_matrix_batches(
     """Build the model matrices of formulas with the same fixed effects as batches.
 
     Each model matrix is built on its own. Models whose model matrices drop
-    the same rows form one batch. All models share the weights, so the models
-    of a batch do too.
+    the same rows and hold equal fixed effects and weights form one batch.
 
     Parameters
     ----------
@@ -125,7 +168,7 @@ def create_model_matrix_batches(
     list[ModelMatrixBatch]
         The batches in the order of their first models.
     """
-    batch_by_dropped_rows: dict[frozenset[int], ModelMatrixBatch] = {}
+    batches: list[ModelMatrixBatch] = []
     for model_position, formula in enumerate(formulas):
         with name_model_in_errors(formula):
             model_matrix = create_model_matrix(
@@ -137,11 +180,11 @@ def create_model_matrix_batches(
                 drop_intercept=drop_intercept,
                 context=context,
             )
-            dropped_row_index = model_matrix.dropped_row_index
-            batch = batch_by_dropped_rows.setdefault(
-                dropped_row_index, ModelMatrixBatch(dropped_row_index)
-            )
+            batch = next((b for b in batches if b._accepts(model_matrix)), None)
+            if batch is None:
+                batch = ModelMatrixBatch(model_matrix.dropped_row_index)
+                batches.append(batch)
             batch._add(model_position, model_matrix)
         # The batch has stored it; free it before the next one is built.
         del model_matrix
-    return list(batch_by_dropped_rows.values())
+    return batches

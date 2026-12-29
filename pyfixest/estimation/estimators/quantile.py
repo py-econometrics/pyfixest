@@ -23,7 +23,7 @@ from pyfixest.estimation.estimators.ols import (
 )
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
-from pyfixest.estimation.internals.demean_ import DemeanCache
+from pyfixest.estimation.internals.demean_ import DemeanedColumns, PreconditionerCache
 from pyfixest.estimation.internals.families import T_DIST
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
@@ -101,7 +101,8 @@ def estimate_quantile(
     spec: ModelSpec,
     *,
     model_matrices: Sequence[ModelMatrix] | None,
-    demean_cache: DemeanCache,
+    demeaned: DemeanedColumns | None,
+    preconditioner_cache: PreconditionerCache,
     vcov: VcovSpec,
 ) -> tuple[Quantreg, ...]:
     """Fit the quantile regression of `spec`; see `EstimatorCallable` for the arguments."""
@@ -142,7 +143,8 @@ def estimate_quantile_process(
     spec: ModelSpec,
     *,
     model_matrices: Sequence[ModelMatrix] | None,
-    demean_cache: DemeanCache,
+    demeaned: DemeanedColumns | None,
+    preconditioner_cache: PreconditionerCache,
     vcov: VcovSpec,
 ) -> tuple[Quantreg, ...]:
     """Fit the quantile process of `spec`, one model per distinct quantile.

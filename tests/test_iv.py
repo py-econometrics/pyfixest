@@ -1038,6 +1038,27 @@ def test_iv_redundant_instruments_match_omitted_terms(fml, reference_fml):
     )
 
 
+@pytest.mark.parametrize("fixed_effect, scale", [("g", 6), ("h", 5)])
+def test_first_stage_keeps_the_instruments_of_the_second_stage(fixed_effect, scale):
+    """The stages agree on a nearly redundant instrument on a hard panel.
+
+    Demeaned, `w` equals `z` up to the tolerance of the demeaner. The default
+    demeaner builds an additive preconditioner for these fixed effects.
+    """
+    row = np.arange(25_000)
+    data = pd.DataFrame(
+        np.random.default_rng(42).normal(size=(len(row), 4)),
+        columns=["v", "x", "u", "a"],
+    ).assign(f=row // 10, g=row % 10, h=row % 109)
+    data["y"] = data["x"] + data["v"]
+    data["z"] = scale * (data["x"] + data["u"])
+    data["w"] = data["z"] + scale * np.sin(data[fixed_effect])
+
+    first_stage = feols("y ~ a + [x ~ z + w] | f + g + h", data).first_stage
+
+    assert [*first_stage.model.coef().index] == ["a", *first_stage.instruments]
+
+
 @pytest.mark.parametrize(
     "fml", ["Y ~ 0 + C(g) + [X1 ~ i(f)]", "Y ~ 0 + C(g) + [X1 ~ C(f)]"]
 )

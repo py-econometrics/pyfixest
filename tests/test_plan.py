@@ -16,6 +16,7 @@ from formulaic.utils.stateful_transforms import stateful_transform
 
 import pyfixest as pf
 from pyfixest.demeaners import MapDemeaner
+from pyfixest.errors import VcovTypeNotSupportedError
 from pyfixest.estimation.internals.model_state import (
     EstimationOptions,
     GlmEstimationOptions,
@@ -336,8 +337,16 @@ def test_multiple_iv_estimation_keeps_equally_named_instruments_apart(contrast_d
     )
 
 
-def test_models_of_a_batch_demean_a_shared_column_once(monkeypatch):
-    """Demean `Y`, `X1` and `X2` for the first model and only `Y2` for the second."""
+@pytest.mark.parametrize(
+    "fml, expected",
+    [
+        pytest.param("sw(Y, Y2) ~ X1 + X2 | f1", [4], id="ols"),
+        # The columns of both models, then the first stage of each model.
+        pytest.param("sw(Y, Y2) ~ X2 | f1 | X1 ~ Z1", [5, 3, 3], id="iv"),
+    ],
+)
+def test_models_of_a_batch_demean_their_columns_in_one_call(monkeypatch, fml, expected):
+    """Demean every column of the batch once, in one call before the first model."""
     demean = MapDemeaner.demean
     n_demeaned_columns: list[int] = []
 
@@ -347,8 +356,25 @@ def test_models_of_a_batch_demean_a_shared_column_once(monkeypatch):
 
     monkeypatch.setattr(MapDemeaner, "demean", count_columns)
     data = pf.get_data(N=200, seed=17).dropna()
-    pf.feols("sw(Y, Y2) ~ X1 + X2 | f1", data=data, demeaner=MapDemeaner())
-    assert n_demeaned_columns == [3, 1]
+    pf.feols(fml, data=data, demeaner=MapDemeaner())
+    assert n_demeaned_columns == expected
+
+
+@pytest.mark.parametrize(
+    "fml, vcov",
+    [("Y ~ sw(X1, X2) | f1", "HC3"), ("Y ~ X2 | f1 | X1 ~ Z1", {"CRV3": "f1"})],
+    ids=["ols", "iv"],
+)
+def test_unsupported_vcov_is_rejected_before_demeaning(monkeypatch, fml, vcov):
+    """Do not let the user wait for the demeaning, which can take long."""
+
+    def fail(self, x, *args, **kwargs):
+        pytest.fail("The columns were demeaned first.")
+
+    monkeypatch.setattr(MapDemeaner, "demean", fail)
+    data = pf.get_data(N=200, seed=17).dropna()
+    with pytest.raises(VcovTypeNotSupportedError):
+        pf.feols(fml, data=data, vcov=vcov, demeaner=MapDemeaner())
 
 
 @pytest.mark.filterwarnings("ignore:The Quantile Regression implementation")
@@ -397,7 +423,7 @@ def test_public_feols_matches_legacy_behavior():
 
 @pytest.mark.parametrize("weights", [None, "weights"])
 def test_distinct_structures_with_same_display_survive(weights):
-    """#1776: model identity and demean-cache scopes use parsed semantics."""
+    """#1776: model identity and shared demeaned columns use parsed semantics."""
     data = pf.get_data(N=400, seed=123).dropna()
     references = ["Y ~ {X1 + X2} | f1", "Y ~ X1 + X2 | f1"]
     multi = pf.feols(
@@ -432,15 +458,15 @@ def test_distinct_structures_with_same_display_survive(weights):
     ],
 )
 @pytest.mark.parametrize("reverse_order", [False, True], ids=["forward", "reversed"])
-def test_demean_cache_distinguishes_colliding_columns(
+def test_a_batch_distinguishes_colliding_columns(
     first_term, second_term, reverse_order
 ):
-    """Sharing a demeaning cache must not change either model's results.
+    """Sharing demeaned columns must not change either model's results.
 
     Here, "colliding" means equal encoded column names but different values,
     e.g. a literal ``X1 ** 2`` column versus the evaluated square of ``X1``.
     Each model in ``sw(...)`` must match its own separate fit in coefficients,
-    standard errors, and predictions, whichever model populates the cache first.
+    standard errors, and predictions, whichever model comes first.
     """
     data = pf.get_data(N=1000, seed=7).dropna().reset_index(drop=True)
     # The literal column must differ from the calculated square.
@@ -452,7 +478,7 @@ def test_demean_cache_distinguishes_colliding_columns(
     first_alone = pf.feols(f"Y ~ {first_term} | f1", data=data, fixef_rm="none")
     second_alone = pf.feols(f"Y ~ {second_term} | f1", data=data, fixef_rm="none")
 
-    # These models share a cache because they use the same fixed effects.
+    # These models share a batch because they use the same fixed effects.
     stepwise_fits = pf.feols(
         f"Y ~ sw({first_term}, {second_term}) | f1", data=data, fixef_rm="none"
     ).to_list()
@@ -469,6 +495,42 @@ def test_demean_cache_distinguishes_colliding_columns(
         np.testing.assert_allclose(
             stepwise_fit.predict(), separate_fit.predict(), rtol=1e-10, atol=1e-10
         )
+
+
+@pytest.mark.parametrize(
+    "models, second_model, weights",
+    [
+        pytest.param(
+            "Y ~ sw(np.exp(X1), X2) | f1", "Y ~ X2 | f1", "np.exp(X1)", id="weights"
+        ),
+        pytest.param(
+            "sw(`np.exp(X1)`, Y) ~ X2 | f1[np.exp(X1)]",
+            "Y ~ X2 | f1[np.exp(X1)]",
+            None,
+            id="varying_slopes",
+        ),
+    ],
+)
+def test_models_with_other_weights_or_slopes_are_not_demeaned_together(
+    models, second_model, weights
+):
+    """The column `np.exp(X1)` is named like the expression, with other values.
+
+    Only the first model uses both, so its weights or slopes differ from those of
+    the second model.
+    """
+    data = pf.get_data(N=1000, seed=7).dropna().reset_index(drop=True)
+    data["np.exp(X1)"] = 2 + np.sin(data.X2)
+    fit = partial(pf.feols, data=data, weights=weights, vcov="iid")
+
+    second_fit = fit(models).to_list()[1]
+    separate_fit = fit(second_model)
+
+    np.testing.assert_allclose(second_fit.coef(), separate_fit.coef(), rtol=1e-8)
+    np.testing.assert_allclose(second_fit.se(), separate_fit.se(), rtol=1e-8)
+    np.testing.assert_allclose(
+        second_fit.resid(), separate_fit.resid(), rtol=1e-8, atol=1e-8
+    )
 
 
 def test_full_sample_and_group_named_all_have_distinct_identity():

@@ -1515,21 +1515,24 @@ def test_split_fsplit_errors(data, split, fsplit, expected_exception, error_mess
     "split_arg, dropped, sample_label",
     [("split", 2, "'east'"), ("fsplit", 3, "all nonmissing rows")],
 )
-def test_split_fit_error_note(split_arg, dropped, sample_label):
+@pytest.mark.parametrize("formula", ["y ~ 1 + x", "y ~ x | f + g"])
+def test_split_fit_error_note(formula, split_arg, dropped, sample_label):
     data = pd.DataFrame(
         {
             "y": [np.nan, np.nan, np.nan, 1.0],
             "x": [1.0, 2.0, 3.0, 4.0],
             "group": ["east", "east", "west", None],
+            "f": [1, 1, 2, 2],
+            "g": [1, 2, 1, 2],
         }
     )
 
     with pytest.raises(
         EmptyEstimationSampleError, match=rf"No observations.*missing values={dropped}"
     ) as error:
-        pf.feols("y ~ x", data=data, **{split_arg: "group"})
+        pf.feols(formula, data=data, **{split_arg: "group"})
 
-    note = f"While fitting 'y ~ 1 + x' for 'group' = {sample_label}."
+    note = f"While fitting {formula!r} for 'group' = {sample_label}."
     assert note in getattr(error.value, "__notes__", ())
 
 

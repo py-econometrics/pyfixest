@@ -30,6 +30,15 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   support no update. See
   [data retention](/reference-guide/model-retention.qmd).
 
+### Performance
+
+- `feols()` demeans the columns of all models of a multiple estimation that
+  share a sample, fixed effects and weights in one call. With several threads,
+  multiple estimations with fixed effects are typically 10% to 25% faster. With
+  one thread, large models with three fixed effects can be up to 8% slower. A
+  call close to `fixef_maxiter` can now fail to converge, as the single fit of
+  the same model does.
+
 ### Breaking Changes
 
 - Removed the `use_compression`, `reps`, and `seed` arguments of `feols()`.
@@ -93,8 +102,15 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   ([#2373](https://github.com/py-econometrics/pyfixest/pull/2373)).
 - `fit.preconditioner` is now always the one the model was fitted with. Before,
   it changed when a later model of the same multiple estimation switched to the
-  additive preconditioner. Estimates are unchanged
+  additive preconditioner. The OLS and IV models that are demeaned together
+  share one, which can be additive although a single fit of the same model
+  would not need it. Estimates are unchanged
   ([#2373](https://github.com/py-econometrics/pyfixest/pull/2373)).
+- Models of one multiple estimation are no longer demeaned with the fixed
+  effects or weights of another model when these have equal names and other
+  values, as with a data column named `np.exp(X1)` next to the expression
+  `np.exp(X1)`, or a function from `context` that returns other values on each
+  call. Before, the later model could report other estimates than its single fit.
 - `quantreg()` now raises a `ValueError` when the residuals have no spread to
   estimate a density from, as with a constant outcome. Before, the `"iid"`,
   `"hetero"` and `"CRV1"` standard errors were NaN.

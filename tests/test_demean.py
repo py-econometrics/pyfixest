@@ -15,7 +15,11 @@ import pyfixest.demeaners as demeaners
 from pyfixest.core import demean as demean_rs
 from pyfixest.core.demean import demean_within, within_preconditioner_name
 from pyfixest.demeaners import LsmrDemeaner, MapDemeaner, _resolve_preconditioner
-from pyfixest.estimation.internals.demean_ import DemeanCache, DemeanedData
+from pyfixest.estimation.internals.demean_ import (
+    DemeanedColumns,
+    PreconditionerCache,
+    demean_or_raise,
+)
 from pyfixest.estimation.numba.demean_nb import demean as demean_numba
 from tests._torch_test_utils import HAS_TORCH, torch_param
 
@@ -405,7 +409,7 @@ def test_lsmr_within_reuses_cached_preconditioner(preconditioner, demean_data):
     Context
     -------
     `LsmrDemeaner.demean`` is the strategy entry point that the model-side
-    `DemeanCache` calls to demean working data on each iteration. The
+    `PreconditionerCache` calls to demean working data on each iteration. The
     `cached_preconditioner` argument is the callsite-supplied
     factorization that turns IWLS's "build the factorization once, reuse it
     across iterations" claim into reality. The method returns the
@@ -537,7 +541,7 @@ def test_lsmr_within_reuses_cached_preconditioner(preconditioner, demean_data):
     )
 
 
-def test_demean_cache_replaces_unescalated_adaptive_preconditioner(demean_data):
+def test_preconditioner_cache_replaces_unescalated_adaptive_preconditioner(demean_data):
     """Keep the additive preconditioner once it replaces a cached adaptive one.
 
     Build the preconditioners separately and check three cache rules: additive
@@ -555,14 +559,14 @@ def test_demean_cache_replaces_unescalated_adaptive_preconditioner(demean_data):
     _, _, diagonal = demean_within(x, flist, weights, preconditioner="diagonal")
     na_index = frozenset()
 
-    cache = DemeanCache()
+    cache = PreconditionerCache()
     cache.seed_preconditioner(na_index, adaptive)
     cache.seed_preconditioner(na_index, additive)
     assert cache.lookup_preconditioner[na_index] is additive
     cache.seed_preconditioner(na_index, adaptive)
     assert cache.lookup_preconditioner[na_index] is additive
 
-    cache = DemeanCache()
+    cache = PreconditionerCache()
     cache.seed_preconditioner(na_index, diagonal)
     cache.seed_preconditioner(na_index, additive)
     assert cache.lookup_preconditioner[na_index] is diagonal
@@ -580,8 +584,7 @@ def test_iwls_cache_keeps_later_adaptive_escalation(demean_data, monkeypatch):
 
     Compare both nonzero results with pyhdfe using each solve's current weights.
     This checks that reusing the preconditioner still gives the correct weighted
-    projection. Also check that no demeaned values are cached: these projections
-    must be recomputed when the weights change.
+    projection.
     """
     x, flist, weights = demean_data
     # A tuned ladder makes the adaptive handle escalate on its first iteration.
@@ -604,7 +607,7 @@ def test_iwls_cache_keeps_later_adaptive_escalation(demean_data, monkeypatch):
         return result
 
     monkeypatch.setattr(demeaners, "demean_within", record_solve)
-    cache = DemeanCache()
+    cache = PreconditionerCache()
     sample = frozenset()
     cache.demean_array(
         x=np.zeros_like(x),
@@ -632,7 +635,6 @@ def test_iwls_cache_keeps_later_adaptive_escalation(demean_data, monkeypatch):
     assert cache.lookup_preconditioner[sample] is additive
     assert calls[2][0] is additive
     assert calls[2][1].build_duration_seconds == additive.build_duration_seconds
-    assert not cache.lookup_demeaned_data
 
 
 def test_lsmr_within_reports_no_preconditioner_when_unused(demean_data):
@@ -773,265 +775,23 @@ def test_feols_warns_for_experimental_torch_demeaner():
         )
 
 
-@pytest.mark.filterwarnings(
-    "ignore:The torch LSMR demeaner backend is experimental:UserWarning"
-)
-@pytest.mark.parametrize("demeaner", MODEL_DEMEANERS)
-def test_demean_model_no_fixed_effects(benchmark, demeaner):
-    """Test DemeanCache.demean_yx when there are no fixed effects."""
-    # Create sample data
-    N = 1000
-    rng = np.random.default_rng(42)
-    Y = pd.DataFrame({"y": rng.normal(size=N)})
-    X = pd.DataFrame({"x1": rng.normal(size=N), "x2": rng.normal(size=N)})
-    weights = np.ones(N)
-    cache = DemeanCache()
+def test_demeaned_columns_follow_the_requested_order():
+    """Select columns by their ids, and never hand out a writable array."""
+    values = np.arange(12.0).reshape(4, 3)
+    values.setflags(write=False)
+    demeaned = DemeanedColumns(values=values, column_ids=(0, 1, 5), preconditioner=None)
 
-    # Test without fixed effects
-    response = Y.to_numpy(copy=True)
-    design = X.to_numpy(copy=True)
-    Yd, Xd, _ = benchmark(
-        cache.demean_yx,
-        Y=response,
-        X=design,
-        y_keys=Y.columns,
-        x_keys=X.columns,
-        fe=None,
-        weights=weights,
-        na_index=frozenset(),
-        demeaner=demeaner,
-    )
-
-    # When no fixed effects, output should equal input
-    assert np.allclose(Y.values, Yd)
-    assert np.allclose(X.values, Xd)
-    assert cache.lookup_demeaned_data == {}
-    assert response.flags.writeable
-    assert design.flags.writeable
-
-
-@pytest.mark.parametrize("demeaner", MODEL_DEMEANERS)
-def test_demean_model_with_fixed_effects(benchmark, demeaner):
-    """Test DemeanCache.demean_yx with fixed effects."""
-    # Create sample data
-    N = 1000
-    rng = np.random.default_rng(42)
-
-    Y = pd.DataFrame({"y": rng.normal(0, 1, N)})
-    X = pd.DataFrame({"x1": rng.normal(0, 1, N), "x2": rng.normal(0, 1, N)})
-    fe = pd.DataFrame({"fe1": rng.integers(0, 10, N), "fe2": rng.integers(0, 5, N)})
-    weights = np.ones(N)
-    lookup_dict = {}
-    cache = DemeanCache(lookup_dict)
-
-    # Run demean_yx
-    Yd, Xd, _ = benchmark(
-        cache.demean_yx,
-        Y=Y.to_numpy(),
-        X=X.to_numpy(),
-        y_keys=Y.columns,
-        x_keys=X.columns,
-        fe=fe.to_numpy(),
-        weights=weights,
-        na_index=frozenset(),
-        demeaner=demeaner,
-    )
-
-    # Verify results are different from input (since we're demeaning)
-    assert not np.allclose(Y.values, Yd)
-    assert not np.allclose(X.values, Xd)
-
-    # Verify results are cached in lookup_dict
-    assert frozenset() in lookup_dict
-    cached_data = lookup_dict[frozenset()]
-    assert isinstance(cached_data, DemeanedData)
-    assert cached_data.column_keys == ("y", "x1", "x2")
-    assert np.allclose(cached_data.values[:, :1], Yd)
-    assert np.allclose(cached_data.values[:, 1:], Xd)
-
-
-@pytest.mark.parametrize("demeaner", MODEL_DEMEANERS)
-def test_demean_model_with_weights(benchmark, demeaner):
-    """Test DemeanCache.demean_yx with weights."""
-    N = 1000
-    rng = np.random.default_rng(42)
-
-    Y = pd.DataFrame({"y": rng.normal(0, 1, N)})
-    X = pd.DataFrame({"x1": rng.normal(0, 1, N), "x2": rng.normal(0, 1, N)})
-    fe = pd.DataFrame({"fe1": rng.integers(0, 10, N)})
-    weights = rng.uniform(0.5, 1.5, N)
-    cache = DemeanCache()
-
-    # Run with weights
-    Yd, Xd, _ = benchmark(
-        cache.demean_yx,
-        Y=Y.to_numpy(),
-        X=X.to_numpy(),
-        y_keys=Y.columns,
-        x_keys=X.columns,
-        fe=fe.to_numpy(),
-        weights=weights,
-        na_index=frozenset(),
-        demeaner=demeaner,
-    )
-
-    # Run the explicit unweighted fast path (fresh cache to avoid cache hit)
-    Yd_unweighted, Xd_unweighted, _ = DemeanCache().demean_yx(
-        Y=Y.to_numpy(),
-        X=X.to_numpy(),
-        y_keys=Y.columns,
-        x_keys=X.columns,
-        fe=fe.to_numpy(),
-        weights=None,
-        na_index=frozenset(),
-        demeaner=demeaner,
-    )
-
-    # Results should be different with weights vs without
-    assert not np.allclose(Yd, Yd_unweighted)
-    assert not np.allclose(Xd, Xd_unweighted)
-
-
-@pytest.mark.parametrize("demeaner", MODEL_DEMEANERS)
-def test_demean_model_caching(benchmark, demeaner):
-    """Test the caching behavior of DemeanCache.demean_yx."""
-    N = 1000
-    rng = np.random.default_rng(42)
-
-    Y = pd.DataFrame({"y": rng.normal(0, 1, N)})
-    X = pd.DataFrame({"x1": rng.normal(0, 1, N), "x2": rng.normal(0, 1, N)})
-    fe = pd.DataFrame({"fe1": rng.integers(0, 10, N)})
-    weights = np.ones(N)
-    lookup_dict = {}
-    first_cache = DemeanCache(lookup_dict)
-    assert first_cache.lookup_demeaned_data is lookup_dict
-
-    # First run - should compute and cache
-    Yd1, Xd1, _ = first_cache.demean_yx(
-        Y=Y.to_numpy(),
-        X=X.to_numpy(),
-        y_keys=Y.columns,
-        x_keys=X.columns,
-        fe=fe.to_numpy(),
-        weights=weights,
-        na_index=frozenset(),
-        demeaner=demeaner,
-    )
-
-    # Second run - should use cache (shared lookup, fresh per-model cache)
-    second_cache = DemeanCache(lookup_dict)
-    assert second_cache.lookup_demeaned_data is lookup_dict
-    Yd2, Xd2, _ = benchmark(
-        second_cache.demean_yx,
-        Y=Y.to_numpy(),
-        X=X.to_numpy(),
-        y_keys=Y.columns,
-        x_keys=X.columns,
-        fe=fe.to_numpy(),
-        weights=weights,
-        na_index=frozenset(),
-        demeaner=demeaner,
-    )
-
-    # Results should be identical
-    assert np.allclose(Yd1, Yd2)
-    assert np.allclose(Xd1, Xd2)
-    original_entry = lookup_dict[frozenset()]
-    assert np.shares_memory(Xd1, original_entry.values)
-    assert np.shares_memory(Xd2, original_entry.values)
-    original_values = original_entry.values.copy()
-
-    # A complete cache hit still follows the requested order, including the
-    # empty-design case used by fixed-effect-only specifications.
-    _, Xd_reordered, _ = DemeanCache(lookup_dict).demean_yx(
-        Y=Y.to_numpy(),
-        X=X[["x2", "x1"]].to_numpy(),
-        y_keys=Y.columns,
-        x_keys=("x2", "x1"),
-        fe=fe.to_numpy(),
-        weights=weights,
-        na_index=frozenset(),
-        demeaner=demeaner,
-    )
-    Yd_empty, Xd_empty, _ = DemeanCache(lookup_dict).demean_yx(
-        Y=Y.to_numpy(),
-        X=np.empty((N, 0)),
-        y_keys=Y.columns,
-        x_keys=(),
-        fe=fe.to_numpy(),
-        weights=weights,
-        na_index=frozenset(),
-        demeaner=demeaner,
-    )
-    np.testing.assert_allclose(
-        Xd_reordered,
-        Xd1[:, ::-1],
-        err_msg="complete cache hit changed demeaned design order",
-    )
-    np.testing.assert_allclose(
-        Yd_empty,
-        Yd1,
-        err_msg="empty-design cache hit changed demeaned response",
-    )
-    assert Xd_empty.shape == (N, 0)
-
-    # Returned arrays are backed by the shared cache entry, so none of them may
-    # be written to - whichever selection path produced them. Xd1 comes from a
-    # cache miss, Xd2 from an in-order hit (a view), Xd_reordered from an
-    # out-of-order hit (a copy).
-    for name, demeaned in (
-        ("miss", Xd1),
-        ("in-order hit", Xd2),
-        ("out-of-order hit", Xd_reordered),
-        ("response", Yd1),
+    for column_ids, expected in (
+        ((0, 1, 5), values),
+        ((0, 1), values[:, :2]),
+        ((1, 5), values[:, 1:]),
+        ((5, 0), values[:, [2, 0]]),
+        ((1, 0), values[:, [1, 0]]),
+        ((), values[:, :0]),
     ):
-        assert not demeaned.flags.writeable, f"{name} returned a writable array"
-        with pytest.raises(ValueError, match="read-only"):
-            demeaned.flat[0] = 0
-
-    # Add new variable and verify partial caching
-    X_new = pd.DataFrame(
-        {
-            "x4": rng.normal(0, 1, N),
-            "x1": X["x1"],
-            "x3": rng.normal(0, 1, N),
-            "x2": X["x2"],
-        }
-    )
-
-    _, Xd3, _ = DemeanCache(lookup_dict).demean_yx(
-        Y=Y.to_numpy(),
-        X=X_new.to_numpy(),
-        y_keys=Y.columns,
-        x_keys=X_new.columns,
-        fe=fe.to_numpy(),
-        weights=weights,
-        na_index=frozenset(),
-        demeaner=demeaner,
-    )
-    _, Xd3_fresh, _ = DemeanCache().demean_yx(
-        Y=Y.to_numpy(),
-        X=X_new.to_numpy(),
-        y_keys=Y.columns,
-        x_keys=X_new.columns,
-        fe=fe.to_numpy(),
-        weights=weights,
-        na_index=frozenset(),
-        demeaner=demeaner,
-    )
-    assert lookup_dict[frozenset()] is not original_entry
-    np.testing.assert_array_equal(original_entry.values, original_values)
-    assert np.shares_memory(Xd1, original_entry.values)
-    assert np.shares_memory(Xd2, original_entry.values)
-
-    # Requested output order matches an independent solve, while the shared
-    # cache keeps first-seen insertion order and all earlier columns.
-    assert np.allclose(Xd3, Xd3_fresh)
-    assert np.allclose(Xd3[:, [1, 3]], Xd2)
-    cached_data = lookup_dict[frozenset()]
-    assert isinstance(cached_data, DemeanedData)
-    assert cached_data.column_keys == ("y", "x1", "x2", "x4", "x3")
-    assert not cached_data.values.flags.writeable
+        selected = demeaned.select(column_ids)
+        np.testing.assert_array_equal(selected, expected)
+        assert not selected.flags.writeable
 
 
 @pytest.mark.parametrize(
@@ -1046,32 +806,19 @@ def test_demean_model_caching(benchmark, demeaner):
     ],
 )
 def test_demean_model_maxiter_convergence_failure(demeaner):
-    """Test that DemeanCache.demean_yx fails when maxiter is too small."""
+    """Raise an error that names the settings when maxiter is too small."""
     N = 100
     rng = np.random.default_rng(42)
 
-    Y = pd.DataFrame({"y": rng.normal(0, 1, N)})
-    X = pd.DataFrame({"x1": rng.normal(0, 1, N)})
+    x = rng.normal(0, 1, (N, 2))
     # Many fixed effects to make convergence difficult
-    fe = pd.DataFrame(
-        {"fe1": rng.choice(N // 10, N), "fe2": rng.choice(N // 10, N)}
-    )  # Each obs is its own FE
-    weights = np.ones(N)
+    flist = np.column_stack([rng.choice(N // 10, N), rng.choice(N // 10, N)])
 
     # Should fail with very small maxiter
     with pytest.raises(
         ValueError, match=r"Demeaning with .*failed to converge.*fixef_maxiter=1"
     ):
-        DemeanCache().demean_yx(
-            Y=Y.to_numpy(),
-            X=X.to_numpy(),
-            y_keys=Y.columns,
-            x_keys=X.columns,
-            fe=fe.to_numpy(),
-            weights=weights,
-            na_index=frozenset(),
-            demeaner=demeaner,
-        )
+        demean_or_raise(x, flist=flist, weights=np.ones(N), demeaner=demeaner)
 
 
 @pytest.mark.parametrize("estimator", [pf.feols, pf.fepois])
@@ -1107,6 +854,41 @@ def test_estimator_integration_maxiter(estimator, demeaner):
     # Should work with default
     model = estimator("y ~ x | fe + fe2", data=data, demeaner=demeaner)
     assert model is not None
+
+
+def test_failed_demeaning_of_a_batch_does_not_blame_one_model():
+    """Tell the user to fit the models separately to find the one that fails.
+
+    `Y` and `X1` are already demeaned, so only the second model fails to
+    converge in two iterations.
+    """
+    data = pf.get_data(N=500, seed=17).dropna()
+    for variable in ["Y", "X1"]:
+        data[variable] = pf.feols(f"{variable} ~ 1 | f1 + f2", data=data).resid()
+    demeaner = MapDemeaner(fixef_maxiter=2)
+
+    pf.feols("Y ~ X1 | f1 + f2", data=data, demeaner=demeaner)
+    with pytest.raises(ValueError, match="failed to converge") as alone:
+        pf.feols("Y ~ X2 | f1 + f2", data=data, demeaner=demeaner)
+    assert not hasattr(alone.value, "__notes__")
+    with pytest.raises(ValueError, match="failed to converge") as together:
+        pf.feols(
+            "Y ~ sw(X1, X2) | f1 + f2", data.assign(s=1), demeaner=demeaner, split="s"
+        )
+    batch_note, split_note = together.value.__notes__
+    assert "Fit each model separately" in batch_note
+    assert "for 's' = 1" in split_note
+
+
+def test_demeaning_error_of_every_model_has_no_batch_note():
+    """Fitting the models separately finds nothing if all of them fail alike."""
+    data = pf.get_data(N=600, seed=3).dropna()
+    other_fixed_effects = pf.feols("Y ~ X1 | f1 + f3", data).preconditioner
+    demeaner = LsmrDemeaner(preconditioner=other_fixed_effects)
+
+    with pytest.raises(ValueError, match="preconditioner shape") as error:
+        pf.feols("Y ~ sw(X1, X2) | f1 + f2", data, demeaner=demeaner)
+    assert not hasattr(error.value, "__notes__")
 
 
 @pytest.mark.parametrize("demeaner", MODEL_DEMEANERS)

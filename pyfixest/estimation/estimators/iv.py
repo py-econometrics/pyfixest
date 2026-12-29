@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -11,25 +12,22 @@ import pandas as pd
 from numpy.typing import NDArray
 
 from pyfixest.core.collinear import find_collinear_variables
-from pyfixest.core.demean import Preconditioner
 from pyfixest.errors import IVIdentificationError
 from pyfixest.estimation.estimators.ols import (
     EstimationComponents,
     OlsComponents,
     collect_observation_weights,
-    describe_model,
+    describe_linear_model,
     describe_sample,
     estimation_data,
-    fixed_effects_for_demeaning,
+    look_up_demeaned_values,
     name_model,
-    restrict_capabilities,
     single_model_matrix,
 )
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
-from pyfixest.estimation.internals.demean_ import DemeanCache
-from pyfixest.estimation.internals.families import T_DIST
+from pyfixest.estimation.internals.demean_ import DemeanedColumns, PreconditionerCache
 from pyfixest.estimation.internals.fit_ import fit_iv, project_onto_design
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
@@ -37,10 +35,6 @@ from pyfixest.estimation.internals.inference import (
     compute_inference,
     linear_vcov_inputs,
     vcov_columns,
-)
-from pyfixest.estimation.internals.model_checks import (
-    check_varying_slopes_support,
-    check_vcov_support,
 )
 from pyfixest.estimation.internals.model_state import (
     CollinearityCheck,
@@ -88,7 +82,8 @@ def estimate_iv(
     spec: ModelSpec,
     *,
     model_matrices: Sequence[ModelMatrix] | None,
-    demean_cache: DemeanCache,
+    demeaned: DemeanedColumns | None,
+    preconditioner_cache: PreconditionerCache,
     vcov: VcovSpec,
 ) -> tuple[Feiv, ...]:
     """Fit the IV model of `spec`; see `EstimatorCallable` for the arguments.
@@ -98,22 +93,9 @@ def estimate_iv(
     """
     formula, options = spec.formula, spec.options
     model_name = name_model(formula, sample_split=spec.sample_split)
-    if formula.has_varying_slopes:
-        check_varying_slopes_support(options.demeaner)
 
     # Estimation sample
     model_matrix = single_model_matrix(model_matrices, model_name=model_name)
-    model = describe_model(
-        spec,
-        model_matrix,
-        model_name=model_name,
-        method="feols",
-        inference_dist=T_DIST,
-        is_iv=True,
-    )
-    capabilities = restrict_capabilities(
-        Feiv._declared_capabilities, formula=formula, options=options
-    )
     dependent, design = model_matrix.dependent, model_matrix.independent
     endogenous, instruments = model_matrix.endogenous, model_matrix.instruments
     if endogenous is None or instruments is None:
@@ -121,61 +103,41 @@ def estimate_iv(
             f"The model matrix of {model_name!r} has no instruments. "
             "Please report this pyfixest bug."
         )
-    check_vcov_support(
-        vcov,
-        model=model,
-        options=options,
-        capabilities=capabilities,
-        model_class=Feiv,
-    )
+    model, capabilities = describe_linear_model(spec, model_matrix, vcov=vcov)
     data = estimation_data(spec, model_matrix, copy=options.copy_data)
     observation_weights = collect_observation_weights(model_matrix, options=options)
     weights = observation_weights.values
     sample_info = describe_sample(model_matrix, observation_weights=observation_weights)
     fixef_counts = _fixed_effect_counts(model_matrix)
 
-    # Demeaning
-    fixed_effects = fixed_effects_for_demeaning(model_matrix, formula=formula)
-    response_within, design_within, _ = demean_cache.demean_yx(
-        dependent.to_numpy(dtype=np.float64),
-        design.to_numpy(dtype=np.float64),
-        y_keys=model_matrix._storage_positions(dependent.columns),
-        x_keys=model_matrix._storage_positions(design.columns),
-        fe=fixed_effects,
-        weights=weights,
-        na_index=sample_info.dropped_row_index,
-        demeaner=options.demeaner,
+    # Demeaned columns
+    demeaned_values_of = partial(
+        look_up_demeaned_values, model_matrix=model_matrix, demeaned=demeaned
     )
-    endogenous_within, instruments_within, _ = demean_cache.demean_yx(
-        endogenous.to_numpy(dtype=np.float64),
-        instruments.to_numpy(dtype=np.float64),
-        y_keys=model_matrix._storage_positions(endogenous.columns),
-        x_keys=model_matrix._storage_positions(instruments.columns),
-        fe=fixed_effects,
-        weights=weights,
-        na_index=sample_info.dropped_row_index,
-        demeaner=options.demeaner,
-    )
+    response_demeaned = demeaned_values_of(dependent)
+    design_demeaned = demeaned_values_of(design)
+    endogenous_demeaned = demeaned_values_of(endogenous)
+    instruments_demeaned = demeaned_values_of(instruments)
 
     # Projection of the regressors onto the instruments
-    instruments_within, collinearity_instruments = drop_multicollinear_variables(
-        instruments_within,
+    instruments_demeaned, collinearity_instruments = drop_multicollinear_variables(
+        instruments_demeaned,
         instruments.columns.tolist(),
         options.collin_tol,
         matrix="instrument",
     )
     sqrt_weights = None if weights is None else np.sqrt(weights)[:, None]
     projected_design = project_onto_design(
-        response=design_within,
-        design=instruments_within,
+        response=design_demeaned,
+        design=instruments_demeaned,
         sqrt_weights=sqrt_weights,
         solver=options.solver,
     )
     within_data = WithinIvData(
-        response=response_within,
-        design=design_within,
-        instruments=instruments_within,
-        endogenous=endogenous_within,
+        response=response_demeaned,
+        design=design_demeaned,
+        instruments=instruments_demeaned,
+        endogenous=endogenous_demeaned,
     )
     check_iv_identification(
         within_data,
@@ -188,16 +150,16 @@ def estimate_iv(
     )
 
     # Rank check on the unweighted demeaned regressors
-    design_within, collinearity = drop_multicollinear_variables(
-        design_within, design.columns.tolist(), options.collin_tol
+    design_demeaned, collinearity = drop_multicollinear_variables(
+        design_demeaned, design.columns.tolist(), options.collin_tol
     )
-    within_data = replace(within_data, design=design_within)
+    within_data = replace(within_data, design=design_demeaned)
 
     # Two-stage least squares
     fit = fit_iv(
-        X=design_within,
+        X=design_demeaned,
         X_hat=collinearity.select(projected_design),
-        Y=response_within,
+        Y=response_demeaned,
         weights=weights,
         solver=options.solver,
     )
@@ -227,13 +189,9 @@ def estimate_iv(
 
     # First stage. Free the projection first: memory use peaks in this fit.
     del projected_design, sqrt_weights
-    preconditioner = demean_cache.lookup_preconditioner.get(
-        sample_info.dropped_row_index
-    )
     first_stage = fit_first_stage(
         formula=formula,
         options=options,
-        preconditioner=preconditioner,
         data=data,
         n_obs=sample_info.n_obs,
         vcov=vcov,
@@ -246,7 +204,7 @@ def estimate_iv(
         options=options,
         capabilities=capabilities,
         data=data,
-        preconditioner=preconditioner,
+        preconditioner=None if demeaned is None else demeaned.preconditioner,
         model_matrix=model_matrix,
         sample_info=sample_info,
         observation_weights=observation_weights,
@@ -347,7 +305,6 @@ def fit_first_stage(
     *,
     formula: Formula,
     options: EstimationOptions,
-    preconditioner: Preconditioner | None,
     data: pd.DataFrame,
     n_obs: int | float,
     vcov: VcovSpec,
@@ -357,10 +314,9 @@ def fit_first_stage(
     """Fit the first stage on the rows and with the options of the second stage.
 
     `formula`, `options`, `n_obs` and `coefnames` are those of the second
-    stage, `data` is its estimation sample, and `preconditioner` the one it was
-    demeaned with. `coefnames_instruments` names the retained columns of the
-    instrument matrix. The fitted model omits what `options` omit; the arrays of
-    the first stage itself are always kept.
+    stage, and `data` is its estimation sample. `coefnames_instruments` names the
+    retained columns of the instrument matrix. The fitted model omits what
+    `options` omit; the arrays of the first stage itself are always kept.
     """
     model = refit_model(
         method="feols",
@@ -369,7 +325,10 @@ def fit_first_stage(
         data=data,
         vcov=vcov,
         same_sample=True,
-        preconditioner=preconditioner,
+        # The first stage demeans the instruments again and repeats their rank
+        # check. Started from the preconditioner of the fit, their values can
+        # differ enough that the two stages drop different instruments.
+        preconditioner=None,
     )
     # A term such as a lag loses rows when it is evaluated on the sample again.
     if model.sample_info.n_obs != n_obs:
