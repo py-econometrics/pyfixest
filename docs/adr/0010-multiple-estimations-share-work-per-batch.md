@@ -1,8 +1,8 @@
 # Multiple estimations share work per batch
 
 The models of a batch have the same estimation sample, fixed effects and
-weights. Work that depends only on those is done once per batch, as in `fixest`,
-and each model takes the part it needs.
+weights. Work that depends only on those is done once per batch, and each model
+takes the part it needs.
 
 Each model agrees with an independent fit that learns its formula state from the
 same rows and applies the same estimation rules: the same observations and
