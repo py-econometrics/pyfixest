@@ -1071,8 +1071,8 @@ class FirstStage:
     Access as ``fit.first_stage`` on IV fits.
 
     The first stage regresses the endogenous regressor on the exogenous
-    regressors and the instruments, on the second stage's retained
-    rows and with its fixed effects, weights, variance estimator, and
+    regressors and the instruments. It uses the demeaned columns and the
+    collinearity check of the second stage, and its variance estimator and
     small-sample correction.
 
     Parameters
