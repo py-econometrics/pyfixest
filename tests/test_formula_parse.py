@@ -953,8 +953,8 @@ def test_correct_number_of_models(test_data, formula: str, expected_n_models: in
     [
         ("Y ~ csw(X1, X1)", 1),
         ("Y ~ X1 + sw0(X1, X2)", 2),
-        ("Y ~ csw(X1, X2) | X2 ~ Z1", 1),
-        ("Y ~ csw0(X2, X1) | X2 ~ Z1", 2),
+        ("Y ~ csw(X1, X2) + [X2 ~ Z1]", 1),
+        ("Y ~ csw0(X2, X1) + [X2 ~ Z1]", 2),
         ("Y ~ X1 + [X2 ~ Z1] + sw0(Z2, X2)", 2),
     ],
 )
@@ -1018,9 +1018,9 @@ def test_explicit_no_fe_coefficients_match(test_data):
 
 
 def test_explicit_no_fe_iv_coefficients_match(test_data):
-    """Verify Y ~ 1 | 1 | Y2 ~ X1 produces same coefficients as Y ~ 1 | Y2 ~ X1."""
-    fit_implicit = pf.feols("Y ~ 1 | Y2 ~ X1", data=test_data)
-    fit_explicit = pf.feols("Y ~ 1 | 1 | Y2 ~ X1", data=test_data)
+    """An explicit `| 1` leaves the coefficients of an IV model unchanged."""
+    fit_implicit = pf.feols("Y ~ 1 + [Y2 ~ X1]", data=test_data)
+    fit_explicit = pf.feols("Y ~ 1 + [Y2 ~ X1] | 1", data=test_data)
 
     assert np.allclose(fit_implicit.coef().values, fit_explicit.coef().values)
     assert np.allclose(fit_implicit.se().values, fit_explicit.se().values)
@@ -1086,7 +1086,7 @@ class TestEdgeCases:
 
     def test_iv_endogenous_in_second_stage(self):
         """Endogenous variable should be added to second_stage covariates."""
-        result = Formula.parse("Y ~ X1 | Z1 ~ W1")
+        result = Formula.parse("Y ~ X1 + [Z1 ~ W1]")
         f = result[0]
         assert "Z1" in f.second_stage.rhs
         # assert f.as_first_stage().second_stage == "Z1 ~ W1"
@@ -1124,7 +1124,6 @@ class TestEdgeCases:
         [
             ("Y ~ X2 + [X2 ~ Z1]", "Y ~ 1 + [X2 ~ Z1]"),
             ("Y ~ [X2 ~ Z1] + X2", "Y ~ 1 + [X2 ~ Z1]"),
-            ("Y ~ X2 | X2 ~ Z1", "Y ~ 1 + [X2 ~ Z1]"),
             ("Y ~ log(X2) + [log(X2) ~ Z1]", "Y ~ 1 + [log(X2) ~ Z1]"),
             ("Y ~ X2:Z2 + [X2:Z2 ~ Z1]", "Y ~ 1 + [X2:Z2 ~ Z1]"),
             ("Y ~ `my var` + [`my var` ~ Z1]", "Y ~ 1 + [`my var` ~ Z1]"),
@@ -1166,14 +1165,9 @@ class TestEdgeCases:
         assert f.second_stage == formulaic.Formula("Y ~ 1 + X1 + log(Z1)")
         assert str(f.as_first_stage().second_stage.lhs) == "log(Z1)"
 
-    @pytest.mark.parametrize(
-        "formula",
-        ["Y ~ X1 + [X2:Z2 ~ Z1]", "Y ~ X1 | X2:Z2 ~ Z1"],
-        ids=["bracket", "pipe"],
-    )
-    def test_iv_interacted_endogenous_preserves_parsed_stages(self, formula):
+    def test_iv_interacted_endogenous_preserves_parsed_stages(self):
         """An endogenous interaction stays intact without generated lookup terms."""
-        parsed = Formula.parse(formula)[0]
+        parsed = Formula.parse("Y ~ X1 + [X2:Z2 ~ Z1]")[0]
         assert parsed.exogenous == formulaic.Formula("1 + X1")
         assert parsed.endogenous == formulaic.Formula("0 + X2:Z2")
         assert parsed.instruments == formulaic.Formula("0 + Z1")
@@ -1185,14 +1179,6 @@ class TestEdgeCases:
         assert set(first_stage.rhs) == set(expected_first_stage.rhs)
         assert Formula.parse(parsed.render())[0].second_stage == parsed.second_stage
 
-    @pytest.mark.parametrize(
-        "formula_template",
-        [
-            "Y ~ {exogenous} | X1 ~ {instruments}",
-            "Y ~ {exogenous} + [X1 ~ {instruments}]",
-        ],
-        ids=["pipe", "bracket"],
-    )
     @pytest.mark.parametrize(
         "instruments",
         ["Z1", "1 + Z1", "0 + Z1", "-1 + Z1", "Z1 + 1", "Z1 + 0", "Z1 - 1"],
@@ -1213,11 +1199,10 @@ class TestEdgeCases:
         ],
     )
     def test_iv_first_stage_preserves_intercept_choice(
-        self, formula_template, instruments, exogenous, expected
+        self, instruments, exogenous, expected
     ):
         """The main equation sets the first-stage intercept, whatever the block says."""
-        formula = formula_template.format(exogenous=exogenous, instruments=instruments)
-        parsed = Formula.parse(formula)[0]
+        parsed = Formula.parse(f"Y ~ {exogenous} + [X1 ~ {instruments}]")[0]
         first_stage = parsed.as_first_stage().second_stage
         expected_stage = formulaic.Formula(expected)
         assert first_stage.lhs == expected_stage.lhs
@@ -1233,7 +1218,7 @@ class TestEdgeCases:
 
     def test_iv_with_fe_endogenous_in_second_stage(self):
         """Endogenous variable should be in second_stage even with FE."""
-        result = Formula.parse("Y ~ X1 | f1 | Z1 ~ W1")
+        result = Formula.parse("Y ~ X1 + [Z1 ~ W1] | f1")
         f = result[0]
         assert "Z1" in f.second_stage.rhs
         assert str(f.fixed_effects) == "f1"
@@ -1256,9 +1241,9 @@ class TestEdgeCases:
         assert not f_implicit.is_fixed_effects
 
     def test_explicit_no_fe_with_iv(self):
-        """Y ~ 1 | 0 | Z1 ~ X1 and Y ~ 1 | Z1 ~ X1 should be equivalent."""
-        result_explicit = Formula.parse("Y ~ 1 | 0 | Z1 ~ X1")
-        result_implicit = Formula.parse("Y ~ 1 | Z1 ~ X1")
+        """An explicit `| 0` leaves an IV formula unchanged."""
+        result_explicit = Formula.parse("Y ~ 1 + [Z1 ~ X1] | 0")
+        result_implicit = Formula.parse("Y ~ 1 + [Z1 ~ X1]")
 
         assert len(result_explicit) == len(result_implicit) == 1
 

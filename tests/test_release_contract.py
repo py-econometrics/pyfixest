@@ -26,6 +26,7 @@ from tests._feols_test_cases import (
     FEOLS_FORMULAS,
     build_feols_data_variants,
     glm_fmls,
+    instrument_block_to_fixest,
     iv_fmls,
     ols_fmls,
     ssc_fml_pair_vcov_dropna_cases,
@@ -253,7 +254,7 @@ def test_legacy_table_metadata(case, data_feols, data_fepois, baseline):
     elif case == "iv":
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
-            mod = pf.feols("Y ~ X2 | X1 ~ Z1", data_feols)
+            mod = pf.feols(baseline.fml("Y ~ X2 + [X1 ~ Z1]"), data_feols)
     elif case in ("split_full", "split_group"):
         fits = pf.feols("Y ~ 1 + X1", data_feols, fsplit="f2").to_list()
         mod = fits[0 if case == "split_full" else 1]
@@ -580,7 +581,10 @@ def _separated(data):
     return data.assign(Y_bin=data.Y_bin.where(data.f1 != data.f1.iloc[0], 0))
 
 
-def _with_iv_diag(fit):
+def _feiv_with_diag(fml, data, **kwargs):
+    if pf.__version__ == RELEASE_VERSION:
+        fml = instrument_block_to_fixest(fml)
+    fit = pf.feols(fml, data, **kwargs)
     fit.eff_F()
     return fit
 
@@ -602,15 +606,11 @@ LEGACY_ALIAS_CASES = {
     ),
     "feiv": (
         "Feiv",
-        lambda d: _with_iv_diag(
-            pf.feols("Y ~ X2 | f1 | X1 ~ Z1", d, vcov={"CRV1": "f1"})
-        ),
+        lambda d: _feiv_with_diag("Y ~ X2 + [X1 ~ Z1] | f1", d, vcov={"CRV1": "f1"}),
     ),
     "feiv_weighted_collinear_z": (
         "Feiv",
-        lambda d: _with_iv_diag(
-            pf.feols("Y ~ X2 | f1 | X1 ~ Z1 + Z2", d, weights="weights")
-        ),
+        lambda d: _feiv_with_diag("Y ~ X2 + [X1 ~ Z1 + Z2] | f1", d, weights="weights"),
     ),
     "feglm": ("Feglm", lambda d: pf.feglm("Y_bin ~ X1 + X2 | f1", d, family="logit")),
     "feglm_separated": (
@@ -715,7 +715,9 @@ def test_legacy_alias_special_cases(data_feols, baseline):
     data = _legacy_alias_data(data_feols)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", FutureWarning)
-        iv = pf.feols("Y ~ X2 | f1 | X1 ~ Z1", data, vcov={"CRV1": "f1"})
+        iv = pf.feols(
+            baseline.fml("Y ~ X2 + [X1 ~ Z1] | f1"), data, vcov={"CRV1": "f1"}
+        )
         baseline.check("Feiv._model_1st_stage.coef", iv._model_1st_stage.coef())
         split = pf.feols("Y ~ X1", data, split="f2").to_list()[0]
         baseline.check_exact("_sample_split_value", split._sample_split_value)

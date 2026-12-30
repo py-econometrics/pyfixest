@@ -590,8 +590,8 @@ def test_single_fit_fepois(
     [
         same("y ~ x"),
         same("y ~ x | fe"),
-        ("y ~ x | d ~ z", "y ~ x | d ~ z"),
-        ("y ~ x | fe | d ~ z", "y ~ x | fe | d ~ z"),
+        ("y ~ x + [d ~ z]", "y ~ x | d ~ z"),
+        ("y ~ x + [d ~ z] | fe", "y ~ x | fe | d ~ z"),
     ],
 )
 def test_frequency_weighted_linear_models_against_fixest(fml, r_fml):
@@ -1489,7 +1489,7 @@ def test_multi_fit(N, seed, beta_type, error_type, dropna, fml_multi, r_fml):
         same("Y ~ X1"),
         same("Y ~ X1 | f2"),
         same("Y ~ sw(X1, X2)"),
-        ("Y ~ 1 | X1 ~ Z1", "Y ~ 1 | X1 ~ Z1"),
+        ("Y ~ 1 + [X1 ~ Z1]", "Y ~ 1 | X1 ~ Z1"),
     ],
 )
 @pytest.mark.parametrize("split", [None, "f1"])
@@ -1957,7 +1957,7 @@ def test_ssc(ssc_data, fml, r_fml, dropna, weights, vcov, k_adj, G_adj, k_fixef,
 
 @pytest.mark.against_r_core
 @pytest.mark.parametrize(
-    "fml", ["log(Y) ~ X1", "log(Y) ~ X1 | f1", "log(Y) ~ 1 | X1 ~ Z1"]
+    "fml", ["log(Y) ~ X1", "log(Y) ~ X1 | f1", "log(Y) ~ 1 + [X1 ~ Z1]"]
 )
 @pytest.mark.parametrize("weights", [None, "weights"])
 def test_inf_dropping(fml, weights):
