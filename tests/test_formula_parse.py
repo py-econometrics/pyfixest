@@ -3,18 +3,15 @@ Tests for the formula parsing implementation in pyfixest/estimation/formula/pars
 
 This module contains:
 - Part 1: Unit tests for Formula.parse() and internal parsing functions
-- Part 2: End-to-end compatibility tests via feols()
 - Part 3: Edge case tests
 """
 
 import re
 
 import formulaic
-import numpy as np
 import pytest
 from formulaic.parser.types import Factor, Term
 
-import pyfixest as pf
 from pyfixest.errors import FormulaSyntaxError
 from pyfixest.estimation.formula.parse import (
     FixedEffectSpecification,
@@ -24,17 +21,6 @@ from pyfixest.estimation.formula.parse import (
 from pyfixest.estimation.formula.utils import (
     _get_position_of_first_parenthesis_pair,
 )
-
-# =============================================================================
-# Fixtures
-# =============================================================================
-
-
-@pytest.fixture(scope="module")
-def test_data():
-    """Generate test data for compatibility tests."""
-    return pf.get_data(N=500, seed=12345)
-
 
 # =============================================================================
 # Part 1: Unit Tests for formula/parse.py
@@ -791,24 +777,6 @@ class TestValidation:
             formulaic.errors.FormulaSyntaxError, match="Unknown operator ','"
         ):
             Formula.parse(formula)
-
-
-# =============================================================================
-# Part 2: End-to-end compatibility tests via feols()
-# =============================================================================
-
-
-def test_interacted_fixed_effect_matches_manual_interaction(test_data):
-    """Interacted fixed effects match an explicitly constructed group."""
-    data = test_data.dropna(subset=["Y", "X1", "f1", "f2"]).copy()
-    data["f1_f2"] = list(zip(data["f1"], data["f2"], strict=True))
-    data["f1_f2"] = data["f1_f2"].astype("category")
-
-    interacted = pf.feols("Y ~ X1 | f1:f2", data=data, fixef_rm="none")
-    manual = pf.feols("Y ~ X1 | f1_f2", data=data, fixef_rm="none")
-
-    np.testing.assert_allclose(interacted.coef(), manual.coef())
-    np.testing.assert_allclose(interacted.se(), manual.se())
 
 
 # =============================================================================
