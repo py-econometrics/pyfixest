@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -212,7 +212,7 @@ def sum_fixed_effects(
 def build_fixed_effect_dummies(
     *,
     codes: pd.DataFrame,
-    formulaic_columns: Sequence[str],
+    encodings: Mapping[str, FixedEffectEncoding],
 ) -> FixedEffectDummies:
     """Build sparse dummies directly from retained estimation-sample codes.
 
@@ -256,7 +256,7 @@ def build_fixed_effect_dummies(
     columns = []
     offset = 0
     for position, (formulaic_column, code_column) in enumerate(
-        zip(formulaic_columns, codes.columns, strict=True)
+        zip(encodings, codes.columns, strict=True)
     ):
         row_codes = codes[code_column].to_numpy(dtype=np.int64)
         observed_codes, observed_positions = index_observed_codes(row_codes)
