@@ -402,7 +402,7 @@ def construct_quantreg(
 ) -> Quantreg:
     """Compute the inference of a solved problem and construct its fitted model."""
     options, model, model_matrix = problem.options, problem.model, problem.model_matrix
-    data = estimation_data(spec, model_matrix, copy=options.copy_data)
+    data = estimation_data(spec, model_matrix)
     observation_weights = collect_observation_weights(model_matrix, options=options)
     sample_info = describe_sample(model_matrix, observation_weights=observation_weights)
     fixef_counts = FixedEffectCounts()
