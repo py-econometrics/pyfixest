@@ -141,11 +141,6 @@ def na_omit(arr):
     return arr[mask]
 
 
-def check_relative_diff(x1, x2, tol, msg=None):
-    msg = "" if msg is None else msg
-    assert np.all(np.abs(x1 - x2) / np.abs(x1) < tol), msg
-
-
 def _get_vcov_diag(py_model, r_model, coefname, is_iv=False):
     """Get the variance of a named coefficient from both Python and R models."""
     py_idx = py_model._coefnames.index(coefname)

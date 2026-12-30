@@ -69,12 +69,12 @@ fit.capabilities  # was _support_* and _supports_*
 | `fit.FixestFormula` | removed: `fit.model.parsed_formula` |
 | `fit.na_index` | removed: `fit.sample_info.dropped_row_index` |
 | `fit._fixef_dict`, `fit.fixef()` as dict | `fit.fixef()` returns a DataFrame (`variable`, `code`, `level`, `coefficient`) |
-| `fit.get_performance()` | deprecated: read `fit.fitstat` |
+| `fit.get_performance()` | removed after 0.70.1: `fit.fitstat` |
 | `fit.n_separation_na` | deprecated: `fit.sample_info.dropped_by_stage.separation` |
 | `fit.maxiter`, `fit.tol`, `fit.separation_check` (GLM) | deprecated: `fit.options.maxiter`, ... |
 | `fit._convergence` | `fit.convergence` (GLM, a bool) |
 | `fit._weights` | `fit.observation_weights` |
-| `fit._dfn`, `fit._f_statistic` | `fit.wald` |
+| `fit._dfn`, `fit._f_statistic` | return value of `fit.wald_test()`; `fit.wald` is the joint test |
 | `multi.FixestFormulaDict` | deprecated: `fit.model.parsed_formula` on each model |
 
 IV fits:
@@ -83,8 +83,7 @@ IV fits:
 iv = pf.feols("Y ~ X2 + [X1 ~ Z1] | f1", data)
 iv.first_stage.model  # was _model_1st_stage (deprecated) or first_stage()
 iv.first_stage.diagnostics.f_stat  # was _f_stat_1st_stage
-iv.IV_Diag()
-iv.first_stage.diagnostics.eff_f  # was _eff_F (deprecated); set after IV_Diag()
+iv.eff_F()  # was _eff_F (deprecated) after IV_Diag()
 ```
 
 `fit.first_stage` is a component now, so `fit.first_stage()` raises

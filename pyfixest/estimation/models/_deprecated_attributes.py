@@ -11,7 +11,6 @@ from pyfixest.errors import PyfixestDeprecationWarning
 from pyfixest.estimation.api.utils import _ALL_SAMPLE, _AllSampleSentinel
 
 if TYPE_CHECKING:
-    from pyfixest.estimation.models.feiv_ import Feiv
     from pyfixest.estimation.models.feols_ import Feols
 
 REMOVED_IN = "0.70.0"
@@ -40,8 +39,8 @@ class Alias:
         try:
             return self.read(fit)
         except AttributeError as exc:
-            # Keep `hasattr` and `require_retained` working: state that is not
-            # published yet, or was dropped by `lean=True`, stays missing.
+            # Keep `hasattr` working: state that is not published yet, or was
+            # dropped by `lean=True`, stays missing.
             raise AttributeError(
                 f"`fit.{name}` is not available on this fit: {exc}. "
                 f"`fit.{name}` is deprecated; use `{self.replacement}` instead."
@@ -189,17 +188,6 @@ def _sample_split_value(fit: Feols) -> str | int | float | _AllSampleSentinel:
     if split is None or split.value is None:
         return _ALL_SAMPLE
     return split.value
-
-
-def _eff_f(fit: Feiv) -> float:
-    """0.60 `_eff_F`, set only once `IV_Diag()` or `eff_F()` ran."""
-    eff_f = fit.first_stage.diagnostics.eff_f
-    if eff_f is None:
-        raise AttributeError(
-            "`fit.first_stage.diagnostics.eff_f` is not set until "
-            "`fit.IV_Diag()` or `fit.eff_F()` runs"
-        )
-    return eff_f
 
 
 def _attribute_spec(name: str, *, silent: bool = False, **classes: Alias | Removed):
@@ -476,10 +464,6 @@ DEPRECATED_ATTRIBUTES: tuple[DeprecatedAttributeSpec, ...] = (
         Feols=_alias("fit.coeftable.pvalue", lambda fit: fit.coeftable.pvalue),
     ),
     _attribute_spec(
-        "get_performance",
-        Feols=_alias("fit.fitstat", lambda fit: fit._publish_fit_statistics),
-    ),
-    _attribute_spec(
         "_rmse",
         silent=True,
         Feols=_alias("fit.fitstat.rmse", lambda fit: fit.fitstat.rmse),
@@ -528,5 +512,6 @@ DEPRECATED_ATTRIBUTES: tuple[DeprecatedAttributeSpec, ...] = (
             lambda fit: fit.first_stage.diagnostics.f_stat,
         ),
     ),
-    _attribute_spec("_eff_F", Feiv=_alias("fit.first_stage.diagnostics.eff_f", _eff_f)),
+    # 0.60 set `_eff_F` once `IV_Diag()` or `eff_F()` ran; nothing stores it now.
+    _attribute_spec("_eff_F", Feiv=_alias("fit.eff_F()", lambda fit: fit.eff_F())),
 )

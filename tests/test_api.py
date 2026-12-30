@@ -116,19 +116,6 @@ def test_fepois_args():
     np.testing.assert_allclose(fit4.coef(), fit5.coef(), rtol=1e-12)
 
 
-def _run_with_deprecated_kwargs(estimator_name, **kwargs):
-    if estimator_name == "feols":
-        return pf.feols("Y ~ X1 | f1", data=pf.get_data(), **kwargs)
-    if estimator_name == "fepois":
-        return pf.fepois("Y ~ X1 | f1", data=pf.get_data(model="Fepois"), **kwargs)
-    if estimator_name == "feglm":
-        return pf.feglm("Y ~ X1 | f1", data=pf.get_data(), family="gaussian", **kwargs)
-    raise ValueError(estimator_name)
-
-
-_DEPRECATION_ESTIMATORS = ["feols", "fepois", "feglm"]
-
-
 @pytest.mark.parametrize("removed_backend", ["cupy", "scipy"])
 def test_lsmr_demeaner_rejects_removed_backends(removed_backend):
     """Removed LSMR backends fail at construction and name the allowed values."""
@@ -262,7 +249,6 @@ def test_fixest_multi_shares_preconditioners_by_na_index(estimator):
     models = list(fit.all_fitted_models.values())
 
     assert len(models) == 3
-    assert len({id(model._demean_cache.lookup_preconditioner) for model in models}) == 1
 
     first, second, third = models
     assert first.sample_info.dropped_row_index == second.sample_info.dropped_row_index
@@ -273,10 +259,6 @@ def test_fixest_multi_shares_preconditioners_by_na_index(estimator):
     assert first.preconditioner is second.preconditioner
     assert isinstance(third.preconditioner, pf.Preconditioner)
     assert third.preconditioner is not first.preconditioner
-    assert set(first._demean_cache.lookup_preconditioner) == {
-        first.sample_info.dropped_row_index,
-        third.sample_info.dropped_row_index,
-    }
 
 
 @pytest.mark.parametrize(("data_fn", "fit_fn"), _REUSE_ESTIMATORS)
@@ -284,7 +266,6 @@ def test_within_preconditioner_off_yields_no_cached_preconditioner(data_fn, fit_
     """``preconditioner='off'`` disables Schwarz, so ``fit.preconditioner`` is None."""
     fit = fit_fn(data_fn(), pf.LsmrDemeaner(backend="within", preconditioner="off"))
     assert fit.preconditioner is None
-    assert not fit._demean_cache.lookup_preconditioner
 
 
 @pytest.mark.parametrize("backend", ["torch"])
@@ -299,28 +280,6 @@ def test_preconditioner_rejected_on_non_within_backend(backend):
     assert pre is not None
     with pytest.raises(ValueError, match="Preconditioner"):
         pf.LsmrDemeaner(backend=backend, preconditioner=pre)
-
-
-def test_feiv_first_stage_reuses_within_preconditioner():
-    data = pf.get_data()
-    fit = pf.feols(
-        "Y ~ 1 | f1 + f2 | X1 ~ Z1",
-        data=data,
-        demeaner=pf.LsmrDemeaner(backend="within"),
-    )
-
-    preconditioner = fit.preconditioner
-    assert isinstance(preconditioner, pf.Preconditioner)
-    assert isinstance(fit.first_stage.model.options.demeaner, pf.LsmrDemeaner)
-    # The 1st-stage demeaner's config stores the 2nd-stage's preconditioner
-    # verbatim (identity preserved on assignment).
-    assert fit.first_stage.model.options.demeaner.preconditioner is preconditioner
-    # The 1st-stage model's preconditioner is what came back from the solve;
-    # a fresh pyo3 wrapper around the same factorization (identity differs;
-    # value semantics match upstream — compare structurally).
-    assert isinstance(fit.first_stage.model.preconditioner, pf.Preconditioner)
-    assert fit.first_stage.model.preconditioner.config == preconditioner.config
-    assert fit.first_stage.model.preconditioner.nrows == preconditioner.nrows
 
 
 @pytest.mark.parametrize(

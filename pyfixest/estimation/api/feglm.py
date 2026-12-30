@@ -6,13 +6,13 @@ from typing import Any
 
 from pyfixest.demeaners import AnyDemeaner
 from pyfixest.estimation.api.utils import (
-    _estimation_input_checks,
+    _resolve_drop_singletons,
     _resolve_ssc,
-    _resolve_vcov,
+    _validate_separation_check,
+    estimation_config,
 )
-from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
-from pyfixest.estimation.formula.parse import Formula
+from pyfixest.estimation.formula.utils import capture_context
 from pyfixest.estimation.internals.demeaner_options import (
     _resolve_demeaner,
     _warn_if_experimental_torch_demeaner,
@@ -29,10 +29,9 @@ from pyfixest.estimation.internals.literals import (
 from pyfixest.estimation.internals.model_state import GlmEstimationOptions
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
-from pyfixest.estimation.plan_ import plan_formulas
 from pyfixest.estimation.runner import run_estimation
 from pyfixest.utils.dev_utils import DataFrameType, _find_stack_level
-from pyfixest.utils.utils import Ssc, capture_context
+from pyfixest.utils.utils import Ssc
 
 _GLM_METHODS: dict[FamilyOptions, EstimationMethod] = {
     "poisson": "fepois",
@@ -301,42 +300,20 @@ def feglm(
     if separation_check is None:
         separation_check = ["fe"]
     ssc = _resolve_ssc(ssc)
-    vcov_spec = _resolve_vcov(vcov, vcov_kwargs)
 
     context = {} if context is None else capture_context(context)
     demeaner = _resolve_demeaner(demeaner)
     _warn_if_experimental_torch_demeaner(demeaner)
 
-    _estimation_input_checks(
-        fml=fml,
-        data=data,
-        vcov=vcov_spec,
-        weights=weights,
-        ssc=ssc,
-        fixef_rm=fixef_rm,
-        collin_tol=collin_tol,
-        copy_data=copy_data,
-        store_data=store_data,
-        lean=lean,
-        weights_type=weights_type,
-        reps=None,
-        seed=None,
-        split=split,
-        fsplit=fsplit,
-        separation_check=separation_check,
-    )
-    if family in ("logit", "probit") and "ir" in separation_check:
-        warnings.warn(
-            "separation_check='ir' is not applied to logit and probit models "
-            "and is ignored.",
-            UserWarning,
-            stacklevel=_find_stack_level(),
-        )
+    drop_singletons = _resolve_drop_singletons(fixef_rm)
+    _validate_separation_check(separation_check)
+    ignores_ir = family in ("logit", "probit") and "ir" in separation_check
+    if ignores_ir:
         separation_check = [method for method in separation_check if method != "ir"]
 
     options = GlmEstimationOptions(
         ssc=ssc,
-        drop_singletons=fixef_rm == "singleton",
+        drop_singletons=drop_singletons,
         drop_intercept=drop_intercept,
         weights=weights,
         weights_type=weights_type,
@@ -353,22 +330,22 @@ def feglm(
         separation_check=separation_check,
         accelerate=accelerate,
     )
-    config = EstimationConfig(
+    config = estimation_config(
         method=_GLM_METHODS[family],
+        fml=fml,
         data=data,
-        formulas=tuple(Formula.parse(fml)),
+        vcov=vcov,
+        vcov_kwargs=vcov_kwargs,
         options=options,
-        vcov=vcov_spec,
         split=split,
         fsplit=fsplit,
     )
-
-    plan = plan_formulas(config)
-    if plan.is_iv:
-        raise NotImplementedError(
-            f"feglm(family={family!r}) does not support an instrument block. "
-            "Use feols() if the intended model is linear IV. "
-            "See https://pyfixest.org/tutorials/instrumental-variables.html"
+    if ignores_ir:
+        warnings.warn(
+            "separation_check='ir' is not applied to logit and probit models "
+            "and is ignored.",
+            UserWarning,
+            stacklevel=_find_stack_level(),
         )
 
-    return run_estimation(config, plan, apply_retention=True)
+    return run_estimation(config)

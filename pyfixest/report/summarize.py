@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import nullcontext
 from numbers import Real
 from typing import TYPE_CHECKING
 
@@ -291,26 +292,34 @@ def etable(
                     f"{n_models} fitted models. Pass one value per fitted model."
                 )
 
-    table = maketables.ETable(
-        models=models_list,
-        signif_code=signif_code,
-        coef_fmt=coef_fmt,
-        custom_stats=custom_stats,
-        custom_model_stats=custom_model_stats,
-        keep=keep if keep else [],
-        drop=drop if drop else [],
-        exact_match=exact_match,
-        labels=labels,
-        cat_template=cat_template,
-        show_fe=show_fe,
-        felabels=felabels,
-        fe_present=fe_present,
-        fe_absent=fe_absent,
-        notes=notes,
-        model_heads=model_heads,
-        head_order=head_order,
-        **kwargs,
-    )
+    # maketables adds strings to the coefficient column, which stays numeric when a
+    # model has no coefficients. Only the str dtype of pandas 3 rejects that.
+    has_empty_model = any(model._X_is_empty for model in models_list)
+    with (
+        pd.option_context("future.infer_string", False)
+        if has_empty_model
+        else nullcontext()
+    ):
+        table = maketables.ETable(
+            models=models_list,
+            signif_code=signif_code,
+            coef_fmt=coef_fmt,
+            custom_stats=custom_stats,
+            custom_model_stats=custom_model_stats,
+            keep=keep if keep else [],
+            drop=drop if drop else [],
+            exact_match=exact_match,
+            labels=labels,
+            cat_template=cat_template,
+            show_fe=show_fe,
+            felabels=felabels,
+            fe_present=fe_present,
+            fe_absent=fe_absent,
+            notes=notes,
+            model_heads=model_heads,
+            head_order=head_order,
+            **kwargs,
+        )
 
     if type == "df":
         return table.df

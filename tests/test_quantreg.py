@@ -1,17 +1,24 @@
 import numpy as np
 import pandas as pd
 import pytest
-import rpy2.robjects as ro
 import statsmodels.formula.api as smf
-from rpy2.robjects import pandas2ri
-from rpy2.robjects.packages import importr
 
 import pyfixest as pf
-from pyfixest.estimation.quantreg.vcov_ import vcov_hetero_qreg
+from pyfixest.estimation.internals.vcov_quantile_ import vcov_hetero_qreg
 
-# Import R packages
-quantreg = importr("quantreg")
-stats = importr("stats")
+
+@pytest.fixture(scope="module")
+def r_quantreg():
+    """Load the R reference for tests that compare against it."""
+    ro = pytest.importorskip("rpy2.robjects")
+    from rpy2.robjects import pandas2ri
+    from rpy2.robjects.packages import PackageNotInstalledError, importr
+
+    try:
+        quantreg = importr("quantreg")
+    except PackageNotInstalledError:
+        pytest.skip("R package quantreg is not installed")
+    return ro, pandas2ri, quantreg
 
 
 @pytest.fixture
@@ -66,11 +73,13 @@ def stata_results_crv():
 @pytest.mark.parametrize("data", [pf.get_data(N=5_000, seed=3131)])
 @pytest.mark.parametrize("quantile", [0.02, 0.35, 0.5, 0.9])
 @pytest.mark.parametrize("method", ["fn", "pfn"])
-def test_quantreg_vs_r(data, fml, vcov, quantile, method):
+def test_quantreg_vs_r(data, fml, vcov, quantile, method, r_quantreg):
     """
     Test that pyfixest's quantreg implementation equals R's quantreg implementation.
     Tests nid errors; heteroskedastic kernel-sandwich errors are tested separately.
     """
+    ro, pandas2ri, quantreg = r_quantreg
+
     # Fit model in pyfixest
 
     rng = np.random.default_rng(3993)
@@ -117,16 +126,24 @@ def test_quantreg_vs_r(data, fml, vcov, quantile, method):
         np.testing.assert_allclose(py_resid[:5], r_resid[:5], rtol=1e-03, atol=1e-08)
 
         # compare objective function
-        def total_loss(resid, quantile):
-            return np.sum(np.abs(resid) * (quantile - (resid < 0)))
-
-        # py_loss = total_loss(py_resid, quantile)
-        py_loss = fit_py.objective_value
-        r_loss = total_loss(r_resid, quantile)
-        np.testing.assert_allclose(py_loss, r_loss, rtol=1e-06, atol=1e-08)
+        r_loss = float(fit_r.rx2("rho")[0])
+        np.testing.assert_allclose(
+            fit_py.objective_value, r_loss, rtol=1e-06, atol=1e-08
+        )
 
 
-@pytest.mark.against_r_core
+@pytest.mark.parametrize("quantile", [0.25, 0.5, 0.75])
+def test_objective_value_of_intercept_only_fit(quantile):
+    # The intercept-only solution is the sample quantile of Y, so the objective
+    # can be computed without the residuals of the fit.
+    data = pf.get_data(N=500, seed=1234).dropna(subset=["Y"])
+    fit = pf.quantreg("Y ~ 1", data=data, quantile=quantile)
+    u = data["Y"].to_numpy() - np.quantile(data["Y"], quantile)
+    expected = np.sum(np.maximum(quantile * u, (quantile - 1) * u))
+    np.testing.assert_allclose(fit.objective_value, expected, rtol=1e-4)
+    assert fit.objective_value >= 0
+
+
 def test_qplot():
     data = pf.get_data(N=1000)
     fit1 = pf.quantreg("Y ~ X1 + X2", data=data, quantile=0.5, method="fn")
@@ -135,7 +152,6 @@ def test_qplot():
     pf.qplot([fit1, fit2])
 
 
-@pytest.mark.against_r_core
 @pytest.mark.parametrize("fml", ["Y~X1", "Y~X1+X2"])
 @pytest.mark.parametrize("data", [pf.get_data(seed=12).dropna()])
 @pytest.mark.parametrize("quantile", [0.35, 0.5, 0.95])
@@ -191,8 +207,9 @@ def get_heteroskedastic_quantreg_data(N=2_000):
 @pytest.mark.against_r_core
 @pytest.mark.parametrize("quantile", [0.25, 0.5, 0.9])
 @pytest.mark.parametrize("method", ["fn", "pfn"])
-def test_quantreg_hetero_vs_r_kernel_sandwich(quantile, method):
+def test_quantreg_hetero_vs_r_kernel_sandwich(quantile, method, r_quantreg):
     "Test heteroskedastic kernel-sandwich errors against R quantreg."
+    ro, pandas2ri, quantreg = r_quantreg
     data = get_heteroskedastic_quantreg_data()
     ssc = pf.ssc(k_adj=False, G_adj=False)
     tol = 1e-8
@@ -259,48 +276,12 @@ def test_quantreg_hetero_materially_differs_from_iid():
     )
 
 
-@pytest.mark.against_r_core
-def test_quantreg_hetero_halves_boundary_bandwidth():
-    "Test the R-compatible boundary bandwidth at an extreme quantile."
+def test_quantreg_hetero_rejects_boundary_bandwidth():
+    """Reject a bandwidth that R would halve at an extreme quantile."""
     data = get_heteroskedastic_quantreg_data(N=60)
-    ssc = pf.ssc(k_adj=False, G_adj=False)
-    quantile = 0.05
 
-    fit_py = pf.quantreg(
-        "y ~ x + x2",
-        data=data,
-        quantile=quantile,
-        vcov="hetero",
-        method="fn",
-        tol=1e-8,
-        ssc=ssc,
-    )
-    fit_r = quantreg.rq(
-        ro.Formula("y ~ x + x2"),
-        data=pandas2ri.py2rpy(data),
-        tau=quantile,
-        method="fn",
-        eps=1e-8,
-    )
-    with ro.default_converter.context():
-        r_coefficients = ro.r["summary"](fit_r, se="ker").rx2("coefficients")
-        r_names = list(ro.r["dimnames"](r_coefficients)[0])
-        r_n_obs = int(ro.r["nrow"](fit_r.rx2("model"))[0])
-    r_names = ["Intercept" if name == "(Intercept)" else name for name in r_names]
-
-    assert fit_py.sample_info.n_obs == r_n_obs, (
-        "PyFixest and R quantreg must retain the same boundary-case observations."
-    )
-    assert list(fit_py.se().index) == r_names, (
-        "PyFixest and R quantreg must report the same boundary-case coefficients."
-    )
-    np.testing.assert_allclose(
-        fit_py.se().to_numpy(),
-        np.asarray(r_coefficients)[:, 1],
-        rtol=1e-8,
-        atol=1e-10,
-        err_msg="hetero SE mismatch after boundary-bandwidth halving",
-    )
+    with pytest.raises(ValueError, match="Hall-Sheather bandwidth inside"):
+        pf.quantreg("y ~ x + x2", data=data, quantile=0.05, vcov="hetero")
 
 
 @pytest.mark.parametrize("method", ["fn", "pfn"])
@@ -334,7 +315,6 @@ def test_vcov_hetero_rejects_deterministic_zero_residual_bandwidth():
         )
 
 
-@pytest.mark.against_r_core
 @pytest.mark.parametrize("data", [get_data2(N=1000, seed=2141233)])
 @pytest.mark.parametrize("fml", ["Y ~ X1", "Y ~ X1 + X2"])
 @pytest.mark.parametrize("vcov", ["iid", "hetero", "nid", {"CRV1": "f1"}])
@@ -398,7 +378,6 @@ def test_quantreg_multiple_quantiles(data, fml, vcov, method, multi_method):
             )
 
 
-@pytest.mark.against_r_core
 def test_pfn_seed():
     "Test that calling method = 'pfn' on the same seed leads to identical results."
     data = pf.get_data(N=100, seed=3131).dropna()
@@ -420,7 +399,6 @@ def test_pfn_seed():
     )
 
 
-@pytest.mark.against_r_core
 @pytest.mark.parametrize(
     "fml",
     [

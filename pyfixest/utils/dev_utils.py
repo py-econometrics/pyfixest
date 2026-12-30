@@ -171,7 +171,7 @@ def _select_coefnames_and_indices(
         selected = coefnames_all
 
     indices = [coefnames_all.index(name) for name in selected]
-    if not indices:
+    if (keep or drop) and not indices:
         raise ValueError(
             f"No coefficients match the keep/drop patterns (keep={keep!r}, drop={drop!r}). "
             "Compare the patterns with fit.coef().index."

@@ -16,6 +16,179 @@ fit2 = pf.feols("Y ~ X1 + X2", data = df)
 fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 ```
 
+## Unreleased
+
+### New Features
+
+- IV, GLM, and quantile regression fits store the joint Wald test that every
+  coefficient is zero in `fit.wald`, as OLS fits do, and `fit.vcov()`
+  recomputes it. It equals `fit.wald_test()` with default arguments.
+- `fit.vcov()` works on fits made with `store_data=False` when the variance
+  estimator reads no column of the data: `"iid"`, `"hetero"`, `"HC1"` to
+  `"HC3"`, and `"nid"` for quantile regression. Clustered and HAC updates
+  still need the retained estimation sample, and fits made with `lean=True`
+  support no update. See
+  [data retention](/reference-guide/model-retention.qmd).
+
+### Performance
+
+- `feols()` demeans the columns of all models of a multiple estimation that
+  share a sample, fixed effects and weights in one call. With several threads,
+  multiple estimations with fixed effects are typically 10% to 25% faster. With
+  one thread, large models with three fixed effects can be up to 8% slower. A
+  call close to `fixef_maxiter` can now fail to converge, as the single fit of
+  the same model does.
+
+### Breaking Changes
+
+- Removed the `use_compression`, `reps`, and `seed` arguments of `feols()`.
+  `use_compression=True` has raised a `NotImplementedError` since 0.60.0, and
+  `reps` and `seed` only configured the bootstrap of the removed compressed
+  regression, so they had no effect. Passing any of the three now raises a
+  `TypeError`: remove them from the call. For out-of-memory regression on large
+  datasets, use [`duckreg`](https://github.com/py-econometrics/duckreg).
+  `quantreg(seed=)` and the `reps` and `seed` arguments of post-estimation
+  methods such as `wildboottest()` and `ritest()` are unchanged.
+- `pf.get_ssc()`, `DegreesOfFreedomCounts`, and `SmallSampleCorrection` are no
+  longer public. They are internal to the estimators: choose the correction with
+  `pf.ssc()`. Standard errors are unchanged
+  ([#2248](https://github.com/py-econometrics/pyfixest/pull/2248)).
+- `fit.wald_test()` returns its result and no longer stores it in `fit.wald`.
+  `fit.wald` is now always the joint test that every coefficient is zero under
+  the current variance estimator. Code that read `fit.wald` after
+  `wald_test()` must use the return value of `wald_test()` instead. The
+  first-stage F test of IV fits and
+  `test_treatment_heterogeneity()` of saturated event studies no longer
+  overwrite `wald` either
+  ([#1664](https://github.com/py-econometrics/pyfixest/issues/1664)).
+- `fit.IV_Diag()` and `fit.IV_weakness_test()` on IV fits were removed and
+  raise `pyfixest.errors.FeatureDeprecationError`. Use
+  `fit.first_stage.diagnostics` for the first-stage F statistic and its p-value,
+  and `fit.eff_F()` for the effective F statistic. The effective F statistic is
+  no longer stored on the fit: replace
+  `fit.IV_Diag(); fit.first_stage.diagnostics.eff_f` with `fit.eff_F()`
+  ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
+- `create_model_matrix()` now defaults to an empty `context`, so names defined
+  in the caller's frame are no longer visible inside formulas unless passed via
+  `context`. Pass `context=0` or a mapping to restore the previous behavior
+  ([#1816](https://github.com/py-econometrics/pyfixest/issues/1816)).
+- Removed the methods of fitted models that were internal steps of the
+  estimation: `prepare_model_matrix()` and `get_fit()` on every fit,
+  `residualize()` on GLM fits, and `to_array()`, `drop_multicol_vars()`,
+  `fit_qreg_fn()` and `fit_qreg_pfn()` on quantile regression fits. They were
+  not part of the documented API. To estimate a model again, call its estimation
+  function, such as `feols()`. Use `quantreg()` in place of `fit_qreg_fn()` and
+  `fit_qreg_pfn()`, and `pyfixest.estimation.demean()` in place of
+  `residualize()`. Also removed `fit.get_performance()`, deprecated since 0.70.0:
+  use `fit.fitstat`.
+
+### Bug Fixes
+
+- `fit.objective_value` of `quantreg()` now returns the check loss that the fit
+  minimizes, as `rho` in R `quantreg`. Before, it used the absolute residuals,
+  understated the loss, and could be negative
+  ([#2197](https://github.com/py-econometrics/pyfixest/issues/2197)).
+- Fits without coefficients, such as `feols("Y ~ 1 | f1")`, now have empty
+  inference components: a 0 x 0 `fit.variance_covariance`, a `fit.coeftable`
+  without rows, and a `fit.wald` with a NaN statistic. `fit.vcov()` records the
+  new variance estimator on them. `summary()`, `etable()`, `confint()`,
+  `wald_test()` and `decompose()` no longer fail with an `AttributeError`, a
+  pandas `TypeError`, or a message about `keep` and `drop` patterns. On
+  `Y ~ 0`, `predict(se_fit=True)` returns standard errors of zero, and
+  `update()` raises a `ValueError` that names the missing regressors.
+- `feols()` fits made with `lean=True` no longer keep demeaned columns in
+  memory. Before, each fit held its own and those of other models in the same
+  multiple estimation
+  ([#2373](https://github.com/py-econometrics/pyfixest/pull/2373)).
+- `fit.preconditioner` is now always the one the model was fitted with. Before,
+  it changed when a later model of the same multiple estimation switched to the
+  additive preconditioner. The OLS and IV models that are demeaned together
+  share one, which can be additive although a single fit of the same model
+  would not need it. Estimates are unchanged
+  ([#2373](https://github.com/py-econometrics/pyfixest/pull/2373)).
+- Models of one multiple estimation are no longer demeaned with the fixed
+  effects or weights of another model when these have equal names and other
+  values, as with a data column named `np.exp(X1)` next to the expression
+  `np.exp(X1)`, or a function from `context` that returns other values on each
+  call. Before, the later model could report other estimates than its single fit.
+- `quantreg()` now raises a `ValueError` when the residuals have no spread to
+  estimate a density from, as with a constant outcome. Before, the `"iid"`,
+  `"hetero"` and `"CRV1"` standard errors were NaN.
+- `quantreg()` and `fit.vcov()` now raise a `ValueError` when the quantile plus
+  or minus its Hall-Sheather bandwidth leaves [0, 1], for every variance
+  estimator. Before, only `"nid"` did; `"iid"`, `"hetero"` and `"CRV1"`
+  returned NaN standard errors.
+- `quantreg(vcov="hetero")` now uses observation-level Gaussian kernel weights
+  in the heteroskedasticity-robust sandwich covariance, matching R
+  `quantreg::summary.rq(se="ker")` for valid Hall-Sheather bandwidths when the
+  small-sample correction is off. The old formula reduced to the `"iid"`
+  covariance before small-sample corrections
+  ([#1744](https://github.com/py-econometrics/pyfixest/issues/1744)).
+- `vcov="HC2"` and `"HC3"` now raise a `ValueError` when an observation has
+  leverage one, for example with a dummy variable that is one for a single row,
+  as R `fixest` does. Both estimators are undefined there. Before, `feols()`
+  raised a `LinAlgError`, or returned standard errors that were NaN or set by
+  rounding noise, and GLM fits returned NaN standard errors.
+- `fit.wald` of a `did2s()` fit, and of `event_study(estimator="did2s")`, is
+  now the joint Wald test under the fit's two-stage GMM variance-covariance
+  matrix, with the number of clusters minus one as denominator degrees of
+  freedom. Before, it held the test from the second stage's iid inference
+  ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
+- `vcov()` on a multiple estimation (`FixestMulti`) now updates every fitted
+  model or none. Before, when a later model rejected the variance estimator or
+  failed to compute it, the earlier models had already been updated
+  ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
+- `fit.tidy(alpha=...)` no longer overwrites `fit.coeftable`, which now always
+  holds the coefficient table at the significance level 0.05 under the current
+  variance estimator. Read other significance levels from the return value of
+  `tidy()` or `confint()`
+  ([#1662](https://github.com/py-econometrics/pyfixest/issues/1662)).
+- `fit.vcov()` on an OLS fit now recomputes the joint Wald test in `fit.wald`
+  under the new variance estimator. Before, `fit.wald` kept the statistic of
+  the variance estimator the model was fitted with
+  ([#1664](https://github.com/py-econometrics/pyfixest/issues/1664)).
+- `fit.vcov()` on an IV fit now also updates the first stage:
+  `fit.first_stage.model` and the F statistic in
+  `fit.first_stage.diagnostics` use the new variance estimator. Before, both
+  stayed at the variance estimator the model was fitted with
+  ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
+- `fepois()` and `feglm()` fits whose separation check leaves a fixed effect
+  with a single level now count that fixed effect in the small-sample
+  correction. Their standard errors were slightly too large before
+  ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
+- Saturated `feols()` and `feglm(family="gaussian")` fits with no residual
+  degrees of freedom now return `NaN` for adjusted R² and adjusted within R²
+  instead of raising `ZeroDivisionError`; the identified coefficients and R²
+  are preserved
+  ([#1536](https://github.com/py-econometrics/pyfixest/issues/1536)).
+- A multiple estimation with fixed effects no longer gives a model the
+  demeaned column of an earlier model when both columns have the same name but
+  other values. The coefficients of sum, Helmert and polynomial contrasts such
+  as `C(x, contr.sum)` could be wrong when two models dropped the same rows for
+  different reasons, for example a missing value in one and a singleton fixed
+  effect in the other
+  ([#1915](https://github.com/py-econometrics/pyfixest/issues/1915)).
+
+### Deprecations
+
+- `fit.get_inference()` is deprecated and will be removed in a future release.
+  It now returns the coefficient table and no longer changes `fit.coeftable`,
+  which `fit.vcov()` keeps up to date. Use `fit.tidy(alpha=...)` or
+  `fit.confint(alpha=...)` for other significance levels.
+
+### Bug Fixes
+
+- `rwolf()` and `wyoung()` with `sampling_method="ri"` on clustered models no
+  longer fail when `reps` exceeds `2**G`; randomization inference now keeps all
+  `reps` draws instead of applying the wild-bootstrap enumeration limit
+  ([#2200](https://github.com/py-econometrics/pyfixest/issues/2200)).
+
+### Bug Fixes
+
+- `Feols.decompose()` no longer overwrites compiled regular expressions in the
+  caller's `combine_covariates` dictionary with the matched regressor names
+  ([#2232](https://github.com/py-econometrics/pyfixest/pull/2232)).
+
 ## PyFixest 0.70.1
 
 This release focuses on improving the documentation for both human and agentic
@@ -108,11 +281,6 @@ and warning messages clearer across the library and fixed several bugs from
 
 ### Bug Fixes
 
-- `quantreg(vcov="hetero")` now uses observation-level Gaussian kernel weights
-  in the heteroskedasticity-robust sandwich covariance, matching R
-  `quantreg::summary.rq(se="ker")` instead of collapsing algebraically to IID
-  standard errors
-  ([#1744](https://github.com/py-econometrics/pyfixest/issues/1744)).
 - Missing `time_id` values in time-series Newey–West inference no longer abort
   the Python process; they now raise a `ValueError` naming the column and the
   number of affected rows, while HAC errors name the `time_id` and `panel_id`

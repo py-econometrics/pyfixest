@@ -9,8 +9,8 @@ import pandas as pd
 from numpy._typing import NDArray
 from scipy.sparse import csc_matrix
 
-from pyfixest.estimation.formula.formulaic_compat import (
-    get_fixed_effect_encoding,
+from pyfixest.estimation.formula.transforms.fixed_effects_encoding import (
+    FixedEffectEncoding,
 )
 
 
@@ -155,14 +155,12 @@ class FixedEffectDummies:
 def build_fixed_effects(
     alpha: np.ndarray,
     dummies: FixedEffectDummies,
-    transform_state: Mapping[str, Any],
+    encodings: Mapping[str, FixedEffectEncoding],
 ) -> dict[str, FixedEffect]:
     """Build fixed-effect coefficient records keyed by Formulaic column name."""
     fixed_effects: dict[str, FixedEffect] = {}
     for formulaic_column, positions in dummies.coefficient_positions.items():
-        encoding = get_fixed_effect_encoding(
-            transform_state=transform_state, column=formulaic_column
-        )
+        encoding = encodings[formulaic_column]
         coefficients = np.full(len(encoding.code_index), np.nan, dtype=np.float64)
         # Observed reference levels are zero; removed levels remain NaN.
         coefficients[positions.observed_codes] = 0.0

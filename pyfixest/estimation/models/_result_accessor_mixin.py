@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 
 from pyfixest.errors import EmptyVcovError, PyfixestDeprecationWarning
+from pyfixest.estimation.internals.inference import coefficient_table
 from pyfixest.estimation.internals.model_state import CoefficientTable
 from pyfixest.estimation.internals.retention import require_retained
 
@@ -159,7 +160,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
     _beta_hat: np.ndarray
     _u_hat: np.ndarray
     model_matrix: "ModelMatrix"
-    options: "EstimationOptions"
+    _options: "EstimationOptions"
     observation_weights: "ObservationWeights"
     sample_info: "EstimationSample"
     within_data: "WithinLinearData"
@@ -167,6 +168,16 @@ class ResultAccessorMixin(TidyColumnAccessors):
     _coefnames: list[str]
     model: "ModelDescription"
     _k: int
+
+    @property
+    def _X_is_empty(self) -> bool:
+        """Whether the fit has no coefficients, as `Y ~ 1 | f1`."""
+        return not self._coefnames
+
+    @property
+    def options(self) -> "EstimationOptions":
+        """Estimation options and retention policy of the fit (read-only)."""
+        return self._options
 
     def evalue(
         self: "Feols",
@@ -274,9 +285,14 @@ class ResultAccessorMixin(TidyColumnAccessors):
         _validate_savi_model(model=self, method="pvalue_savi")
         return _pvalue_savi(model=self, mixture_precision=mixture_precision)
 
-    def get_inference(self, alpha: float = 0.05) -> None:
+    def get_inference(self, alpha: float = 0.05) -> CoefficientTable:
         """
-        Publish `coeftable`, the coefficient table under the current variance estimator.
+        Return the coefficient table under the current variance estimator.
+
+        Deprecated; will be removed in a future release. `fit.coeftable` already
+        holds the table at the significance level 0.05 and `fit.vcov()` keeps it
+        up to date; use `fit.tidy(alpha=...)` or `fit.confint(alpha=...)` for
+        other significance levels.
 
         Parameters
         ----------
@@ -286,31 +302,31 @@ class ResultAccessorMixin(TidyColumnAccessors):
 
         Returns
         -------
-        None
-            The table is stored as `coeftable`, a
+        CoefficientTable
+            The table at `alpha`, a
             [CoefficientTable](/reference/estimation.state.CoefficientTable.qmd).
+            It is not stored: `fit.coeftable` stays unchanged.
 
         Details
         -------
         relevant fixest functions:
         - fixest_CI_factor: https://github.com/lrberge/fixest/blob/5523d48ef4a430fa2e82815ca589fc8a47168fe7/R/miscfuns.R#L5614
         """
-        if not hasattr(self, "variance_covariance"):
+        warnings.warn(
+            "`fit.get_inference()` is deprecated and will be removed in a future "
+            "release. It returns the coefficient table and no longer changes "
+            "`fit.coeftable`, which `fit.vcov()` keeps up to date. Use "
+            "`fit.tidy(alpha=...)` or `fit.confint(alpha=...)` for other "
+            "significance levels.",
+            PyfixestDeprecationWarning,
+            stacklevel=_find_stack_level(),
+        )
+        if self._X_is_empty:
             raise EmptyVcovError()
-        covariance = self.variance_covariance
-        dist = self.model.inference_dist
-
-        beta_hat = self._beta_hat
-        se = np.sqrt(np.diagonal(covariance.vcov))
-        tstat = beta_hat / se
-        pvalue = dist.pvalue(tstat, covariance.df_t)
-        z_se = dist.crit_val(alpha, covariance.df_t) * se
-        self.coeftable = CoefficientTable(
-            estimate=beta_hat,
-            se=se,
-            tstat=tstat,
-            pvalue=pvalue,
-            conf_int=np.array([beta_hat - z_se, beta_hat + z_se]),
+        return coefficient_table(
+            coefficients=self._beta_hat,
+            variance_covariance=self.variance_covariance,
+            inference_dist=self.model.inference_dist,
             alpha=alpha,
         )
 
@@ -360,9 +376,10 @@ class ResultAccessorMixin(TidyColumnAccessors):
 
         Notes
         -----
-        Uses the current variance estimator and refreshes `fit.coeftable`
-        with the requested `alpha`. For simultaneous intervals or SAVI
-        confidence sequences, use `fit.confint(inference_type=...)` instead.
+        Uses the current variance estimator and leaves `fit.coeftable`, which
+        holds the table at the significance level 0.05, unchanged. For
+        simultaneous intervals or SAVI confidence sequences, use
+        `fit.confint(inference_type=...)` instead.
 
         See Also
         --------
@@ -384,30 +401,28 @@ class ResultAccessorMixin(TidyColumnAccessors):
             )
 
         ub, lb = 1 - alpha / 2, alpha / 2
-        try:
-            self.get_inference(alpha=alpha)
-            table = self.coeftable
-            se, tstat, pvalue = table.se, table.tstat, table.pvalue
-            conf_int = table.conf_int
-        except EmptyVcovError:
+        if self._X_is_empty:
             warnings.warn(
                 "Empty variance-covariance matrix detected. This fit estimated no coefficients, "
                 "so there is no coefficient inference to report.",
                 UserWarning,
                 stacklevel=_find_stack_level(),
             )
-            # Fixed-effects-only model: no coefficients, so no inference rows.
-            se = tstat = pvalue = np.empty(0)
-            conf_int = np.empty((2, 0))
 
+        table = coefficient_table(
+            coefficients=self._beta_hat,
+            variance_covariance=self.variance_covariance,
+            inference_dist=self.model.inference_dist,
+            alpha=alpha,
+        )
         data = {
             "Coefficient": self._coefnames,
             "Estimate": self._beta_hat,
-            "Std. Error": se,
-            "t value": tstat,
-            "Pr(>|t|)": pvalue,
-            f"{lb * 100:.1f}%": conf_int[0],
-            f"{ub * 100:.1f}%": conf_int[1],
+            "Std. Error": table.se,
+            "t value": table.tstat,
+            "Pr(>|t|)": table.pvalue,
+            f"{lb * 100:.1f}%": table.conf_int[0],
+            f"{ub * 100:.1f}%": table.conf_int[1],
         }
         if self.model.sample_split is not None:
             sample = self.model.sample_split.value
@@ -576,7 +591,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
         )
 
         se = self.coeftable.se
-        if inference_type == "regular":
+        if inference_type == "regular" or not coefnames:
             crit_val = self.model.inference_dist.crit_val(
                 alpha, self.variance_covariance.df_t
             )

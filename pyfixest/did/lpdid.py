@@ -122,9 +122,6 @@ class LPDID(DID):
         self._vcov = vcov
         self._pre_window = pre_window_int
         self._post_window = post_window_int
-        self._never_treated = never_treated
-        self._xfml = xfml
-        self._estimator = "lpdid"
 
     def estimate(self):
         """Estimate the DID model."""

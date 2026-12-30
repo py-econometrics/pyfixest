@@ -521,3 +521,17 @@ def test_context_capture_with_out_of_sample_predict():
         np.testing.assert_almost_equal(
             context_fit.predict(data_test), explicit_fit.predict(data_test), decimal=3
         )
+
+
+def test_prediction_uses_one_context_for_regressors_and_offset():
+    data = pd.DataFrame({"y": [2, 3, 4, 3, 5, 4], "x": range(6), "z": 1.0})
+
+    def record_batch_size(x):
+        context["batch_size"] = len(x)
+        return x
+
+    context = {"record_batch_size": record_batch_size, "batch_size": len(data)}
+    fit = pf.fepois(
+        "y ~ record_batch_size(x)", data, offset="I(z / batch_size)", context=context
+    )
+    np.testing.assert_allclose(fit.predict(data.head(2)), fit.predict()[:2])

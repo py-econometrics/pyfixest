@@ -208,11 +208,10 @@ fit_iv.first_stage.model.summary()
 ```
 
 ```{python}
-# IV_Diag() adds the effective F-statistic to fit_iv.first_stage.diagnostics.
-fit_iv.IV_Diag()
-diagnostics = fit_iv.first_stage.diagnostics
-print(f"First-stage F-statistic : {diagnostics.f_stat:.2f}")
-print(f"Effective F-statistic   : {diagnostics.eff_f:.2f}")
+# The first-stage F-statistic is stored with the fit; eff_F() computes the
+# effective F-statistic.
+print(f"First-stage F-statistic : {fit_iv.first_stage.diagnostics.f_stat:.2f}")
+print(f"Effective F-statistic   : {fit_iv.eff_F():.2f}")
 ```
 
 Both F-statistics are well above 10, which is the canonical threshold for a strong instrument. More recent work instead suggests that for reliable inference, the effective F-statistic should be significantly higher.
@@ -294,10 +293,8 @@ pf.coefplot([fit_itt, fit_late], keep="assigned_treatment|adopted_feature")
 Since the instrument (`assigned_treatment`) is fully randomized, the first stage is expected to be very strong and both statistics should comfortably exceed 10.
 
 ```{python}
-fit_late.IV_Diag()
-diagnostics = fit_late.first_stage.diagnostics
-print(f"First-stage F-statistic : {diagnostics.f_stat:.2f}")
-print(f"Effective F-statistic   : {diagnostics.eff_f:.2f}")
+print(f"First-stage F-statistic : {fit_late.first_stage.diagnostics.f_stat:.2f}")
+print(f"Effective F-statistic   : {fit_late.eff_F():.2f}")
 ```
 
 
@@ -364,8 +361,6 @@ Every IV fit estimates its first stage and reports the **first-stage F-statistic
 
 
 ```{python}
-fit_iv.IV_Diag()
-
 diagnostics = fit_iv.first_stage.diagnostics
 print(f"First-stage F-statistic: {diagnostics.f_stat:.1f}")
 print(f"First-stage p-value:     {diagnostics.p_value:.4f}")
@@ -383,14 +378,11 @@ $$
 
 where $\hat{\pi}$ are the first-stage coefficients on the instruments, $Q_{ZZ} = Z'Z$, and $\hat{\Sigma}$ is the robust variance-covariance matrix of $\hat{\pi}$.
 
-The `.IV_Diag()` method computes both the standard F-statistic and the effective F-statistic in one call:
+The `.eff_F()` method computes the effective F-statistic:
 
 ```{python}
-fit_iv.IV_Diag()
-
-diagnostics = fit_iv.first_stage.diagnostics
-print(f"Standard F-statistic:  {diagnostics.f_stat:.1f}")
-print(f"Effective F-statistic: {diagnostics.eff_f:.1f}")
+print(f"Standard F-statistic:  {fit_iv.first_stage.diagnostics.f_stat:.1f}")
+print(f"Effective F-statistic: {fit_iv.eff_F():.1f}")
 ```
 
 ::: {.callout-tip}

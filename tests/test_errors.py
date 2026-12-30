@@ -14,6 +14,7 @@ from formulaic.errors import FactorEvaluationError
 import pyfixest as pf
 from pyfixest.errors import (
     EmptyEstimationSampleError,
+    FeatureDeprecationError,
     FixedEffectEvaluationError,
     FormulaSyntaxError,
     IVIdentificationError,
@@ -166,14 +167,6 @@ def test_cluster_na():
         (
             feols,
             "Y ~ X1 + [X2 ~ Z1]",
-            {},
-            {"store_data": False},
-            lambda fit, data: fit._fit_first_stage(),
-            "_fit_first_stage",
-        ),
-        (
-            feols,
-            "Y ~ X1 + [X2 ~ Z1]",
             {"vcov": "hetero"},
             {"lean": True},
             lambda fit, data: fit.eff_F(),
@@ -212,7 +205,7 @@ def test_missing_unrelated_to_retention_remains_attribute_error():
     fit = feols("Y ~ X1", data=get_data())
     del fit._data
     with pytest.raises(AttributeError, match="_data"):
-        fit.vcov("iid")
+        fit.vcov({"CRV1": "f1"})
 
 
 def test_vcov_rejects_data():
@@ -572,6 +565,13 @@ def test_feols_errors():
     with pytest.raises(ValueError):
         pf.feols(fml="Y ~ X1", data=data, fixef_rm="f1")
 
+    # fixest's fixef.rm = "perfect" is rejected; GLMs drop separated observations
+    # through separation_check instead.
+    with pytest.raises(
+        ValueError, match="fixef_rm must be either 'none' or 'singleton'"
+    ):
+        pf.feols(fml="Y ~ X1", data=data, fixef_rm="perfect")
+
     with pytest.raises(TypeError):
         pf.feols(fml="Y ~ X1", data=data, collin_tol=2)
 
@@ -737,6 +737,27 @@ def test_rwolf_error():
     # test for full enumeration warning
     with pytest.warns(UserWarning):
         pf.rwolf(fit.to_list(), "X1", reps=9999, seed=123)
+
+
+@pytest.mark.parametrize(
+    ("multcomp", "pval_row"),
+    [(pf.rwolf, "RW Pr(>|t|)"), (pf.wyoung, "WY Pr(>|t|)")],
+)
+def test_multcomp_ri_does_not_enumerate(multcomp, pval_row):
+    data = get_data().dropna()
+    data["g"] = data["f1"] % 4
+    fit1 = feols("Y ~ X1", data=data, vcov={"CRV1": "g"})
+    fit2 = feols("Y ~ X1 + X2", data=data, vcov={"CRV1": "g"})
+
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message="(?s).*full_enumeration")
+        res = multcomp([fit1, fit2], "X1", reps=100, seed=1, sampling_method="ri")
+
+    assert len(fit1.ritest_statistics.statistics) == 100
+    assert len(fit2.ritest_statistics.statistics) == 100
+    pvals = res.loc[pval_row].to_numpy(dtype=float)
+    assert pvals.shape == (2,)
+    assert np.all((pvals >= 0) & (pvals <= 1))
 
 
 def test_predict_fe_dtype_mismatch():
@@ -914,12 +935,6 @@ def _clustered_fit(data):
 def _binary_treatment_fit(data):
     data = data.dropna().copy()
     data["D"] = np.random.default_rng(929).integers(0, 2, len(data)).astype(float)
-    return feols("Y ~ D", data=data)
-
-
-def _cluster_treatment_fit(data):
-    data = data.dropna().copy()
-    data["D"] = (data.f1 % 2 == 0).astype(float)
     return feols("Y ~ D", data=data)
 
 
@@ -1369,49 +1384,37 @@ def setup_feiv_instance():
     return pf.feols("Y ~ 1 | X1 ~ Z1", data=data)
 
 
-def test_IV_Diag_unsupported_statistics():
-    feiv_instance = setup_feiv_instance()
+@pytest.mark.parametrize(
+    ("method", "kwargs"),
+    [
+        ("IV_Diag", {}),
+        ("IV_Diag", {"statistics": ["effective_f"]}),
+        ("IV_weakness_test", {"iv_diag_statistics": ["f_stat"]}),
+    ],
+)
+def test_removed_iv_diagnostic_methods_name_the_replacement(method, kwargs):
+    fit = setup_feiv_instance()
 
-    unsupported_statistics = ["unsupported_stat"]
-
-    with pytest.raises(ValueError):
-        feiv_instance.IV_Diag(statistics=unsupported_statistics)
+    with pytest.raises(FeatureDeprecationError, match=r"first_stage\.diagnostics"):
+        getattr(fit, method)(**kwargs)
 
 
-def test_errors_compressed():
-    data = pf.get_data()
-
-    with pytest.raises(
-        NotImplementedError,
-        match="`use_compression` argument is deprecated and no longer supported",
-    ):
-        pf.feols("Y ~ X1", data=data, use_compression=True)
-
-    with pytest.raises(
-        NotImplementedError,
-        match="`use_compression` argument is deprecated and no longer supported",
-    ):
-        pf.feols("Y ~ X1", data=data, weights="weights", use_compression=True)
-
-    # argument errors
-    with pytest.raises(TypeError):
-        pf.feols("Y ~ X1", data=data, use_compression=1)  # type: ignore[arg-type]
-
-    with pytest.raises(TypeError):
-        pf.feols("Y ~ X1", data=data, use_compression=True, vcov="iid", reps=1.2)
-
-    with pytest.raises(ValueError):
-        pf.feols("Y ~ X1", data=data, use_compression=True, vcov="iid", reps=-1)
-
-    with pytest.raises(TypeError):
-        pf.feols("Y ~ X1", data=data, use_compression=True, vcov="iid", seed=1.2)
+@pytest.mark.parametrize(
+    ("fixef_rm", "error", "message"),
+    [
+        (1, TypeError, "fixef_rm must be a string; got 1."),
+        ("f1", ValueError, "fixef_rm must be either 'none' or 'singleton'; got 'f1'."),
+    ],
+)
+def test_feglm_rejects_invalid_fixef_rm(fixef_rm, error, message):
+    data = pf.get_data(model="Fepois")
+    with pytest.raises(error, match=re.escape(message)):
+        pf.feglm("Y ~ X1 | f1", data=data, family="poisson", fixef_rm=fixef_rm)
 
 
 @pytest.mark.parametrize(
     ("function", "argument", "value"),
     [
-        ("feols", "reps", 200),
-        ("feols", "seed", 1),
         ("quantreg", "separation_check", ["fe"]),
     ],
 )
@@ -1512,21 +1515,24 @@ def test_split_fsplit_errors(data, split, fsplit, expected_exception, error_mess
     "split_arg, dropped, sample_label",
     [("split", 2, "'east'"), ("fsplit", 3, "all nonmissing rows")],
 )
-def test_split_fit_error_note(split_arg, dropped, sample_label):
+@pytest.mark.parametrize("formula", ["y ~ 1 + x", "y ~ x | f + g"])
+def test_split_fit_error_note(formula, split_arg, dropped, sample_label):
     data = pd.DataFrame(
         {
             "y": [np.nan, np.nan, np.nan, 1.0],
             "x": [1.0, 2.0, 3.0, 4.0],
             "group": ["east", "east", "west", None],
+            "f": [1, 1, 2, 2],
+            "g": [1, 2, 1, 2],
         }
     )
 
     with pytest.raises(
         EmptyEstimationSampleError, match=rf"No observations.*missing values={dropped}"
     ) as error:
-        pf.feols("y ~ x", data=data, **{split_arg: "group"})
+        pf.feols(formula, data=data, **{split_arg: "group"})
 
-    note = f"While fitting 'y ~ 1 + x' for 'group' = {sample_label}."
+    note = f"While fitting {formula!r} for 'group' = {sample_label}."
     assert note in getattr(error.value, "__notes__", ())
 
 
@@ -1555,6 +1561,20 @@ def test_separation_check_validations():
         match=r"separation_check must be a list of strings containing 'fe' and/or 'ir'; got \['fe', 'invalid'\]\.",
     ):
         pf.fepois("Y ~ X1", data=data, separation_check=["fe", "invalid"])
+
+
+@pytest.mark.parametrize(
+    ("function", "kwargs"),
+    [
+        (pf.feglm, {"family": "logit", "separation_check": ("fe", "ir")}),
+        (pf.quantreg, {"separation_check": "fe"}),
+    ],
+)
+def test_separation_check_must_be_a_list(function, kwargs):
+    data = pf.get_data()
+    data["Y"] = (data["Y"] > 0).astype(int)
+    with pytest.raises(TypeError, match="separation_check must be a list"):
+        function("Y ~ X1", data=data, **kwargs)
 
 
 @pytest.mark.parametrize("family", ["logit", "probit"])
@@ -1819,6 +1839,56 @@ def test_empty_vcov_error():
 
     with pytest.warns(UserWarning):
         fit.tidy()
+
+
+WITHOUT_COEFFICIENTS = {
+    "OLS with fixed effects": lambda data, **kwargs: feols(
+        "Y ~ 1 | f1", data, **kwargs
+    ),
+    "OLS": lambda data, **kwargs: feols("Y ~ 0", data, **kwargs),
+    "Poisson": lambda data, **kwargs: fepois("count ~ 1 | f1", data, **kwargs),
+    "logit": lambda data, **kwargs: pf.feglm(
+        "positive ~ 1 | f1", data, family="logit", **kwargs
+    ),
+}
+
+
+@pytest.mark.filterwarnings("ignore:Empty variance-covariance matrix:UserWarning")
+@pytest.mark.parametrize("estimator", WITHOUT_COEFFICIENTS)
+def test_fit_without_coefficients_has_empty_inference(data, capsys, estimator):
+    data = data.assign(positive=data["Y"] > 0, count=data["Y"].abs().round())
+    fit = WITHOUT_COEFFICIENTS[estimator](data, vcov={"CRV1": "f2"})
+
+    assert fit.variance_covariance.vcov.shape == (0, 0)
+    assert fit.variance_covariance.spec.clustervar == ("f2",)
+    assert fit.coeftable.conf_int.shape == (2, 0)
+    for wald in (fit.wald, fit.wald_test(), fit.wald_test(R=np.eye(2))):
+        assert np.isnan([wald.stat, wald.pvalue]).all()
+        assert (wald.df1, wald.vcov_type) == (0, "CRV1")
+
+    for table in (fit.tidy(), fit.confint(), fit.confint(inference_type="simult")):
+        assert table.empty
+        assert {"2.5%", "97.5%"} <= set(table.columns)
+    with pytest.raises(ValueError, match="No coefficients match the keep/drop"):
+        fit.confint(keep="X1")
+
+    fit.summary()
+    assert "Inference:  CRV1" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "operation, match",
+    [
+        (lambda fit: fit.wildboottest(param="X1", reps=9), "absent from the model's"),
+        (lambda fit: fit.ritest("X1", reps=9), "absent from the fitted"),
+        (lambda fit: fit.ccv("X1", cluster="f2"), "absent from the fitted"),
+        (lambda fit: fit.decompose(decomp_var="X1"), "not in the coefficient names"),
+        (lambda fit: fit.update(np.ones((1, 1)), np.ones(1)), "has no regressors"),
+    ],
+)
+def test_operation_on_a_coefficient_rejects_a_fit_without_any(data, operation, match):
+    with pytest.raises(ValueError, match=match):
+        operation(feols("Y ~ 0", data))
 
 
 def test_errors_quantreg(data):
@@ -2507,10 +2577,36 @@ def test_invalid_solver_reports_available_choices():
         pf.feols("Y ~ X1", data=pf.get_data(N=20), solver="missing")
 
 
-def test_quantreg_nid_reports_bandwidth_outside_unit_interval():
+@pytest.mark.parametrize("vcov", ["HC2", "HC3"])
+@pytest.mark.parametrize("estimate", [feols, fepois])
+def test_leverage_one_is_rejected(estimate, vcov):
+    data = pd.DataFrame(
+        {"y": [1, 2, 4, 3, 5, 2, 6, 4], "x": [1, 3, 2, 5, 4, 7, 6, 8]}
+    ).assign(single=lambda d: (d.index == 2) * 1, fw=3)
+
+    with pytest.raises(ValueError, match=r"leverage one.*position\(s\) 2 "):
+        estimate("y ~ x + single", data=data, vcov=vcov)
+
+    # as a frequency weight of three, the row stands for three observations,
+    # each with leverage one third
+    estimate(
+        "y ~ x + single", data=data, vcov=vcov, weights="fw", weights_type="fweights"
+    )
+
+
+@pytest.mark.parametrize("vcov", ["nid", "iid", "hetero", {"CRV1": "f1"}])
+def test_quantreg_reports_bandwidth_outside_unit_interval(vcov):
     data = pf.get_data(N=30).dropna()
-    with pytest.raises(ValueError, match=r"vcov='nid'.*Hall-Sheather bandwidth"):
-        pf.quantreg("Y ~ X1", data=data, quantile=0.99)
+    with pytest.raises(ValueError, match=r"Hall-Sheather bandwidth inside"):
+        pf.quantreg("Y ~ X1", data=data, quantile=0.99, vcov=vcov)
+
+
+@pytest.mark.parametrize("vcov", ["iid", "hetero", {"CRV1": "g"}])
+def test_quantreg_reports_residuals_without_spread(vcov):
+    data = pd.DataFrame({"y": 0.1, "x": np.arange(40.0), "g": np.arange(40) % 4})
+
+    with pytest.raises(ValueError, match=r"residuals near the fitted quantile"):
+        pf.quantreg("y ~ x", data=data, vcov=vcov)
 
 
 def test_quantreg_nid_reports_singular_covariance():

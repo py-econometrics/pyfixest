@@ -5,14 +5,12 @@ from typing import Any
 
 from pyfixest.demeaners import AnyDemeaner
 from pyfixest.estimation.api.utils import (
-    _estimation_input_checks,
+    _resolve_drop_singletons,
     _resolve_ssc,
-    _resolve_vcov,
-    _warn_argument_without_effect,
+    estimation_config,
 )
-from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
-from pyfixest.estimation.formula.parse import Formula
+from pyfixest.estimation.formula.utils import capture_context
 from pyfixest.estimation.internals.demeaner_options import (
     _resolve_demeaner,
     _warn_if_experimental_torch_demeaner,
@@ -25,10 +23,9 @@ from pyfixest.estimation.internals.literals import (
 )
 from pyfixest.estimation.internals.model_state import EstimationOptions
 from pyfixest.estimation.models.feols_ import Feols
-from pyfixest.estimation.plan_ import plan_formulas
 from pyfixest.estimation.runner import run_estimation
 from pyfixest.utils.dev_utils import DataFrameType
-from pyfixest.utils.utils import Ssc, capture_context
+from pyfixest.utils.utils import Ssc
 
 
 def feols(
@@ -47,10 +44,7 @@ def feols(
     weights_type: WeightsTypeOptions = "aweights",
     solver: SolverOptions = "scipy.linalg.solve",
     demeaner: AnyDemeaner | None = None,
-    use_compression: bool = False,
-    reps: int = 100,
     context: int | Mapping[str, Any] | None = None,
-    seed: int | None = None,
     split: str | None = None,
     fsplit: str | None = None,
 ) -> Feols | FixestMulti:
@@ -84,11 +78,11 @@ def feols(
         `"DK"` (Driscoll-Kraay HAC), or a dict for cluster-robust inference,
         e.g. `{"CRV1": "f1"}` or `{"CRV3": "f1"}`. For multiway clustering,
         join cluster variables with `+`, e.g. `{"CRV1": "f1 + f2"}`.
-        `"HC2"` and `"HC3"` require no fixed effects and no instruments;
-        `"CRV3"` is unavailable for IV fits and varying slopes; `"NW"` and
-        `"DK"` reject `weights_type="fweights"` and require `vcov_kwargs`
-        (`"time_id"`, plus `"panel_id"` for panel HAC). `"nid"` is supported
-        only by `quantreg()`.
+        `"HC2"` and `"HC3"` require no fixed effects, no instruments, and no
+        observation with leverage one; `"CRV3"` is unavailable for IV fits and
+        varying slopes; `"NW"` and `"DK"` reject `weights_type="fweights"` and
+        require `vcov_kwargs` (`"time_id"`, plus `"panel_id"` for panel HAC).
+        `"nid"` is supported only by `quantreg()`.
 
     vcov_kwargs : dict[str, str | int] | None, optional
         Additional keyword arguments for HAC variance estimators (`"NW"` and
@@ -154,16 +148,6 @@ def feols(
         See [choosing a demeaner backend](/how-to/demeaner-backends.qmd) for
         the optional Numba and PyTorch demeaner backends.
 
-    use_compression : bool, optional
-        Deprecated and no longer supported. Passing `use_compression=True`
-        raises a `NotImplementedError`. For out-of-memory regression on large
-        datasets, consider using the
-        [duckreg](https://github.com/py-econometrics/duckreg) package instead.
-
-    reps : int, optional
-        Deprecated; has no effect. Passing a value other than 100 emits a
-        `PyfixestDeprecationWarning`.
-
     context : int | Mapping[str, Any] | None, optional
         Additional context variables to be used by formulaic during the
         creation of the model matrix. This can include custom factorization
@@ -172,10 +156,6 @@ def feols(
         relative to the caller (`0` = the frame that calls `feols()`, so
         all names visible there are available); a mapping supplies the names
         directly.
-
-    seed : int | None, optional
-        Deprecated; has no effect. Passing a value other than `None` emits a
-        `PyfixestDeprecationWarning`.
 
     split : str | None, optional
         Column name for a sample split, e.g. `split="var"`: fits one model per
@@ -253,47 +233,15 @@ def feols(
     prediction, and post-estimation workflows.
     """
     ssc = _resolve_ssc(ssc)
-    vcov_spec = _resolve_vcov(vcov, vcov_kwargs)
     context = {} if context is None else capture_context(context)
     demeaner = _resolve_demeaner(demeaner)
     _warn_if_experimental_torch_demeaner(demeaner)
 
-    if not isinstance(use_compression, bool):
-        raise TypeError("The function argument `use_compression` must be of type bool.")
-
-    _estimation_input_checks(
-        fml=fml,
-        data=data,
-        vcov=vcov_spec,
-        weights=weights,
-        ssc=ssc,
-        fixef_rm=fixef_rm,
-        collin_tol=collin_tol,
-        copy_data=copy_data,
-        store_data=store_data,
-        lean=lean,
-        weights_type=weights_type,
-        reps=reps,
-        seed=seed,
-        split=split,
-        fsplit=fsplit,
-    )
-
-    if use_compression:
-        raise NotImplementedError(
-            "The `use_compression` argument is deprecated and no longer supported. "
-            "The compressed regression and Mundlak implementation has been removed. "
-            "For out-of-memory regression on large datasets, consider using the "
-            "`duckreg` package (https://github.com/py-econometrics/duckreg) instead."
-        )
-    if reps != 100:
-        _warn_argument_without_effect(function="feols", argument="reps")
-    if seed is not None:
-        _warn_argument_without_effect(function="feols", argument="seed")
+    drop_singletons = _resolve_drop_singletons(fixef_rm)
 
     options = EstimationOptions(
         ssc=ssc,
-        drop_singletons=fixef_rm == "singleton",
+        drop_singletons=drop_singletons,
         drop_intercept=drop_intercept,
         weights=weights,
         weights_type=weights_type,
@@ -306,15 +254,15 @@ def feols(
         lean=lean,
         context=context,
     )
-    config = EstimationConfig(
+    config = estimation_config(
         method="feols",
+        fml=fml,
         data=data,
-        formulas=tuple(Formula.parse(fml)),
+        vcov=vcov,
+        vcov_kwargs=vcov_kwargs,
         options=options,
-        vcov=vcov_spec,
         split=split,
         fsplit=fsplit,
     )
 
-    plan = plan_formulas(config)
-    return run_estimation(config, plan, apply_retention=True)
+    return run_estimation(config)
