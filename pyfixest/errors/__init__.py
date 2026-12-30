@@ -170,7 +170,7 @@ class EmptyDesignMatrixError(Exception):
 
 
 class FeatureDeprecationError(Exception):
-    """A removed method was called; the message names its replacement."""
+    """A removed method or argument was used; the message names its replacement."""
 
     pass
 

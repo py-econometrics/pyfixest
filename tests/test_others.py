@@ -1,11 +1,12 @@
+from functools import partial
+
 import numpy as np
 import pandas as pd
 import polars as pl
 import pytest
 
-from pyfixest.errors import PyfixestDeprecationWarning
-from pyfixest.estimation import feols, fepois
-from pyfixest.estimation.formula.utils import capture_context
+from pyfixest.errors import FeatureDeprecationError, PyfixestDeprecationWarning
+from pyfixest.estimation import feglm, feols, fepois, quantreg
 from pyfixest.report.utils import (
     rename_categoricals,
     rename_event_study_coefs,
@@ -235,11 +236,6 @@ def test_rename_event_study_coefs():
     }
 
 
-def _foo():
-    "Simulate a callable for testing context capture behavior."
-    ...
-
-
 @pytest.mark.parametrize(
     "fml",
     [
@@ -393,21 +389,13 @@ def test_predict_binned_i_not_flagged_unseen():
     assert np.all(np.isfinite(pred_unseen[1:])), "seen rows should remain finite"
 
 
-def test_context_capture():
-    # `_foo` is in caller's stack frame, if should be captured
-    # call with -1 to account for adding one more frame inside the function
-    context = capture_context(-1)
-    assert "_foo" in context
-
-    # `_foo` is in caller's stack frame, but we ask for a deeper stack, `_foo` should not be captured
-    context = capture_context(1)
-    assert "_foo" not in context
-
-    context = capture_context({})
-    assert context == {}
-
-    context = capture_context({"_foo": _foo})
-    assert context == {"_foo": _foo}
+@pytest.mark.parametrize(
+    "estimator", [feols, partial(feglm, family="logit"), fepois, quantreg]
+)
+@pytest.mark.parametrize("context", [0, {}])
+def test_context_is_rejected(estimator, context):
+    with pytest.raises(FeatureDeprecationError, match="`context` argument"):
+        estimator("Y ~ X1", get_data(), context=context)
 
 
 def _fixef_test_data(n=500, with_nan=False, seed=11):

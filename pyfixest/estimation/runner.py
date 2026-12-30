@@ -242,7 +242,6 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
         offset=options.offset,
         drop_singletons=options.drop_singletons,
         drop_intercept=options.drop_intercept,
-        context=options.context,
         name_model_in_errors=partial(_name_model_in_errors, sample_split=sample_split),
     ):
         demeaned = None

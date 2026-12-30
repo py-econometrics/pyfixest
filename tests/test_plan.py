@@ -12,7 +12,6 @@ from functools import partial
 import numpy as np
 import pandas as pd
 import pytest
-from formulaic.utils.stateful_transforms import stateful_transform
 
 import pyfixest as pf
 from pyfixest.demeaners import MapDemeaner
@@ -375,42 +374,6 @@ def test_unsupported_vcov_is_rejected_before_demeaning(monkeypatch, fml, vcov):
     data = pf.get_data(N=200, seed=17).dropna()
     with pytest.raises(VcovTypeNotSupportedError):
         pf.feols(fml, data=data, vcov=vcov, demeaner=MapDemeaner())
-
-
-@pytest.mark.filterwarnings("ignore:The Quantile Regression implementation")
-def test_quantile_process_models_keep_their_own_transform_state():
-    """Predict from one quantile's model without changing another's predictions.
-
-    `change()` stores the last value it saw, so a prediction changes the
-    state it reads. The model of each quantile has a model matrix of its own
-    and with it a state of its own.
-    """
-
-    @stateful_transform
-    def change(x, _state=None):
-        previous = _state.get("previous", 0)
-        _state["previous"] = x.iloc[-1]
-        return x - x.shift(1, fill_value=previous)
-
-    data = pf.get_data(N=200, seed=17).dropna()
-    newdata = pd.DataFrame({"X1": [1.0, 2.0]})
-
-    def predict_upper(*, lower_first: bool) -> np.ndarray:
-        lower, upper = pf.quantreg(
-            "Y ~ change(X1)",
-            data,
-            quantile=[0.25, 0.75],
-            vcov="iid",
-            seed=1,
-            context={"change": change},
-        ).to_list()
-        if lower_first:
-            lower.predict(newdata=newdata)
-        return upper.predict(newdata=newdata)
-
-    np.testing.assert_array_equal(
-        predict_upper(lower_first=True), predict_upper(lower_first=False)
-    )
 
 
 def test_public_feols_matches_legacy_behavior():

@@ -38,8 +38,7 @@ can give other coefficients.
   own and uses a private `PreconditionerCache`.
 - Models share a numerical result, such as a demeaned column, only for columns
   that have the same id in the batch. Equal terms and names do not imply
-  equal values: a contrast can be encoded on other levels, and a function can
-  return other values on each call.
+  equal values: a contrast can be encoded on other levels.
 - The data is copied once per call, not once per model. Fits that drop no rows
   share its memory, so writing into the data of a fit is not supported. From
   pandas 3 on, a change through pandas does not reach the other fits, because

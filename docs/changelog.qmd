@@ -46,6 +46,12 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Breaking Changes
 
+- `feols()`, `fepois()`, `feglm()` and `quantreg()` no longer support
+  `context=`, and raise a `FeatureDeprecationError` when it is passed. A formula
+  can read the columns of `data` and call the built-in transformations. Add the
+  result of any other function to the data before estimation, and to `newdata`
+  before prediction: `data["x_t"] = my_function(data["x"])`
+  ([#2419](https://github.com/py-econometrics/pyfixest/pull/2419)).
 - Removed the `use_compression`, `reps`, and `seed` arguments of `feols()`.
   `use_compression=True` has raised a `NotImplementedError` since 0.60.0, and
   `reps` and `seed` only configured the bootstrap of the removed compressed
@@ -73,9 +79,9 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   no longer stored on the fit: replace
   `fit.IV_Diag(); fit.first_stage.diagnostics.eff_f` with `fit.eff_F()`
   ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
-- `create_model_matrix()` now defaults to an empty `context`, so names defined
-  in the caller's frame are no longer visible inside formulas unless passed via
-  `context`. Pass `context=0` or a mapping to restore the previous behavior
+- `create_model_matrix()` no longer has a `context` argument, and names defined
+  in the caller's frame are no longer visible inside its formulas. Add them to
+  the data as columns
   ([#1816](https://github.com/py-econometrics/pyfixest/issues/1816)).
 - Removed the methods of fitted models that were internal steps of the
   estimation: `prepare_model_matrix()` and `get_fit()` on every fit,
@@ -114,8 +120,8 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 - Models of one multiple estimation are no longer demeaned with the fixed
   effects or weights of another model when these have equal names and other
   values, as with a data column named `np.exp(X1)` next to the expression
-  `np.exp(X1)`, or a function from `context` that returns other values on each
-  call. Before, the later model could report other estimates than its single fit.
+  `np.exp(X1)`. Before, the later model could report other estimates than its
+  single fit.
 - `quantreg()` now raises a `ValueError` when the residuals have no spread to
   estimate a density from, as with a constant outcome. Before, the `"iid"`,
   `"hetero"` and `"CRV1"` standard errors were NaN.
