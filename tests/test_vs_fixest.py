@@ -15,14 +15,14 @@ from pyfixest.estimation.internals.model_state import VcovSpec
 from pyfixest.estimation.refit import refit
 from pyfixest.utils.utils import get_data, ssc
 from tests._feols_test_cases import (
-    FEOLS_PAIR_F3_CASES,
+    FEOLS_FML_PAIR_F3_CASES,
     build_feols_data_variants,
     glm_fmls,
-    iv_pairs,
-    ols_pairs,
+    iv_fml_pairs,
+    ols_fml_pairs,
     same,
-    ssc_formula_vcov_dropna_case_ids,
-    ssc_pair_vcov_dropna_cases,
+    ssc_fml_pair_vcov_dropna_case_ids,
+    ssc_fml_pair_vcov_dropna_cases,
 )
 from tests._feols_test_cases import (
     convert_f3 as _convert_f3,
@@ -170,7 +170,7 @@ def _get_vcov_diag(py_model, r_model, coefname, is_iv=False):
 @pytest.mark.parametrize("weights", [None, "weights"])
 @pytest.mark.parametrize(
     "fml,r_fml,f3_type",
-    FEOLS_PAIR_F3_CASES,
+    FEOLS_FML_PAIR_F3_CASES,
     ids=lambda value: str(value),
 )
 @pytest.mark.parametrize("k_adj", [True])
@@ -432,7 +432,7 @@ def test_single_fit_feols_empty(
 @pytest.mark.against_r_core
 @pytest.mark.parametrize("inference", ["iid", "hetero", {"CRV1": "group_id"}])
 @pytest.mark.parametrize("f3_type", ["str"])
-@pytest.mark.parametrize("fml,r_fml", ols_pairs)
+@pytest.mark.parametrize("fml,r_fml", ols_fml_pairs)
 @pytest.mark.parametrize("k_adj", [True])
 @pytest.mark.parametrize("G_adj", [True])
 @pytest.mark.parametrize("weights", [None, "weights"])
@@ -897,7 +897,7 @@ def test_fepois_transformed_offset_against_fixest(data_fepois, fml, demeaner):
 @pytest.mark.against_r_core
 @pytest.mark.parametrize("family", ["logit", "probit", "gaussian", "poisson"])
 @pytest.mark.parametrize("inference", ["iid", "hetero", {"CRV1": "group_id"}])
-@pytest.mark.parametrize("fml,r_fml", ols_pairs)
+@pytest.mark.parametrize("fml,r_fml", ols_fml_pairs)
 @pytest.mark.parametrize("weights", [None, "weights"])
 def test_single_fit_feglm(data_fepois, inference, fml, r_fml, weights, family):
     """Verify weighted/unweighted feglm against R fixest.feglm.
@@ -1058,7 +1058,7 @@ def test_single_fit_feglm(data_fepois, inference, fml, r_fml, weights, family):
 @pytest.mark.parametrize("weights", [None, "weights"])
 @pytest.mark.parametrize("inference", ["iid", "hetero", {"CRV1": "group_id"}])
 @pytest.mark.parametrize("f3_type", ["str"])
-@pytest.mark.parametrize("fml,r_fml", iv_pairs)
+@pytest.mark.parametrize("fml,r_fml", iv_fml_pairs)
 @pytest.mark.parametrize("k_adj", [True])
 @pytest.mark.parametrize("G_adj", [True])
 def test_single_fit_iv(
@@ -1821,8 +1821,8 @@ def ssc_data():
 @pytest.mark.against_r_core
 @pytest.mark.parametrize(
     "fml,r_fml,dropna,vcov",
-    ssc_pair_vcov_dropna_cases,
-    ids=ssc_formula_vcov_dropna_case_ids,
+    ssc_fml_pair_vcov_dropna_cases,
+    ids=ssc_fml_pair_vcov_dropna_case_ids,
 )
 @pytest.mark.parametrize("weights", [None, "weights"])
 @pytest.mark.parametrize("k_adj", [True, False])

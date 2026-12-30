@@ -13,9 +13,9 @@ def _python_formulas(pairs: tuple[tuple[str, str], ...]) -> tuple[str, ...]:
     return tuple(fml for fml, _ in pairs)
 
 
-# Each `*_pairs` entry holds the pyfixest formula and the R fixest formula that
+# Each `*_fml_pairs` entry holds the pyfixest formula and the R fixest formula that
 # has to fit the same model.
-ols_pairs = (
+ols_fml_pairs = (
     same("Y~X1"),
     same("Y~X1+X2"),
     same("Y~X1|f2"),
@@ -67,10 +67,10 @@ ols_pairs = (
     # "Y ~ X1/X2 | f1+f2",
     same("Y ~ X1 + poly(X2, 2) | f1"),
 )
-ols_fmls = _python_formulas(ols_pairs)
+ols_fmls = _python_formulas(ols_fml_pairs)
 
 
-ols_but_not_poisson_pairs = (
+ols_but_not_poisson_fml_pairs = (
     same("log(Y) ~ X1"),
     ("Y~X1|f2:f3", "Y~X1|f2^f3"),
     ("Y~X1|f1 + f2:f3", "Y~X1|f1 + f2^f3"),
@@ -78,7 +78,7 @@ ols_but_not_poisson_pairs = (
 )
 
 
-iv_pairs = (
+iv_fml_pairs = (
     ("Y ~ 1 | X1 ~ Z1", "Y ~ 1 | X1 ~ Z1"),
     ("Y ~  X2 | X1 ~ Z1", "Y ~  X2 | X1 ~ Z1"),
     ("Y ~ X2 + C(f1) | X1 ~ Z1", "Y ~ X2 + factor(f1, exclude = NA) | X1 ~ Z1"),
@@ -99,7 +99,7 @@ iv_pairs = (
     ("Y2 ~ 1 | f1 + f3 | X1 ~ Z1 + Z2", "Y2 ~ 1 | f1 + f3 | X1 ~ Z1 + Z2"),
     ("Y2 ~  X2| f2 | X1 ~ Z1 + Z2", "Y2 ~  X2| f2 | X1 ~ Z1 + Z2"),
 )
-iv_fmls = _python_formulas(iv_pairs)
+iv_fmls = _python_formulas(iv_fml_pairs)
 
 
 glm_fmls = (
@@ -115,7 +115,7 @@ glm_fmls = (
 )
 
 
-ssc_pairs = (
+ssc_fml_pairs = (
     same("Y ~ X1 + X2 + f1"),
     same("Y ~ X1 + X2 | f1"),
     same("Y ~ X1 + X2 | f2"),
@@ -130,19 +130,16 @@ ssc_pairs = (
 )
 
 
-ssc_pair_vcov_dropna_cases = tuple(
+ssc_fml_pair_vcov_dropna_cases = tuple(
     (fml, r_fml, dropna, vcov)
-    for fml, r_fml in ssc_pairs
+    for fml, r_fml in ssc_fml_pairs
     for dropna in (True, False)
     for vcov in ("iid", "hetero", "f1", "f2", "f1+f2")
     if dropna or vcov in ("iid", "hetero") or vcov in fml
 )
-ssc_formula_vcov_dropna_case_ids = tuple(
-    f"fml={ssc_pairs.index((fml, r_fml))}-vcov={vcov}-dropna={dropna}"
-    for fml, r_fml, dropna, vcov in ssc_pair_vcov_dropna_cases
-)
-ssc_formula_vcov_dropna_cases = tuple(
-    (fml, dropna, vcov) for fml, _, dropna, vcov in ssc_pair_vcov_dropna_cases
+ssc_fml_pair_vcov_dropna_case_ids = tuple(
+    f"fml={ssc_fml_pairs.index((fml, r_fml))}-vcov={vcov}-dropna={dropna}"
+    for fml, r_fml, dropna, vcov in ssc_fml_pair_vcov_dropna_cases
 )
 
 
@@ -159,17 +156,17 @@ def fixed_effect_interactions_to_legacy(fml: str) -> str:
     return "|".join(parts)
 
 
-FEOLS_PAIRS = tuple(dict.fromkeys(ols_pairs + ols_but_not_poisson_pairs))
-FEOLS_FORMULAS = _python_formulas(FEOLS_PAIRS)
+FEOLS_FML_PAIRS = tuple(dict.fromkeys(ols_fml_pairs + ols_but_not_poisson_fml_pairs))
+FEOLS_FORMULAS = _python_formulas(FEOLS_FML_PAIRS)
 
 # Every formula uses the historical string representation. Formulas involving f3
 # additionally exercise every supported pandas representation without collecting
 # irrelevant combinations that would immediately skip.
-FEOLS_PAIR_F3_CASES = (
-    *((fml, r_fml, "str") for fml, r_fml in FEOLS_PAIRS),
+FEOLS_FML_PAIR_F3_CASES = (
+    *((fml, r_fml, "str") for fml, r_fml in FEOLS_FML_PAIRS),
     *(
         (fml, r_fml, f3_type)
-        for fml, r_fml in FEOLS_PAIRS
+        for fml, r_fml in FEOLS_FML_PAIRS
         if "f3" in fml
         for f3_type in ALL_F3_TYPES[1:]
         # Object fixed effects are intentionally rejected; covariates still allow them.
@@ -177,7 +174,7 @@ FEOLS_PAIR_F3_CASES = (
     ),
 )
 FEOLS_FORMULA_F3_CASES = tuple(
-    (fml, f3_type) for fml, _, f3_type in FEOLS_PAIR_F3_CASES
+    (fml, f3_type) for fml, _, f3_type in FEOLS_FML_PAIR_F3_CASES
 )
 
 
