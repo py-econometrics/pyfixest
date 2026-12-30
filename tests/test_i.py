@@ -31,11 +31,6 @@ RTOL = 1e-5
 ATOL = 1e-8
 
 
-# =============================================================================
-# Helper Functions
-# =============================================================================
-
-
 def get_r_coef_names(fit_r) -> list[str]:
     """Extract coefficient names from R fixest fit."""
     ro.globalenv["fit_tmp"] = fit_r
@@ -71,11 +66,6 @@ def compare_with_r(r_fml: str, df: pd.DataFrame, py_fml: str | None = None) -> N
     assert_same_coefficients(fit_py.coef().values, get_r_coef_values(fit_r))
 
 
-# =============================================================================
-# Fixtures
-# =============================================================================
-
-
 @pytest.fixture(scope="module")
 def df_het() -> pd.DataFrame:
     """Load heterogeneous treatment effects data."""
@@ -109,11 +99,6 @@ def df_test() -> pd.DataFrame:
             "fe2": np.random.choice(range(5), n),
         }
     )
-
-
-# =============================================================================
-# Coefficient Names
-# =============================================================================
 
 
 @pytest.mark.against_r_core
@@ -229,11 +214,6 @@ def test_i_vs_fixest(fml):
     )
 
 
-# =============================================================================
-# Intercept Control Tests (0+, -1, 1+)
-# =============================================================================
-
-
 @pytest.mark.against_r_core
 @pytest.mark.parametrize(
     "fml",
@@ -274,11 +254,6 @@ def test_with_intercept_drop_level(df_test, fml):
     compare_with_r(fml, df_test)
 
 
-# =============================================================================
-# Binning Tests
-# =============================================================================
-
-
 @pytest.mark.against_r_core
 @pytest.mark.parametrize(
     "r_fml,py_fml",
@@ -317,11 +292,6 @@ def test_binning_with_continuous(df_test):
     r_fml = "Y ~ i(f_str, X1, bin=list(apples=c('apple','banana')))"
     py_fml = "Y ~ i(f_str, X1, bin={'apples': ['apple','banana']})"
     compare_with_r(r_fml, df_test, py_fml)
-
-
-# =============================================================================
-# Factor x Factor Tests
-# =============================================================================
 
 
 @pytest.mark.against_r_core
@@ -383,11 +353,6 @@ def test_numeric_second_variable_ref2_differs_from_fixest(df_test):
     )
 
 
-# =============================================================================
-# Multiple i() Terms
-# =============================================================================
-
-
 @pytest.mark.against_r_core
 @pytest.mark.parametrize(
     "fml",
@@ -413,11 +378,6 @@ def test_multiple_i_terms(df_test, fml):
 def test_multiple_i_terms_with_fe(df_test, fml):
     """Test multiple i() terms with fixed effects."""
     compare_with_r(fml, df_test)
-
-
-# =============================================================================
-# Different Factor Types
-# =============================================================================
 
 
 @pytest.mark.against_r_core
@@ -472,11 +432,6 @@ def test_event_study_boolean_treatment(df_het):
     """Test the event study with the boolean `treat` column of df_het."""
     fml = "dep_var ~ i(rel_year, treat, ref=-1.0) | unit + year"
     compare_with_r(fml, df_het)
-
-
-# =============================================================================
-# Edge Cases
-# =============================================================================
 
 
 @pytest.mark.against_r_core
@@ -658,11 +613,6 @@ def test_duplicate_column_names_raise(df_test, fml):
     """Equally named columns would overwrite each other in the model matrix."""
     with pytest.raises(FormulaSyntaxError, match="duplicate column names"):
         feols(fml, df_test)
-
-
-# =============================================================================
-# Null Value Handling Tests
-# =============================================================================
 
 
 @pytest.fixture(scope="module")
