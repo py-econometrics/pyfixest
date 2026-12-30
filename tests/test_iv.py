@@ -11,7 +11,6 @@ from rpy2.robjects.packages import importr
 from pyfixest.estimation import feols
 from pyfixest.utils.check_r_install import check_r_install
 from pyfixest.utils.utils import get_data, ssc
-from tests._common_sample import common_rows
 
 fixest = importr("fixest")
 stats = importr("stats")
@@ -533,7 +532,7 @@ def test_iv_drop_intercept_overrides_every_spelling(main, block):
 )
 def test_iv_intercept_in_multiple_estimation_vs_fixest(fml, fml_r):
     """Multiple estimation yields fixest's models, in fixest's order."""
-    data = common_rows(get_data(), fml)
+    data = get_data().dropna()
     fits = feols(fml, data=data, vcov="iid", fixef_rm="none").to_list()
     multi_r = _feols_r_iid(fml_r, pandas2ri.py2rpy(data))
     models_r = [

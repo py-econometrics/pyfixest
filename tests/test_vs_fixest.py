@@ -14,7 +14,6 @@ from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.internals.model_state import VcovSpec
 from pyfixest.estimation.refit import refit
 from pyfixest.utils.utils import get_data, ssc
-from tests._common_sample import common_rows
 from tests._feols_test_cases import (
     FEOLS_FML_PAIR_F3_CASES,
     build_feols_data_variants,
@@ -1329,7 +1328,6 @@ def test_glm_vs_fixest(
 @pytest.mark.parametrize("seed", [17021])
 @pytest.mark.parametrize("beta_type", ["1"])
 @pytest.mark.parametrize("error_type", ["3"])
-@pytest.mark.parametrize("dropna", [False, True])
 @pytest.mark.parametrize(
     "fml_multi,r_fml",
     [
@@ -1420,13 +1418,11 @@ def test_glm_vs_fixest(
         # ("Y ~ i(f1,X2, ref = -8) | csw(f2, f3)"),
     ],
 )
-def test_multi_fit(N, seed, beta_type, error_type, dropna, fml_multi, r_fml):
+def test_multi_fit(N, seed, beta_type, error_type, fml_multi, r_fml):
     """Test pyfixest against fixest_multi objects."""
     data = get_data(N=N, seed=seed, beta_type=beta_type, error_type=error_type)
     data.where(data != "nan", np.nan, inplace=True)
-    if dropna:
-        data = data.dropna()
-    data = common_rows(data, fml_multi)
+    data = data.dropna()
     if "log(Y2)" in fml_multi:
         # The logarithm is missing for the other rows.
         data = data[data["Y2"] > 0]

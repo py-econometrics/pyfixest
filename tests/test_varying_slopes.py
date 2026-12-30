@@ -14,7 +14,6 @@ import pytest
 
 import pyfixest as pf
 from pyfixest.errors import FormulaSyntaxError, VcovTypeNotSupportedError
-from tests._common_sample import common_rows
 
 
 @pytest.fixture(scope="module")
@@ -166,7 +165,7 @@ def test_varying_slopes_multiple_estimation_matches_single_fits(
 ):
     """Multiple fits match single fits, including slopes sharing group levels."""
     data, fit_model, kwargs = multiple_estimation_data
-    data = common_rows(data, fml)
+    data = data.dropna()
     multi = fit_model(fml, data=data, **kwargs)
     singles = [fit_model(single, data=data, **kwargs) for single in single_fmls]
 
