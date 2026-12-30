@@ -137,10 +137,8 @@ The main formula decides whether both stages have an intercept:
 inside the brackets has no effect.
 
 Before version `0.70.0`, `PyFixest` supported instrumental variables syntax similar to `fixest`'s. For
-example, the IV model above would have been written as `Y ~ X2 | f1 + f2 | X1 ~ Z1`. This syntax is
-deprecated: it raises a `PyfixestDeprecationWarning` (a `FutureWarning`) and will become an error
-in a future release. See the [formula-parsing changelog](/changelog.qmd#formulas-parsed-by-formulaic)
-for details.
+example, the IV model above would have been written as `Y ~ X2 | f1 + f2 | X1 ~ Z1`. This syntax was
+deprecated in 0.70 and now raises a `FormulaSyntaxError`.
 
 For all the details on IV estimation, take a look at the
 [Instrumental Variables](instrumental-variables.qmd) tutorial.
@@ -429,12 +427,11 @@ less buggy code.
 | Deprecated | Use instead |
 |---|---|
 | `Y ~ X1 | f1^f2` | `Y ~ X1 | f1:f2` |
-| `Y ~ X1 | f1 | X2 ~ Z1` | `Y ~ X1 + [X2 ~ Z1] | f1` |
 | `Y + Y2 ~ X1` | `sw(Y, Y2) ~ X1` |
 
-The instrument block moves onto the right-hand side, so an IV model without
-fixed effects reads `Y ~ X1 + [X2 ~ Z1]`. The `|` separator is now reserved
-for fixed effects.
+The fixest-style IV syntax `Y ~ X1 | f1 | X2 ~ Z1` was removed: write
+`Y ~ X1 + [X2 ~ Z1] | f1`, or `Y ~ X1 + [X2 ~ Z1]` without fixed effects. The
+`|` separator is reserved for fixed effects.
 
 ## Where to Go Next
 

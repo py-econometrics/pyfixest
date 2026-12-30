@@ -186,9 +186,11 @@ These still run with a `PyfixestDeprecationWarning`:
 
 ```text
 Y ~ X1 | f1^f2          ->  Y ~ X1 | f1:f2
-Y ~ X1 | f1 | X2 ~ Z1   ->  Y ~ X1 + [X2 ~ Z1] | f1
 Y + Y2 ~ X1             ->  sw(Y, Y2) ~ X1
 ```
+
+The fixest-style IV syntax `Y ~ X1 | f1 | X2 ~ Z1` raises a
+`FormulaSyntaxError`: write `Y ~ X1 + [X2 ~ Z1] | f1`.
 
 R-only spellings such as `factor(x)`, `c(Y, Y2) ~`, `l(x, 1)` and `..ctrl`
 fail; see `coming-from-fixest.md` in this folder.

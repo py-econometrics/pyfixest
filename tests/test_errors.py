@@ -517,30 +517,22 @@ def test_iv_constant_instrument_without_intercept(iv_identification_data):
 
 @pytest.mark.parametrize("estimator", [feols, fepois])
 @pytest.mark.parametrize(
-    "fml, reason",
+    "fml",
     [
-        ("Y ~ X1 | f1 + [X2 ~ Z1]", "Bracketed IV syntax belongs before"),
-        ("Y ~ X1 | sw(f1, [X2 ~ Z1])", "Bracketed IV syntax belongs before"),
-        ("Y ~ X1 | f1 | [X2 ~ Z1]", "Bracketed IV syntax belongs before"),
-        ("Y ~ X1 | X2 ~ Z1 | f1", "The legacy IV part must come last"),
-        ("Y ~ X1 | X2 ~ Z1 | X3 ~ Z2", "The legacy IV part must come last"),
-        ("Y ~ X1 | f1 | X2 ~ Z1 + [X3 ~ Z2]", "exactly one formula-level"),
-        ("Y ~ X1 | f1 | X2 ~ Z1 ~ Z2", "exactly one formula-level"),
-        ("Y ~ X1 | f1 | f2 | X2 ~ Z1", "Legacy IV syntax allows only"),
-        ("Y ~ X1 | f1 | ~ Z1", "Specify endogenous regressors"),
-        ("Y ~ X1 | f1 | X2 ~", "Specify endogenous regressors"),
+        "Y ~ X1 | X2 ~ Z1",
+        "Y ~ X1 | f1 | X2 ~ Z1",
+        "Y ~ X1 | X2 ~ Z1 | f1",
+        "Y ~ X1 | f1 + [X2 ~ Z1]",
+        "Y ~ X1 | sw(f1, [X2 ~ Z1])",
     ],
 )
-def test_misplaced_iv_syntax_errors(estimator, fml, reason):
+def test_instruments_after_the_first_part_raise(estimator, fml):
     # Missing formula columns ensure validation precedes materialization.
     data = pd.DataFrame({"unused": [1.0, 2.0]})
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", PyfixestDeprecationWarning)
-        with pytest.raises(FormulaSyntaxError, match=reason) as caught:
-            estimator(fml=fml, data=data)
-    assert "Use `Y ~ X1 + [X2 ~ Z1] | f1` or `Y ~ X1 | f1 | X2 ~ Z1`." in str(
-        caught.value
-    )
+    with pytest.raises(
+        FormulaSyntaxError, match=r"`Y ~ X1 \+ \[X2 ~ Z1\] \| f1` instead of"
+    ):
+        estimator(fml=fml, data=data)
 
 
 @pytest.mark.skip("Not yet implemented.")

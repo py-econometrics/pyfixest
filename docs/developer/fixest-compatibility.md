@@ -30,7 +30,7 @@ does not waive numerical evidence for behavior changes.
 
 **pyfixest:** Deduplicates identical endogenous terms: `Y ~ X2 + [X2 ~ Z1]` is
 equivalent to `Y ~ [X2 ~ Z1]`. Multiple estimation steps that differ only by
-repeating the endogenous term, as in `Y ~ csw(X1, X2) | X2 ~ Z1`, parse to the
+repeating the endogenous term, as in `Y ~ csw(X1, X2) + [X2 ~ Z1]`, parse to the
 same model; one model is returned with a warning. Distinct transformed control
 terms may share source columns with endogenous variables; acceptance depends on
 numerical first-stage checks, as in `fixest`.

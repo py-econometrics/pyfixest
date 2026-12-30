@@ -6,8 +6,6 @@ from enum import Enum
 from typing import Any
 
 import pandas as pd
-from formulaic.parser.algos import tokenize
-from formulaic.parser.types import Token
 
 from pyfixest.errors import (
     FeatureDeprecationError,
@@ -101,7 +99,7 @@ _MULTIPLE_ESTIMATION_PATTERN = re.compile(
 
 
 def _preprocess(formula: str) -> str:
-    formula = _preprocess_fixest_instrumental_variable(formula)
+    _reject_tilde_after_first_part(formula)
     formula = _preprocess_fixed_effect_interactions(formula)
     formula = _preprocess_fixest_multiple_dependents(formula)
     return formula
@@ -130,74 +128,15 @@ def _preprocess_fixed_effect_interactions(formula: str) -> str:
     return formula
 
 
-def _count_formula_tildes(part: str) -> int:
-    """Count formula ``~`` operators, excluding Python expressions and names."""
-    count = 0
-    for token in tokenize(part):
-        if token.kind is Token.Kind.OPERATOR:
-            count += token.token.count("~")
-        elif token.kind is Token.Kind.PYTHON and _MULTIPLE_ESTIMATION_PATTERN.fullmatch(
-            token.token
-        ):
-            start, end = _get_position_of_first_parenthesis_pair(token.token)
-            count += _count_formula_tildes(token.token[start:end])
-    return count
-
-
-def _preprocess_fixest_instrumental_variable(formula: str) -> str:
-    """Convert legacy IV syntax after rejecting misplaced instrument blocks.
-
-    ``Y ~ X1 | f1 | X2 ~ Z2`` becomes ``Y ~ X1 + [X2 ~ Z2] | f1``.
-    Bracketed instrument blocks belong only in the first formula part.
-    """
-    main_part, *fixef_iv_parts = _str_split_by_sep(formula, separator="|")
-    supported = "Use `Y ~ X1 + [X2 ~ Z1] | f1` or `Y ~ X1 | f1 | X2 ~ Z1`."
-    iv_tilde_counts = [_count_formula_tildes(part) for part in fixef_iv_parts]
-    if not any(iv_tilde_counts):
-        return formula
-
-    iv_part = fixef_iv_parts[-1]
-    iv_sides = _str_split_by_sep(iv_part, separator="~")
-    too_many_formula_parts = len(fixef_iv_parts) > 2
-    iv_before_final_part = any(iv_tilde_counts[:-1])
-    iv_lacks_single_tilde = iv_tilde_counts[-1] != 1
-    iv_lacks_two_top_level_sides = len(iv_sides) != 2
-    iv_has_empty_side = not all(iv_sides)
-
-    if too_many_formula_parts:
-        reason = (
-            "Legacy IV syntax allows only the main formula, optional fixed effects, "
-            "and one IV part."
-        )
-    elif iv_before_final_part:
-        reason = "The legacy IV part must come last, after any fixed effects."
-    elif iv_lacks_single_tilde:
-        reason = "The IV part must contain exactly one formula-level `~`."
-    elif iv_lacks_two_top_level_sides:
-        reason = (
-            "The legacy IV separator `~` must be outside brackets. "
-            "Bracketed IV syntax belongs before `|`, alongside the regressors."
-        )
-    elif iv_has_empty_side:
-        reason = "Specify endogenous regressors before `~` and instruments after it."
-    else:
-        reason = None
-
-    if reason is not None:
-        raise FormulaSyntaxError(reason + " " + supported)
-
-    formula_old = formula
-    formula = f"{main_part} + [{iv_part}]"
-    if len(fixef_iv_parts) == 2:
-        fixed_effects_part = fixef_iv_parts[0]
-        formula = f"{formula} | {fixed_effects_part}"
-    warnings.warn(
-        "The fixest-style syntax for instrumental variable regressions is deprecated and will throw an error in a future version. "
-        f"Instead of `{formula_old}` use `{formula}`",
-        PyfixestDeprecationWarning,
-        stacklevel=_find_stack_level(),
-    )
-    return formula
+def _reject_tilde_after_first_part(formula: str) -> None:
+    """Raise for `~` after a `|`, as in fixest's `Y ~ X1 | f1 | X2 ~ Z1`."""
+    for part in _str_split_by_sep(formula, separator="|")[1:]:
+        if "~" in part:
+            raise FormulaSyntaxError(
+                f"Only fixed effects can follow `|`, but `{part}` contains `~`. "
+                "Write instruments in brackets among the regressors: "
+                "`Y ~ X1 + [X2 ~ Z1] | f1` instead of `Y ~ X1 | f1 | X2 ~ Z1`."
+            )
 
 
 def _preprocess_fixest_multiple_dependents(formula: str) -> str:
