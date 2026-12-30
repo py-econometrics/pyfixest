@@ -25,7 +25,7 @@ from pyfixest.estimation.formula.model_matrix import (
 )
 from pyfixest.estimation.formula.model_spec import (
     fixed_effect_encodings,
-    replay_design_matrix_with_unseen_levels,
+    replay_design_matrix,
     replay_fixed_effect_codes,
     replay_offset,
 )
@@ -1709,12 +1709,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             assert model_spec is not None, (
                 "predict() runs after the model matrix is built"
             )
-            X_mm, unseen = replay_design_matrix_with_unseen_levels(model_spec, newdata)
+            # leaves out rows with a missing value or an unseen level of C() or i()
+            X_mm = replay_design_matrix(model_spec, newdata)
             valid_idx = X_mm.index.to_numpy()
-            # rows with a categorical level unseen during fitting (in C()/i()) would
-            # be silently encoded as the reference level -> drop them to NaN instead,
-            # matching how unseen fixed-effect levels are handled below.
-            valid_idx = valid_idx[~unseen[valid_idx]]
             if self.model.has_fixef:
                 # unseen-level rows are kept, as NaN codes
                 fe_mm = replay_fixed_effect_codes(
@@ -1744,7 +1741,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             X = np.full((n_observations, X_coef.shape[1]), np.nan)
             X[valid_idx] = X_coef
             if self.options.offset is not None:
-                offset_mm = replay_offset(
+                offset = replay_offset(
                     model_spec,
                     newdata,
                     hint=(
@@ -1752,14 +1749,14 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                         "Include the columns needed to calculate this offset in newdata."
                     ),
                 )
-                if not offset_mm.index.equals(newdata.index):
+                n_missing = int(np.isnan(offset).sum())
+                if n_missing:
                     raise ValueError(
                         f"Offset expression '{self.options.offset}' evaluates to missing "
-                        f"values for {len(newdata) - len(offset_mm)} of {len(newdata)} "
-                        "rows in `newdata`."
+                        f"values for {n_missing} of {len(newdata)} rows in `newdata`."
                     )
 
-                y_hat += offset_mm.iloc[:, 0].to_numpy()
+                y_hat += offset
 
         if se_fit or interval == "prediction":
             prediction_df = _compute_prediction_error(
