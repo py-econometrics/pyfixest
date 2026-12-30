@@ -298,7 +298,7 @@ def test_dependent_and_endogenous_model_matrix_errors(
     [
         ("Y ~ center(X1) + [X1 ~ Z1]", "fully explained"),
         ("Y ~ poly(X1, 2) + [X1 ~ Z1]", "fully explained"),
-        ("Y ~ X1.fillna(0) + [X1 ~ Z1]", "fully explained"),
+        ("Y ~ I(X1 + 0) + [X1 ~ Z1]", "fully explained"),
         ("Y ~ X1 + [center(X1) ~ Z1]", "fully explained"),
         ("Y ~ X1 + [center(X1) ~ Z1] | f1", "fully explained"),
         (

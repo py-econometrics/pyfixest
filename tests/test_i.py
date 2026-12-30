@@ -641,7 +641,7 @@ def test_split_reference_validity(df_split_levels, split_arg):
     "fml",
     [
         "Y ~ i(f_str, X1) + i(f_str, var2=X1)",
-        "Y ~ i(f_str, X1) + i(f_str, np.power(X1, 2))",
+        "Y ~ i(f_str, X1) + i(f_str, I(X1 ** 2))",
     ],
 )
 def test_duplicate_column_names_raise(df_test, fml):
