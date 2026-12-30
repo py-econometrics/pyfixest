@@ -17,7 +17,7 @@ from pyfixest.utils.utils import get_data, ssc
 from tests._feols_test_cases import (
     FEOLS_FML_PAIR_F3_CASES,
     build_feols_data_variants,
-    glm_fmls,
+    glm_fml_pairs,
     iv_fml_pairs,
     ols_fml_pairs,
     same,
@@ -50,11 +50,11 @@ OFFSET_COEF_ATOL = 1e-7
 OFFSET_PRED_RTOL = 1e-5
 OFFSET_PRED_ATOL = 1e-5
 
-empty_models = [
-    ("Y ~ 1 | f1"),
-    ("Y ~ 1 | f1 + f2"),
-    ("Y ~ 0 | f1"),
-    ("Y ~ 0 | f1 + f2"),
+empty_model_fml_pairs = [
+    same("Y ~ 1 | f1"),
+    same("Y ~ 1 | f1 + f2"),
+    same("Y ~ 0 | f1"),
+    same("Y ~ 0 | f1 + f2"),
 ]
 
 
@@ -378,13 +378,14 @@ def test_single_fit_feols(
 @pytest.mark.parametrize("dropna", [False, True])
 @pytest.mark.parametrize("weights", [None, "weights"])
 @pytest.mark.parametrize("f3_type", ["str", "object", "int", "categorical", "float"])
-@pytest.mark.parametrize("fml", empty_models)
+@pytest.mark.parametrize("fml,r_fml", empty_model_fml_pairs)
 def test_single_fit_feols_empty(
     data_feols,
     dropna,
     weights,
     f3_type,
     fml,
+    r_fml,
 ):
     data = data_feols.copy()
     if dropna:
@@ -398,13 +399,13 @@ def test_single_fit_feols_empty(
     mod = pf.feols(fml=fml, data=data, weights=weights)
     if weights is not None:
         r_fixest = fixest.feols(
-            ro.Formula(fml),
+            ro.Formula(r_fml),
             data=data,
             weights=ro.Formula("~" + weights),
         )
     else:
         r_fixest = fixest.feols(
-            ro.Formula(fml),
+            ro.Formula(r_fml),
             data=data,
         )
 
@@ -1140,11 +1141,11 @@ def test_single_fit_iv(
 @pytest.mark.parametrize("seed", [172])
 @pytest.mark.parametrize("dropna", [True, False])
 @pytest.mark.parametrize(
-    ("fml", "demeaner", "weights"),
-    [(fml, pf.MapDemeaner(), None) for fml in glm_fmls]
+    ("fml", "r_fml", "demeaner", "weights"),
+    [(fml, r_fml, pf.MapDemeaner(), None) for fml, r_fml in glm_fml_pairs]
     + [
         pytest.param(
-            "Y ~ X1 + X2 | f1 + f2",
+            *same("Y ~ X1 + X2 | f1 + f2"),
             pf.LsmrDemeaner(preconditioner=preconditioner),
             weights,
             id=f"within-{preconditioner}-{weights or 'unweighted'}",
@@ -1155,7 +1156,9 @@ def test_single_fit_iv(
 )
 @pytest.mark.parametrize("inference", ["iid", "hetero", {"CRV1": "group_id"}])
 @pytest.mark.parametrize("family", ["probit", "logit", "gaussian"])
-def test_glm_vs_fixest(N, seed, dropna, fml, demeaner, weights, inference, family):
+def test_glm_vs_fixest(
+    N, seed, dropna, fml, r_fml, demeaner, weights, inference, family
+):
     data = pf.get_data(N=N, seed=seed)
     data["Y"] = np.where(data["Y"] > 0, 1, 0)
     if dropna:
@@ -1175,7 +1178,7 @@ def test_glm_vs_fixest(N, seed, dropna, fml, demeaner, weights, inference, famil
 
     if family == "probit":
         fit_r = fixest.feglm(
-            ro.Formula(fml),
+            ro.Formula(r_fml),
             data=data,
             family=stats.binomial(link="probit"),
             vcov=r_inference,
@@ -1183,7 +1186,7 @@ def test_glm_vs_fixest(N, seed, dropna, fml, demeaner, weights, inference, famil
         )
     elif family == "logit":
         fit_r = fixest.feglm(
-            ro.Formula(fml),
+            ro.Formula(r_fml),
             data=data,
             family=stats.binomial(link="logit"),
             vcov=r_inference,
@@ -1191,7 +1194,7 @@ def test_glm_vs_fixest(N, seed, dropna, fml, demeaner, weights, inference, famil
         )
     elif family == "gaussian":
         fit_r = fixest.feglm(
-            ro.Formula(fml),
+            ro.Formula(r_fml),
             data=data,
             family=stats.gaussian(),
             vcov=r_inference,

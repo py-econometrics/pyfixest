@@ -102,17 +102,18 @@ iv_fml_pairs = (
 iv_fmls = _pyfixest_fmls(iv_fml_pairs)
 
 
-glm_fmls = (
-    "Y ~ X1",
-    "Y ~ X1 + X2",
-    "Y ~ X1*X2",
-    "Y ~ X1 + f1:X2",
-    "Y ~ X1 | f1",
-    "Y ~ X1 + X2 | f1",
-    "Y ~ X1 | f1 + f2",
-    "Y ~ X1 + X2 | f1 + f2",
-    "Y ~ X1*X2 | f1",
+glm_fml_pairs = (
+    same("Y ~ X1"),
+    same("Y ~ X1 + X2"),
+    same("Y ~ X1*X2"),
+    same("Y ~ X1 + f1:X2"),
+    same("Y ~ X1 | f1"),
+    same("Y ~ X1 + X2 | f1"),
+    same("Y ~ X1 | f1 + f2"),
+    same("Y ~ X1 + X2 | f1 + f2"),
+    same("Y ~ X1*X2 | f1"),
 )
+glm_fmls = _pyfixest_fmls(glm_fml_pairs)
 
 
 ssc_fml_pairs = (
