@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 import pandas as pd
 from numpy._typing import NDArray
-from scipy.sparse import csc_matrix
+from scipy.sparse import csc_matrix, hstack
 
 from pyfixest.estimation.formula.transforms.fixed_effects_encoding import (
     FixedEffectEncoding,
@@ -207,11 +207,12 @@ def build_fixed_effect_dummies(
     *,
     codes: pd.DataFrame,
     encodings: Mapping[str, FixedEffectEncoding],
+    with_intercept: bool = False,
 ) -> FixedEffectDummies:
     """Build sparse dummies directly from retained estimation-sample codes.
 
-    Keep every observed level of the first FE. Omit the smallest observed code
-    of each subsequent FE.
+    Keep every observed level of the first FE, unless the dummies enter a design
+    `with_intercept`. Omit the smallest observed code of each subsequent FE.
     Gaps caused by missing-row or singleton removal stay absent.
     """
 
@@ -258,7 +259,7 @@ def build_fixed_effect_dummies(
             select_coefficient_levels(
                 observed_codes,
                 observed_positions,
-                keep_all=position == 0,
+                keep_all=position == 0 and not with_intercept,
             )
         )
         rows.append(dummy_rows)
@@ -281,3 +282,63 @@ def build_fixed_effect_dummies(
     return FixedEffectDummies(
         matrix=matrix, coefficient_positions=coefficient_positions
     )
+
+
+def create_design_with_fixed_effects_as_regressors(
+    *,
+    regressors: pd.DataFrame,
+    interaction_columns: frozenset[str],
+    codes: pd.DataFrame,
+    encodings: Mapping[str, FixedEffectEncoding],
+) -> tuple[csc_matrix, tuple[str, ...]]:
+    """Build the design that has fixed-effect dummies in place of demeaning.
+
+    Parameters
+    ----------
+    regressors : pd.DataFrame
+        The regressors of the fitted model, without an intercept.
+    interaction_columns : frozenset[str]
+        Regressors that belong to an interaction. They follow the dummies.
+    codes : pd.DataFrame
+        Fixed-effect codes of the estimation sample.
+    encodings : Mapping[str, FixedEffectEncoding]
+        Fitted encoding of each fixed effect, in the column order of `codes`.
+
+    Returns
+    -------
+    tuple[csc_matrix, tuple[str, ...]]
+        The design matrix and its column names: the intercept, the main effects,
+        the dummies of each fixed effect without its first observed level, and
+        the interactions. Dummies are named `C(f1)[T.a]`, or `C(f1:f2)[T.a,b]`
+        for an interacted fixed effect.
+    """
+    dummies = build_fixed_effect_dummies(
+        codes=codes, encodings=encodings, with_intercept=True
+    )
+    dummy_names = [
+        name
+        for column, positions in dummies.coefficient_positions.items()
+        for name in _dummy_names(encodings[column], positions.coefficient_codes)
+    ]
+    main_effects = [name for name in regressors if name not in interaction_columns]
+    interactions = [name for name in regressors if name in interaction_columns]
+    design = hstack(
+        [
+            np.ones((len(regressors), 1)),
+            csc_matrix(regressors[main_effects].to_numpy(dtype=np.float64)),
+            dummies.matrix,
+            csc_matrix(regressors[interactions].to_numpy(dtype=np.float64)),
+        ],
+        format="csc",
+    )
+    return design, ("Intercept", *main_effects, *dummy_names, *interactions)
+
+
+def _dummy_names(
+    encoding: FixedEffectEncoding, codes: NDArray[np.int64]
+) -> Iterator[str]:
+    """Name the dummies of the levels `codes` of one fixed effect."""
+    # Iterating an index yields Timestamps rather than datetime64 values.
+    level_values = (map(str, pd.Index(v)) for v in encoding.decode(codes=codes))
+    for level in zip(*level_values, strict=True):
+        yield f"C({encoding.name})[T.{','.join(level)}]"

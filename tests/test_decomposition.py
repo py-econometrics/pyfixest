@@ -214,6 +214,76 @@ def test_collinear_covariate_is_dropped():
         np.testing.assert_allclose(absolute[key], value)
 
 
+@pytest.fixture
+def interacted_data():
+    data = pf.get_data(N=300, seed=1).dropna().reset_index(drop=True)
+    data["f1"] = "firm" + (data["f1"] % 4).astype(int).astype(str)
+    data["f2"] = (data["f2"] % 3).astype(int)
+    data["f1_f2"] = data.groupby(["f1", "f2"]).ngroup()
+    data["count"] = data["f3"].astype(int) % 3
+    return data
+
+
+@pytest.mark.parametrize(
+    "fml, equivalent_fml, kwargs",
+    [
+        ("Y ~ X1 + X2 | f1:f2", "Y ~ X1 + X2 | f1_f2", {}),
+        ("Y ~ X1*X2 | f3 + f1:f2", "Y ~ X1*X2 | f3 + f1_f2", {}),
+        (
+            "Y ~ X1 + X2 | f1:f2",
+            "Y ~ X1 + X2 | f1_f2",
+            {"weights": "count", "weights_type": "fweights"},
+        ),
+        # the fit drops C(f1), which has the names of the f1 dummies
+        ("Y ~ X1 + C(f1) | f1", "Y ~ X1 | f1", {}),
+        ("Y ~ X1 + i(f2) | f1", "Y ~ X1 + C(f2) | f1", {}),
+    ],
+)
+def test_fixed_effects_in_equivalent_model(
+    interacted_data, fml, equivalent_fml, kwargs
+):
+    "Equivalent models have the same decomposition, regressor by regressor."
+    tables = [
+        pf.feols(formula, data=interacted_data, **kwargs)
+        .decompose(decomp_var="X1", reps=5, seed=1, nthreads=1, only_coef=bool(kwargs))
+        .tidy()
+        .select_dtypes("number")
+        for formula in (fml, equivalent_fml)
+    ]
+    np.testing.assert_allclose(*tables, rtol=1e-8, atol=1e-10)
+
+
+def test_names_of_interacted_fixed_effects(interacted_data):
+    fit = pf.feols("Y ~ X1 + X2 | f1:f2 + f3", data=interacted_data)
+    gb = fit.decompose(
+        decomp_var="X1",
+        combine_covariates={"interacted": re.compile(r"^C\(f1:f2\)")},
+        only_coef=True,
+    )
+    levels = sorted(set(zip(interacted_data["f1"], interacted_data["f2"], strict=True)))
+    assert gb.combine_covariates_dict["interacted"] == [
+        f"C(f1:f2)[T.{f1},{f2}]" for f1, f2 in levels[1:]
+    ]
+
+
+def test_ambiguous_names_of_interacted_fixed_effects_raise(interacted_data):
+    "Levels ('a,b', 'c') and ('a', 'b,c') would get the same name."
+    is_even = interacted_data.index % 2 == 0
+    interacted_data["g1"] = np.where(is_even, "a,b", "a")
+    interacted_data["g2"] = np.where(is_even, "c", "b,c")
+    interacted_data.loc[:9, ["g1", "g2"]] = "0"
+    fit = pf.feols("Y ~ X1 + X2 | g1:g2", data=interacted_data)
+    with pytest.raises(ValueError, match=r"unique.*C\(g1:g2\)\[T\.a,b,c\].*comma"):
+        fit.decompose(decomp_var="X1", only_coef=True)
+
+
+@pytest.mark.parametrize("fixed_effects", ["f1 + f1:f2", "f1:f2 + f1:f3"])
+def test_fixed_effects_with_shared_variable_raise(interacted_data, fixed_effects):
+    fit = pf.feols(f"Y ~ X1 + X2 | {fixed_effects}", data=interacted_data)
+    with pytest.raises(NotImplementedError, match=r"same variable: \['f1'\]"):
+        fit.decompose(decomp_var="X1", only_coef=True)
+
+
 def test_regex():
     "Test the regex functionality for combine_covariates."
     data = gelbach_data(nobs=100)
