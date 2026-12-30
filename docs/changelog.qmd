@@ -38,6 +38,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   one thread, large models with three fixed effects can be up to 8% slower. A
   call close to `fixef_maxiter` can now fail to converge, as the single fit of
   the same model does.
+- Estimation functions copy the data once per call instead of once more for
+  every model, which lowers peak memory. The effect is largest for multiple
+  estimations that drop no rows: with one million rows and pandas 3, `csw` over
+  ten regressors needs 820 MB instead of 1,874 MB
+  ([#2413](https://github.com/py-econometrics/pyfixest/pull/2413)).
 
 ### Breaking Changes
 
