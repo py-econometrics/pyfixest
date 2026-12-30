@@ -385,6 +385,45 @@ def test_fe_rejects_invalid_column_names(data, name, message):
 
 
 @pytest.mark.parametrize(
+    "name, quoted",
+    [
+        ("firm", False),
+        ("_firm", False),
+        ("match", False),
+        ("fírma", False),
+        ("λ", False),
+        ("firm", True),
+    ],
+)
+@pytest.mark.parametrize("interaction", [False, True])
+def test_fe_name_does_not_change_results(data, name, quoted, interaction):
+    """The name of a fixed effect only changes its label."""
+    renamed = data.rename(columns={"f1": name})
+    renamed.loc[0, name] = np.nan
+    expression = f"`{name}`" if quoted else name
+    expression += ":f2" if interaction else ""
+    fit = pf.feols(f"Y ~ X1 | {expression}", data=renamed)
+    assert set(fit.fixef().variable) == {f"{name}:f2" if interaction else name}
+    baseline_data = renamed.rename(columns={name: "f1"})
+    baseline = pf.feols(
+        "Y ~ X1 | " + ("f1:f2" if interaction else "f1"), data=baseline_data
+    )
+    np.testing.assert_allclose(
+        fit.coef(), baseline.coef(), rtol=0, atol=1e-12, err_msg="FE coefficients"
+    )
+    positions = [8, 3, 0, 6]
+    prediction = fit.predict(newdata=renamed.iloc[positions])
+    assert np.isnan(prediction[2])
+    np.testing.assert_allclose(
+        prediction,
+        baseline.predict(newdata=baseline_data.iloc[positions]),
+        rtol=0,
+        atol=1e-10,
+        err_msg="FE predictions",
+    )
+
+
+@pytest.mark.parametrize(
     "formula, equivalent",
     [
         # A power of terms expands to their interactions; it is not arithmetic.

@@ -436,7 +436,7 @@ def test_iv_defers_identification_of_distinct_quoted_terms(fml):
 )
 @pytest.mark.parametrize("interaction", [False, True])
 def test_fe_metadata_preserves_lookup_and_dependencies(data, name, quoted, interaction):
-    """Normalized Python identifiers retain dependencies, codes, and labels."""
+    """Normalized Python identifiers retain dependencies and transform state."""
     renamed = data.rename(columns={"f1": name})
     renamed.loc[0, name] = np.nan
     expression = f"`{name}`" if quoted else name
@@ -447,24 +447,6 @@ def test_fe_metadata_preserves_lookup_and_dependencies(data, name, quoted, inter
     (factor,) = spec.formula[0].factors
     assert set(spec.transform_state) == {factor.expr}
     assert factor.metadata["term"] == fit.model.parsed_formula.fixed_effects[0]
-    assert set(fit.fixef().variable) == {f"{name}:f2" if interaction else name}
-    baseline_data = renamed.rename(columns={name: "f1"})
-    baseline = pf.feols(
-        "Y ~ X1 | " + ("f1:f2" if interaction else "f1"), data=baseline_data
-    )
-    np.testing.assert_allclose(
-        fit.coef(), baseline.coef(), rtol=0, atol=1e-12, err_msg="FE coefficients"
-    )
-    positions = [8, 3, 0, 6]
-    prediction = fit.predict(newdata=renamed.iloc[positions])
-    assert np.isnan(prediction[2])
-    np.testing.assert_allclose(
-        prediction,
-        baseline.predict(newdata=baseline_data.iloc[positions]),
-        rtol=0,
-        atol=1e-10,
-        err_msg="FE predictions",
-    )
 
 
 def test_fe_dependencies_on_every_materialization_path(data, monkeypatch):
