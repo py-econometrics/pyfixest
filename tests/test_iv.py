@@ -668,6 +668,65 @@ def test_iv_categorical_coding_vs_fixest(fml, fmls_r, same_basis):
 
 
 @pytest.mark.against_r_core
+@pytest.mark.parametrize(
+    "fml, fml_r, names, names_first_stage",
+    [
+        pytest.param(
+            "Y ~ C(g) + [X1 ~ i(f)]",
+            "Y ~ factor(g) | X1 ~ i(f)",
+            {"Intercept": "(Intercept)", "C(g)[T.v]": "factor(g)v", "X1": "fit_X1"},
+            {
+                "Intercept": "(Intercept)",
+                "C(g)[T.v]": "factor(g)v",
+                "f::b": "f::b",
+                "f::c": "f::c",
+            },
+            id="categorical-control",
+        ),
+        pytest.param(
+            "Y ~ 1 + [X1 ~ C(f)]",
+            "Y ~ 1 | X1 ~ factor(f)",
+            {"Intercept": "(Intercept)", "X1": "fit_X1"},
+            {
+                "Intercept": "(Intercept)",
+                "C(f)[T.b]": "factor(f)b",
+                "C(f)[T.c]": "factor(f)c",
+            },
+            id="C-instrument",
+        ),
+        pytest.param(
+            "Y ~ 0 + [X1 ~ C(f)]",
+            "Y ~ 0 | X1 ~ 0 + factor(f)",
+            {"X1": "fit_X1"},
+            {
+                "C(f)[a]": "factor(f)a",
+                "C(f)[b]": "factor(f)b",
+                "C(f)[c]": "factor(f)c",
+            },
+            id="C-instrument-without-intercept",
+        ),
+    ],
+)
+def test_iv_coefficient_names_vs_fixest(fml, fml_r, names, names_first_stage):
+    """Each pyfixest name has the value of the `fixest` name written next to it."""
+    data = _iv_categorical_data()
+    fit = feols(fml, data=data, vcov="iid", fixef_rm="none")
+    fit_r = _feols_r_iid(fml_r, pandas2ri.py2rpy(data))
+    first_stage_r = ro.r("function(fit) summary(fit, stage = 1)")(fit_r)
+    for model, model_r, expected in (
+        (fit, fit_r, names),
+        (fit.first_stage.model, first_stage_r, names_first_stage),
+    ):
+        names_r = list(ro.r("function(fit) names(coef(fit))")(model_r))
+        coef_r = pd.Series(np.asarray(stats.coef(model_r)), index=names_r)
+        assert list(model.coef().index) == list(expected)
+        assert sorted(names_r) == sorted(expected.values())
+        np.testing.assert_allclose(
+            model.coef(), coef_r[list(expected.values())], rtol=0, atol=1e-8
+        )
+
+
+@pytest.mark.against_r_core
 @pytest.mark.parametrize("fixed_effects", IV_FIXED_EFFECTS, ids=IV_FIXED_EFFECT_IDS)
 @pytest.mark.parametrize(
     "instrument, instrument_r", [("C(f)", "factor(f)"), ("i(f)", "i(f)")]

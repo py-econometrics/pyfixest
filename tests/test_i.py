@@ -152,6 +152,85 @@ def df_test() -> pd.DataFrame:
 
 
 # =============================================================================
+# Coefficient Names
+# =============================================================================
+
+
+@pytest.mark.against_r_core
+@pytest.mark.parametrize(
+    "r_fml,py_fml,names",
+    [
+        (
+            "Y ~ i(f_str)",
+            "Y ~ i(f_str)",
+            {
+                "Intercept": "(Intercept)",
+                "f_str::banana": "f_str::banana",
+                "f_str::cherry": "f_str::cherry",
+            },
+        ),
+        (
+            "Y ~ i(f_float)",
+            "Y ~ i(f_float)",
+            {
+                "Intercept": "(Intercept)",
+                "f_float::2.0": "f_float::2",
+                "f_float::3.0": "f_float::3",
+            },
+        ),
+        (
+            "Y ~ i(f_inf, ref=3)",
+            "Y ~ i(f_inf, ref=3)",
+            {
+                "Intercept": "(Intercept)",
+                "f_inf::-inf": "f_inf::-Inf",
+                "f_inf::-1.0": "f_inf::-1",
+            },
+        ),
+        (
+            "Y ~ i(f_int, X1, ref=1)",
+            "Y ~ i(f_int, X1, ref=1)",
+            {
+                "Intercept": "(Intercept)",
+                "f_int::2:X1": "f_int::2:X1",
+                "f_int::3:X1": "f_int::3:X1",
+                "f_int::10:X1": "f_int::10:X1",
+                "f_int::20:X1": "f_int::20:X1",
+            },
+        ),
+        (
+            "Y ~ i(f_str, i.g, ref='apple', ref2='X')",
+            "Y ~ i(f_str, g, ref='apple', ref2='X')",
+            {
+                "Intercept": "(Intercept)",
+                "f_str::banana:g::Y": "f_str::banana:g::Y",
+                "f_str::banana:g::Z": "f_str::banana:g::Z",
+                "f_str::cherry:g::Y": "f_str::cherry:g::Y",
+                "f_str::cherry:g::Z": "f_str::cherry:g::Z",
+            },
+        ),
+        (
+            "Y ~ i(f_str, bin=list(apples=c('apple','banana')), ref='cherry')",
+            "Y ~ i(f_str, bin={'apples': ['apple','banana']}, ref='cherry')",
+            {"Intercept": "(Intercept)", "f_str::apples": "f_str::apples"},
+        ),
+    ],
+    ids=["string", "float", "infinite", "continuous", "two-factors", "bin"],
+)
+def test_coefficient_names_vs_fixest(df_test, r_fml, py_fml, names):
+    """Each pyfixest name has the value of the `fixest` name written next to it."""
+    data = df_test.assign(f_inf=df_test["f_float"].replace({1.0: -np.inf, 2.0: -1.0}))
+    coef = feols(py_fml, data).coef()
+    fit_r = fixest.feols(ro.Formula(r_fml), data)
+    names_r = list(ro.r("function(fit) names(coef(fit))")(fit_r))
+    coef_r = pd.Series(np.asarray(stats.coef(fit_r)), index=names_r)
+
+    assert list(coef.index) == list(names)
+    assert sorted(names_r) == sorted(names.values())
+    np.testing.assert_allclose(coef, coef_r[list(names.values())], rtol=RTOL, atol=ATOL)
+
+
+# =============================================================================
 # Basic i() Tests (existing)
 # =============================================================================
 
