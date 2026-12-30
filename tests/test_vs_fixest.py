@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import re
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -17,14 +15,15 @@ from pyfixest.estimation.internals.model_state import VcovSpec
 from pyfixest.estimation.refit import refit
 from pyfixest.utils.utils import get_data, ssc
 from tests._feols_test_cases import (
-    FEOLS_FORMULA_F3_CASES,
+    FEOLS_PAIR_F3_CASES,
     build_feols_data_variants,
     fixed_effect_interactions_to_legacy,
     glm_fmls,
-    iv_fmls,
-    ols_fmls,
+    iv_pairs,
+    ols_pairs,
+    same,
     ssc_formula_vcov_dropna_case_ids,
-    ssc_formula_vcov_dropna_cases,
+    ssc_pair_vcov_dropna_cases,
 )
 from tests._feols_test_cases import (
     convert_f3 as _convert_f3,
@@ -171,8 +170,8 @@ def _get_vcov_diag(py_model, r_model, coefname, is_iv=False):
 @pytest.mark.parametrize("inference", ["iid", "hetero", {"CRV1": "group_id"}])
 @pytest.mark.parametrize("weights", [None, "weights"])
 @pytest.mark.parametrize(
-    "fml,f3_type",
-    FEOLS_FORMULA_F3_CASES,
+    "fml,r_fml,f3_type",
+    FEOLS_PAIR_F3_CASES,
     ids=lambda value: str(value),
 )
 @pytest.mark.parametrize("k_adj", [True])
@@ -184,6 +183,7 @@ def test_single_fit_feols(
     weights,
     f3_type,
     fml,
+    r_fml,
     k_adj,
     G_adj,
 ):
@@ -191,7 +191,6 @@ def test_single_fit_feols(
     data = data_feols_variants[(dropna, f3_type)]
 
     data_r = get_data_r(fml, data)
-    r_fml = _c_to_as_factor(fml)
 
     r_inference = _get_r_inference(inference)
 
@@ -397,20 +396,17 @@ def test_single_fit_feols_empty(
     # test fixed effects that are not floats, but ints or categoricals, etc
     data = _convert_f3(data, f3_type)
 
-    data_r = get_data_r(fml, data)
-    r_fml = _c_to_as_factor(fml)
-
     mod = pf.feols(fml=fml, data=data, weights=weights)
     if weights is not None:
         r_fixest = fixest.feols(
-            ro.Formula(r_fml),
-            data=data_r,
+            ro.Formula(fml),
+            data=data,
             weights=ro.Formula("~" + weights),
         )
     else:
         r_fixest = fixest.feols(
-            ro.Formula(r_fml),
-            data=data_r,
+            ro.Formula(fml),
+            data=data,
         )
 
     py_nobs = mod.sample_info.n_obs
@@ -437,13 +433,13 @@ def test_single_fit_feols_empty(
 @pytest.mark.against_r_core
 @pytest.mark.parametrize("inference", ["iid", "hetero", {"CRV1": "group_id"}])
 @pytest.mark.parametrize("f3_type", ["str"])
-@pytest.mark.parametrize("fml", ols_fmls)
+@pytest.mark.parametrize("fml,r_fml", ols_pairs)
 @pytest.mark.parametrize("k_adj", [True])
 @pytest.mark.parametrize("G_adj", [True])
 @pytest.mark.parametrize("weights", [None, "weights"])
 @pytest.mark.parametrize("offset", [False, True])
 def test_single_fit_fepois(
-    data_fepois, inference, f3_type, fml, k_adj, G_adj, weights, offset
+    data_fepois, inference, f3_type, fml, r_fml, k_adj, G_adj, weights, offset
 ):
     _skip_f3_checks(fml, f3_type)
 
@@ -464,7 +460,6 @@ def test_single_fit_fepois(
     data_fepois = _convert_f3(data_fepois, f3_type)
 
     data_r = get_data_r(fml, data_fepois)
-    r_fml = _c_to_as_factor(fml)
     r_inference = _get_r_inference(inference)
 
     mod = pf.fepois(
@@ -591,15 +586,15 @@ def test_single_fit_fepois(
 
 @pytest.mark.against_r_core
 @pytest.mark.parametrize(
-    "fml",
+    "fml,r_fml",
     [
-        "y ~ x",
-        "y ~ x | fe",
-        "y ~ x | d ~ z",
-        "y ~ x | fe | d ~ z",
+        same("y ~ x"),
+        same("y ~ x | fe"),
+        ("y ~ x | d ~ z", "y ~ x | d ~ z"),
+        ("y ~ x | fe | d ~ z", "y ~ x | fe | d ~ z"),
     ],
 )
-def test_frequency_weighted_linear_models_against_fixest(fml):
+def test_frequency_weighted_linear_models_against_fixest(fml, r_fml):
     """Compare fweight OLS and IV covariance to R fixest literal expansion."""
     data = _make_frequency_weighted_linear_data()
     expanded_data = (
@@ -618,7 +613,9 @@ def test_frequency_weighted_linear_models_against_fixest(fml):
         vcov="hetero",
         ssc=py_ssc,
     )
-    r_fit = fixest.feols(ro.Formula(fml), data=expanded_data, vcov="hetero", ssc=r_ssc)
+    r_fit = fixest.feols(
+        ro.Formula(r_fml), data=expanded_data, vcov="hetero", ssc=r_ssc
+    )
 
     ro.globalenv[".fweight_r_fit"] = r_fit
     r_coefficient_names = list(ro.r("names(coef(.fweight_r_fit))"))
@@ -901,9 +898,9 @@ def test_fepois_transformed_offset_against_fixest(data_fepois, fml, demeaner):
 @pytest.mark.against_r_core
 @pytest.mark.parametrize("family", ["logit", "probit", "gaussian", "poisson"])
 @pytest.mark.parametrize("inference", ["iid", "hetero", {"CRV1": "group_id"}])
-@pytest.mark.parametrize("fml", ols_fmls)
+@pytest.mark.parametrize("fml,r_fml", ols_pairs)
 @pytest.mark.parametrize("weights", [None, "weights"])
-def test_single_fit_feglm(data_fepois, inference, fml, weights, family):
+def test_single_fit_feglm(data_fepois, inference, fml, r_fml, weights, family):
     """Verify weighted/unweighted feglm against R fixest.feglm.
 
     Mirrors `test_single_fit_fepois` (same parametrize grid; same artifacts
@@ -921,13 +918,14 @@ def test_single_fit_feglm(data_fepois, inference, fml, weights, family):
 
     # Binary outcome for logit/probit; original Y for gaussian.
     data["Y_bin"] = (data["Y"] > 0).astype(int)
-    py_fml = fml.replace("Y", "Y_bin", 1) if family in ("logit", "probit") else fml
-    r_fml = _c_to_as_factor(py_fml)
+    if family in ("logit", "probit"):
+        fml = fml.replace("Y", "Y_bin", 1)
+        r_fml = r_fml.replace("Y", "Y_bin", 1)
     r_inference = _get_r_inference(inference)
-    data_r = get_data_r(py_fml, data)
+    data_r = get_data_r(fml, data)
 
     mod = pf.feglm(
-        fml=py_fml,
+        fml=fml,
         data=data,
         family=family,
         vcov=inference,
@@ -939,7 +937,7 @@ def test_single_fit_feglm(data_fepois, inference, fml, weights, family):
 
     # Gaussian GLM with identity link == OLS; compare against pf.feols directly
     if family == "gaussian":
-        ref = pf.feols(fml=py_fml, data=data, vcov=inference, ssc=ssc_, weights=weights)
+        ref = pf.feols(fml=fml, data=data, vcov=inference, ssc=ssc_, weights=weights)
         assert (
             mod.sample_info.n_obs,
             int(mod.variance_covariance.df_k),
@@ -1061,7 +1059,7 @@ def test_single_fit_feglm(data_fepois, inference, fml, weights, family):
 @pytest.mark.parametrize("weights", [None, "weights"])
 @pytest.mark.parametrize("inference", ["iid", "hetero", {"CRV1": "group_id"}])
 @pytest.mark.parametrize("f3_type", ["str"])
-@pytest.mark.parametrize("fml", iv_fmls)
+@pytest.mark.parametrize("fml,r_fml", iv_pairs)
 @pytest.mark.parametrize("k_adj", [True])
 @pytest.mark.parametrize("G_adj", [True])
 def test_single_fit_iv(
@@ -1070,6 +1068,7 @@ def test_single_fit_iv(
     weights,
     f3_type,
     fml,
+    r_fml,
     k_adj,
     G_adj,
 ):
@@ -1085,7 +1084,6 @@ def test_single_fit_iv(
     data = _convert_f3(data, f3_type)
 
     data_r = get_data_r(fml, data)
-    r_fml = _c_to_as_factor(fml)
     r_inference = _get_r_inference(inference)
 
     mod = pf.feols(fml=fml, data=data, vcov=inference, ssc=ssc_, weights=weights)
@@ -1175,29 +1173,27 @@ def test_glm_vs_fixest(N, seed, dropna, fml, demeaner, weights, inference, famil
         demeaner=demeaner,
         weights=weights,
     )
-    r_fml = _py_fml_to_r_fml(fml)
-    data_r = get_data_r(fml, data)
 
     if family == "probit":
         fit_r = fixest.feglm(
-            ro.Formula(r_fml),
-            data=data_r,
+            ro.Formula(fml),
+            data=data,
             family=stats.binomial(link="probit"),
             vcov=r_inference,
             weights=ro.NULL if weights is None else ro.Formula(f"~{weights}"),
         )
     elif family == "logit":
         fit_r = fixest.feglm(
-            ro.Formula(r_fml),
-            data=data_r,
+            ro.Formula(fml),
+            data=data,
             family=stats.binomial(link="logit"),
             vcov=r_inference,
             weights=ro.NULL if weights is None else ro.Formula(f"~{weights}"),
         )
     elif family == "gaussian":
         fit_r = fixest.feglm(
-            ro.Formula(r_fml),
-            data=data_r,
+            ro.Formula(fml),
+            data=data,
             family=stats.gaussian(),
             vcov=r_inference,
             weights=ro.NULL if weights is None else ro.Formula(f"~{weights}"),
@@ -1234,7 +1230,7 @@ def test_glm_vs_fixest(N, seed, dropna, fml, demeaner, weights, inference, famil
 
         # Compare with newdata - link
         py_predict_new = fit_py.predict(newdata=data.iloc[0:100], type="link")
-        r_predict_new = stats.predict(fit_r, newdata=data_r.iloc[0:100], type="link")
+        r_predict_new = stats.predict(fit_r, newdata=data.iloc[0:100], type="link")
         check_absolute_diff(
             py_predict_new[0:5],
             r_predict_new[0:5],
@@ -1244,9 +1240,7 @@ def test_glm_vs_fixest(N, seed, dropna, fml, demeaner, weights, inference, famil
 
         # Compare with newdata - response
         py_predict_new = fit_py.predict(newdata=data.iloc[0:100], type="response")
-        r_predict_new = stats.predict(
-            fit_r, newdata=data_r.iloc[0:100], type="response"
-        )
+        r_predict_new = stats.predict(fit_r, newdata=data.iloc[0:100], type="response")
         check_absolute_diff(
             py_predict_new[0:5],
             r_predict_new[0:5],
@@ -1729,20 +1723,6 @@ def _py_fml_to_r_fml(py_fml):
         return f"{depvars}~fml_split{1} | {'|'.join(fml2[1:])}"
 
 
-def _c_to_as_factor(py_fml):
-    """Transform formulaic C-syntax for categorical variables into R's as.factor."""
-    # Define a regular expression pattern to match "C(variable)"
-    pattern = r"C\((.*?)\)"
-
-    # Define the replacement string
-    replacement = r"factor(\1, exclude = NA)"
-
-    # Use re.sub() to perform the replacement
-    r_fml = re.sub(pattern, replacement, py_fml)
-
-    return _fixed_effect_interactions_to_fixest(r_fml)
-
-
 _fixed_effect_interactions_to_fixest = fixed_effect_interactions_to_legacy
 
 
@@ -1859,8 +1839,8 @@ def ssc_data():
 
 @pytest.mark.against_r_core
 @pytest.mark.parametrize(
-    "fml,dropna,vcov",
-    ssc_formula_vcov_dropna_cases,
+    "fml,r_fml,dropna,vcov",
+    ssc_pair_vcov_dropna_cases,
     ids=ssc_formula_vcov_dropna_case_ids,
 )
 @pytest.mark.parametrize("weights", [None, "weights"])
@@ -1868,11 +1848,11 @@ def ssc_data():
 @pytest.mark.parametrize("G_adj", [True, False])
 @pytest.mark.parametrize("k_fixef", ["full", "none", "nonnested"])
 @pytest.mark.parametrize("model", ["feols", "fepois"])
-def test_ssc(ssc_data, fml, dropna, weights, vcov, k_adj, G_adj, k_fixef, model):
+def test_ssc(ssc_data, fml, r_fml, dropna, weights, vcov, k_adj, G_adj, k_fixef, model):
     df = ssc_data[(model, dropna)]
 
     r_kwargs = {
-        "fml": ro.Formula(_fixed_effect_interactions_to_fixest(fml)),
+        "fml": ro.Formula(r_fml),
         "vcov": vcov if vcov in ["iid", "hetero"] else ro.Formula(f"~{vcov}"),
         "data": df,
         "ssc": fixest.ssc(k_adj, k_fixef, False, G_adj, "min", "min"),

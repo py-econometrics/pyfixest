@@ -3,83 +3,103 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-ols_fmls = (
-    "Y~X1",
-    "Y~X1+X2",
-    "Y~X1|f2",
-    "Y~X1|f2+f3",
-    "Y ~ X1 + exp(X2)",
-    "Y ~ X1 + C(f1)",
-    "Y ~ X1 + i(f1, ref = 1)",
-    "Y ~ X1 + i(f2, ref = 2.0)",
-    "Y ~ X1 + C(f1) + C(f2)",
-    "Y ~ X1 + C(f1) | f2",
-    "Y ~ X1 + i(f1, ref = 3.0) | f2",
-    "Y ~ X1 + C(f1) | f2 + f3",
-    "Y ~ X1 + i(f1, ref = 1) | f2 + f3",
-    "Y ~ X1 + i(f1) + i(f2)",
-    "Y ~ X1 + i(f1, ref = 1) + i(f2, ref = 2)",
-    # C():C() translation is not implemented yet.
+
+def same(fml: str) -> tuple[str, str]:
+    """Pair a formula that pyfixest and R fixest spell the same way."""
+    return fml, fml
+
+
+def _python_formulas(pairs: tuple[tuple[str, str], ...]) -> tuple[str, ...]:
+    return tuple(fml for fml, _ in pairs)
+
+
+# Each `*_pairs` entry holds the pyfixest formula and the R fixest formula that
+# has to fit the same model.
+ols_pairs = (
+    same("Y~X1"),
+    same("Y~X1+X2"),
+    same("Y~X1|f2"),
+    same("Y~X1|f2+f3"),
+    same("Y ~ X1 + exp(X2)"),
+    ("Y ~ X1 + C(f1)", "Y ~ X1 + factor(f1, exclude = NA)"),
+    same("Y ~ X1 + i(f1, ref = 1)"),
+    same("Y ~ X1 + i(f2, ref = 2.0)"),
+    (
+        "Y ~ X1 + C(f1) + C(f2)",
+        "Y ~ X1 + factor(f1, exclude = NA) + factor(f2, exclude = NA)",
+    ),
+    ("Y ~ X1 + C(f1) | f2", "Y ~ X1 + factor(f1, exclude = NA) | f2"),
+    same("Y ~ X1 + i(f1, ref = 3.0) | f2"),
+    ("Y ~ X1 + C(f1) | f2 + f3", "Y ~ X1 + factor(f1, exclude = NA) | f2 + f3"),
+    same("Y ~ X1 + i(f1, ref = 1) | f2 + f3"),
+    same("Y ~ X1 + i(f1) + i(f2)"),
+    same("Y ~ X1 + i(f1, ref = 1) + i(f2, ref = 2)"),
+    # C():C() is not compared with R yet.
     # "Y ~ X1 + C(f1):C(fe2)",
     # "Y ~ X1 + C(f1):C(fe2) | f3",
-    "Y ~ X1 + X2:f1",
-    "Y ~ X1 + X2:f1 | f3",
-    "Y ~ X1 + X2:f1 | f3 + f1",
+    same("Y ~ X1 + X2:f1"),
+    same("Y ~ X1 + X2:f1 | f3"),
+    same("Y ~ X1 + X2:f1 | f3 + f1"),
     # These currently make fepois prohibitively slow.
     # "log(Y) ~ X1:X2 | f3 + f1",
     # "log(Y) ~ log(X1):X2 | f3 + f1",
     # "Y ~  X2 + exp(X1) | f3 + f1",
-    "Y ~ X1 + i(f1,X2)",
-    "Y ~ X1 + i(f1,X2) + i(f2, X2)",
-    "Y ~ X1 + i(f1,X2, ref =1) + i(f2)",
-    "Y ~ X1 + i(f1,X2, ref =1) + i(f2, X1, ref =2)",
-    "Y ~ X1 + i(f2,X2)",
-    "Y ~ X1 + i(f1,X2) | f2",
-    "Y ~ X1 + i(f1,X2) | f2 + f3",
-    "Y ~ X1 + i(f1,X2, ref=1.0)",
-    "Y ~ X1 + i(f2,X2, ref=2.0)",
-    "Y ~ X1 + i(f1,X2, ref=3.0) | f2",
-    "Y ~ X1 + i(f1,X2, ref=4.0) | f2 + f3",
-    # C():X and C():C() translation are not implemented yet.
+    same("Y ~ X1 + i(f1,X2)"),
+    same("Y ~ X1 + i(f1,X2) + i(f2, X2)"),
+    same("Y ~ X1 + i(f1,X2, ref =1) + i(f2)"),
+    same("Y ~ X1 + i(f1,X2, ref =1) + i(f2, X1, ref =2)"),
+    same("Y ~ X1 + i(f2,X2)"),
+    same("Y ~ X1 + i(f1,X2) | f2"),
+    same("Y ~ X1 + i(f1,X2) | f2 + f3"),
+    same("Y ~ X1 + i(f1,X2, ref=1.0)"),
+    same("Y ~ X1 + i(f2,X2, ref=2.0)"),
+    same("Y ~ X1 + i(f1,X2, ref=3.0) | f2"),
+    same("Y ~ X1 + i(f1,X2, ref=4.0) | f2 + f3"),
+    # C():X and C():C() are not compared with R yet.
     # "Y ~ C(f1):X2",
     # "Y ~ C(f1):C(f2)",
-    "Y ~ X1 + I(X2 ** 2)",
-    "Y ~ X1 + I(X1 ** 2) + I(X2**4)",
-    "Y ~ X1*X2",
-    "Y ~ X1*X2 | f1+f2",
+    same("Y ~ X1 + I(X2 ** 2)"),
+    same("Y ~ X1 + I(X1 ** 2) + I(X2**4)"),
+    same("Y ~ X1*X2"),
+    same("Y ~ X1*X2 | f1+f2"),
     # Formulaic does not implement the former X1/X2 translation yet.
     # "Y ~ X1/X2",
     # "Y ~ X1/X2 | f1+f2",
-    "Y ~ X1 + poly(X2, 2) | f1",
+    same("Y ~ X1 + poly(X2, 2) | f1"),
+)
+ols_fmls = _python_formulas(ols_pairs)
+
+
+ols_but_not_poisson_pairs = (
+    same("log(Y) ~ X1"),
+    ("Y~X1|f2:f3", "Y~X1|f2^f3"),
+    ("Y~X1|f1 + f2:f3", "Y~X1|f1 + f2^f3"),
+    ("Y~X1|f2:f3:f1", "Y~X1|f2^f3^f1"),
 )
 
 
-ols_but_not_poisson_fml = (
-    "log(Y) ~ X1",
-    "Y~X1|f2:f3",
-    "Y~X1|f1 + f2:f3",
-    "Y~X1|f2:f3:f1",
+iv_pairs = (
+    ("Y ~ 1 | X1 ~ Z1", "Y ~ 1 | X1 ~ Z1"),
+    ("Y ~  X2 | X1 ~ Z1", "Y ~  X2 | X1 ~ Z1"),
+    ("Y ~ X2 + C(f1) | X1 ~ Z1", "Y ~ X2 + factor(f1, exclude = NA) | X1 ~ Z1"),
+    ("Y2 ~ 1 | X1 ~ Z1", "Y2 ~ 1 | X1 ~ Z1"),
+    ("Y2 ~ X2 | X1 ~ Z1", "Y2 ~ X2 | X1 ~ Z1"),
+    ("Y2 ~ X2 + C(f1) | X1 ~ Z1", "Y2 ~ X2 + factor(f1, exclude = NA) | X1 ~ Z1"),
+    ("Y ~ 1 | f1 | X1 ~ Z1", "Y ~ 1 | f1 | X1 ~ Z1"),
+    ("Y ~ 1 | f1 + f3 | X1 ~ Z1", "Y ~ 1 | f1 + f3 | X1 ~ Z1"),
+    ("Y ~ 1 | f1:f2 | X1 ~ Z1", "Y ~ 1 | f1^f2 | X1 ~ Z1"),
+    ("Y ~  X2| f3 | X1 ~ Z1", "Y ~  X2| f3 | X1 ~ Z1"),
+    ("Y ~ 1 | X1 ~ Z1 + Z2", "Y ~ 1 | X1 ~ Z1 + Z2"),
+    ("Y ~ X2 | X1 ~ Z1 + Z2", "Y ~ X2 | X1 ~ Z1 + Z2"),
+    (
+        "Y ~ X2 + C(f3) | X1 ~ Z1 + Z2",
+        "Y ~ X2 + factor(f3, exclude = NA) | X1 ~ Z1 + Z2",
+    ),
+    ("Y ~ 1 | f1 | X1 ~ Z1 + Z2", "Y ~ 1 | f1 | X1 ~ Z1 + Z2"),
+    ("Y2 ~ 1 | f1 + f3 | X1 ~ Z1 + Z2", "Y2 ~ 1 | f1 + f3 | X1 ~ Z1 + Z2"),
+    ("Y2 ~  X2| f2 | X1 ~ Z1 + Z2", "Y2 ~  X2| f2 | X1 ~ Z1 + Z2"),
 )
-
-
-iv_fmls = (
-    "Y ~ 1 | X1 ~ Z1",
-    "Y ~  X2 | X1 ~ Z1",
-    "Y ~ X2 + C(f1) | X1 ~ Z1",
-    "Y2 ~ 1 | X1 ~ Z1",
-    "Y2 ~ X2 | X1 ~ Z1",
-    "Y2 ~ X2 + C(f1) | X1 ~ Z1",
-    "Y ~ 1 | f1 | X1 ~ Z1",
-    "Y ~ 1 | f1 + f3 | X1 ~ Z1",
-    "Y ~ 1 | f1:f2 | X1 ~ Z1",
-    "Y ~  X2| f3 | X1 ~ Z1",
-    "Y ~ 1 | X1 ~ Z1 + Z2",
-    "Y ~ X2 | X1 ~ Z1 + Z2",
-    "Y ~ X2 + C(f3) | X1 ~ Z1 + Z2",
-    "Y ~ 1 | f1 | X1 ~ Z1 + Z2",
-    "Y2 ~ 1 | f1 + f3 | X1 ~ Z1 + Z2",
-    "Y2 ~  X2| f2 | X1 ~ Z1 + Z2",
-)
+iv_fmls = _python_formulas(iv_pairs)
 
 
 glm_fmls = (
@@ -95,39 +115,38 @@ glm_fmls = (
 )
 
 
-ssc_fmls = (
-    "Y ~ X1 + X2 + f1",
-    "Y ~ X1 + X2 | f1",
-    "Y ~ X1 + X2 | f2",
-    "Y ~ X1 + X2 | f1 + f2",
-    "Y ~ X1 + X2 | f1 + f2 + f3",
-    "Y ~ X1 + X2 | f1:f2",
+ssc_pairs = (
+    same("Y ~ X1 + X2 + f1"),
+    same("Y ~ X1 + X2 | f1"),
+    same("Y ~ X1 + X2 | f2"),
+    same("Y ~ X1 + X2 | f1 + f2"),
+    same("Y ~ X1 + X2 | f1 + f2 + f3"),
+    ("Y ~ X1 + X2 | f1:f2", "Y ~ X1 + X2 | f1^f2"),
     # Representative slope structures for the SSC grid; the dedicated slope
     # suite covers the wider range of formulas and estimation behavior.
-    "Y ~ X1 + X2 | f1[Z1]",
-    "Y ~ X1 + X2 | f1[[Z1]]",
-    "Y ~ X1 + X2 | f1[[Z1]] + f2",
+    same("Y ~ X1 + X2 | f1[Z1]"),
+    same("Y ~ X1 + X2 | f1[[Z1]]"),
+    same("Y ~ X1 + X2 | f1[[Z1]] + f2"),
 )
 
 
-ssc_formula_vcov_dropna_cases = tuple(
-    (fml, dropna, vcov)
-    for fml in ssc_fmls
+ssc_pair_vcov_dropna_cases = tuple(
+    (fml, r_fml, dropna, vcov)
+    for fml, r_fml in ssc_pairs
     for dropna in (True, False)
     for vcov in ("iid", "hetero", "f1", "f2", "f1+f2")
     if dropna or vcov in ("iid", "hetero") or vcov in fml
 )
 ssc_formula_vcov_dropna_case_ids = tuple(
-    f"fml={ssc_fmls.index(fml)}-vcov={vcov}-dropna={dropna}"
-    for fml, dropna, vcov in ssc_formula_vcov_dropna_cases
+    f"fml={ssc_pairs.index((fml, r_fml))}-vcov={vcov}-dropna={dropna}"
+    for fml, r_fml, dropna, vcov in ssc_pair_vcov_dropna_cases
+)
+ssc_formula_vcov_dropna_cases = tuple(
+    (fml, dropna, vcov) for fml, _, dropna, vcov in ssc_pair_vcov_dropna_cases
 )
 
 
 ALL_F3_TYPES = ("str", "object", "int", "categorical", "float")
-
-
-def _deduplicate(items: tuple[str, ...]) -> tuple[str, ...]:
-    return tuple(dict.fromkeys(items))
 
 
 def fixed_effect_interactions_to_legacy(fml: str) -> str:
@@ -140,21 +159,25 @@ def fixed_effect_interactions_to_legacy(fml: str) -> str:
     return "|".join(parts)
 
 
-FEOLS_FORMULAS = _deduplicate(ols_fmls + ols_but_not_poisson_fml)
+FEOLS_PAIRS = tuple(dict.fromkeys(ols_pairs + ols_but_not_poisson_pairs))
+FEOLS_FORMULAS = _python_formulas(FEOLS_PAIRS)
 
 # Every formula uses the historical string representation. Formulas involving f3
 # additionally exercise every supported pandas representation without collecting
 # irrelevant combinations that would immediately skip.
-FEOLS_FORMULA_F3_CASES = (
-    *((fml, "str") for fml in FEOLS_FORMULAS),
+FEOLS_PAIR_F3_CASES = (
+    *((fml, r_fml, "str") for fml, r_fml in FEOLS_PAIRS),
     *(
-        (fml, f3_type)
-        for fml in FEOLS_FORMULAS
+        (fml, r_fml, f3_type)
+        for fml, r_fml in FEOLS_PAIRS
         if "f3" in fml
         for f3_type in ALL_F3_TYPES[1:]
         # Object fixed effects are intentionally rejected; covariates still allow them.
         if f3_type != "object" or "f3" not in fml.partition("|")[2]
     ),
+)
+FEOLS_FORMULA_F3_CASES = tuple(
+    (fml, f3_type) for fml, _, f3_type in FEOLS_PAIR_F3_CASES
 )
 
 
