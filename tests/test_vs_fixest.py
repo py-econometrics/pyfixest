@@ -17,7 +17,6 @@ from pyfixest.utils.utils import get_data, ssc
 from tests._feols_test_cases import (
     FEOLS_PAIR_F3_CASES,
     build_feols_data_variants,
-    fixed_effect_interactions_to_legacy,
     glm_fmls,
     iv_pairs,
     ols_pairs,
@@ -1328,81 +1327,87 @@ def test_glm_vs_fixest(N, seed, dropna, fml, demeaner, weights, inference, famil
 @pytest.mark.parametrize("error_type", ["3"])
 @pytest.mark.parametrize("dropna", [False, True])
 @pytest.mark.parametrize(
-    "fml_multi",
+    "fml_multi,r_fml",
     [
-        ("Y ~ sw(X1)"),
-        ("Y ~ csw(X1)"),
-        ("Y ~ sw0(X1)"),
-        ("Y ~ csw0(X1)"),
-        ("Y ~ X1 | sw0(f1)"),
-        ("Y ~ X1 | csw0(f1)"),
-        ("Y~ sw(X1, X2)"),
-        ("Y~ sw(X1, X2) |f1 "),
-        ("Y~ csw(X1, X2)"),
-        ("Y~ csw(X1, X2) | f2"),
-        ("Y~ I(X1**2) + csw(f1,f2)"),
-        ("Y~ X1 + csw(f1, f2) | f3"),
-        ("Y~ X1 + csw0(X2, f3)"),
+        same("Y ~ sw(X1)"),
+        same("Y ~ csw(X1)"),
+        same("Y ~ sw0(X1)"),
+        same("Y ~ csw0(X1)"),
+        same("Y ~ X1 | sw0(f1)"),
+        same("Y ~ X1 | csw0(f1)"),
+        same("Y~ sw(X1, X2)"),
+        same("Y~ sw(X1, X2) |f1 "),
+        same("Y~ csw(X1, X2)"),
+        same("Y~ csw(X1, X2) | f2"),
+        same("Y~ I(X1**2) + csw(f1,f2)"),
+        same("Y~ X1 + csw(f1, f2) | f3"),
+        same("Y~ X1 + csw0(X2, f3)"),
         # fixest doesn't recognise duplicates: `Y ~ X2 + X2`. TODO: Cover that this is correctly identified in tests/test_formula_parse
         # ("Y~ csw0(X2, f3) + X2"),
         # ("Y~ X1 + csw0(X2, f3) + X2"),
-        ("Y ~ X1 + csw0(f1, f2) | f3"),
-        ("Y ~ X1 + sw(X2, f1, f2)"),
-        ("Y ~ csw(X1, X2, f3)"),
-        ("Y ~ sw(X1, X2) | csw0(f1,f2,f3)"),
-        ("Y ~ C(f2):X2 + sw0(X1, f3)"),
-        ("Y + Y2 ~X1"),
-        ("Y + log(Y2) ~X1+X2"),
-        ("Y + Y2 ~X1|f1"),
-        ("Y + Y2 ~X1|f1+f2"),
-        ("Y + Y2 ~X2|f2+f3"),
-        ("Y + Y2 ~ sw(X1, X2)"),
-        ("Y + Y2 ~ sw(X1, X2) |f1 "),
-        ("Y + Y2 ~ csw(X1, X2)"),
-        ("Y + Y2 ~ csw(X1, X2) | f2"),
-        ("Y + Y2 ~ I(X1**2) + csw(f1,f2)"),
-        ("Y + Y2 ~ X1 + csw(f1, f2) | f3"),
-        ("Y + Y2 ~ X1 + csw0(X2, f3)"),
-        ("Y + Y2 ~ X1 + csw0(f1, f2) | f3"),
-        ("Y + Y2 ~ X1 | csw0(f1,f2)"),
-        ("Y + log(Y2) ~ sw(X1, X2) | csw0(f1,f2,f3)"),
-        ("Y ~ C(f2):X2 + sw0(X1, f3)"),
-        ("Y ~ X1 | sw0(f1, f1+f2)"),
-        ("Y ~ X1 | csw0(f1, f1+f2)"),
-        ("Y ~ X1 | sw(f1, f1+f2)"),
-        ("Y ~ X1 | sw0(f1, f1+f2, f1+f2+f3)"),
-        ("Y ~ X1 | csw0(f1, f1+f2, f1+f2+f3)"),
-        ("Y ~ X1 | mvsw(f1, f2)"),
-        ("Y ~ X1 | csw(f1, f1+f2)"),
-        ("Y ~ sw0(X1, X1+X2)"),
-        ("Y ~ csw0(X1, X1+X2)"),
-        ("Y ~ sw(X1, X1+X2)"),
-        ("Y ~ X1 + sw0(X2, X2+f1)"),
-        ("Y ~ X1 + csw0(X2, X2+f1)"),
-        ("Y + Y2 ~ X1 | sw0(f1, f1+f2)"),
-        ("Y + Y2 ~ sw0(X1, X1+X2) | f1"),
+        same("Y ~ X1 + csw0(f1, f2) | f3"),
+        same("Y ~ X1 + sw(X2, f1, f2)"),
+        same("Y ~ csw(X1, X2, f3)"),
+        same("Y ~ sw(X1, X2) | csw0(f1,f2,f3)"),
+        ("Y ~ C(f2):X2 + sw0(X1, f3)", "Y ~ as.factor(f2):X2 + sw0(X1, f3)"),
+        ("Y + Y2 ~X1", "c(Y, Y2) ~X1"),
+        ("Y + log(Y2) ~X1+X2", "c(Y, log(Y2)) ~X1+X2"),
+        ("Y + Y2 ~X1|f1", "c(Y, Y2) ~X1|f1"),
+        ("Y + Y2 ~X1|f1+f2", "c(Y, Y2) ~X1|f1+f2"),
+        ("Y + Y2 ~X2|f2+f3", "c(Y, Y2) ~X2|f2+f3"),
+        ("Y + Y2 ~ sw(X1, X2)", "c(Y, Y2) ~ sw(X1, X2)"),
+        ("Y + Y2 ~ sw(X1, X2) |f1 ", "c(Y, Y2) ~ sw(X1, X2) |f1 "),
+        ("Y + Y2 ~ csw(X1, X2)", "c(Y, Y2) ~ csw(X1, X2)"),
+        ("Y + Y2 ~ csw(X1, X2) | f2", "c(Y, Y2) ~ csw(X1, X2) | f2"),
+        ("Y + Y2 ~ I(X1**2) + csw(f1,f2)", "c(Y, Y2) ~ I(X1**2) + csw(f1,f2)"),
+        ("Y + Y2 ~ X1 + csw(f1, f2) | f3", "c(Y, Y2) ~ X1 + csw(f1, f2) | f3"),
+        ("Y + Y2 ~ X1 + csw0(X2, f3)", "c(Y, Y2) ~ X1 + csw0(X2, f3)"),
+        ("Y + Y2 ~ X1 + csw0(f1, f2) | f3", "c(Y, Y2) ~ X1 + csw0(f1, f2) | f3"),
+        ("Y + Y2 ~ X1 | csw0(f1,f2)", "c(Y, Y2) ~ X1 | csw0(f1,f2)"),
+        (
+            "Y + log(Y2) ~ sw(X1, X2) | csw0(f1,f2,f3)",
+            "c(Y, log(Y2)) ~ sw(X1, X2) | csw0(f1,f2,f3)",
+        ),
+        ("Y ~ C(f2):X2 + sw0(X1, f3)", "Y ~ as.factor(f2):X2 + sw0(X1, f3)"),
+        same("Y ~ X1 | sw0(f1, f1+f2)"),
+        same("Y ~ X1 | csw0(f1, f1+f2)"),
+        same("Y ~ X1 | sw(f1, f1+f2)"),
+        same("Y ~ X1 | sw0(f1, f1+f2, f1+f2+f3)"),
+        same("Y ~ X1 | csw0(f1, f1+f2, f1+f2+f3)"),
+        same("Y ~ X1 | mvsw(f1, f2)"),
+        same("Y ~ X1 | csw(f1, f1+f2)"),
+        same("Y ~ sw0(X1, X1+X2)"),
+        same("Y ~ csw0(X1, X1+X2)"),
+        same("Y ~ sw(X1, X1+X2)"),
+        same("Y ~ X1 + sw0(X2, X2+f1)"),
+        same("Y ~ X1 + csw0(X2, X2+f1)"),
+        ("Y + Y2 ~ X1 | sw0(f1, f1+f2)", "c(Y, Y2) ~ X1 | sw0(f1, f1+f2)"),
+        ("Y + Y2 ~ sw0(X1, X1+X2) | f1", "c(Y, Y2) ~ sw0(X1, X1+X2) | f1"),
         # mvsw() cases - multiverse stepwise (all combinations)
-        ("Y ~ mvsw(X1, X2)"),
-        ("Y ~ mvsw(X1, X2) | f1"),
-        ("Y ~ X1 + mvsw(X2, f1)"),
-        ("Y ~ X1 + mvsw(X2, f1) | f2"),
-        ("Y + Y2 ~ mvsw(X1, X2)"),
-        ("Y + Y2 ~ mvsw(X1, X2) | f1"),
-        ("Y ~ mvsw(X1, X2, f1)"),
+        same("Y ~ mvsw(X1, X2)"),
+        same("Y ~ mvsw(X1, X2) | f1"),
+        same("Y ~ X1 + mvsw(X2, f1)"),
+        same("Y ~ X1 + mvsw(X2, f1) | f2"),
+        ("Y + Y2 ~ mvsw(X1, X2)", "c(Y, Y2) ~ mvsw(X1, X2)"),
+        ("Y + Y2 ~ mvsw(X1, X2) | f1", "c(Y, Y2) ~ mvsw(X1, X2) | f1"),
+        same("Y ~ mvsw(X1, X2, f1)"),
         # Multiple estimation operators in multiple formula parts
-        ("Y ~ sw(X1, X2) | sw(f1, f2)"),
-        ("Y ~ sw(X1, X2) | csw(f1, f2)"),
-        ("Y ~ csw(X1, X2) | sw(f1, f2)"),
-        ("Y ~ csw(X1, X2) | csw(f1, f2)"),
-        ("Y ~ sw0(X1, X2) | sw(f1, f2)"),
-        ("Y ~ csw(X1, X2) | csw0(f1, f2)"),
-        ("Y + Y2 ~ sw(X1, X2) | csw(f1, f2)"),
-        ("Y + Y2 ~ csw(X1, X2) | sw(f1, f2)"),
-        ("Y + Y2 ~ sw0(X1, X2) | csw0(f1, f2)"),
+        same("Y ~ sw(X1, X2) | sw(f1, f2)"),
+        same("Y ~ sw(X1, X2) | csw(f1, f2)"),
+        same("Y ~ csw(X1, X2) | sw(f1, f2)"),
+        same("Y ~ csw(X1, X2) | csw(f1, f2)"),
+        same("Y ~ sw0(X1, X2) | sw(f1, f2)"),
+        same("Y ~ csw(X1, X2) | csw0(f1, f2)"),
+        ("Y + Y2 ~ sw(X1, X2) | csw(f1, f2)", "c(Y, Y2) ~ sw(X1, X2) | csw(f1, f2)"),
+        ("Y + Y2 ~ csw(X1, X2) | sw(f1, f2)", "c(Y, Y2) ~ csw(X1, X2) | sw(f1, f2)"),
+        (
+            "Y + Y2 ~ sw0(X1, X2) | csw0(f1, f2)",
+            "c(Y, Y2) ~ sw0(X1, X2) | csw0(f1, f2)",
+        ),
         # Varying slopes with intercepts; slope-only models are compared with
         # single fits in tests/test_varying_slopes_vs_fixest.py.
-        ("Y ~ X1 | sw(f1[X2], f1[X2, Z1])"),
-        ("Y ~ X1 | csw0(f2[X2], f1)"),
+        same("Y ~ X1 | sw(f1[X2], f1[X2, Z1])"),
+        same("Y ~ X1 | csw0(f2[X2], f1)"),
         # ("Y ~ i(f1,X2) | csw0(f2)"),
         # ("Y ~ i(f1,X2) | sw0(f2)"),
         # ("Y ~ i(f1,X2) | csw(f2, f3)"),
@@ -1411,7 +1416,7 @@ def test_glm_vs_fixest(N, seed, dropna, fml, demeaner, weights, inference, famil
         # ("Y ~ i(f1,X2, ref = -8) | csw(f2, f3)"),
     ],
 )
-def test_multi_fit(N, seed, beta_type, error_type, dropna, fml_multi):
+def test_multi_fit(N, seed, beta_type, error_type, dropna, fml_multi, r_fml):
     """Test pyfixest against fixest_multi objects."""
     data = get_data(N=N, seed=seed, beta_type=beta_type, error_type=error_type)
     data.where(data != "nan", np.nan, inplace=True)
@@ -1420,8 +1425,6 @@ def test_multi_fit(N, seed, beta_type, error_type, dropna, fml_multi):
 
     # suppress correction for fixed effects
     fixest.setFixest_ssc(fixest.ssc(True, "nonnested", False, True, "min", "min"))
-
-    r_fml = _py_fml_to_r_fml(fml_multi)
 
     try:
         pyfixest = feols(fml=fml_multi, data=data)
@@ -1478,12 +1481,19 @@ def test_multi_fit(N, seed, beta_type, error_type, dropna, fml_multi):
 @pytest.mark.parametrize("error_type", ["3"])
 @pytest.mark.parametrize("dropna", [False, True])
 @pytest.mark.parametrize(
-    "fml_multi",
-    ["Y ~ X1", "Y ~ X1 | f2", "Y ~ sw(X1, X2)", "Y ~ 1 | X1 ~ Z1"],
+    "fml_multi,r_fml",
+    [
+        same("Y ~ X1"),
+        same("Y ~ X1 | f2"),
+        same("Y ~ sw(X1, X2)"),
+        ("Y ~ 1 | X1 ~ Z1", "Y ~ 1 | X1 ~ Z1"),
+    ],
 )
 @pytest.mark.parametrize("split", [None, "f1"])
 @pytest.mark.parametrize("fsplit", [None, "f1"])
-def test_split_fit(N, seed, beta_type, error_type, dropna, fml_multi, split, fsplit):
+def test_split_fit(
+    N, seed, beta_type, error_type, dropna, fml_multi, r_fml, split, fsplit
+):
     if split is not None and split == fsplit:
         pytest.skip("split and fsplit are the same.")
     if split is None and fsplit is None:
@@ -1496,7 +1506,6 @@ def test_split_fit(N, seed, beta_type, error_type, dropna, fml_multi, split, fsp
 
     # suppress correction for fixed effects
     fixest.setFixest_ssc(fixest.ssc(True, "nonnested", False, True, "min", "min"))
-    r_fml = _py_fml_to_r_fml(fml_multi)
 
     try:
         pyfixest = feols(fml=fml_multi, data=data, split=split, fsplit=fsplit)
@@ -1696,34 +1705,6 @@ def test_wls_zero_weights(fml):
     assert fit_py.sample_info.dropped_by_stage.zero_weight == 5
     np.testing.assert_allclose(fit_py.coef(), stats.coef(fit_r), rtol=rtol, atol=atol)
     np.testing.assert_allclose(fit_py.se(), fixest.se(fit_r), rtol=rtol, atol=atol)
-
-
-def _py_fml_to_r_fml(py_fml):
-    """
-    Covernt pyfixest formula.
-
-    pyfixest multiple estimation fml syntax to fixest multiple depvar
-    syntax converter,
-    i.e. 'Y1 + X2 ~ X' -> 'c(Y1, Y2) ~ X'
-    """
-    py_fml = _fixed_effect_interactions_to_fixest(py_fml)
-    py_fml = py_fml.replace(" ", "").replace("C(", "as.factor(")
-
-    fml2 = py_fml.split("|")
-
-    fml_split = fml2[0].split("~")
-    depvars = fml_split[0]
-    depvars = f"c({','.join(depvars.split('+'))})"
-
-    if len(fml2) == 1:
-        return f"{depvars}~{fml_split[1]}"
-    elif len(fml2) == 2:
-        return f"{depvars}~{fml_split[1]}|{fml2[1]}"
-    else:
-        return f"{depvars}~fml_split{1} | {'|'.join(fml2[1:])}"
-
-
-_fixed_effect_interactions_to_fixest = fixed_effect_interactions_to_legacy
 
 
 def get_data_r(fml, data):
