@@ -196,7 +196,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   wrong statistics or raised a `LinAlgError` when a categorical fixed effect had
   a level without observations, for example after singletons were dropped. Both
   methods ignored the fixed effect in `Y ~ X1 + C(f1) | f1`, and `decompose()`
-  failed on models with `i()` and fixed effects.
+  failed on models with `i()` and fixed effects. `decompose()` no longer reports
+  categorical levels without observations. The first observed level is now the
+  reference, so names and the contributions of single levels can change. The
+  total of the fixed effect does not.
 
 ### Deprecations
 
