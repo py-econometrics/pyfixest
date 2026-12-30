@@ -186,14 +186,17 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   ([#1915](https://github.com/py-econometrics/pyfixest/issues/1915)).
 - `wildboottest()` and `decompose()` work with interacted fixed effects such as
   `Y ~ X1 | f1:f2`. Before, they raised a `SyntaxError`. `decompose()` names the
-  dummies `C(f1:f2)[T.a,b]`. Both raise a `NotImplementedError` when several
-  fixed effects contain the same variable, as in `f1 + f1:f2`.
+  dummies `C(f1:f2)[T.a,b]` and raises a `NotImplementedError` when several fixed
+  effects contain the same variable, as in `f1 + f1:f2`.
+- `wildboottest()` drops fixed-effect dummies that are collinear with others.
+  Before, it returned wrong t-statistics and p-values when one fixed effect was
+  nested in another, as in `Y ~ X1 | worker + firm` when no worker changes firm.
 - `wildboottest()` and `decompose()` use the regressors and fixed effects of the
   fit instead of evaluating the formula again. Before, `wildboottest()` returned
-  wrong statistics when a categorical fixed effect had a level without
-  observations, for example after singletons were dropped. Both methods ignored
-  the fixed effect in `Y ~ X1 + C(f1) | f1`, and `decompose()` failed on models
-  with `i()` and fixed effects.
+  wrong statistics or raised a `LinAlgError` when a categorical fixed effect had
+  a level without observations, for example after singletons were dropped. Both
+  methods ignored the fixed effect in `Y ~ X1 + C(f1) | f1`, and `decompose()`
+  failed on models with `i()` and fixed effects.
 
 ### Deprecations
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
+from itertools import compress
 from typing import Any
 
 import numpy as np
@@ -9,6 +10,7 @@ import pandas as pd
 from numpy._typing import NDArray
 from scipy.sparse import csc_matrix, hstack
 
+from pyfixest.core.collinear import find_collinear_variables
 from pyfixest.estimation.formula.transforms.fixed_effects_encoding import (
     FixedEffectEncoding,
 )
@@ -290,6 +292,7 @@ def create_design_with_fixed_effects_as_regressors(
     interaction_columns: frozenset[str],
     codes: pd.DataFrame,
     encodings: Mapping[str, FixedEffectEncoding],
+    drop_collinear_dummies: bool = False,
 ) -> tuple[csc_matrix, tuple[str, ...]]:
     """Build the design that has fixed-effect dummies in place of demeaning.
 
@@ -303,6 +306,9 @@ def create_design_with_fixed_effects_as_regressors(
         Fixed-effect codes of the estimation sample.
     encodings : Mapping[str, FixedEffectEncoding]
         Fitted encoding of each fixed effect, in the column order of `codes`.
+    drop_collinear_dummies : bool, default False
+        Whether to drop dummies that are collinear with earlier ones, as when
+        one fixed effect is nested in another.
 
     Returns
     -------
@@ -320,18 +326,36 @@ def create_design_with_fixed_effects_as_regressors(
         for column, positions in dummies.coefficient_positions.items()
         for name in _dummy_names(encodings[column], positions.coefficient_codes)
     ]
+    dummy_matrix = dummies.matrix
+    if drop_collinear_dummies and len(encodings) > 1:
+        is_kept = ~_is_collinear_dummy(dummy_matrix)
+        dummy_matrix = dummy_matrix[:, is_kept]
+        dummy_names = list(compress(dummy_names, is_kept))
     main_effects = [name for name in regressors if name not in interaction_columns]
     interactions = [name for name in regressors if name in interaction_columns]
     design = hstack(
         [
             np.ones((len(regressors), 1)),
             csc_matrix(regressors[main_effects].to_numpy(dtype=np.float64)),
-            dummies.matrix,
+            dummy_matrix,
             csc_matrix(regressors[interactions].to_numpy(dtype=np.float64)),
         ],
         format="csc",
     )
     return design, ("Intercept", *main_effects, *dummy_names, *interactions)
+
+
+def _is_collinear_dummy(dummy_matrix: csc_matrix) -> NDArray[np.bool_]:
+    """Flag dummies that are collinear with the intercept and earlier dummies."""
+    intercept = np.ones((dummy_matrix.shape[0], 1))
+    columns = hstack([intercept, dummy_matrix], format="csc")
+    cross_product = (columns.T @ columns).toarray()
+    # Unit norms make the tolerance independent of the number of rows.
+    norms = np.sqrt(np.diag(cross_product))
+    is_collinear, _, _ = find_collinear_variables(
+        cross_product / np.outer(norms, norms)
+    )
+    return is_collinear[1:]
 
 
 def _dummy_names(

@@ -755,7 +755,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 "Multiway clustering is currently not supported with the wild cluster bootstrap."
             )
 
-        self._reject_fixed_effects_with_shared_variable("wildboottest")
         design_state = "model_matrix" if self.model.has_fixef else "within_data"
         cluster_state = () if run_heteroskedastic else ("_data",)
         require_retained(self, "wildboottest", *cluster_state, design_state)
@@ -774,7 +773,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 "Install it with `pip install wildboottest`."
             ) from exc
 
-        _Y, _X, _xnames = self._model_matrix_one_hot()
+        # The bootstrap inverts X'X, so collinear dummies would corrupt it.
+        _Y, _X, _xnames = self._model_matrix_one_hot(drop_collinear_dummies=True)
 
         R = np.zeros(len(_xnames))
         R[_xnames.index(param)] = 1
@@ -1060,16 +1060,19 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
     @overload
     def _model_matrix_one_hot(
-        self, output: Literal["numpy"] = ...
+        self, output: Literal["numpy"] = ..., *, drop_collinear_dummies: bool = ...
     ) -> tuple[np.ndarray, np.ndarray, Sequence[str]]: ...
 
     @overload
     def _model_matrix_one_hot(
-        self, output: Literal["sparse"]
+        self, output: Literal["sparse"], *, drop_collinear_dummies: bool = ...
     ) -> tuple[np.ndarray, csc_matrix, Sequence[str]]: ...
 
     def _model_matrix_one_hot(
-        self, output: Literal["numpy", "sparse"] = "numpy"
+        self,
+        output: Literal["numpy", "sparse"] = "numpy",
+        *,
+        drop_collinear_dummies: bool = False,
     ) -> tuple[np.ndarray, np.ndarray | csc_matrix, Sequence[str]]:
         """
         Transform a model matrix with fixed effects into a one-hot encoded matrix.
@@ -1080,6 +1083,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             The type of output. Defaults to "numpy", in which case the returned matrices
             Y and X are numpy arrays. If set to "sparse", the returned design matrix X will
             be sparse.
+        drop_collinear_dummies : bool, optional
+            Whether to drop fixed-effect dummies that are collinear with earlier
+            ones. Defaults to False.
 
         Returns
         -------
@@ -1095,6 +1101,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 # has_fixef guarantees that the retained matrix contains FE codes.
                 codes=cast(pd.DataFrame, self.model_matrix.fixed_effects),
                 encodings=fixed_effect_encodings(self.model_matrix.model_spec),
+                drop_collinear_dummies=drop_collinear_dummies,
             )
             Y = self.model_matrix.dependent.to_numpy().flatten()
             X = design if output == "sparse" else design.toarray(order="C")
@@ -1107,7 +1114,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         return Y, X, xnames
 
-    def _reject_fixed_effects_with_shared_variable(self, method: str) -> None:
+    def _reject_fixed_effects_with_shared_variable(self) -> None:
         """Reject effects such as `f1 + f1:f2`, whose dummies are collinear."""
         specifications = self.model.parsed_formula.fixed_effect_specifications
         n_effects_by_variable = Counter(
@@ -1119,7 +1126,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         if shared:
             effects = " + ".join(specification.name for specification in specifications)
             raise NotImplementedError(
-                f"{method}() is not supported when several fixed effects contain the "
+                "decompose() is not supported when several fixed effects contain the "
                 f"same variable: {shared} in `{effects}`. Their dummies are collinear, "
                 "so their coefficients are not identified. If one fixed effect is "
                 "nested in another, as `f1` in `f1 + f1:f2`, refit without the "
@@ -1325,7 +1332,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             only_coef=only_coef,
         )
 
-        self._reject_fixed_effects_with_shared_variable("decompose")
+        self._reject_fixed_effects_with_shared_variable()
         require_retained(self, "decompose", "within_data", "observation_weights")
         if self.model.has_fixef:
             require_retained(self, "decompose", "model_matrix")

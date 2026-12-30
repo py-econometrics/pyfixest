@@ -21,6 +21,7 @@ def data():
     data = get_data(N=2_000, seed=9)
     # collinear with the f1 fixed effects; the fit drops it
     data["Xc"] = data.groupby("f1")["X2"].transform("mean")
+    data["f1_group"] = data["f1"] // 5
     data["unused_category"] = pd.Categorical(data["f1"], categories=range(-1, 30))
     return data
 
@@ -51,6 +52,9 @@ def test_hc_equivalence(data, fml):
         "Y~X1|f1:f2+f3",
         "Y~X1+C(f1)|f1",
         "Y~X1|unused_category",
+        "Y~X1|f1+f1_group",
+        "Y~X1|f1+f1:f2",
+        "Y~X1*X2|f1:f2+f1:f3",
     ],
 )
 def test_crv1_equivalence(data, fml):
