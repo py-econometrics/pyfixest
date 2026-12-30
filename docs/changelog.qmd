@@ -184,6 +184,11 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   different reasons, for example a missing value in one and a singleton fixed
   effect in the other
   ([#1915](https://github.com/py-econometrics/pyfixest/issues/1915)).
+- `predict(interval="prediction")` now uses the degrees of freedom of the
+  variance estimator, as `fit.confint()` and R `fixest` do: the number of
+  clusters or time periods minus one under clustered and HAC inference. Before,
+  it always used the residual degrees of freedom, and the intervals were too
+  narrow. Intervals under `"iid"` and `"hetero"` inference are unchanged.
 
 ### Deprecations
 

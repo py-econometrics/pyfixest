@@ -1627,7 +1627,8 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             effects, weighted fits, GLMs, and quantile regression).
         alpha : float, optional
             Significance level for prediction intervals (default `0.05`). Only
-            used when `interval="prediction"`.
+            used when `interval="prediction"`. The intervals use the same
+            degrees of freedom as `fit.confint()`.
 
         Returns
         -------

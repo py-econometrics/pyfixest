@@ -54,15 +54,17 @@ def _compute_prediction_error(
     prediction_df = pd.DataFrame(np.nan, index=range(nobs), columns=columns)
 
     df_resid = model.sample_info.n_obs - model._k
-    z_crit = t.ppf(1 - alpha / 2, df_resid)
+    # A fit without coefficients has no t tests, so its df_t is NaN.
+    df_t = model.variance_covariance.df_t if model._k > 0 else df_resid
+    t_crit = t.ppf(1 - alpha / 2, df_t)
     sigma2 = np.sum(model.resid() ** 2) / df_resid
 
     prediction_df["fit"] = yhat
     prediction_df["se_fit"] = _get_prediction_se(model=model, X=X)
-    prediction_df["ci_low"] = prediction_df["fit"] - z_crit * np.sqrt(
+    prediction_df["ci_low"] = prediction_df["fit"] - t_crit * np.sqrt(
         prediction_df["se_fit"] ** 2 + sigma2
     )
-    prediction_df["ci_high"] = prediction_df["fit"] + z_crit * np.sqrt(
+    prediction_df["ci_high"] = prediction_df["fit"] + t_crit * np.sqrt(
         prediction_df["se_fit"] ** 2 + sigma2
     )
 
