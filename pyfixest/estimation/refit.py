@@ -1,7 +1,7 @@
 """Refit a fitted model's estimator on other data.
 
-Leave-one-cluster-out covariances (CRV3), randomization inference, the causal
-cluster variance, and the IV first stage all rerun a fitted model's estimator.
+Leave-one-cluster-out covariances (CRV3), randomization inference, and the causal
+cluster variance all rerun a fitted model's estimator.
 `refit` is their entry point, or `refit_model` when the fitted model does not
 exist yet, so every refit replays the estimation options of the original fit.
 """

@@ -1106,6 +1106,89 @@ def test_first_stage_f_conditions_on_controls(fml):
     )
 
 
+@pytest.mark.parametrize(
+    "fml, fml_precomputed",
+    [
+        ("y ~ 1 + [x ~ I(center(z) ** 2)]", "y ~ 1 + [x ~ z_centered_sq]"),
+        ("y ~ I(center(w) ** 2) + [x ~ z]", "y ~ w_centered_sq + [x ~ z]"),
+        ("y ~ 1 + [x ~ z.shift(1)]", "y ~ 1 + [x ~ z_lag]"),
+    ],
+    ids=["instrument", "control", "lag"],
+)
+def test_first_stage_uses_terms_evaluated_on_all_rows(fml, fml_precomputed):
+    """Both stages use the values a term takes on every row of the data.
+
+    `center()` and `shift()` see the rows with a missing dependent variable,
+    so evaluating them on the estimation sample alone gives other values.
+    """
+    rng = np.random.default_rng(42)
+    z, w, eps, u = rng.normal(size=(4, 500))
+    data = pd.DataFrame({"z": z, "w": w, "z_lag": pd.Series(z).shift(1)})
+    data["x"] = z**2 + w**2 + 0.5 * data["z_lag"].fillna(0) + eps
+    data["y"] = data["x"] + u
+    data.loc[z + w < 0, "y"] = np.nan
+    data["z_centered_sq"] = (z - z.mean()) ** 2
+    data["w_centered_sq"] = (w - w.mean()) ** 2
+
+    fit = feols(fml, data=data, vcov="iid")
+    reference = feols(fml_precomputed, data=data, vcov="iid")
+
+    np.testing.assert_allclose(
+        fit.first_stage.model.coef().to_numpy(),
+        reference.first_stage.model.coef().to_numpy(),
+        rtol=1e-10,
+    )
+    np.testing.assert_allclose(
+        fit.first_stage.diagnostics.f_stat,
+        reference.first_stage.diagnostics.f_stat,
+        rtol=1e-10,
+    )
+
+
+@pytest.mark.parametrize(
+    "fml",
+    [
+        "Y ~ C(g) + [X1 ~ Z1]",
+        "i(d, ref='no') ~ X2 + [X1 ~ Z1 + i(d, ref='no')]",
+    ],
+    ids=["control", "outcome"],
+)
+def test_first_stage_predicts_with_the_levels_of_a_shared_factor(fml):
+    """A single row of new data is encoded with the levels the fit saw."""
+    data = get_data().dropna().reset_index(drop=True)
+    data["g"] = np.take(["a", "b", "c"], data.index % 3)
+    data["d"] = np.take(["no", "yes"], data.index % 2)
+    first_stage = feols(fml, data=data).first_stage.model
+
+    np.testing.assert_allclose(
+        first_stage.predict(newdata=data.iloc[[1]]),
+        first_stage.predict()[[1]],
+        rtol=1e-12,
+    )
+
+
+def test_first_stage_keeps_the_levels_of_a_factor_with_a_varying_slope():
+    """An instrument that is also a varying slope keeps its `i()` columns."""
+    data = get_data().dropna().reset_index(drop=True)
+    data["d"] = np.take(["no", "yes"], data.index % 2)
+    fit = feols("Y ~ X2 + [X1 ~ Z1 + i(d, ref='no')] | f1[i(d, ref='no')]", data)
+
+    assert fit.first_stage.model.model.interacted_covariates == ("d::yes",)
+
+
+def test_first_stage_prediction_ignores_factors_outside_its_design():
+    """A new level of a factor the first stage does not use leaves it unchanged."""
+    data = get_data().dropna().reset_index(drop=True)
+    data["d"] = np.take(["no", "yes"], data.index % 2)
+    first_stage = feols("Y ~ X2 + [i(d, X1, ref='no') ~ Z1]", data).first_stage.model
+    newdata = data.iloc[[0, 1]].assign(d="new")
+
+    np.testing.assert_allclose(
+        first_stage.predict(newdata=newdata),
+        first_stage.predict(newdata=data.iloc[[0, 1]]),
+    )
+
+
 @pytest.mark.parametrize("seed", [293, 912])
 @pytest.mark.parametrize("sd", [0.1, 0.2, 0.3])
 @pytest.mark.parametrize("has_weight", [0.0, 1.0])

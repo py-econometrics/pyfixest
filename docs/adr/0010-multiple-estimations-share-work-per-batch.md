@@ -32,10 +32,10 @@ can give other coefficients.
   the same rows.
 - No demeaned column is shared between batches or between calls. A refit of a
   fitted model on the same rows starts from the preconditioner of its fit. The
-  first stage of an IV fit does not: it demeans the instruments again and repeats
-  their rank check, so it starts as the batch did, which keeps its columns closer
-  to those of the second stage. The separation check demeans with weights of its
-  own and uses a private `PreconditionerCache`.
+  separation check demeans with weights of its own and uses a private
+  `PreconditionerCache`.
+- The first stage of an IV model is not a refit. It uses the demeaned columns and
+  the collinearity check of the second stage, so both have the same instruments.
 - Models share a numerical result, such as a demeaned column, only for columns
   that have the same id in the batch. Equal terms and names do not imply
   equal values: a contrast can be encoded on other levels, and a function can

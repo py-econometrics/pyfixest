@@ -12,6 +12,7 @@ import pandas as pd
 from numpy.typing import NDArray
 
 from pyfixest.core.collinear import find_collinear_variables
+from pyfixest.core.demean import Preconditioner
 from pyfixest.errors import IVIdentificationError
 from pyfixest.estimation.estimators.ols import (
     EstimationComponents,
@@ -19,13 +20,13 @@ from pyfixest.estimation.estimators.ols import (
     collect_observation_weights,
     describe_linear_model,
     describe_sample,
+    estimate_demeaned_ols,
     estimation_data,
     look_up_demeaned_values,
     name_model,
     single_model_matrix,
 )
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
-from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
 from pyfixest.estimation.internals.demean_ import DemeanedColumns, PreconditionerCache
 from pyfixest.estimation.internals.fit_ import fit_iv, project_onto_design
@@ -44,6 +45,7 @@ from pyfixest.estimation.internals.model_state import (
     SandwichComponents,
     VcovSpec,
     WithinIvData,
+    WithinLinearData,
 )
 from pyfixest.estimation.internals.retention import RetentionPolicy
 from pyfixest.estimation.models.feiv_ import (
@@ -52,7 +54,6 @@ from pyfixest.estimation.models.feiv_ import (
     first_stage_f_test,
 )
 from pyfixest.estimation.models.feols_ import Feols, _fixed_effect_counts
-from pyfixest.estimation.refit import refit_model
 
 if TYPE_CHECKING:
     from pyfixest.estimation.plan_ import ModelSpec
@@ -91,8 +92,8 @@ def estimate_iv(
     The first stage is an OLS fit of its own, computed last, under the variance
     estimator of the second stage.
     """
-    formula, options = spec.formula, spec.options
-    model_name = name_model(formula, sample_split=spec.sample_split)
+    options = spec.options
+    model_name = name_model(spec.formula, sample_split=spec.sample_split)
 
     # Estimation sample
     model_matrix = single_model_matrix(model_matrices, model_name=model_name)
@@ -109,6 +110,7 @@ def estimate_iv(
     weights = observation_weights.values
     sample_info = describe_sample(model_matrix, observation_weights=observation_weights)
     fixef_counts = _fixed_effect_counts(model_matrix)
+    preconditioner = None if demeaned is None else demeaned.preconditioner
 
     # Demeaned columns
     demeaned_values_of = partial(
@@ -187,16 +189,16 @@ def estimate_iv(
         ssc_options=options.ssc,
     )
 
-    # First stage. Free the projection first: memory use peaks in this fit.
-    del projected_design, sqrt_weights
+    # First stage, on the columns of the second stage
     first_stage = fit_first_stage(
-        formula=formula,
-        options=options,
+        spec,
+        model_matrix=model_matrix,
         data=data,
-        n_obs=sample_info.n_obs,
+        within_data=within_data,
+        collinearity_instruments=collinearity_instruments,
+        exogenous_names=collinearity.coefnames,
+        preconditioner=preconditioner,
         vcov=vcov,
-        coefnames=collinearity.coefnames,
-        coefnames_instruments=collinearity_instruments.coefnames,
     )
 
     components = IvComponents(
@@ -204,7 +206,7 @@ def estimate_iv(
         options=options,
         capabilities=capabilities,
         data=data,
-        preconditioner=None if demeaned is None else demeaned.preconditioner,
+        preconditioner=preconditioner,
         model_matrix=model_matrix,
         sample_info=sample_info,
         observation_weights=observation_weights,
@@ -302,53 +304,68 @@ def check_iv_identification(
 
 
 def fit_first_stage(
+    spec: ModelSpec,
     *,
-    formula: Formula,
-    options: EstimationOptions,
+    model_matrix: ModelMatrix,
     data: pd.DataFrame,
-    n_obs: int | float,
+    within_data: WithinIvData,
+    collinearity_instruments: CollinearityCheck,
+    exogenous_names: Sequence[str],
+    preconditioner: Preconditioner | None,
     vcov: VcovSpec,
-    coefnames: Sequence[str],
-    coefnames_instruments: Sequence[str],
 ) -> FirstStage:
-    """Fit the first stage on the rows and with the options of the second stage.
+    """Regress the endogenous regressor on the instrument matrix.
 
-    `formula`, `options`, `n_obs` and `coefnames` are those of the second
-    stage, and `data` is its estimation sample. `coefnames_instruments` names the
-    retained columns of the instrument matrix. The fitted model omits what
-    `options` omit; the arrays of the first stage itself are always kept.
+    All arguments are those of the second stage. The first stage uses its demeaned
+    columns and its collinearity check, so both stages have the same instruments.
+    `exogenous_names` are the retained regressors of the second stage. The fitted
+    model omits what the options of `spec` omit; the arrays of the first stage
+    itself are always kept.
     """
-    model = refit_model(
-        method="feols",
-        formula=formula.as_first_stage(),
-        options=options,
+    first_stage_spec = replace(
+        spec,
+        formula=spec.formula.as_first_stage(),
         data=data,
-        vcov=vcov,
-        same_sample=True,
-        # The first stage demeans the instruments again and repeats their rank
-        # check. Started from the preconditioner of the fit, their values can
-        # differ enough that the two stages drop different instruments.
-        preconditioner=None,
+        # Singletons are already dropped. The fit is read in full below, and
+        # `with_retention` then removes what the options omit.
+        options=replace(
+            spec.options,
+            drop_singletons=False,
+            copy_data=False,
+            store_data=True,
+            lean=False,
+        ),
+        sample_split=None,
     )
-    # A term such as a lag loses rows when it is evaluated on the sample again.
-    if model.sample_info.n_obs != n_obs:
-        raise ValueError(
-            f"A refit on the fit's sample kept {model.sample_info.n_obs} of its "
-            f"{n_obs} observations."
-        )
+    first_stage_matrix = model_matrix._as_first_stage()
+    description, capabilities = describe_linear_model(
+        first_stage_spec, first_stage_matrix, vcov=vcov
+    )
+    model = estimate_demeaned_ols(
+        first_stage_spec,
+        model_matrix=first_stage_matrix,
+        model=description,
+        capabilities=capabilities,
+        within_data=WithinLinearData(
+            response=within_data.endogenous, design=within_data.instruments
+        ),
+        collinearity=collinearity_instruments,
+        preconditioner=preconditioner,
+        vcov=vcov,
+    )
 
     # The excluded instruments are the instrument-matrix columns that are
     # not also second-stage regressors, kept in instrument-matrix order.
-    exogenous = set(coefnames)
+    exogenous = set(exogenous_names)
     instruments = tuple(
-        str(name) for name in coefnames_instruments if name not in exogenous
+        name for name in collinearity_instruments.coefnames if name not in exogenous
     )
     return FirstStage(
         coefficients=model._beta_hat,
         # note that model.within_data.design is demeaned
         fitted_values=model.within_data.design @ model._beta_hat,
         residuals=model._u_hat,
-        model=with_retention(model, retention=options.retention),
+        model=with_retention(model, retention=spec.options.retention),
         instruments=instruments,
         diagnostics=first_stage_f_test(
             model=model,

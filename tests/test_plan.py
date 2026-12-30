@@ -341,8 +341,7 @@ def test_multiple_iv_estimation_keeps_equally_named_instruments_apart(contrast_d
     "fml, expected",
     [
         pytest.param("sw(Y, Y2) ~ X1 + X2 | f1", [4], id="ols"),
-        # The columns of both models, then the first stage of each model.
-        pytest.param("sw(Y, Y2) ~ X2 | f1 | X1 ~ Z1", [5, 3, 3], id="iv"),
+        pytest.param("sw(Y, Y2) ~ X2 | f1 | X1 ~ Z1", [5], id="iv"),
     ],
 )
 def test_models_of_a_batch_demean_their_columns_in_one_call(monkeypatch, fml, expected):
