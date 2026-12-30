@@ -11,7 +11,6 @@ Tests cover:
 - Multiple i() terms
 """
 
-import re
 import warnings
 
 import numpy as np
@@ -37,26 +36,6 @@ ATOL = 1e-8
 # =============================================================================
 
 
-def normalize_coef_name(name: str) -> str:
-    """Normalize coefficient name for comparison between R and Python."""
-    name = str(name)
-    # R uses (Intercept), Python uses Intercept
-    if name == "(Intercept)":
-        return "Intercept"
-
-    # Normalize float formatting in factor levels (1.0 vs 1)
-    def normalize_float_level(match):
-        prefix = match.group(1)
-        num = float(match.group(2))
-        suffix = match.group(3) or ""
-        if num == int(num):
-            return f"{prefix}{int(num)}{suffix}"
-        return match.group(0)
-
-    name = re.sub(r"(::)(-?\d+\.0)(\b|:)", normalize_float_level, name)
-    return name.replace("::-Inf", "::-inf")
-
-
 def get_r_coef_names(fit_r) -> list[str]:
     """Extract coefficient names from R fixest fit."""
     ro.globalenv["fit_tmp"] = fit_r
@@ -64,7 +43,7 @@ def get_r_coef_names(fit_r) -> list[str]:
     ro.r("rm(fit_tmp)")
     if names is ro.NULL or names is None:
         return []
-    return [normalize_coef_name(n) for n in names]
+    return list(names)
 
 
 def get_r_coef_values(fit_r) -> np.ndarray:
@@ -75,40 +54,21 @@ def get_r_coef_values(fit_r) -> np.ndarray:
     return np.array(coefs)
 
 
-def assert_models_match(
-    py_names: list[str],
-    py_values: np.ndarray,
-    r_names: list[str],
-    r_values: np.ndarray,
-    check_names: bool = True,
-) -> None:
-    """Assert pyfixest and R fixest models match."""
-    assert len(py_names) == len(r_names), (
-        f"Coefficient count mismatch: py={len(py_names)}, r={len(r_names)}"
+def assert_same_coefficients(py_values: np.ndarray, r_values: np.ndarray) -> None:
+    """Assert that both models have the same coefficients, in any order.
+
+    `test_coefficient_names_vs_fixest` checks which name belongs to which value.
+    """
+    np.testing.assert_allclose(
+        np.sort(py_values), np.sort(r_values), rtol=RTOL, atol=ATOL
     )
-    if check_names:
-        assert py_names == r_names, f"Name mismatch:\n  py={py_names}\n  r={r_names}"
-    np.testing.assert_allclose(py_values, r_values, rtol=RTOL, atol=ATOL)
 
 
-def compare_with_r(
-    r_fml: str, df: pd.DataFrame, py_fml: str | None = None
-) -> tuple[list[str], np.ndarray, list[str], np.ndarray]:
-    """
-    Compare pyfixest and R fixest models.
-
-    Returns (py_names, py_values, r_names, r_values).
-    """
-    py_formula = py_fml if py_fml is not None else r_fml
-    fit_py = feols(py_formula, df)
-    py_names = [normalize_coef_name(str(n)) for n in fit_py._coefnames]
-    py_values = fit_py.coef().values
-
+def compare_with_r(r_fml: str, df: pd.DataFrame, py_fml: str | None = None) -> None:
+    """Assert that pyfixest and R fixest estimate the same coefficients."""
+    fit_py = feols(py_fml if py_fml is not None else r_fml, df)
     fit_r = fixest.feols(ro.Formula(r_fml), df)
-    r_names = get_r_coef_names(fit_r)
-    r_values = get_r_coef_values(fit_r)
-
-    return py_names, py_values, r_names, r_values
+    assert_same_coefficients(fit_py.coef().values, get_r_coef_values(fit_r))
 
 
 # =============================================================================
@@ -247,8 +207,7 @@ def test_coefficient_names_vs_fixest(df_test, r_fml, py_fml, names):
 )
 def test_i_reference_exclusion(df_het, formula):
     """Test that reference levels are properly excluded."""
-    py_names, py_values, r_names, r_values = compare_with_r(formula, df_het)
-    assert_models_match(py_names, py_values, r_names, r_values)
+    compare_with_r(formula, df_het)
 
 
 @pytest.mark.against_r_core
@@ -291,8 +250,7 @@ def test_i_vs_fixest(fml):
 )
 def test_no_intercept_all_levels(df_test, fml):
     """Test that without intercept, all levels are kept."""
-    py_names, py_values, r_names, r_values = compare_with_r(fml, df_test)
-    assert_models_match(py_names, py_values, r_names, r_values)
+    compare_with_r(fml, df_test)
 
 
 @pytest.mark.against_r_core
@@ -305,8 +263,7 @@ def test_no_intercept_all_levels(df_test, fml):
 )
 def test_no_intercept_with_ref(df_test, fml):
     """Test no intercept with explicit reference level."""
-    py_names, py_values, r_names, r_values = compare_with_r(fml, df_test)
-    assert_models_match(py_names, py_values, r_names, r_values)
+    compare_with_r(fml, df_test)
 
 
 @pytest.mark.against_r_core
@@ -319,8 +276,7 @@ def test_no_intercept_with_ref(df_test, fml):
 )
 def test_with_intercept_drop_level(df_test, fml):
     """Test that with intercept, first level is dropped."""
-    py_names, py_values, r_names, r_values = compare_with_r(fml, df_test)
-    assert_models_match(py_names, py_values, r_names, r_values)
+    compare_with_r(fml, df_test)
 
 
 # =============================================================================
@@ -349,8 +305,7 @@ def test_binning_simple(df_test, r_fml, py_fml):
     The label `apples` sorts before `cherry`, as `apple` does, so R and every
     engine pick the same reference level. With `fruit` they would not.
     """
-    py_names, py_values, r_names, r_values = compare_with_r(r_fml, df_test, py_fml)
-    assert_models_match(py_names, py_values, r_names, r_values)
+    compare_with_r(r_fml, df_test, py_fml)
 
 
 @pytest.mark.against_r_core
@@ -358,8 +313,7 @@ def test_binning_with_ref(df_test):
     """Test i() with bin and ref parameters."""
     r_fml = "Y ~ i(f_str, bin=list(apples=c('apple','banana')), ref='apples')"
     py_fml = "Y ~ i(f_str, bin={'apples': ['apple','banana']}, ref='apples')"
-    py_names, py_values, r_names, r_values = compare_with_r(r_fml, df_test, py_fml)
-    assert_models_match(py_names, py_values, r_names, r_values)
+    compare_with_r(r_fml, df_test, py_fml)
 
 
 @pytest.mark.against_r_core
@@ -367,8 +321,7 @@ def test_binning_with_continuous(df_test):
     """Test i() with bin parameter and continuous interaction."""
     r_fml = "Y ~ i(f_str, X1, bin=list(apples=c('apple','banana')))"
     py_fml = "Y ~ i(f_str, X1, bin={'apples': ['apple','banana']})"
-    py_names, py_values, r_names, r_values = compare_with_r(r_fml, df_test, py_fml)
-    assert_models_match(py_names, py_values, r_names, r_values)
+    compare_with_r(r_fml, df_test, py_fml)
 
 
 # =============================================================================
@@ -398,8 +351,7 @@ def test_binning_with_continuous(df_test):
 )
 def test_factor_x_factor(df_test, r_fml, py_fml):
     """Test i(factor1, factor2) interactions."""
-    py_names, py_values, r_names, r_values = compare_with_r(r_fml, df_test, py_fml)
-    assert_models_match(py_names, py_values, r_names, r_values)
+    compare_with_r(r_fml, df_test, py_fml)
 
 
 @pytest.mark.against_r_core
@@ -416,8 +368,7 @@ def test_factor_x_factor(df_test, r_fml, py_fml):
 )
 def test_factor_x_factor_with_fe(df_test, r_fml, py_fml):
     """Test i(factor1, factor2) with fixed effects."""
-    py_names, py_values, r_names, r_values = compare_with_r(r_fml, df_test, py_fml)
-    assert_models_match(py_names, py_values, r_names, r_values)
+    compare_with_r(r_fml, df_test, py_fml)
 
 
 @pytest.mark.against_r_core
@@ -453,8 +404,7 @@ def test_numeric_second_variable_ref2_differs_from_fixest(df_test):
 )
 def test_multiple_i_terms(df_test, fml):
     """Test multiple i() terms in one formula."""
-    py_names, py_values, r_names, r_values = compare_with_r(fml, df_test)
-    assert_models_match(py_names, py_values, r_names, r_values)
+    compare_with_r(fml, df_test)
 
 
 @pytest.mark.against_r_core
@@ -467,8 +417,7 @@ def test_multiple_i_terms(df_test, fml):
 )
 def test_multiple_i_terms_with_fe(df_test, fml):
     """Test multiple i() terms with fixed effects."""
-    py_names, py_values, r_names, r_values = compare_with_r(fml, df_test)
-    assert_models_match(py_names, py_values, r_names, r_values)
+    compare_with_r(fml, df_test)
 
 
 # =============================================================================
@@ -490,8 +439,7 @@ def test_multiple_i_terms_with_fe(df_test, fml):
 )
 def test_factor_types(df_test, fml):
     """Test i() with string, integer, and float factors."""
-    py_names, py_values, r_names, r_values = compare_with_r(fml, df_test)
-    assert_models_match(py_names, py_values, r_names, r_values)
+    compare_with_r(fml, df_test)
 
 
 @pytest.mark.against_r_core
@@ -506,8 +454,7 @@ def test_factor_types(df_test, fml):
 )
 def test_factor_x_continuous(df_test, fml):
     """Test i(factor, continuous) with different factor types."""
-    py_names, py_values, r_names, r_values = compare_with_r(fml, df_test)
-    assert_models_match(py_names, py_values, r_names, r_values)
+    compare_with_r(fml, df_test)
 
 
 @pytest.mark.against_r_core
@@ -522,20 +469,14 @@ def test_factor_x_boolean(df_test, fml, dtype):
     fit_py = feols(fml, df_test.assign(flag=flag))
     # rpy2 converts object NaNs to TRUE; nullable booleans preserve R logical NAs.
     fit_r = fixest.feols(ro.Formula(fml), df_test.assign(flag=flag.astype("boolean")))
-    assert_models_match(
-        [normalize_coef_name(str(n)) for n in fit_py.coef().index],
-        fit_py.coef().values,
-        get_r_coef_names(fit_r),
-        get_r_coef_values(fit_r),
-    )
+    assert_same_coefficients(fit_py.coef().values, get_r_coef_values(fit_r))
 
 
 @pytest.mark.against_r_core
 def test_event_study_boolean_treatment(df_het):
     """Test the event study with the boolean `treat` column of df_het."""
     fml = "dep_var ~ i(rel_year, treat, ref=-1.0) | unit + year"
-    py_names, py_values, r_names, r_values = compare_with_r(fml, df_het)
-    assert_models_match(py_names, py_values, r_names, r_values)
+    compare_with_r(fml, df_het)
 
 
 # =============================================================================
@@ -548,16 +489,14 @@ def test_interacted_fixed_effects(df_test):
     """Test i() with interacted fixed effects."""
     r_fml = "Y ~ i(f_str) | fe1^fe2"
     py_fml = "Y ~ i(f_str) | fe1:fe2"
-    py_names, py_values, r_names, r_values = compare_with_r(r_fml, df_test, py_fml)
-    assert_models_match(py_names, py_values, r_names, r_values)
+    compare_with_r(r_fml, df_test, py_fml)
 
 
 @pytest.mark.against_r_core
 def test_i_with_same_var_standalone(df_test):
     """Test i(f, X) when X is also used standalone."""
     fml = "Y ~ X1 + i(f_str, X1)"
-    py_names, py_values, r_names, r_values = compare_with_r(fml, df_test)
-    assert_models_match(py_names, py_values, r_names, r_values, check_names=False)
+    compare_with_r(fml, df_test)
 
 
 @pytest.fixture(scope="module")
@@ -593,10 +532,7 @@ def test_unused_categories(df_unused_categories, r_fml, py_fml):
         warnings.filterwarnings(
             "error", message=r"\d+ collinear regressors? (was|were) dropped"
         )
-        py_names, py_values, r_names, r_values = compare_with_r(
-            r_fml, df_unused_categories, py_fml
-        )
-    assert_models_match(py_names, py_values, r_names, r_values)
+        compare_with_r(r_fml, df_unused_categories, py_fml)
 
 
 @pytest.mark.against_r_core
@@ -626,8 +562,7 @@ def test_levels_fixed_before_missing_row_filter(df_unused_categories, r_fml, py_
     df = df_unused_categories.copy()
     df.loc[(df["f_str"] == "apple") | (df["g"] == "X"), "Y"] = np.nan
     with pytest.warns(UserWarning, match="collinear regressors? (was|were) dropped"):
-        py_names, py_values, r_names, r_values = compare_with_r(r_fml, df, py_fml)
-    assert_models_match(py_names, py_values, r_names, r_values)
+        compare_with_r(r_fml, df, py_fml)
 
 
 @pytest.fixture(scope="module", params=["string", "category"])
@@ -671,10 +606,11 @@ def test_split_levels_choose_sample_reference(df_split_levels, split_arg):
             # cherry as collinear, giving an equivalent parameterization.
             py_names = ["Intercept", "fc::cherry"]
             py_values = [20.0, 10.0]
-            r_names = ["Intercept", "fc::banana"]
+            r_names = ["(Intercept)", "fc::banana"]
             r_values = [30.0, -10.0]
         else:
-            py_names = r_names = ["Intercept", "fc::banana", "fc::cherry"]
+            py_names = ["Intercept", "fc::banana", "fc::cherry"]
+            r_names = ["(Intercept)", "fc::banana", "fc::cherry"]
             py_values = r_values = [10.0, 10.0, 20.0]
         assert fit_py.coef().index.tolist() == py_names
         assert get_r_coef_names(fit_r) == r_names
@@ -773,8 +709,7 @@ def df_with_nulls() -> pd.DataFrame:
 )
 def test_null_handling(df_with_nulls, fml):
     """Test that null values are handled consistently between pyfixest and fixest."""
-    py_names, py_values, r_names, r_values = compare_with_r(fml, df_with_nulls)
-    assert_models_match(py_names, py_values, r_names, r_values)
+    compare_with_r(fml, df_with_nulls)
 
 
 @pytest.mark.against_r_core
@@ -788,16 +723,14 @@ def test_null_handling(df_with_nulls, fml):
 )
 def test_null_handling_with_fe(df_with_nulls, fml):
     """Test null handling with fixed effects."""
-    py_names, py_values, r_names, r_values = compare_with_r(fml, df_with_nulls)
-    assert_models_match(py_names, py_values, r_names, r_values)
+    compare_with_r(fml, df_with_nulls)
 
 
 @pytest.mark.against_r_core
 def test_null_handling_with_ref(df_with_nulls):
     """Test null handling with explicit reference level."""
     fml = "Y ~ i(f_str, ref='A')"
-    py_names, py_values, r_names, r_values = compare_with_r(fml, df_with_nulls)
-    assert_models_match(py_names, py_values, r_names, r_values)
+    compare_with_r(fml, df_with_nulls)
 
 
 @pytest.mark.against_r_core

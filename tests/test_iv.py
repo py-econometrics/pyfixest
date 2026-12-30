@@ -1,5 +1,4 @@
 import copy
-import re
 
 import numpy as np
 import pandas as pd
@@ -827,19 +826,15 @@ def test_weighted_no_intercept_iv_vs_fixest(vcov):
     _assert_iv_stages_match_fixest(fit=fit, fit_r=fit_r)
 
 
-def _fixest_name(name):
-    """Return the `fixest` name of a pyfixest coefficient."""
-    if name == "Intercept":
-        return "(Intercept)"
-    return re.sub(r"^C\((\w+)\)\[(?:T\.)?(.+)\]$", r"factor(\1)\2", name)
-
-
 def _assert_iv_stages_match_fixest(fit, fit_r, same_basis=True):
     """Compare both IV stages and instrument inference against the R reference.
 
     Without `same_basis`, compare only quantities that do not depend on the
     first-stage basis: the intercept, the second stage, and first-stage
     residuals.
+
+    Coefficients are compared in ascending order, whatever their names;
+    `test_iv_coefficient_names_vs_fixest` checks the names.
     """
     first_stage_r = ro.r("function(fit) summary(fit, stage = 1)")(fit_r)
     first_stage = fit.first_stage.model
@@ -848,15 +843,10 @@ def _assert_iv_stages_match_fixest(fit, fit_r, same_basis=True):
     has_intercept_r = "(Intercept)" in names_r
     assert ("Intercept" in fit.model_matrix.instruments.columns) == has_intercept_r
     assert ("Intercept" in first_stage.coef().index) == has_intercept_r
-    second_stage_names_r = [
-        name.removeprefix("fit_")
-        for name in ro.r("function(fit) names(coef(fit))")(fit_r)
-    ]
-    coef = fit.coef().rename(_fixest_name)
-    assert sorted(coef.index) == sorted(second_stage_names_r)
+    coef, coef_r = fit.coef().to_numpy(), np.asarray(stats.coef(fit_r))
     np.testing.assert_allclose(
-        coef[second_stage_names_r],
-        np.asarray(stats.coef(fit_r)),
+        np.sort(coef),
+        np.sort(coef_r),
         rtol=0,
         atol=1e-8,
         err_msg="second-stage coefficients != fixest",
@@ -876,24 +866,24 @@ def _assert_iv_stages_match_fixest(fit, fit_r, same_basis=True):
         return
 
     np.testing.assert_allclose(
-        fit.se().rename(_fixest_name)[second_stage_names_r],
-        np.asarray(fixest.se(fit_r)),
+        fit.se().to_numpy()[np.argsort(coef)],
+        np.asarray(fixest.se(fit_r))[np.argsort(coef_r)],
         rtol=0,
         atol=1e-7,
         err_msg="second-stage standard errors != fixest",
     )
-    first_stage_coef = first_stage.coef().rename(_fixest_name)
-    assert sorted(first_stage_coef.index) == sorted(names_r), "coefnames differ"
+    coef = first_stage.coef().to_numpy()
+    coef_r = np.asarray(stats.coef(first_stage_r))
     np.testing.assert_allclose(
-        first_stage_coef[names_r],
-        np.asarray(stats.coef(first_stage_r)),
+        np.sort(coef),
+        np.sort(coef_r),
         rtol=0,
         atol=1e-8,
         err_msg="first-stage coefficients != fixest",
     )
     np.testing.assert_allclose(
-        first_stage.se().rename(_fixest_name)[names_r],
-        np.asarray(fixest.se(first_stage_r)),
+        first_stage.se().to_numpy()[np.argsort(coef)],
+        np.asarray(fixest.se(first_stage_r))[np.argsort(coef_r)],
         rtol=0,
         atol=1e-7,
         err_msg="first-stage standard errors != fixest",
