@@ -190,11 +190,6 @@ def test_coefficient_names_vs_fixest(df_test, r_fml, py_fml, names):
     np.testing.assert_allclose(coef, coef_r[list(names.values())], rtol=RTOL, atol=ATOL)
 
 
-# =============================================================================
-# Basic i() Tests (existing)
-# =============================================================================
-
-
 @pytest.mark.against_r_core
 @pytest.mark.parametrize(
     "formula",
