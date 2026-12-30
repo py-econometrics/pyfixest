@@ -92,6 +92,9 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   `fit_qreg_pfn()`, and `pyfixest.estimation.demean()` in place of
   `residualize()`. Also removed `fit.get_performance()`, deprecated since 0.70.0:
   use `fit.fitstat`.
+- Removed `formulaic_column` from the records in
+  `fit.fixef_estimates.fixed_effects`. It repeated the key of the record: use the
+  key, or `name` for the label of the fixed effect.
 
 ### Bug Fixes
 
