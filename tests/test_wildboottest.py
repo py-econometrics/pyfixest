@@ -22,7 +22,9 @@ def data():
     # collinear with the f1 fixed effects; the fit drops it
     data["Xc"] = data.groupby("f1")["X2"].transform("mean")
     data["f1_group"] = data["f1"] // 5
-    data["unused_category"] = pd.Categorical(data["f1"], categories=range(-1, 30))
+    data["unused_category"] = pd.Categorical(
+        data["f1"], categories=[-1, *sorted(data["f1"].dropna().unique())]
+    )
     return data
 
 
