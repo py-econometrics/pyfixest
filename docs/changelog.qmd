@@ -56,7 +56,9 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   `FormulaSyntaxError`:
   - `Y ~ X1 | f1 | X2 ~ Z1`: write `Y ~ X1 + [X2 ~ Z1] | f1`, or
     `Y ~ X1 + [X2 ~ Z1]` without fixed effects.
-  - `Y ~ X1 | f1^f2`: write `Y ~ X1 | f1:f2`.
+  - `Y ~ X1 | f1^f2`: write `Y ~ X1 | f1:f2`. Every other `^` after `|` raises
+    as well, also where it worked without a warning, as in
+    `Y ~ X1 | ((f1 + f2)^2)`: write `Y ~ X1 | (f1 + f2)**2`.
   - `Y + Y2 ~ X1`: write `sw(Y, Y2) ~ X1`.
 - Removed the `use_compression`, `reps`, and `seed` arguments of `feols()`.
   `use_compression=True` has raised a `NotImplementedError` since 0.60.0, and

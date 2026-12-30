@@ -113,7 +113,7 @@ def _validate(formula: str) -> None:
             raise FormulaSyntaxError(
                 f"Fixed effects cannot contain `^`; got `{part}`. Write "
                 "interactions with `:`, as in `f1:f2` instead of `f1^f2`, and "
-                "powers of slopes with `**`, as in `f1[X1**2]`."
+                "powers with `**`, as in `(f1 + f2)**2` or `f1[X1**2]`."
             )
 
 

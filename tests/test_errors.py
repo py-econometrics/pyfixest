@@ -540,6 +540,7 @@ def test_instruments_after_the_first_part_raise(estimator, fml):
     [
         ("Y ~ X1 | f1^f2", "`f1:f2` instead of"),
         ("Y ~ X1 | sw(f1, f1^f2)", "`f1:f2` instead of"),
+        ("Y ~ X1 | ((f1 + f2)^2)", r"as in `\(f1 \+ f2\)\*\*2`"),
         ("Y + Y2 ~ X1", r"use sw\(y1, y2\)"),
     ],
 )
