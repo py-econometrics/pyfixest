@@ -169,7 +169,7 @@ def test_transformed_endogenous_matches_precomputed_column(data: pd.DataFrame) -
     """Transforming the endogenous variable inline equals transforming it in the data."""
     precomputed = data.assign(exp_X2=np.exp(data["X2"]))
 
-    inline = pf.feols("Y ~ X1 + [np.exp(X2) ~ Z1]", data=data)
+    inline = pf.feols("Y ~ X1 + [exp(X2) ~ Z1]", data=data)
     column = pf.feols("Y ~ X1 + [exp_X2 ~ Z1]", data=precomputed)
 
     np.testing.assert_allclose(inline.coef().to_numpy(), column.coef().to_numpy())
