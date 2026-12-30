@@ -40,15 +40,16 @@ def replay_design_matrix(
         The design matrix without the rows that have a missing value or a
         categorical level that the fit did not see.
     """
+    # Positions identify the rows, because labels can repeat.
     model_matrix, unseen = materialize_model_spec_with_unseen_mask(
-        model_spec[_ModelMatrixKey.main].rhs, data, FORMULAIC_TRANSFORMS
+        model_spec[_ModelMatrixKey.main].rhs,
+        data.reset_index(drop=True),
+        FORMULAIC_TRANSFORMS,
     )
     design_matrix = unwrap_model_matrix(model_matrix)
-    if not unseen.any():
-        return design_matrix
-    # Formulaic encodes an unseen level as the reference level. Rows with a
-    # missing value are already gone, hence `errors="ignore"`.
-    return design_matrix.drop(index=data.index[unseen], errors="ignore")
+    # Formulaic encodes an unseen level as the reference level.
+    design_matrix = design_matrix[~unseen[design_matrix.index]]
+    return design_matrix.set_axis(data.index[design_matrix.index])
 
 
 def replay_fixed_effect_codes(
