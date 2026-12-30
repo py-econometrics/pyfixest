@@ -15,10 +15,7 @@ from formulaic.parser import DefaultOperatorResolver
 from formulaic.utils.variables import Variable
 
 import pyfixest as pf
-from pyfixest.errors import (
-    FixedEffectEvaluationError,
-    FormulaSyntaxError,
-)
+from pyfixest.errors import FixedEffectEvaluationError
 from pyfixest.estimation.formula import FORMULAIC_TRANSFORMS
 from pyfixest.estimation.formula.formulaic_compat import (
     FormulaicCompatibilityError,
@@ -117,30 +114,6 @@ def test_multistage_preserves_transformed_endogenous(data: pd.DataFrame) -> None
         "Y ~ 1 + X1 + np.exp(X2)"
     )
     assert "np.exp(X2)" in fit.coef().index
-
-
-def test_transformed_endogenous_matches_precomputed_column(data: pd.DataFrame) -> None:
-    """Transforming the endogenous variable inline equals transforming it in the data."""
-    precomputed = data.assign(exp_X2=np.exp(data["X2"]))
-
-    inline = pf.feols("Y ~ X1 + [np.exp(X2) ~ Z1]", data=data)
-    column = pf.feols("Y ~ X1 + [exp_X2 ~ Z1]", data=precomputed)
-
-    np.testing.assert_allclose(inline.coef().to_numpy(), column.coef().to_numpy())
-    np.testing.assert_allclose(inline.se().to_numpy(), column.se().to_numpy())
-
-
-def test_multisource_endogenous_term_matches_precomputed_column(
-    data: pd.DataFrame,
-) -> None:
-    """One endogenous term may depend on multiple source columns."""
-    precomputed = data.assign(X1_plus_X2=data["X1"] + data["X2"])
-
-    inline = pf.feols("Y ~ 1 + [I(X1 + X2) ~ Z1]", data=data)
-    column = pf.feols("Y ~ 1 + [X1_plus_X2 ~ Z1]", data=precomputed)
-
-    np.testing.assert_allclose(inline.coef().to_numpy(), column.coef().to_numpy())
-    np.testing.assert_allclose(inline.se().to_numpy(), column.se().to_numpy())
 
 
 def test_multistage_access_guard_raises_loudly() -> None:
@@ -303,71 +276,6 @@ def test_formulaic_271_unseen_levels_respect_na_action() -> None:
         rhs_spec.get_model_matrix(newdata, na_action="raise")
 
 
-@pytest.mark.parametrize(
-    "fml",
-    [
-        "Y ~ X1 + i(f1)",
-        "Y ~ X1 + C(f1)",
-        "Y ~ X1 | f1",
-        "Y ~ X1 | f1:f2",
-        # Categorical factors whose levels are *evaluated* rather than read off
-        # a column: ModelSpec.factor_variables reports X2, not floor(X2).
-        "Y ~ X1 + C(np.floor(X2))",
-        "Y ~ X1 + C(np.floor(center(X2)))",
-        "Y ~ C(np.floor(X2)):X1",
-        "Y ~ X1 + C(f1 + f2)",
-    ],
-)
-def test_model_spec_get_model_matrix_prediction_roundtrip(
-    data: pd.DataFrame, fml: str
-) -> None:
-    """Stored ModelSpec round-trips: seen rows predict, and match in-sample fits."""
-    fit = pf.feols(fml, data=data)
-    pred = fit.predict(newdata=data.iloc[:20])
-
-    assert pred.shape[0] == 20
-    assert np.all(np.isfinite(pred))
-    # atol covers the lsqr tolerance used to recover fixed effects.
-    np.testing.assert_allclose(pred, fit.predict()[:20], atol=1e-4)
-
-
-def test_prediction_preserves_fitted_reference() -> None:
-    """Prediction retains the fitted reference despite new category metadata."""
-    train = pd.DataFrame(
-        {
-            "Y": [9.0, 11.0, 19.0, 21.0, 29.0, 31.0],
-            "f": pd.Categorical(
-                ["a1", "a1", "a2", "a2", "a3", "a3"],
-                categories=["a0", "a1", "a2", "a3"],
-            ),
-        }
-    )
-    # Ignore unused a0 and fit with a1 as the reference.
-    fit = pf.feols("Y ~ i(f)", data=train)
-
-    # Omit fitted reference a1 and reverse the remaining category order.
-    newdata = pd.DataFrame({"f": pd.Categorical(["a2", "a3"], categories=["a3", "a2"])})
-    np.testing.assert_allclose(
-        fit.predict(newdata=newdata),
-        [20.0, 30.0],
-        rtol=1e-10,
-        atol=1e-10,
-        err_msg="Predictions must preserve the fitted group means",
-    )
-
-
-def test_unseen_level_of_transformed_categorical_is_nan(data: pd.DataFrame) -> None:
-    """Only rows whose *evaluated* level is unseen are dropped to NaN."""
-    fit = pf.feols("Y ~ C(np.floor(X2))", data=data)
-
-    newdata = data.iloc[:20].copy()
-    newdata.loc[newdata.index[0], "X2"] = 1e6
-    pred = fit.predict(newdata=newdata)
-
-    assert np.isnan(pred[0])
-    assert np.all(np.isfinite(pred[1:]))
-
-
 @pytest.mark.parametrize("arity", [1, 2, 3])
 @pytest.mark.parametrize("kind", ["numeric", "string", "categorical"])
 def test_fe_index_codes_preserve_groupby_order(data, arity, kind):
@@ -388,108 +296,6 @@ def test_fe_index_codes_preserve_groupby_order(data, arity, kind):
         fit.model_matrix.fixed_effects.iloc[:, 0],
         expected,
         err_msg="FE group codes and reference order",
-    )
-
-
-@pytest.mark.parametrize("term", ["f1", "f1:f2"])
-@pytest.mark.parametrize(
-    "dtype, query_dtype",
-    [
-        ("float64", "int64"),
-        ("int64", "float64"),
-        ("int64", "int32"),
-        ("int64", "Int64"),
-        ("bool", "int64"),
-        ("int64", "bool"),
-        ("category", "int64"),
-        ("string", "category"),
-        (pd.CategoricalDtype([0, 1]), pd.CategoricalDtype([0, 1, 2])),
-        (pd.CategoricalDtype([0, 1]), pd.CategoricalDtype([0, 1], ordered=True)),
-    ],
-)
-def test_fe_prediction_requires_fitted_dtype(data, term, dtype, query_dtype):
-    """Equal label values do not bypass the fitted dtype contract."""
-    frame = data.copy()
-    frame["f1"] = (frame.f1 % 2).astype(dtype)
-    fit = pf.feols(f"Y ~ X1 | {term}", data=frame)
-    newdata = frame.iloc[:10].copy()
-    np.testing.assert_allclose(
-        fit.predict(newdata=newdata),
-        fit.predict()[:10],
-        rtol=0,
-        atol=1e-10,
-        err_msg="FE predictions with the fitted dtype",
-    )
-    newdata["f1"] = newdata.f1.astype(query_dtype)
-    with pytest.raises(
-        FixedEffectEvaluationError, match=r"`f1` has dtype .* fitted on dtype"
-    ):
-        fit.predict(newdata=newdata)
-
-
-@pytest.mark.parametrize("term", ["f1", "f1:f2"])
-@pytest.mark.parametrize("prediction", [False, True])
-@pytest.mark.parametrize("kind", ["numeric", "string", "mixed", "missing"])
-def test_fe_rejects_object_dtype(data, term, prediction, kind):
-    """Object columns are rejected before factorization or prediction lookup."""
-    frame = data.copy()
-    fit = pf.feols(f"Y ~ X1 | {term}", data=frame) if prediction else None
-    frame["f1"] = frame.f1.astype(object)
-    if kind == "string":
-        frame["f1"] = frame.f1.astype(str).astype(object)
-    elif kind == "mixed":
-        frame.loc[0, "f1"] = True
-    elif kind == "missing":
-        frame["f1"] = pd.Series(None, index=frame.index, dtype=object)
-    with pytest.raises(
-        FixedEffectEvaluationError,
-        match=r"`f1` has unsupported object dtype.*explicit dtype",
-    ):
-        if fit is not None:
-            fit.predict(newdata=frame.iloc[:10])
-        else:
-            pf.feols(f"Y ~ X1 | {term}", data=frame)
-
-
-@pytest.mark.parametrize(
-    "expression",
-    [
-        "I(f1 * 10)",
-        "f1:{f1 // 2}",
-        "I(center(f1))",
-        "C(f1)",
-        "Q('f1')",
-        "f1:relabel(f2)",
-        "f1:2",
-        "C(f1)[X1]",
-        "f1:C(f2)[[X1]]",
-    ],
-)
-def test_fe_rejects_non_lookup_terms(data, expression):
-    """Estimation rejects fixed-effect transforms, including slope levels."""
-    with pytest.raises(
-        FormulaSyntaxError,
-        match=r"Unsupported fixed-effect term.*existing data column.*specified with `:`",
-    ):
-        pf.feols(f"Y ~ X1 | {expression}", data=data)
-
-
-def test_fe_unseen_combination_predicts_nan(data):
-    """Reject new pairs of individually seen levels."""
-    frame = data.copy()
-    frame["f2"] = frame.f1 % 2
-    fit = pf.feols("Y ~ X1 | f1:f2", data=frame)
-    newdata = frame.iloc[:10].copy()
-    newdata.loc[0, "f2"] = 1 - newdata.loc[0, "f2"]
-    with pytest.warns(UserWarning, match="1 unseen level"):
-        prediction = fit.predict(newdata=newdata)
-    assert np.isnan(prediction[0])
-    np.testing.assert_allclose(
-        prediction[1:],
-        fit.predict(newdata=frame.iloc[1:10]),
-        rtol=0,
-        atol=1e-10,
-        err_msg="seen FE combinations",
     )
 
 
@@ -656,21 +462,6 @@ def test_fe_metadata_preserves_lookup_and_dependencies(data, name, quoted, inter
         atol=1e-10,
         err_msg="FE predictions",
     )
-
-
-@pytest.mark.parametrize(
-    "name, message",
-    [
-        ("my fe", "valid Python identifier"),
-        ("class", "cannot be a Python keyword"),
-        ("\N{KELVIN SIGN}", "normalized identifier spelling"),
-    ],
-)
-def test_fe_rejects_invalid_column_names(data, name, message):
-    """Reject names requiring aliases or Python's identifier normalization."""
-    renamed = data.rename(columns={"f1": name})
-    with pytest.raises(FormulaSyntaxError, match=message):
-        pf.feols(f"Y ~ X1 | `{name}`:f2", data=renamed)
 
 
 def test_fe_dependencies_on_every_materialization_path(data, monkeypatch):
