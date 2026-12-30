@@ -41,7 +41,7 @@ def fit4(data):
 
 @pytest.fixture
 def fit_multi(data):
-    return feols(fml="Y + Y2 ~ i(f2, X1)", data=data)
+    return feols(fml="sw(Y, Y2) ~ i(f2, X1)", data=data)
 
 
 @pytest.mark.extended

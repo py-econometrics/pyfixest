@@ -590,8 +590,8 @@ def test_single_fit_fepois(
     [
         same("y ~ x"),
         same("y ~ x | fe"),
-        ("y ~ x | d ~ z", "y ~ x | d ~ z"),
-        ("y ~ x | fe | d ~ z", "y ~ x | fe | d ~ z"),
+        ("y ~ x + [d ~ z]", "y ~ x | d ~ z"),
+        ("y ~ x + [d ~ z] | fe", "y ~ x | fe | d ~ z"),
     ],
 )
 def test_frequency_weighted_linear_models_against_fixest(fml, r_fml):
@@ -1353,22 +1353,22 @@ def test_glm_vs_fixest(
         same("Y ~ csw(X1, X2, f3)"),
         same("Y ~ sw(X1, X2) | csw0(f1,f2,f3)"),
         ("Y ~ C(f2):X2 + sw0(X1, f3)", "Y ~ as.factor(f2):X2 + sw0(X1, f3)"),
-        ("Y + Y2 ~X1", "c(Y, Y2) ~X1"),
-        ("Y + log(Y2) ~X1+X2", "c(Y, log(Y2)) ~X1+X2"),
-        ("Y + Y2 ~X1|f1", "c(Y, Y2) ~X1|f1"),
-        ("Y + Y2 ~X1|f1+f2", "c(Y, Y2) ~X1|f1+f2"),
-        ("Y + Y2 ~X2|f2+f3", "c(Y, Y2) ~X2|f2+f3"),
-        ("Y + Y2 ~ sw(X1, X2)", "c(Y, Y2) ~ sw(X1, X2)"),
-        ("Y + Y2 ~ sw(X1, X2) |f1 ", "c(Y, Y2) ~ sw(X1, X2) |f1 "),
-        ("Y + Y2 ~ csw(X1, X2)", "c(Y, Y2) ~ csw(X1, X2)"),
-        ("Y + Y2 ~ csw(X1, X2) | f2", "c(Y, Y2) ~ csw(X1, X2) | f2"),
-        ("Y + Y2 ~ I(X1**2) + csw(f1,f2)", "c(Y, Y2) ~ I(X1**2) + csw(f1,f2)"),
-        ("Y + Y2 ~ X1 + csw(f1, f2) | f3", "c(Y, Y2) ~ X1 + csw(f1, f2) | f3"),
-        ("Y + Y2 ~ X1 + csw0(X2, f3)", "c(Y, Y2) ~ X1 + csw0(X2, f3)"),
-        ("Y + Y2 ~ X1 + csw0(f1, f2) | f3", "c(Y, Y2) ~ X1 + csw0(f1, f2) | f3"),
-        ("Y + Y2 ~ X1 | csw0(f1,f2)", "c(Y, Y2) ~ X1 | csw0(f1,f2)"),
+        ("sw(Y, Y2) ~X1", "c(Y, Y2) ~X1"),
+        ("sw(Y, log(Y2)) ~X1+X2", "c(Y, log(Y2)) ~X1+X2"),
+        ("sw(Y, Y2) ~X1|f1", "c(Y, Y2) ~X1|f1"),
+        ("sw(Y, Y2) ~X1|f1+f2", "c(Y, Y2) ~X1|f1+f2"),
+        ("sw(Y, Y2) ~X2|f2+f3", "c(Y, Y2) ~X2|f2+f3"),
+        ("sw(Y, Y2) ~ sw(X1, X2)", "c(Y, Y2) ~ sw(X1, X2)"),
+        ("sw(Y, Y2) ~ sw(X1, X2) |f1 ", "c(Y, Y2) ~ sw(X1, X2) |f1 "),
+        ("sw(Y, Y2) ~ csw(X1, X2)", "c(Y, Y2) ~ csw(X1, X2)"),
+        ("sw(Y, Y2) ~ csw(X1, X2) | f2", "c(Y, Y2) ~ csw(X1, X2) | f2"),
+        ("sw(Y, Y2) ~ I(X1**2) + csw(f1,f2)", "c(Y, Y2) ~ I(X1**2) + csw(f1,f2)"),
+        ("sw(Y, Y2) ~ X1 + csw(f1, f2) | f3", "c(Y, Y2) ~ X1 + csw(f1, f2) | f3"),
+        ("sw(Y, Y2) ~ X1 + csw0(X2, f3)", "c(Y, Y2) ~ X1 + csw0(X2, f3)"),
+        ("sw(Y, Y2) ~ X1 + csw0(f1, f2) | f3", "c(Y, Y2) ~ X1 + csw0(f1, f2) | f3"),
+        ("sw(Y, Y2) ~ X1 | csw0(f1,f2)", "c(Y, Y2) ~ X1 | csw0(f1,f2)"),
         (
-            "Y + log(Y2) ~ sw(X1, X2) | csw0(f1,f2,f3)",
+            "sw(Y, log(Y2)) ~ sw(X1, X2) | csw0(f1,f2,f3)",
             "c(Y, log(Y2)) ~ sw(X1, X2) | csw0(f1,f2,f3)",
         ),
         ("Y ~ C(f2):X2 + sw0(X1, f3)", "Y ~ as.factor(f2):X2 + sw0(X1, f3)"),
@@ -1384,15 +1384,15 @@ def test_glm_vs_fixest(
         same("Y ~ sw(X1, X1+X2)"),
         same("Y ~ X1 + sw0(X2, X2+f1)"),
         same("Y ~ X1 + csw0(X2, X2+f1)"),
-        ("Y + Y2 ~ X1 | sw0(f1, f1+f2)", "c(Y, Y2) ~ X1 | sw0(f1, f1+f2)"),
-        ("Y + Y2 ~ sw0(X1, X1+X2) | f1", "c(Y, Y2) ~ sw0(X1, X1+X2) | f1"),
+        ("sw(Y, Y2) ~ X1 | sw0(f1, f1+f2)", "c(Y, Y2) ~ X1 | sw0(f1, f1+f2)"),
+        ("sw(Y, Y2) ~ sw0(X1, X1+X2) | f1", "c(Y, Y2) ~ sw0(X1, X1+X2) | f1"),
         # mvsw() cases - multiverse stepwise (all combinations)
         same("Y ~ mvsw(X1, X2)"),
         same("Y ~ mvsw(X1, X2) | f1"),
         same("Y ~ X1 + mvsw(X2, f1)"),
         same("Y ~ X1 + mvsw(X2, f1) | f2"),
-        ("Y + Y2 ~ mvsw(X1, X2)", "c(Y, Y2) ~ mvsw(X1, X2)"),
-        ("Y + Y2 ~ mvsw(X1, X2) | f1", "c(Y, Y2) ~ mvsw(X1, X2) | f1"),
+        ("sw(Y, Y2) ~ mvsw(X1, X2)", "c(Y, Y2) ~ mvsw(X1, X2)"),
+        ("sw(Y, Y2) ~ mvsw(X1, X2) | f1", "c(Y, Y2) ~ mvsw(X1, X2) | f1"),
         same("Y ~ mvsw(X1, X2, f1)"),
         # Multiple estimation operators in multiple formula parts
         same("Y ~ sw(X1, X2) | sw(f1, f2)"),
@@ -1401,10 +1401,10 @@ def test_glm_vs_fixest(
         same("Y ~ csw(X1, X2) | csw(f1, f2)"),
         same("Y ~ sw0(X1, X2) | sw(f1, f2)"),
         same("Y ~ csw(X1, X2) | csw0(f1, f2)"),
-        ("Y + Y2 ~ sw(X1, X2) | csw(f1, f2)", "c(Y, Y2) ~ sw(X1, X2) | csw(f1, f2)"),
-        ("Y + Y2 ~ csw(X1, X2) | sw(f1, f2)", "c(Y, Y2) ~ csw(X1, X2) | sw(f1, f2)"),
+        ("sw(Y, Y2) ~ sw(X1, X2) | csw(f1, f2)", "c(Y, Y2) ~ sw(X1, X2) | csw(f1, f2)"),
+        ("sw(Y, Y2) ~ csw(X1, X2) | sw(f1, f2)", "c(Y, Y2) ~ csw(X1, X2) | sw(f1, f2)"),
         (
-            "Y + Y2 ~ sw0(X1, X2) | csw0(f1, f2)",
+            "sw(Y, Y2) ~ sw0(X1, X2) | csw0(f1, f2)",
             "c(Y, Y2) ~ sw0(X1, X2) | csw0(f1, f2)",
         ),
         # Varying slopes with intercepts; slope-only models are compared with
@@ -1489,7 +1489,7 @@ def test_multi_fit(N, seed, beta_type, error_type, dropna, fml_multi, r_fml):
         same("Y ~ X1"),
         same("Y ~ X1 | f2"),
         same("Y ~ sw(X1, X2)"),
-        ("Y ~ 1 | X1 ~ Z1", "Y ~ 1 | X1 ~ Z1"),
+        ("Y ~ 1 + [X1 ~ Z1]", "Y ~ 1 | X1 ~ Z1"),
     ],
 )
 @pytest.mark.parametrize("split", [None, "f1"])
@@ -1957,7 +1957,7 @@ def test_ssc(ssc_data, fml, r_fml, dropna, weights, vcov, k_adj, G_adj, k_fixef,
 
 @pytest.mark.against_r_core
 @pytest.mark.parametrize(
-    "fml", ["log(Y) ~ X1", "log(Y) ~ X1 | f1", "log(Y) ~ 1 | X1 ~ Z1"]
+    "fml", ["log(Y) ~ X1", "log(Y) ~ X1 | f1", "log(Y) ~ 1 + [X1 ~ Z1]"]
 )
 @pytest.mark.parametrize("weights", [None, "weights"])
 def test_inf_dropping(fml, weights):

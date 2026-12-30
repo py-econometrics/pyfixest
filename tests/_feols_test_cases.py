@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pandas as pd
 
@@ -79,25 +81,25 @@ ols_but_not_poisson_fml_pairs = (
 
 
 iv_fml_pairs = (
-    ("Y ~ 1 | X1 ~ Z1", "Y ~ 1 | X1 ~ Z1"),
-    ("Y ~  X2 | X1 ~ Z1", "Y ~  X2 | X1 ~ Z1"),
-    ("Y ~ X2 + C(f1) | X1 ~ Z1", "Y ~ X2 + factor(f1, exclude = NA) | X1 ~ Z1"),
-    ("Y2 ~ 1 | X1 ~ Z1", "Y2 ~ 1 | X1 ~ Z1"),
-    ("Y2 ~ X2 | X1 ~ Z1", "Y2 ~ X2 | X1 ~ Z1"),
-    ("Y2 ~ X2 + C(f1) | X1 ~ Z1", "Y2 ~ X2 + factor(f1, exclude = NA) | X1 ~ Z1"),
-    ("Y ~ 1 | f1 | X1 ~ Z1", "Y ~ 1 | f1 | X1 ~ Z1"),
-    ("Y ~ 1 | f1 + f3 | X1 ~ Z1", "Y ~ 1 | f1 + f3 | X1 ~ Z1"),
-    ("Y ~ 1 | f1:f2 | X1 ~ Z1", "Y ~ 1 | f1^f2 | X1 ~ Z1"),
-    ("Y ~  X2| f3 | X1 ~ Z1", "Y ~  X2| f3 | X1 ~ Z1"),
-    ("Y ~ 1 | X1 ~ Z1 + Z2", "Y ~ 1 | X1 ~ Z1 + Z2"),
-    ("Y ~ X2 | X1 ~ Z1 + Z2", "Y ~ X2 | X1 ~ Z1 + Z2"),
+    ("Y ~ 1 + [X1 ~ Z1]", "Y ~ 1 | X1 ~ Z1"),
+    ("Y ~  X2 + [X1 ~ Z1]", "Y ~  X2 | X1 ~ Z1"),
+    ("Y ~ X2 + C(f1) + [X1 ~ Z1]", "Y ~ X2 + factor(f1, exclude = NA) | X1 ~ Z1"),
+    ("Y2 ~ 1 + [X1 ~ Z1]", "Y2 ~ 1 | X1 ~ Z1"),
+    ("Y2 ~ X2 + [X1 ~ Z1]", "Y2 ~ X2 | X1 ~ Z1"),
+    ("Y2 ~ X2 + C(f1) + [X1 ~ Z1]", "Y2 ~ X2 + factor(f1, exclude = NA) | X1 ~ Z1"),
+    ("Y ~ 1 + [X1 ~ Z1] | f1", "Y ~ 1 | f1 | X1 ~ Z1"),
+    ("Y ~ 1 + [X1 ~ Z1] | f1 + f3", "Y ~ 1 | f1 + f3 | X1 ~ Z1"),
+    ("Y ~ 1 + [X1 ~ Z1] | f1:f2", "Y ~ 1 | f1^f2 | X1 ~ Z1"),
+    ("Y ~  X2 + [X1 ~ Z1] | f3", "Y ~  X2| f3 | X1 ~ Z1"),
+    ("Y ~ 1 + [X1 ~ Z1 + Z2]", "Y ~ 1 | X1 ~ Z1 + Z2"),
+    ("Y ~ X2 + [X1 ~ Z1 + Z2]", "Y ~ X2 | X1 ~ Z1 + Z2"),
     (
-        "Y ~ X2 + C(f3) | X1 ~ Z1 + Z2",
+        "Y ~ X2 + C(f3) + [X1 ~ Z1 + Z2]",
         "Y ~ X2 + factor(f3, exclude = NA) | X1 ~ Z1 + Z2",
     ),
-    ("Y ~ 1 | f1 | X1 ~ Z1 + Z2", "Y ~ 1 | f1 | X1 ~ Z1 + Z2"),
-    ("Y2 ~ 1 | f1 + f3 | X1 ~ Z1 + Z2", "Y2 ~ 1 | f1 + f3 | X1 ~ Z1 + Z2"),
-    ("Y2 ~  X2| f2 | X1 ~ Z1 + Z2", "Y2 ~  X2| f2 | X1 ~ Z1 + Z2"),
+    ("Y ~ 1 + [X1 ~ Z1 + Z2] | f1", "Y ~ 1 | f1 | X1 ~ Z1 + Z2"),
+    ("Y2 ~ 1 + [X1 ~ Z1 + Z2] | f1 + f3", "Y2 ~ 1 | f1 + f3 | X1 ~ Z1 + Z2"),
+    ("Y2 ~  X2 + [X1 ~ Z1 + Z2] | f2", "Y2 ~  X2| f2 | X1 ~ Z1 + Z2"),
 )
 iv_fmls = _pyfixest_fmls(iv_fml_pairs)
 
@@ -155,6 +157,14 @@ def fixed_effect_interactions_to_legacy(fml: str) -> str:
             parts[index] = part.replace(":", "^")
             break
     return "|".join(parts)
+
+
+def instrument_block_to_fixest(fml: str) -> str:
+    """Move an instrument block ``+ [X1 ~ Z1]`` behind the fixed effects."""
+    block = re.search(r"\s*\+\s*\[([^\[\]]*~[^\[\]]*)\]", fml)
+    if block is None:
+        return fml
+    return f"{fml[: block.start()]}{fml[block.end() :]} | {block[1]}"
 
 
 FEOLS_FML_PAIRS = tuple(dict.fromkeys(ols_fml_pairs + ols_but_not_poisson_fml_pairs))

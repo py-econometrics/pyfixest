@@ -180,9 +180,9 @@ pf.feols("Y ~ X1 | f1", data, fsplit="f3")  # full sample first, then each value
   indexing.
 - `split=` and `fsplit=` take one column name (no `~`).
 
-## Spellings that changed in 0.70
+## Removed spellings
 
-These still run with a `PyfixestDeprecationWarning`:
+Deprecated in 0.70, these now raise a `FormulaSyntaxError`:
 
 ```text
 Y ~ X1 | f1^f2          ->  Y ~ X1 | f1:f2

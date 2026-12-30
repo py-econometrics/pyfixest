@@ -30,7 +30,7 @@ does not waive numerical evidence for behavior changes.
 
 **pyfixest:** Deduplicates identical endogenous terms: `Y ~ X2 + [X2 ~ Z1]` is
 equivalent to `Y ~ [X2 ~ Z1]`. Multiple estimation steps that differ only by
-repeating the endogenous term, as in `Y ~ csw(X1, X2) | X2 ~ Z1`, parse to the
+repeating the endogenous term, as in `Y ~ csw(X1, X2) + [X2 ~ Z1]`, parse to the
 same model; one model is returned with a warning. Distinct transformed control
 terms may share source columns with endogenous variables; acceptance depends on
 numerical first-stage checks, as in `fixest`.
@@ -139,7 +139,7 @@ multiple estimation; `::test_iv_categorical_intercept_spellings_vs_fixest`
 crosses every spelling of `0`, `1`, and `-1` in the main formula and the IV
 block;
 `tests/test_formula_parse.py::TestEdgeCases::test_iv_first_stage_preserves_intercept_choice`
-covers the first-stage intercept in both IV syntaxes.
+covers the first-stage intercept.
 
 **Status:** Intentional; pending maintainer review
 
@@ -186,7 +186,7 @@ explanation](../explanation/compare-fixest-pyfixest.qmd#covariate-powers). See
 [ADR 0004](../adr/0004-wilkinson-formula-semantics.md).
 
 **Tests:**
-`tests/test_formula_parse.py::TestFixedEffectInteractions::test_formulaic_power_operators_match_outside_fixed_effects`;
+`tests/test_formula_parse.py::TestFixedEffectInteractions::test_power_operators_match_outside_fixed_effects`;
 Formulaic 1.2.1 and `fixest` 0.14.0 observations recorded in #1765
 
 **Status:** Intentional; documented for 0.70.0

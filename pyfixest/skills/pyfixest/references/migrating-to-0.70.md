@@ -11,7 +11,7 @@ pytest `filterwarnings = ["error::DeprecationWarning", "error::FutureWarning"]`.
 
 ## Formula spellings
 
-Deprecated (`PyfixestDeprecationWarning`, a `FutureWarning`):
+Deprecated in 0.70 and removed in the release after it (`FormulaSyntaxError`):
 
 ```text
 Y ~ X1 | f1^f2                ->  Y ~ X1 | f1:f2

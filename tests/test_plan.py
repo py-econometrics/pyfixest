@@ -79,8 +79,8 @@ def test_multiple_estimation_fits_by_sample_then_fixed_effects(sample_option, sa
 
 def test_feols_fits_iv_formulas_with_feiv():
     data = pf.get_data()
-    assert type(pf.feols("Y ~ X2 | f1 | X1 ~ Z1", data=data)) is Feiv
-    multi = pf.feols("sw(Y, Y2) ~ X2 | csw0(f1) | X1 ~ Z1", data=data)
+    assert type(pf.feols("Y ~ X2 + [X1 ~ Z1] | f1", data=data)) is Feiv
+    multi = pf.feols("sw(Y, Y2) ~ X2 + [X1 ~ Z1] | csw0(f1)", data=data)
     assert [type(fit) for fit in multi.to_list()] == [Feiv] * 4
 
 
@@ -115,7 +115,7 @@ def test_estimators_without_iv_reject_iv_formulas(estimate, estimator):
         "See https://pyfixest.org/tutorials/instrumental-variables.html"
     )
     with pytest.raises(NotImplementedError, match=f"^{re.escape(message)}$"):
-        estimate("Y ~ 1 | X1 ~ Z1", data=pf.get_data())
+        estimate("Y ~ 1 + [X1 ~ Z1]", data=pf.get_data())
 
 
 # ---------------------------------------------------------------------------
@@ -341,7 +341,7 @@ def test_multiple_iv_estimation_keeps_equally_named_instruments_apart(contrast_d
     [
         pytest.param("sw(Y, Y2) ~ X1 + X2 | f1", [4], id="ols"),
         # The columns of both models, then the first stage of each model.
-        pytest.param("sw(Y, Y2) ~ X2 | f1 | X1 ~ Z1", [5, 3, 3], id="iv"),
+        pytest.param("sw(Y, Y2) ~ X2 + [X1 ~ Z1] | f1", [5, 3, 3], id="iv"),
     ],
 )
 def test_models_of_a_batch_demean_their_columns_in_one_call(monkeypatch, fml, expected):
@@ -361,7 +361,7 @@ def test_models_of_a_batch_demean_their_columns_in_one_call(monkeypatch, fml, ex
 
 @pytest.mark.parametrize(
     "fml, vcov",
-    [("Y ~ sw(X1, X2) | f1", "HC3"), ("Y ~ X2 | f1 | X1 ~ Z1", {"CRV3": "f1"})],
+    [("Y ~ sw(X1, X2) | f1", "HC3"), ("Y ~ X2 + [X1 ~ Z1] | f1", {"CRV3": "f1"})],
     ids=["ols", "iv"],
 )
 def test_unsupported_vcov_is_rejected_before_demeaning(monkeypatch, fml, vcov):
@@ -563,8 +563,8 @@ def test_expanded_models_have_unambiguous_string_keys():
         (pf.quantreg, "Y ~ X1 - 1", "0 + X1"),
         (pf.feols, "Y ~ {X1 + X2}", "{X1 + X2}"),
         (pf.feols, "`out come` ~ `X1 + X2`", "`out come` ~ 1 + `X1 + X2`"),
-        (pf.feols, "Y ~ X1 - 1 | X2 ~ Z1 - 1", "0 + X1 + [X2 ~ Z1]"),
-        (pf.feols, "Y ~ {X1 + X1 ** 2} | f1 | X2 ~ {Z1 + Z2}", "{Z1 + Z2}"),
+        (pf.feols, "Y ~ X1 - 1 + [X2 ~ Z1 - 1]", "0 + X1 + [X2 ~ Z1]"),
+        (pf.feols, "Y ~ {X1 + X1 ** 2} + [X2 ~ {Z1 + Z2}] | f1", "{Z1 + Z2}"),
     ],
 )
 def test_public_formula_roundtrip_preserves_estimation(estimator, fml, preserved):

@@ -35,8 +35,8 @@ from pyfixest.estimation.formula.utils import (
     _MULTIPLE_ESTIMATION_PATTERN,
     _get_position_of_first_parenthesis_pair,
     _MultipleEstimationType,
-    _preprocess,
     _str_split_by_sep,
+    _validate,
 )
 
 _PARSER: Final[FormulaParser] = DefaultFormulaParser(
@@ -737,7 +737,7 @@ class Formula:
         [Formula](/reference/estimation.formula.parse.Formula.qmd) : Inspect formula stages and fixed-effect terms.
         [Formula syntax](/tutorials/formula-syntax.qmd) : Write formulas for public estimation functions.
         """
-        formula = _preprocess(formula)
+        _validate(formula)
         formulas = [
             Formula(_formula=formulaic.Formula(formulaic_compliant, _parser=_PARSER))
             for formulaic_compliant in _expand_all_multiple_estimation(formula)

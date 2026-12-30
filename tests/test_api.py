@@ -17,7 +17,7 @@ def test_api():
     fit2 = pf.estimation.fepois(
         "Y ~ X1 + X2 + f2 | f1", data=df2, vcov={"CRV1": "f1+f2"}
     )
-    fit_multi = pf.feols("Y + Y2 ~ X1", data=df2)
+    fit_multi = pf.feols("sw(Y, Y2) ~ X1", data=df2)
 
     pf.summary(fit1)
     pf.report.summary(fit2)
