@@ -9,8 +9,8 @@ def same(fml: str) -> tuple[str, str]:
     return fml, fml
 
 
-def _python_formulas(pairs: tuple[tuple[str, str], ...]) -> tuple[str, ...]:
-    return tuple(fml for fml, _ in pairs)
+def _pyfixest_fmls(fml_pairs: tuple[tuple[str, str], ...]) -> tuple[str, ...]:
+    return tuple(fml for fml, _ in fml_pairs)
 
 
 # Each `*_fml_pairs` entry holds the pyfixest formula and the R fixest formula that
@@ -67,7 +67,7 @@ ols_fml_pairs = (
     # "Y ~ X1/X2 | f1+f2",
     same("Y ~ X1 + poly(X2, 2) | f1"),
 )
-ols_fmls = _python_formulas(ols_fml_pairs)
+ols_fmls = _pyfixest_fmls(ols_fml_pairs)
 
 
 ols_but_not_poisson_fml_pairs = (
@@ -99,7 +99,7 @@ iv_fml_pairs = (
     ("Y2 ~ 1 | f1 + f3 | X1 ~ Z1 + Z2", "Y2 ~ 1 | f1 + f3 | X1 ~ Z1 + Z2"),
     ("Y2 ~  X2| f2 | X1 ~ Z1 + Z2", "Y2 ~  X2| f2 | X1 ~ Z1 + Z2"),
 )
-iv_fmls = _python_formulas(iv_fml_pairs)
+iv_fmls = _pyfixest_fmls(iv_fml_pairs)
 
 
 glm_fmls = (
@@ -157,7 +157,7 @@ def fixed_effect_interactions_to_legacy(fml: str) -> str:
 
 
 FEOLS_FML_PAIRS = tuple(dict.fromkeys(ols_fml_pairs + ols_but_not_poisson_fml_pairs))
-FEOLS_FORMULAS = _python_formulas(FEOLS_FML_PAIRS)
+FEOLS_FORMULAS = _pyfixest_fmls(FEOLS_FML_PAIRS)
 
 # Every formula uses the historical string representation. Formulas involving f3
 # additionally exercise every supported pandas representation without collecting
