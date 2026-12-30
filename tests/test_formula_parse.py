@@ -8,7 +8,6 @@ This module contains:
 """
 
 import re
-import warnings
 
 import formulaic
 import numpy as np
@@ -25,7 +24,6 @@ from pyfixest.estimation.formula.parse import (
 from pyfixest.estimation.formula.utils import (
     _get_position_of_first_parenthesis_pair,
 )
-from tests._varying_slope_cases import ALL_SLOPE_CASES
 
 # =============================================================================
 # Fixtures
@@ -589,23 +587,6 @@ class TestVaryingSlopeParsing:
         ] == expected
 
     @pytest.mark.parametrize(
-        "case",
-        ALL_SLOPE_CASES,
-        ids=lambda case: case.fml,
-    )
-    def test_varying_slope_formulas_parse(self, case):
-        """The formulas compared with R fixest parse to the expected effects."""
-        parsed = Formula.parse(case.fml)[0]
-
-        assert (
-            tuple(
-                (str(spec.levels), spec.intercept, tuple(map(str, spec.slopes)))
-                for spec in parsed.fixed_effect_specifications
-            )
-            == case.effects
-        )
-
-    @pytest.mark.parametrize(
         "fixed_effects,expected",
         [
             ("f1 + f2:f3", ["f1", "f2:f3"]),
@@ -817,125 +798,6 @@ class TestValidation:
 # =============================================================================
 
 
-@pytest.mark.parametrize(
-    "formula,expected_n_models",
-    [
-        ("Y ~ X1", 1),
-        ("Y ~ sw(X1)", 1),
-        ("Y ~ csw(X1)", 1),
-        ("Y ~ sw0(X1)", 2),
-        ("Y ~ csw0(X1)", 2),
-        ("Y ~ X1 | sw0(f1)", 2),
-        ("Y ~ X1 | csw0(f1)", 2),
-        ("Y ~ csw(X1, X2):Z1", 2),
-        ("Y ~ csw0(X1, X2):Z1", 3),
-        ("Y ~ csw0(1 + X1, X2):Z1", 3),
-        ("Y ~ csw(X1, X2)*Z1", 2),
-        ("Y ~ f3*sw(X1, X2)", 2),
-        ("Y ~ Z1*csw(X1, X2)", 2),
-        ("Y ~ X1 + X2 + Z1 - csw(X1, X2)", 2),
-        ("Y ~ X1 | csw(f1, f2):f3", 2),
-        ("Y ~ sw(X1, X2)", 2),
-        ("Y ~ csw(X1, X2)", 2),
-        ("Y ~ sw0(X1, X2)", 3),
-        ("Y ~ csw0(X1, X2)", 3),
-        ("sw(Y, Y2) ~ X1", 2),
-        ("Y ~ X1 | sw(f1, f2)", 2),
-        ("Y ~ mvsw(X1, X2)", 4),
-        ("Y ~ mvsw(X1, X2, Z1)", 8),
-        ("Y ~ mvsw(X1, X2) | f1", 4),
-        ("Y ~ sw(X1, X2) | csw(f1, f2)", 4),  # 2 x 2
-    ],
-)
-def test_correct_number_of_models(test_data, formula: str, expected_n_models: int):
-    """Verify the correct number of models are generated from multiple estimation syntax."""
-    fit = pf.feols(formula, data=test_data)
-
-    n_models = len(fit.to_list()) if hasattr(fit, "to_list") else 1
-
-    assert n_models == expected_n_models, (
-        f"Expected {expected_n_models} models for '{formula}', got {n_models}"
-    )
-
-
-@pytest.mark.parametrize(
-    "formula,expected_n_models",
-    [
-        ("Y ~ csw(X1, X1)", 1),
-        ("Y ~ X1 + sw0(X1, X2)", 2),
-        ("Y ~ csw(X1, X2) + [X2 ~ Z1]", 1),
-        ("Y ~ csw0(X2, X1) + [X2 ~ Z1]", 2),
-        ("Y ~ X1 + [X2 ~ Z1] + sw0(Z2, X2)", 2),
-    ],
-)
-def test_duplicate_stepwise_models_warn(
-    test_data, formula: str, expected_n_models: int
-):
-    """Steps that parse to the same model warn instead of silently collapsing."""
-    with pytest.warns(UserWarning, match="parse to the same model"):
-        fit = pf.feols(formula, data=test_data)
-
-    assert len(fit.to_list()) == expected_n_models
-
-
-@pytest.mark.parametrize(
-    "formula,kwargs",
-    [
-        ("Y ~ X1 + csw(X1, X2)", {}),
-        ("Y ~ csw(X1, Z2) + [X2 ~ Z1]", {}),
-        ("Y ~ X1", {"fsplit": "f1"}),
-    ],
-)
-def test_distinct_stepwise_models_do_not_warn(test_data, formula: str, kwargs):
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "error", message=".*parse to the same model", category=UserWarning
-        )
-        pf.feols(formula, data=test_data, **kwargs)
-
-
-def test_stepwise_call_over_several_lines_matches_single_line(test_data):
-    """A triple-quoted formula with one stepwise argument per line fits the same models."""
-    multiline = """
-    Y ~ csw(
-        X1,
-        X2,
-        f2
-    )
-    | f1
-    """
-    fit_multiline = pf.feols(multiline, data=test_data).to_list()
-    fit_single_line = pf.feols("Y ~ csw(X1, X2, f2) | f1", data=test_data).to_list()
-
-    assert [fit.model.formula for fit in fit_multiline] == [
-        "Y ~ X1 | f1",
-        "Y ~ X1 + X2 | f1",
-        "Y ~ X1 + X2 + f2 | f1",
-    ]
-    for multiline_fit, single_line_fit in zip(
-        fit_multiline, fit_single_line, strict=True
-    ):
-        np.testing.assert_allclose(multiline_fit.coef(), single_line_fit.coef())
-
-
-def test_explicit_no_fe_coefficients_match(test_data):
-    """Verify Y ~ X1 | 1 produces same coefficients as Y ~ X1."""
-    fit_implicit = pf.feols("Y ~ X1", data=test_data)
-    fit_explicit = pf.feols("Y ~ X1 | 1", data=test_data)
-
-    assert np.allclose(fit_implicit.coef().values, fit_explicit.coef().values)
-    assert np.allclose(fit_implicit.se().values, fit_explicit.se().values)
-
-
-def test_explicit_no_fe_iv_coefficients_match(test_data):
-    """An explicit `| 1` leaves the coefficients of an IV model unchanged."""
-    fit_implicit = pf.feols("Y ~ 1 + [Y2 ~ X1]", data=test_data)
-    fit_explicit = pf.feols("Y ~ 1 + [Y2 ~ X1] | 1", data=test_data)
-
-    assert np.allclose(fit_implicit.coef().values, fit_explicit.coef().values)
-    assert np.allclose(fit_implicit.se().values, fit_explicit.se().values)
-
-
 def test_interacted_fixed_effect_matches_manual_interaction(test_data):
     """Interacted fixed effects match an explicitly constructed group."""
     data = test_data.dropna(subset=["Y", "X1", "f1", "f2"]).copy()
@@ -981,18 +843,6 @@ class TestEdgeCases:
         result = Formula.parse(formula)
         assert len(result) == 1
         assert result[0].second_stage == formulaic.Formula(expected_second_stage)
-
-    def test_transformed_dependent_matches_precomputed_column(self, test_data):
-        """`I(Y + Y2)` estimates the summed outcome, not two separate models."""
-        data = test_data.dropna().copy()
-        data["Y_sum"] = data["Y"] + data["Y2"]
-
-        transformed = pf.feols("I(Y + Y2) ~ X1", data)
-        precomputed = pf.feols("Y_sum ~ X1", data)
-
-        np.testing.assert_allclose(
-            transformed.coef().to_numpy(), precomputed.coef().to_numpy()
-        )
 
     def test_iv_endogenous_in_second_stage(self):
         """Endogenous variable should be added to second_stage covariates."""

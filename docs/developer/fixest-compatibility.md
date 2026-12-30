@@ -49,7 +49,7 @@ See [ADR 0004](../adr/0004-wilkinson-formula-semantics.md).
 redundant declarations against simplified live-R specifications;
 `tests/test_iv.py::test_iv_transformed_terms_against_fixest` covers valid
 transformed controls;
-`tests/test_formula_parse.py::test_duplicate_stepwise_models_warn` covers the
+`tests/test_formula_public_api.py::test_duplicate_stepwise_models_warn` covers the
 stepwise warning.
 
 **Status:** Intentional; pending maintainer review
@@ -205,7 +205,7 @@ requested model; see
 
 **Tests:**
 `tests/test_formula_parse.py::TestMultipleEstimationExpansion::test_expand_all_multiple_estimation`;
-`tests/test_formula_parse.py::test_correct_number_of_models` verifies that all
+`tests/test_formula_public_api.py::test_correct_number_of_models` verifies that all
 expanded models are fitted.
 
 **Status:** Intentional extension for 0.70.0
@@ -361,7 +361,7 @@ names; an integer FE accepts `1`, `1.0`, and `"1"`.
 cross-dtype matching; users choose conversions.
 
 **Tests:**
-`tests/test_formulaic_compat.py::test_fe_prediction_requires_fitted_dtype`,
+`tests/test_formula_public_api.py::test_fe_prediction_requires_fitted_dtype`,
 `::test_fe_rejects_object_dtype`; R behavior recorded in
 [#1900](https://github.com/py-econometrics/pyfixest/pull/1900)
 
