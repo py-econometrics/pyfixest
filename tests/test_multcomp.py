@@ -73,7 +73,7 @@ def test_wildrwolf_hc(seed, sd):
 
     # test set 1
 
-    fit = feols("Y + Y2 + Y3~ X1", data=data)
+    fit = feols("sw(Y, Y2, Y3) ~ X1", data=data)
     rwolf_py = rwolf(fit.to_list(), "X1", reps=9999, seed=seed + 2)
 
     # R
@@ -115,7 +115,7 @@ def test_wildrwolf_crv(seed, sd):
 
     # test set 2
 
-    fit = feols("Y + Y2 + Y3 ~ X1 | f1", data=data)
+    fit = feols("sw(Y, Y2, Y3) ~ X1 | f1", data=data)
 
     rwolf_py = rwolf(fit.to_list(), "X1", reps=9999, seed=seed + 3)
 
@@ -214,7 +214,7 @@ def test_multi_vs_list():
     reps = 100
     data = pf.get_data(N=100)
 
-    fit_all = pf.feols("Y + Y2 ~ X1 + X2", data=data)
+    fit_all = pf.feols("sw(Y, Y2) ~ X1 + X2", data=data)
     fit1 = pf.feols("Y ~ X1 + X2", data=data)
     fit2 = pf.feols("Y2 ~ X1 + X2", data=data)
 

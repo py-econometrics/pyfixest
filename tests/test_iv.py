@@ -522,8 +522,8 @@ def test_iv_drop_intercept_overrides_every_spelling(main, block):
             "Y ~ X2 - 1 + sw(Z2, f2) + [X1 ~ 0 + Z1]",
             "Y ~ X2 - 1 + sw(Z2, f2) | X1 ~ 0 + Z1",
         ),
-        ("Y + Y2 ~ 0 + X2 + [X1 ~ 1 + Z1]", "c(Y, Y2) ~ 0 + X2 | X1 ~ 1 + Z1"),
-        ("Y + Y2 ~ X2 + [X1 ~ 0 + Z1]", "c(Y, Y2) ~ X2 | X1 ~ 0 + Z1"),
+        ("sw(Y, Y2) ~ 0 + X2 + [X1 ~ 1 + Z1]", "c(Y, Y2) ~ 0 + X2 | X1 ~ 1 + Z1"),
+        ("sw(Y, Y2) ~ X2 + [X1 ~ 0 + Z1]", "c(Y, Y2) ~ X2 | X1 ~ 0 + Z1"),
         (
             "Y ~ 0 + X2 + [X1 ~ 1 + Z1] | sw(f1, f2)",
             "Y ~ 0 + X2 | sw(f1, f2) | X1 ~ 1 + Z1",

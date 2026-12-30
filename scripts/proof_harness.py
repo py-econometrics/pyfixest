@@ -402,7 +402,7 @@ def multiple_estimation_cases(
         "csw regressors": lambda: pf.feols("y ~ csw(x1, x2) | group", data),
         "sw0 fixed effects": lambda: pf.feols("y ~ x1 | sw0(group, period)", data),
         "two dependent variables, csw0 fixed effects": lambda: pf.feols(
-            "y + y2 ~ x1 | csw0(group, period)", data
+            "sw(y, y2) ~ x1 | csw0(group, period)", data
         ),
         "sw dependent variables": lambda: pf.feols("sw(y, y2) ~ x1 + x2", data),
         "missing values, two samples": lambda: pf.feols(

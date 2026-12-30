@@ -711,7 +711,7 @@ def test_multcomp_errors():
     data = get_data().dropna()
 
     # param not in model
-    fit1 = feols("Y + Y2 ~ X1 | f1", data=data)
+    fit1 = feols("sw(Y, Y2) ~ X1 | f1", data=data)
     with pytest.raises(ValueError):
         rwolf(fit1.to_list(), param="X2", reps=999, seed=92)
 
@@ -719,7 +719,7 @@ def test_multcomp_errors():
 def test_multcomp_sampling_errors():
     data = get_data().dropna()
     # Sampling method not supported in "rwolf"
-    fit1 = feols("Y + Y2 ~ X1 | f1", data=data)
+    fit1 = feols("sw(Y, Y2) ~ X1 | f1", data=data)
     with pytest.raises(ValueError):
         rwolf(fit1.to_list(), param="X1", reps=999, seed=92, sampling_method="abc")
 
@@ -729,7 +729,7 @@ def test_rwolf_error():
 
     data = get_data()
     data["f1"] = rng.choice(range(5), len(data), True)
-    fit = feols("Y + Y2 ~ X1 | f1", data=data, vcov={"CRV1": "f1"})
+    fit = feols("sw(Y, Y2) ~ X1 | f1", data=data, vcov={"CRV1": "f1"})
 
     # test for full enumeration warning
     with pytest.warns(UserWarning):
@@ -805,7 +805,7 @@ def test_wildboottest_errors():
 def test_summary_errors():
     "Test for appropriate errors when providing objects of type FixestMulti."
     data = get_data()
-    fit1 = feols("Y + Y2 ~ X1 | f1", data=data)
+    fit1 = feols("sw(Y, Y2) ~ X1 | f1", data=data)
     fit2 = feols("Y ~ X1 + X2 | f1", data=data)
 
     with pytest.raises(TypeError):
@@ -1127,7 +1127,7 @@ def test_plot_error():
     ):
         fit.coefplot(plot_backend="plotnine")
 
-    fit_multi = feols("Y + Y2 ~ i(f1)", data=df)
+    fit_multi = feols("sw(Y, Y2) ~ i(f1)", data=df)
     with pytest.raises(ValueError):
         fit_multi.coefplot(joint=True)
 
@@ -2381,7 +2381,7 @@ def test_optimal_mixture_precision_validation(
 
 
 def test_fixest_multi_rejects_savi_tidy_argument():
-    fit = feols("Y + Y2 ~ X1 + X2", pf.get_data())
+    fit = feols("sw(Y, Y2) ~ X1 + X2", pf.get_data())
 
     with pytest.raises(TypeError):
         fit.tidy(inference_type="savi")

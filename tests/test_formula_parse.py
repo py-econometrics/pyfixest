@@ -401,9 +401,9 @@ class TestFormulaParse:
             ("Y ~ sw0(X1, X2) | sw0(f1, f2)", 9),
             ("Y ~ mvsw(X1, X2) | sw(f1, f2)", 8),
             # Multiple estimation in dependent vars, covariates, and fixed effects
-            ("Y + Y2 ~ sw(X1, X2) | sw(f1, f2)", 8),
+            ("sw(Y, Y2) ~ sw(X1, X2) | sw(f1, f2)", 8),
             ("sw(Y1, Y2) ~ csw(X1, X2) | csw(f1, f2)", 8),
-            ("Y + Y2 + Y3 ~ sw(X1, X2) | sw(f1, f2)", 12),
+            ("sw(Y, Y2, Y3) ~ sw(X1, X2) | sw(f1, f2)", 12),
         ],
     )
     def test_parse_count(self, formula, expected_count):
@@ -437,8 +437,8 @@ class TestFormulaParse:
     #     assert f.as_first_stage().second_stage == "Z1 ~ W1"
 
     def test_parse_multiple_dependents(self):
-        """Y + Y2 ~ X1 is preprocessed to sw(Y, Y2) ~ X1."""
-        result = Formula.parse("Y + Y2 ~ X1")
+        """`sw()` on the left-hand side gives one formula per dependent."""
+        result = Formula.parse("sw(Y, Y2) ~ X1")
         assert len(result) == 2
         assert result[0].second_stage == formulaic.Formula("Y ~ 1 + X1")
         assert result[1].second_stage == formulaic.Formula("Y2 ~ 1 + X1")
@@ -449,8 +449,8 @@ class TestFormulaParse:
         assert len(result) == 4  # 2 x 2
 
     def test_parse_multiple_dep_vars_with_sw_and_csw(self):
-        """Y1 + Y2 (preprocessed to sw) + sw in covars + csw in FE."""
-        result = Formula.parse("Y1 + Y2 ~ sw(X1, X2) | csw(f1, f2)")
+        """Cross-product: sw in dependents and covariates, csw in FE."""
+        result = Formula.parse("sw(Y1, Y2) ~ sw(X1, X2) | csw(f1, f2)")
         assert len(result) == 8  # 2 dep * 2 covars * 2 FE
         second_stages = [f.second_stage for f in result]
         fixed_effects = [str(f.fixed_effects) for f in result]
@@ -891,7 +891,7 @@ class TestValidation:
         ("Y ~ csw(X1, X2)", 2),
         ("Y ~ sw0(X1, X2)", 3),
         ("Y ~ csw0(X1, X2)", 3),
-        ("Y + Y2 ~ X1", 2),
+        ("sw(Y, Y2) ~ X1", 2),
         ("Y ~ X1 | sw(f1, f2)", 2),
         ("Y ~ mvsw(X1, X2)", 4),
         ("Y ~ mvsw(X1, X2, Z1)", 8),
@@ -1017,7 +1017,7 @@ class TestEdgeCases:
 
     def test_multiple_dependent_variables(self):
         """Test multiple independent variables."""
-        result = Formula.parse("Y + Y2 + Y3 ~ X1")
+        result = Formula.parse("sw(Y, Y2, Y3) ~ X1")
         assert len(result) == 3
 
     @pytest.mark.parametrize(
