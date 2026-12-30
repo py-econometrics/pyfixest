@@ -248,7 +248,6 @@ def feols(
         store_data=store_data,
         copy_data=copy_data,
         lean=lean,
-        context={},
     )
     config = estimation_config(
         method="feols",

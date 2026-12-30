@@ -263,7 +263,6 @@ def quantreg(
         store_data=store_data,
         copy_data=copy_data,
         lean=lean,
-        context={},
         # a quantile process carries its first quantile; each child fit
         # gets its own via `dataclasses.replace`
         quantile=quantile[0] if isinstance(quantile, list) else quantile,

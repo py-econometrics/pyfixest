@@ -321,7 +321,6 @@ def feglm(
         store_data=store_data,
         copy_data=copy_data,
         lean=lean,
-        context={},
         maxiter=iwls_maxiter,
         tol=iwls_tol,
         separation_check=separation_check,

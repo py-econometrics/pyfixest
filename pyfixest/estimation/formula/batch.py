@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Sequence
 from contextlib import AbstractContextManager
-from typing import Any
 
 import pandas as pd
 
@@ -69,10 +68,9 @@ class ModelMatrixBatch:
         """Add a model, storing only the columns that the batch does not hold yet.
 
         Columns with equal names can hold different values: `i(f, X1)` and
-        `i(f, np.exp(X1))` name their columns alike, a contrast depends on the
-        levels in the rows without missing values, and a function from `context`
-        can return other values on each call. A stored column is therefore reused
-        only when its values are equal.
+        `i(f, np.exp(X1))` name their columns alike, and a contrast depends on
+        the levels in the rows without missing values. A stored column is
+        therefore reused only when its values are equal.
         """
         is_first_model = not self._empty_model_matrix_by_model_position
         column_id_by_name: dict[Hashable, int] = {}
@@ -141,7 +139,6 @@ def create_model_matrix_batches(
     offset: str | None,
     drop_singletons: bool,
     drop_intercept: bool,
-    context: Mapping[str, Any],
     name_model_in_errors: Callable[[Formula], AbstractContextManager[None]],
 ) -> list[ModelMatrixBatch]:
     """Build the model matrices of formulas with the same fixed effects as batches.
@@ -157,7 +154,7 @@ def create_model_matrix_batches(
         twice is evaluated twice.
     data : pd.DataFrame
         The rows of the sample split. It is not modified.
-    weights, offset, drop_singletons, drop_intercept, context
+    weights, offset, drop_singletons, drop_intercept
         Passed to `create_model_matrix` for every model.
     name_model_in_errors : Callable[[Formula], AbstractContextManager[None]]
         Returns the context in which the model matrix of a formula is built,
@@ -178,7 +175,6 @@ def create_model_matrix_batches(
                 offset=offset,
                 drop_singletons=drop_singletons,
                 drop_intercept=drop_intercept,
-                context=context,
             )
             batch = next((b for b in batches if b._accepts(model_matrix)), None)
             if batch is None:
