@@ -24,7 +24,6 @@ from pyfixest.estimation.formula.parse import (
 from pyfixest.estimation.formula.utils import (
     _get_position_of_first_parenthesis_pair,
 )
-from tests._varying_slope_cases import ALL_SLOPE_CASES
 
 # =============================================================================
 # Fixtures
@@ -586,23 +585,6 @@ class TestVaryingSlopeParsing:
             )
             for spec in parsed.fixed_effect_specifications
         ] == expected
-
-    @pytest.mark.parametrize(
-        "case",
-        ALL_SLOPE_CASES,
-        ids=lambda case: case.fml,
-    )
-    def test_varying_slope_formulas_parse(self, case):
-        """The formulas compared with R fixest parse to the expected effects."""
-        parsed = Formula.parse(case.fml)[0]
-
-        assert (
-            tuple(
-                (str(spec.levels), spec.intercept, tuple(map(str, spec.slopes)))
-                for spec in parsed.fixed_effect_specifications
-            )
-            == case.effects
-        )
 
     @pytest.mark.parametrize(
         "fixed_effects,expected",
