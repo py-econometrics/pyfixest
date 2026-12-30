@@ -16,7 +16,7 @@ import pytest
 from formulaic.parser.types import Factor, Term
 
 import pyfixest as pf
-from pyfixest.errors import FormulaSyntaxError, PyfixestDeprecationWarning
+from pyfixest.errors import FormulaSyntaxError
 from pyfixest.estimation.formula.parse import (
     FixedEffectSpecification,
     Formula,
@@ -24,7 +24,6 @@ from pyfixest.estimation.formula.parse import (
 )
 from pyfixest.estimation.formula.utils import (
     _get_position_of_first_parenthesis_pair,
-    _preprocess_fixed_effect_interactions,
 )
 from tests._varying_slope_cases import ALL_SLOPE_CASES
 
@@ -526,70 +525,19 @@ class TestFormulaParse:
 
 
 class TestFixedEffectInteractions:
-    """Tests for canonical and legacy fixed-effect interaction syntax."""
-
-    def test_canonical_interaction_parses_without_warning(self):
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", PyfixestDeprecationWarning)
-            parsed = Formula.parse("Y ~ X1 | f1:f2")[0]
+    def test_interaction_is_one_fixed_effect(self):
+        parsed = Formula.parse("Y ~ X1 | f1:f2")[0]
 
         assert str(parsed._formula.rhs[1]) == "1 + f1:f2"
         assert parsed.render() == "Y ~ X1 | f1:f2"
 
-    def test_legacy_interaction_warns_once_and_is_canonical(self):
-        canonical = Formula.parse("Y ~ X1 | f1:f2")[0]
+    def test_power_operators_match_outside_fixed_effects(self):
+        caret = Formula.parse("Y ~ (X1 + X2)^2 + [X3 ~ (Z1 + Z2)^2] | f1:f2")[0]
+        double_star = Formula.parse("Y ~ (X1 + X2)**2 + [X3 ~ (Z1 + Z2)**2] | f1:f2")[0]
 
-        with pytest.warns(
-            PyfixestDeprecationWarning,
-            match=r"Instead of `Y ~ X1 \| f1\^f2` use `Y ~ X1 \| f1:f2`",
-        ) as caught:
-            legacy = Formula.parse("Y ~ X1 | f1^f2")[0]
-
-        assert len(caught) == 1
-        assert legacy._formula.rhs[1] == canonical._formula.rhs[1]
-        assert legacy.render() == canonical.render() == "Y ~ X1 | f1:f2"
-
-    @pytest.mark.parametrize(
-        "fixed_effects,expected",
-        [
-            ("f1^f2^f3", "f1:f2:f3"),
-            ("f1^f2:f3 + f4^f5", "f1:f2:f3 + f4:f5"),
-        ],
-    )
-    def test_legacy_chained_and_mixed_interactions(self, fixed_effects, expected):
-        with pytest.warns(PyfixestDeprecationWarning) as caught:
-            parsed = Formula.parse(f"Y ~ X1 | {fixed_effects}")[0]
-
-        assert len(caught) == 1
-        assert set(str(parsed.fixed_effects).split(" + ")) == set(expected.split(" + "))
-        assert "^" not in parsed.render()
-
-    def test_rewrite_is_scoped_to_top_level_fixed_effects(self):
-        formula = "Y^out ~ (X1 + X2)^2 + [X3 ~ (Z1 + Z2)^2] | I(f1^2) + f2^f3"
-
-        with pytest.warns(PyfixestDeprecationWarning) as caught:
-            translated = _preprocess_fixed_effect_interactions(formula)
-
-        assert len(caught) == 1
-        assert translated == (
-            "Y^out ~ (X1 + X2)^2 + [X3 ~ (Z1 + Z2)^2] | I(f1^2) + f2:f3"
-        )
-
-    def test_formulaic_power_operators_match_outside_fixed_effects(self):
-        caret = Formula.parse("Y ~ (X1 + X2)^2 | f1:f2")[0]
-        double_star = Formula.parse("Y ~ (X1 + X2)**2 | f1:f2")[0]
-
-        assert caret._formula.rhs[0] == double_star._formula.rhs[0]
-        assert str(caret._formula.rhs[0]) == "1 + X1 + X2 + X1:X2"
-
-    def test_nested_fe_and_iv_power_expressions_are_untouched(self):
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", PyfixestDeprecationWarning)
-            nested_fe = Formula.parse("Y ~ X1 | I(f1^2)")[0]
-            iv_power = Formula.parse("Y ~ X1 + [X2 ~ (Z1 + Z2)^2] | f1:f2")[0]
-
-        assert str(nested_fe.fixed_effects) == "I(f1 ^ 2)"
-        assert str(iv_power.instruments) == "Z1 + Z2 + Z1:Z2"
+        assert caret.render() == double_star.render()
+        assert str(caret.exogenous) == "X1 + X2 + X1:X2"
+        assert str(caret.instruments) == "Z1 + Z2 + Z1:Z2"
 
 
 class TestVaryingSlopeParsing:

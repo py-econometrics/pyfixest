@@ -68,8 +68,8 @@ fit6 = pf.feols("Y ~ X1 + X2 | f1 + f2", data=data)
 ```
 
 We can interact two fixed effects via the `:` operator. If you are coming from
-`fixest`, note that its `^` operator is deprecated here: see
-[Deprecated spellings](#deprecated-spellings).
+`fixest`, note that its `^` operator raises an error here: see
+[Removed `fixest` spellings](#removed-fixest-spellings).
 
 ```{python}
 fit7 = pf.feols("Y ~ X1 + X2 | f1:f2", data=data)
@@ -417,21 +417,19 @@ fit_fsplit = pf.feols("Y ~ X1 + X2 | f1", data=data, fsplit="f2")
 pf.etable(fit_fsplit)
 ```
 
-## Deprecated spellings
+## Removed `fixest` Spellings {#removed-fixest-spellings}
 
-We are deprecating multiple `fixest`-style syntax features with `PyFixest` 0.70.0. Our stated goal is to
-"mimic fixest syntax as much as Python allows". Most of the changes below stem from the fact that our
-model matrix engine `formulaic` supports the novel syntax better / easier, which leads to cleaner and
-less buggy code.
+Our stated goal is to "mimic fixest syntax as much as Python allows". Three `fixest` spellings that
+`PyFixest` 0.70.0 deprecated now raise a `FormulaSyntaxError`:
 
-| Deprecated | Use instead |
+| Removed | Use instead |
 |---|---|
 | `Y ~ X1 | f1^f2` | `Y ~ X1 | f1:f2` |
+| `Y ~ X1 | f1 | X2 ~ Z1` | `Y ~ X1 + [X2 ~ Z1] | f1` |
 | `Y + Y2 ~ X1` | `sw(Y, Y2) ~ X1` |
 
-The fixest-style IV syntax `Y ~ X1 | f1 | X2 ~ Z1` was removed: write
-`Y ~ X1 + [X2 ~ Z1] | f1`, or `Y ~ X1 + [X2 ~ Z1]` without fixed effects. The
-`|` separator is reserved for fixed effects.
+The instrument block is part of the right-hand side, so an IV model without
+fixed effects reads `Y ~ X1 + [X2 ~ Z1]`. Only fixed effects can follow `|`.
 
 ## Where to Go Next
 

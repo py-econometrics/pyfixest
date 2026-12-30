@@ -535,6 +535,19 @@ def test_instruments_after_the_first_part_raise(estimator, fml):
         estimator(fml=fml, data=data)
 
 
+@pytest.mark.parametrize(
+    "fml, replacement",
+    [
+        ("Y ~ X1 | f1^f2", "`f1:f2` instead of"),
+        ("Y ~ X1 | sw(f1, f1^f2)", "`f1:f2` instead of"),
+        ("Y + Y2 ~ X1", r"use sw\(y1, y2\)"),
+    ],
+)
+def test_removed_fixest_spellings_name_their_replacement(fml, replacement):
+    with pytest.raises(FormulaSyntaxError, match=replacement):
+        feols(fml, data=get_data())
+
+
 @pytest.mark.skip("Not yet implemented.")
 def test_poisson_devpar_count():
     """Check that the dependent variable is a count variable."""
@@ -1247,11 +1260,6 @@ def test_optional_dependency_fallbacks(data, monkeypatch):
             ),
             UserWarning,
             "rows? because of separation",
-        ),
-        (
-            lambda d: feols("Y + Y2 ~ X1", data=d),
-            PyfixestDeprecationWarning,
-            "Specifying multiple dependent variables",
         ),
         (
             lambda d: pf.quantreg("Y ~ X1", data=d.dropna(), quantile=0.5),

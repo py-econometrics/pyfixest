@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import re
-import warnings
 from enum import Enum
 from typing import Any
 
@@ -10,9 +9,7 @@ import pandas as pd
 from pyfixest.errors import (
     FeatureDeprecationError,
     FormulaSyntaxError,
-    PyfixestDeprecationWarning,
 )
-from pyfixest.utils.dev_utils import _find_stack_level
 
 
 def _str_split_by_sep(string: str, separator: str = "+") -> list[str]:
@@ -98,38 +95,13 @@ _MULTIPLE_ESTIMATION_PATTERN = re.compile(
 )
 
 
-def _preprocess(formula: str) -> str:
-    _reject_tilde_after_first_part(formula)
-    formula = _preprocess_fixed_effect_interactions(formula)
-    formula = _preprocess_fixest_multiple_dependents(formula)
-    return formula
-
-
-def _preprocess_fixed_effect_interactions(formula: str) -> str:
-    """Translate legacy top-level fixed-effect interactions to Formulaic syntax."""
-    parts = _str_split_by_sep(formula, separator="|")
-    if len(parts) < 2:
-        return formula
-
-    fixed_effect_parts = _str_split_by_sep(parts[1], separator="^")
-    if len(fixed_effect_parts) == 1:
-        return formula
-
-    formula_old = formula
-    parts[1] = ":".join(fixed_effect_parts)
-    formula = " | ".join(parts)
-    warnings.warn(
-        "The `^` operator for fixed-effect interactions is deprecated and will "
-        "throw an error in a future version. "
-        f"Instead of `{formula_old}` use `{formula}`",
-        PyfixestDeprecationWarning,
-        stacklevel=_find_stack_level(),
-    )
-    return formula
-
-
-def _reject_tilde_after_first_part(formula: str) -> None:
-    """Raise for `~` after a `|`, as in fixest's `Y ~ X1 | f1 | X2 ~ Z1`."""
+def _validate(formula: str) -> None:
+    """Raise for a formula without `~`, and for fixest's `~` and `^` after `|`."""
+    if "~" not in formula:
+        raise FormulaSyntaxError(
+            f"Formula must contain '~'; got {formula!r}. Use a formula such as "
+            "'y ~ x | group'. See https://pyfixest.org/tutorials/formula-syntax.html#basic-syntax"
+        )
     for part in _str_split_by_sep(formula, separator="|")[1:]:
         if "~" in part:
             raise FormulaSyntaxError(
@@ -137,31 +109,12 @@ def _reject_tilde_after_first_part(formula: str) -> None:
                 "Write instruments in brackets among the regressors: "
                 "`Y ~ X1 + [X2 ~ Z1] | f1` instead of `Y ~ X1 | f1 | X2 ~ Z1`."
             )
-
-
-def _preprocess_fixest_multiple_dependents(formula: str) -> str:
-    """Convert multiple dependent variables to multiple estimation syntax.
-    Y + Y2 ~ X1 + X2 will be converted to sw(Y, Y2) ~ X1 + X2.
-    """
-    if "~" not in formula:
-        raise FormulaSyntaxError(
-            f"Formula must contain '~'; got {formula!r}. Use a formula such as "
-            "'y ~ x | group'. See https://pyfixest.org/tutorials/formula-syntax.html#basic-syntax"
-        )
-    dependent, rest = re.split(r"\s*~\s*", formula, maxsplit=1)
-    # Only a top-level `+` separates dependents: `I(Y + Y2)` is a single
-    # transformed dependent, not two.
-    dependents = _str_split_by_sep(dependent, separator="+")
-    if len(dependents) > 1:
-        formula_old = formula
-        formula = f"{_MultipleEstimationType.sw.name}({', '.join(dependents)}) ~ {rest}"
-        warnings.warn(
-            "Specifying multiple dependent variables with `+` is deprecated and will throw an error in a future version. "
-            f"Instead of `{formula_old}` use `{formula}`",
-            PyfixestDeprecationWarning,
-            stacklevel=_find_stack_level(),
-        )
-    return formula
+        if "^" in part:
+            raise FormulaSyntaxError(
+                f"Fixed effects cannot contain `^`; got `{part}`. Write "
+                "interactions with `:`, as in `f1:f2` instead of `f1^f2`, and "
+                "powers of slopes with `**`, as in `f1[X1**2]`."
+            )
 
 
 def reject_context(context: Any) -> None:

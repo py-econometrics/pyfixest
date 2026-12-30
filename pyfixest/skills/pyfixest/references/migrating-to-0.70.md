@@ -11,18 +11,13 @@ pytest `filterwarnings = ["error::DeprecationWarning", "error::FutureWarning"]`.
 
 ## Formula spellings
 
-Deprecated (`PyfixestDeprecationWarning`, a `FutureWarning`):
-
-```text
-Y ~ X1 | f1^f2                ->  Y ~ X1 | f1:f2
-Y + Y2 ~ X1                   ->  sw(Y, Y2) ~ X1
-```
-
 Deprecated in 0.70 and removed in the release after it (`FormulaSyntaxError`):
 
 ```text
+Y ~ X1 | f1^f2                ->  Y ~ X1 | f1:f2
 Y ~ X1 | f1 | X2 ~ Z1         ->  Y ~ X1 + [X2 ~ Z1] | f1
 Y ~ X1 | X2 ~ Z1              ->  Y ~ X1 + [X2 ~ Z1]
+Y + Y2 ~ X1                   ->  sw(Y, Y2) ~ X1
 ```
 
 Rules that old code often breaks:

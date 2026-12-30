@@ -200,9 +200,8 @@ spellings are in `references/migrating-to-0.70.md`. The most common slips:
 - `^` is not a power: write `I(X1**2)`, not `X1^2` or `I(X1^2)`.
 - `factor(x)`, Stata `i.x`: write `C(x)` or `i(x)`. `i(f, k)` with a numeric
   `k` gives one `k` slope per `f` level; `i(f, C(k))` gives f-by-k dummies.
-- `Y ~ X1 | f1 | X2 ~ Z1` raises: write `Y ~ X1 + [X2 ~ Z1] | f1`.
-- `| f1^f2` and `Y1 + Y2 ~ X1` are deprecated: write `| f1:f2` and
-  `sw(Y1, Y2) ~ X1`.
+- `| f1^f2`, `Y ~ X1 | f1 | X2 ~ Z1` and `Y1 + Y2 ~ X1` raise:
+  write `| f1:f2`, `Y ~ X1 + [X2 ~ Z1] | f1` and `sw(Y1, Y2) ~ X1`.
 - There are no `cluster=` or `se=` arguments and no `~` in arguments:
   `vcov={"CRV1": "f1"}`, `vcov={"CRV1": "f1 + f2"}` (not `"twoway"`),
   `vcov="hetero"` (Stata `robust`), `weights="w"`, `split="k"`.
