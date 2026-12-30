@@ -14,6 +14,7 @@ from pyfixest.estimation.FixestMulti_ import FixestMulti
 from pyfixest.estimation.internals.model_state import VcovSpec
 from pyfixest.estimation.refit import refit
 from pyfixest.utils.utils import get_data, ssc
+from tests._common_sample import common_rows
 from tests._feols_test_cases import (
     FEOLS_FML_PAIR_F3_CASES,
     build_feols_data_variants,
@@ -1425,6 +1426,10 @@ def test_multi_fit(N, seed, beta_type, error_type, dropna, fml_multi, r_fml):
     data.where(data != "nan", np.nan, inplace=True)
     if dropna:
         data = data.dropna()
+    data = common_rows(data, fml_multi)
+    if "log(Y2)" in fml_multi:
+        # The logarithm is missing for the other rows.
+        data = data[data["Y2"] > 0]
 
     # suppress correction for fixed effects
     fixest.setFixest_ssc(fixest.ssc(True, "nonnested", False, True, "min", "min"))
@@ -1488,6 +1493,7 @@ def test_multi_fit(N, seed, beta_type, error_type, dropna, fml_multi, r_fml):
     [
         same("Y ~ X1"),
         same("Y ~ X1 | f2"),
+        # Without `dropna`, `X1` is missing in a row that the model of `X2` uses.
         same("Y ~ sw(X1, X2)"),
         ("Y ~ 1 + [X1 ~ Z1]", "Y ~ 1 | X1 ~ Z1"),
     ],
