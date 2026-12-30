@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 from numbers import Real
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 import maketables
 import numpy as np
@@ -21,25 +21,31 @@ if TYPE_CHECKING:
 
 ModelInputType = FixestMulti | Feols | Fepois | Feiv | list[Feols | Fepois | Feiv]
 
-_METHOD_DISPLAY_NAMES: dict[str, str] = {
-    "fepois": "Poisson",
-    "feglm-logit": "Logit",
-    "feglm-probit": "Probit",
-    "feglm-gaussian": "Gaussian",
-    "twfe": "TWFE",
-    "did2s": "DID2S",
-}
-
 
 def _get_estimation_method_name(fxst: Feols) -> str:
     """Get the display name for an estimation method."""
     method = fxst.model.method
-    if method == "feols":
-        return "IV" if fxst.model.is_iv else "OLS"
-    if "quantreg" in method:
-        return f"quantreg: q = {fxst.options.quantile}"  # type: ignore
-    if method in _METHOD_DISPLAY_NAMES:
-        return _METHOD_DISPLAY_NAMES[method]
+    match method:
+        case "feols":
+            return "IV" if fxst.model.is_iv else "OLS"
+        case "quantreg" | "quantreg_fn" | "quantreg_pfn":
+            return f"quantreg: q = {fxst.options.quantile}"  # type: ignore
+        case "fepois":
+            return "Poisson"
+        case "feglm-logit":
+            return "Logit"
+        case "feglm-probit":
+            return "Probit"
+        case "feglm-gaussian":
+            return "Gaussian"
+        case "twfe":
+            return "TWFE"
+        case "did2s":
+            return "DID2S"
+        case "saturated":
+            return "Saturated event study"
+    if TYPE_CHECKING:
+        assert_never(method)
     raise ValueError(
         f"summary() does not support {method!r} fits yet; please report this "
         "pyfixest bug."

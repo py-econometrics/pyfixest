@@ -21,6 +21,9 @@ EstimationMethod = Literal[
     "feglm-gaussian",
     "quantreg",
 ]
+ModelMethod = Literal[
+    EstimationMethod, "quantreg_fn", "quantreg_pfn", "twfe", "did2s", "saturated"
+]
 SolverOptions = Literal[
     "np.linalg.lstsq",
     "np.linalg.solve",

@@ -238,6 +238,24 @@ def test_dtable_is_not_public():
     assert not hasattr(pf.report, "dtable")
 
 
+def test_summary_saturated_event_study(capsys):
+    """A saturated event-study fit is labeled as such in summary()."""
+    data = pd.read_csv("pyfixest/did/data/df_het.csv")
+    fit = pf.event_study(
+        data=data,
+        yname="dep_var",
+        idname="unit",
+        tname="year",
+        gname="g",
+        estimator="saturated",
+        cluster="state",
+    )
+
+    summary(fit)
+
+    assert "Saturated event study" in capsys.readouterr().out
+
+
 def test_summary_inference_type_regular(capsys):
     """summary(inference_type='regular') matches the default summary output."""
     fit = feols("Y ~ X1 + X2 | f1", data=get_data())

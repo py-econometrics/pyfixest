@@ -346,7 +346,7 @@ def describe_quantile_model(
         spec,
         model_matrix,
         model_name=name_quantile_model(spec, options=options),
-        method=f"quantreg_{options.method}",
+        method="quantreg_fn" if options.method == "fn" else "quantreg_pfn",
         inference_dist=T_DIST,
     )
 

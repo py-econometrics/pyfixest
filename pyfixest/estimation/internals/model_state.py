@@ -18,6 +18,7 @@ from numpy.typing import NDArray
 
 from pyfixest.demeaners import AnyDemeaner, LsmrDemeaner
 from pyfixest.estimation.internals.literals import (
+    ModelMethod,
     QuantregMethodOptions,
     SolverOptions,
     VcovFamilyOptions,
@@ -293,7 +294,7 @@ class ModelDescription:
     """
 
     parsed_formula: Formula
-    method: str
+    method: ModelMethod
     is_iv: bool
     model_name: str
     sample_split: SampleSplit | None
