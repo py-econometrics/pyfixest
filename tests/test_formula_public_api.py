@@ -369,3 +369,56 @@ def test_fe_rejects_invalid_column_names(data, name, message):
     renamed = data.rename(columns={"f1": name})
     with pytest.raises(FormulaSyntaxError, match=message):
         pf.feols(f"Y ~ X1 | `{name}`:f2", data=renamed)
+
+
+@pytest.mark.parametrize(
+    "formula, equivalent",
+    [
+        # A power of terms expands to their interactions; it is not arithmetic.
+        ("Y ~ X1 + X1^2", ["Y ~ X1"]),
+        ("Y ~ (X1 + X2)^2", ["Y ~ X1 + X2 + X1:X2"]),
+        ("Y ~ (X1 + X2)**2 | f1", ["Y ~ X1 + X2 + X1:X2 | f1"]),
+        # Operators next to a stepwise call apply to every step.
+        ("Y ~ csw(X1, X2):Z1", ["Y ~ X1:Z1", "Y ~ X1:Z1 + X2:Z1"]),
+        ("Y ~ Z1*sw(X1, X2)", ["Y ~ Z1*X1", "Y ~ Z1*X2"]),
+        ("Y ~ X1 | sw(f1, f2):f3", ["Y ~ X1 | f1:f3", "Y ~ X1 | f2:f3"]),
+    ],
+)
+def test_operators_expand_terms(test_data, formula, equivalent):
+    fit = pf.feols(formula, data=test_data)
+    fits = fit.to_list() if hasattr(fit, "to_list") else [fit]
+    for expanded, single in zip(fits, equivalent, strict=True):
+        pd.testing.assert_series_equal(
+            expanded.coef(), pf.feols(single, data=test_data).coef(), rtol=1e-8
+        )
+
+
+def test_product_of_a_variable_with_itself_is_its_square(data):
+    product = pf.feols("Y ~ X1:I(X1)", data=data)
+    square = pf.feols("Y ~ I(X1**2)", data=data)
+
+    np.testing.assert_allclose(product.coef(), square.coef())
+
+
+def test_integer_levels_predict_from_float_data(data):
+    fit = pf.feols("Y ~ C(f1)", data=data)
+
+    np.testing.assert_allclose(
+        fit.predict(newdata=data.astype({"f1": "float64"})), fit.predict()
+    )
+
+
+def test_unseen_level_of_a_factor_without_coefficients_is_nan(data):
+    """A factor with one fitted level has no coefficient, but new levels are still unseen."""
+    fit = pf.feols("Y ~ C(g)", data=data.assign(g="a"))
+    prediction = fit.predict(newdata=pd.DataFrame({"g": ["a", "b"]}))
+
+    assert np.isnan(prediction).tolist() == [False, True]
+
+
+def test_first_stage_predicts_without_the_endogenous_variable(data):
+    first_stage = pf.feols("Y ~ X1 + [X2 ~ Z1]", data=data).first_stage.model
+
+    np.testing.assert_allclose(
+        first_stage.predict(newdata=data.drop(columns="X2")), first_stage.predict()
+    )
