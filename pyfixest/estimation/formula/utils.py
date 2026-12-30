@@ -11,7 +11,11 @@ from formulaic.parser.algos import tokenize
 from formulaic.parser.types import Token
 from formulaic.utils.context import capture_context as _capture_context
 
-from pyfixest.errors import FormulaSyntaxError, PyfixestDeprecationWarning
+from pyfixest.errors import (
+    FeatureDeprecationError,
+    FormulaSyntaxError,
+    PyfixestDeprecationWarning,
+)
 from pyfixest.utils.dev_utils import _find_stack_level
 
 
@@ -256,3 +260,14 @@ def capture_context(context: int | Mapping[str, Any]) -> Mapping[str, Any]:
     return (
         (_capture_context(context + 2) or {}) if isinstance(context, int) else context
     )
+
+
+def reject_context(context: Any) -> None:
+    """Raise for `context=`: formulas cannot call Python functions any more."""
+    if context is not None:
+        raise FeatureDeprecationError(
+            "The `context` argument is no longer supported: formulas can only use "
+            "columns of `data` and the built-in transformations. Add the "
+            "transformed variable to `data` before estimation, for example "
+            "`data['x_t'] = my_function(data['x'])`, and use `x_t` in the formula."
+        )

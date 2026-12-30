@@ -20,7 +20,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import io
-import itertools
 import math
 import os
 import pickle
@@ -399,11 +398,6 @@ def multiple_estimation_cases(
         y_missing=data["y"].where(data.index != 0),
     )
 
-    def scale_by_call_count() -> Callable[[pd.Series], pd.Series]:
-        """Return a function that scales by 1, 2, 3, ... on successive calls."""
-        factors = itertools.count(1)
-        return lambda column: next(factors) * column
-
     calls = {
         "csw regressors": lambda: pf.feols("y ~ csw(x1, x2) | group", data),
         "sw0 fixed effects": lambda: pf.feols("y ~ x1 | sw0(group, period)", data),
@@ -432,12 +426,8 @@ def multiple_estimation_cases(
         "sw dependent variables, contrast on other levels": lambda: pf.feols(
             "sw(y_infinite, y_missing) ~ x1 + C(cat, contr.sum)", data_with_lone_level
         ),
-        # four models, each with other values of `scaled(x1)`
-        "quantile process, a function that changes per call": lambda: pf.quantreg(
-            "sw(y, y2) ~ scaled(x1)",
-            data,
-            quantile=[0.25, 0.75],
-            context={"scaled": scale_by_call_count()},
+        "quantile process, sw dependent variables": lambda: pf.quantreg(
+            "sw(y, y2) ~ scale(x1)", data, quantile=[0.25, 0.75]
         ),
         "poisson, csw regressors": lambda: pf.fepois(
             "count ~ csw(x1, x2_missing) | group", data

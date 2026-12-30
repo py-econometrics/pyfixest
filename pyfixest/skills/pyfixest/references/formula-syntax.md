@@ -41,14 +41,14 @@ for fml in formulas:
   (`dropped_by_stage.missing`).
 - Column names with spaces or dots go in backticks: ``"Y ~ `my var`"``. Fixed
   effects cannot be quoted this way; rename those columns.
-- Your own functions need `context=0` (the calling scope) or a dict:
+- A formula cannot call your own functions. Add the transformed column to
+  the data:
 
 ```python
 def winsorize(x):
     return np.clip(x, -2, 2)
 
-pf.feols("Y ~ winsorize(X2)", data, context=0)
-pf.feols("Y ~ winsorize(X2)", data, context={"winsorize": winsorize})
+pf.feols("Y ~ X2_w", data.assign(X2_w=winsorize(data["X2"])))
 ```
 
 ## Categorical variables: `C()` and `i()`
