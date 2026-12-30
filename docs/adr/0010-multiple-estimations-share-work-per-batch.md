@@ -40,10 +40,11 @@ can give other coefficients.
   that have the same id in the batch. Equal terms and names do not imply
   equal values: a contrast can be encoded on other levels, and a function can
   return other values on each call.
-- The data is copied once per call, not once per model. From pandas 3 on, fits that
-  drop no rows share its memory. A change through pandas to the data of one fit
-  does not reach the others, because pandas then copies the column. A write into
-  the raw array of a column, such as `.array`, does, and is not supported.
+- The data is copied once per call, not once per model. Fits that drop no rows
+  share its memory, so writing into the data of a fit is not supported. From
+  pandas 3 on, a change through pandas does not reach the other fits, because
+  pandas then copies the column. Under pandas 2, an in-place change such as
+  `.loc` does, as does a write into the raw array of a column under any version.
 - A test that compares a multiple estimation with single fits uses the tolerance
   or a tighter one and states the rows it expects; taking them from the fit under
   test could hide a wrong sample. Refactors that should move no number are still

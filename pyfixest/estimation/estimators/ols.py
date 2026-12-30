@@ -418,9 +418,10 @@ def restrict_capabilities(
 
 def estimation_data(spec: ModelSpec, model_matrix: ModelMatrix) -> pd.DataFrame:
     """Return the rows of the data that the model is estimated on."""
-    # Each fit gets a frame of its own. From pandas 3 on, the frames share memory
-    # until one of them is changed.
-    data = spec.data.reset_index(drop=True)
+    # Each fit gets a frame of its own that shares memory with the others. Not
+    # reset_index, which copies the values under pandas 2.
+    data = spec.data.copy(deep=False)
+    data.index = pd.RangeIndex(len(data))
     # an empty drop still rebuilds the whole frame, so guard it
     if model_matrix.dropped_row_index:
         data = data.drop(index=list(model_matrix.dropped_row_index))
