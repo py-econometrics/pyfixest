@@ -94,7 +94,7 @@ def replay_offset(
         na_action="ignore",
         output="pandas",
     )
-    return offset.iloc[:, 0].to_numpy(dtype=np.float64, na_value=np.nan)
+    return offset.iloc[:, 0].astype("Float64").to_numpy(np.float64, na_value=np.nan)
 
 
 def fixed_effect_encodings(
