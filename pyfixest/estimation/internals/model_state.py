@@ -397,7 +397,8 @@ class DroppedRowCounts:
     Parameters
     ----------
     missing : int
-        Rows with a missing value in any formula variable.
+        Rows with a missing value in any formula variable, or with a value
+        outside the ``levels`` of a ``C()`` regressor.
     infinite : int
         Rows with an infinite value in a materialized column.
     zero_weight : int

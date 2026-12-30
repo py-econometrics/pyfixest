@@ -2112,6 +2112,23 @@ def _skip_f3_checks(fml, f3_type):
                 for j in range(2)
             },
         ),
+        # #1773: rows whose value is not in `levels` leave the sample.
+        (
+            "Y ~ X1 + C(f3, levels=[4, 2, 0])",
+            "Y ~ X1 + factor(f3, levels = c(4, 2, 0))",
+            {
+                f"factor(f3, levels = c(4, 2, 0)){i}": f"C(f3, levels=[4, 2, 0])[T.{i}]"
+                for i in (2, 0)
+            },
+        ),
+        (
+            "Y ~ X2 + C(f3, levels=[4, 2, 0]) + [X1 ~ Z1] | f1",
+            "Y ~ X2 + factor(f3, levels = c(4, 2, 0)) | f1 | X1 ~ Z1",
+            {
+                f"factor(f3, levels = c(4, 2, 0)){i}": f"C(f3, levels=[4, 2, 0])[T.{i}]"
+                for i in (2, 0)
+            },
+        ),
         ("Y ~ {X1 * X2}", "Y ~ I(X1 * X2)", {"I(X1 * X2)": "X1 * X2"}),
         ("Y ~ X1 + {X1 ** 2}", "Y ~ X1 + I(X1^2)", {"I(I(X1^2))": "X1 ** 2"}),
         ("Y ~ X2 + [X1 ~ {Z1 * Z2}]", "Y ~ X2 | X1 ~ I(Z1 * Z2)", {}),
