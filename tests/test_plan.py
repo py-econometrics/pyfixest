@@ -416,7 +416,7 @@ def test_distinct_structures_with_same_display_survive(weights):
     "first_term, second_term",
     [
         pytest.param("`X1 ** 2`", "{X1 ** 2}", id="literal_vs_expression"),
-        pytest.param("i(f3, X2)", "i(f3, np.exp(X2 / 5))", id="transformed_i"),
+        pytest.param("i(f3, X2)", "i(f3, exp(X2 / 5))", id="transformed_i"),
         pytest.param("i(f3, log(X2 + 10))", "i(f3, log(X2 + 20))", id="shifted_log_i"),
     ],
 )
@@ -464,11 +464,11 @@ def test_a_batch_distinguishes_colliding_columns(
     "models, second_model, weights",
     [
         pytest.param(
-            "Y ~ sw(np.exp(X1), X2) | f1", "Y ~ X2 | f1", "np.exp(X1)", id="weights"
+            "Y ~ sw(exp(X1), X2) | f1", "Y ~ X2 | f1", "exp(X1)", id="weights"
         ),
         pytest.param(
-            "sw(`np.exp(X1)`, Y) ~ X2 | f1[np.exp(X1)]",
-            "Y ~ X2 | f1[np.exp(X1)]",
+            "sw(`exp(X1)`, Y) ~ X2 | f1[exp(X1)]",
+            "Y ~ X2 | f1[exp(X1)]",
             None,
             id="varying_slopes",
         ),
@@ -477,13 +477,13 @@ def test_a_batch_distinguishes_colliding_columns(
 def test_models_with_other_weights_or_slopes_are_not_demeaned_together(
     models, second_model, weights
 ):
-    """The column `np.exp(X1)` is named like the expression, with other values.
+    """The column `exp(X1)` is named like the expression, with other values.
 
     Only the first model uses both, so its weights or slopes differ from those of
     the second model.
     """
     data = pf.get_data(N=1000, seed=7).dropna().reset_index(drop=True)
-    data["np.exp(X1)"] = 2 + np.sin(data.X2)
+    data["exp(X1)"] = 2 + np.sin(data.X2)
     fit = partial(pf.feols, data=data, weights=weights, vcov="iid")
 
     second_fit = fit(models).to_list()[1]
