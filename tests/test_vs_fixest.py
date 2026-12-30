@@ -1328,6 +1328,7 @@ def test_glm_vs_fixest(
 @pytest.mark.parametrize("seed", [17021])
 @pytest.mark.parametrize("beta_type", ["1"])
 @pytest.mark.parametrize("error_type", ["3"])
+@pytest.mark.parametrize("dropna", [False, True])
 @pytest.mark.parametrize(
     "fml_multi,r_fml",
     [
@@ -1418,14 +1419,12 @@ def test_glm_vs_fixest(
         # ("Y ~ i(f1,X2, ref = -8) | csw(f2, f3)"),
     ],
 )
-def test_multi_fit(N, seed, beta_type, error_type, fml_multi, r_fml):
+def test_multi_fit(N, seed, beta_type, error_type, dropna, fml_multi, r_fml):
     """Test pyfixest against fixest_multi objects."""
     data = get_data(N=N, seed=seed, beta_type=beta_type, error_type=error_type)
     data.where(data != "nan", np.nan, inplace=True)
-    data = data.dropna()
-    if "log(Y2)" in fml_multi:
-        # The logarithm is missing for the other rows.
-        data = data[data["Y2"] > 0]
+    if dropna:
+        data = data.dropna()
 
     # suppress correction for fixed effects
     fixest.setFixest_ssc(fixest.ssc(True, "nonnested", False, True, "min", "min"))
@@ -1489,7 +1488,6 @@ def test_multi_fit(N, seed, beta_type, error_type, fml_multi, r_fml):
     [
         same("Y ~ X1"),
         same("Y ~ X1 | f2"),
-        # Without `dropna`, `X1` is missing in a row that the model of `X2` uses.
         same("Y ~ sw(X1, X2)"),
         ("Y ~ 1 + [X1 ~ Z1]", "Y ~ 1 | X1 ~ Z1"),
     ],

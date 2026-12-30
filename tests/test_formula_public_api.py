@@ -385,12 +385,11 @@ def test_fe_rejects_invalid_column_names(data, name, message):
     ],
 )
 def test_operators_expand_terms(test_data, formula, equivalent):
-    data = test_data.dropna()
-    fit = pf.feols(formula, data=data)
+    fit = pf.feols(formula, data=test_data)
     fits = fit.to_list() if hasattr(fit, "to_list") else [fit]
     for expanded, single in zip(fits, equivalent, strict=True):
         pd.testing.assert_series_equal(
-            expanded.coef(), pf.feols(single, data=data).coef(), rtol=1e-8
+            expanded.coef(), pf.feols(single, data=test_data).coef(), rtol=1e-8
         )
 
 

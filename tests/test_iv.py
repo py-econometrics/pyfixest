@@ -532,7 +532,7 @@ def test_iv_drop_intercept_overrides_every_spelling(main, block):
 )
 def test_iv_intercept_in_multiple_estimation_vs_fixest(fml, fml_r):
     """Multiple estimation yields fixest's models, in fixest's order."""
-    data = get_data().dropna()
+    data = get_data()
     fits = feols(fml, data=data, vcov="iid", fixef_rm="none").to_list()
     multi_r = _feols_r_iid(fml_r, pandas2ri.py2rpy(data))
     models_r = [
