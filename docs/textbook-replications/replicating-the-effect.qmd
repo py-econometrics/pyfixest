@@ -108,7 +108,7 @@ tba
 gm = gapminder.load_pandas().data
 gm["logGDPpercap"] = gm["gdpPercap"].apply("log")
 
-fit = pf.feols(fml="lifeExp ~ C(country) + np.log(gdpPercap)", data=gm)
+fit = pf.feols(fml="lifeExp ~ C(country) + log(gdpPercap)", data=gm)
 fit.tidy().head()
 ```
 
@@ -118,7 +118,7 @@ fit.tidy().head()
 
 ```{python}
 # Set our individual and time (index) for our data
-fit = pf.feols(fml="lifeExp ~ np.log(gdpPercap) | country + year", data=gm)
+fit = pf.feols(fml="lifeExp ~ log(gdpPercap) | country + year", data=gm)
 fit.summary()
 ```
 

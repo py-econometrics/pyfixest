@@ -68,7 +68,7 @@ trade.head()
 
 ```{python}
 fit_trade = pf.fepois(
-    "trade ~ np.log(distance) + fta | exporter + importer + year",
+    "trade ~ log(distance) + fta | exporter + importer + year",
     data=trade,
     vcov={"CRV1": "exporter"},
 )
