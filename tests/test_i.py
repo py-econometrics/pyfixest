@@ -267,8 +267,8 @@ def test_with_intercept_drop_level(df_test, fml):
 def test_binning_simple(df_test, r_fml, py_fml):
     """Test i() with bin parameter.
 
-    The bin label sorts like its first member, so the reference level does not
-    depend on whether a bin is placed by its label or by its members.
+    The label `apples` sorts before `cherry`, as `apple` does, so R and every
+    engine pick the same reference level. With `fruit` they would not.
     """
     py_names, py_values, r_names, r_values = compare_with_r(r_fml, df_test, py_fml)
     assert_models_match(py_names, py_values, r_names, r_values)
