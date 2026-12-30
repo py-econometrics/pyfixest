@@ -37,8 +37,11 @@ def _prepare_data(config: EstimationConfig) -> pd.DataFrame:
     data = _narwhals_to_pandas(config.data)
     if config.options.copy_data:
         data = data.copy()
-    data = data.reset_index(drop=True)
-    return data
+        data.index = pd.RangeIndex(len(data))
+        return data
+    # Under pandas 2, this is a full copy: without it, a later edit of the input
+    # would change the data of the fits.
+    return data.reset_index(drop=True)
 
 
 def _split_plan(config: EstimationConfig) -> tuple[bool, bool, str | None]:

@@ -755,7 +755,9 @@ def create_model_matrix(
     [ModelMatrix](/reference/estimation.state.ModelMatrix.qmd) : Inspect frames, offsets, and dropped rows.
     [Formula syntax](/tutorials/formula-syntax.qmd) : Public formula interface.
     """
-    data = data.reset_index(drop=True)
+    # reset_index would copy the values under pandas 2.
+    data = data.copy(deep=False)
+    data.index = pd.RangeIndex(len(data))
     n_observations: Final[int] = data.shape[0]
     formula_formulaic = _get_formulaic_formula(
         formula=formula, data=data, weights=weights, offset=offset

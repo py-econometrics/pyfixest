@@ -191,7 +191,7 @@ def estimate_demeaned_ols(
     response_demeaned, design_demeaned = within_data.response, within_data.design
 
     # Estimation sample
-    data = estimation_data(spec, model_matrix, copy=options.copy_data)
+    data = estimation_data(spec, model_matrix)
     observation_weights = collect_observation_weights(model_matrix, options=options)
     weights = observation_weights.values
     sample_info = describe_sample(model_matrix, observation_weights=observation_weights)
@@ -447,14 +447,12 @@ def restrict_capabilities(
     return capabilities
 
 
-def estimation_data(
-    spec: ModelSpec, model_matrix: ModelMatrix, *, copy: bool
-) -> pd.DataFrame:
+def estimation_data(spec: ModelSpec, model_matrix: ModelMatrix) -> pd.DataFrame:
     """Return the rows of the data that the model is estimated on."""
-    # reset_index gives each fit an independent frame.
-    data = spec.data.reset_index(drop=True)
-    if copy:
-        data = data.copy()
+    # Each fit gets a frame of its own that shares memory with the others. Not
+    # reset_index, which copies the values under pandas 2.
+    data = spec.data.copy(deep=False)
+    data.index = pd.RangeIndex(len(data))
     # an empty drop still rebuilds the whole frame, so guard it
     if model_matrix.dropped_row_index:
         data = data.drop(index=list(model_matrix.dropped_row_index))
