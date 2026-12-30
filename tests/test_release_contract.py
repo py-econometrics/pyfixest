@@ -28,7 +28,7 @@ from tests._feols_test_cases import (
     glm_fmls,
     iv_fmls,
     ols_fmls,
-    ssc_formula_vcov_dropna_cases,
+    ssc_fml_pair_vcov_dropna_cases,
 )
 from tests._feols_test_cases import (
     convert_f3 as _convert_f3,
@@ -94,9 +94,9 @@ SSC_CASES = [
     ("Y ~ X1 + X2 | f1 + f2", True, "f1+f2"),
     ("Y ~ X1 + X2 | f1:f2", False, "iid"),
 ]
-assert set(SSC_CASES) <= set(ssc_formula_vcov_dropna_cases), (
-    "SSC_CASES must remain a subset of the cases test_vs_fixest.py checks against R"
-)
+assert set(SSC_CASES) <= {
+    (fml, dropna, vcov) for fml, _, dropna, vcov in ssc_fml_pair_vcov_dropna_cases
+}, "SSC_CASES must remain a subset of the cases test_vs_fixest.py checks against R"
 
 
 @pytest.fixture(scope="module")
