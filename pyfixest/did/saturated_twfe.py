@@ -1,4 +1,3 @@
-import re
 import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -15,6 +14,10 @@ from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.utils.dev_utils import _find_stack_level
 
 from .did2s import DID
+
+# Event time and cohort in names such as
+# "rel_time::1.0:first_treated_period::2003".
+_TIME_AND_COHORT = r".+::(?P<time>.+):.+::(?P<cohort>.+)"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -334,7 +337,6 @@ class SaturatedEventStudy(DID):
 
         coefs = model._beta_hat
         se = model.coeftable.se
-        coefnames = model._coefnames
 
         if weighting == "shares":
             weights_df = compute_period_weights(
@@ -354,12 +356,9 @@ class SaturatedEventStudy(DID):
         for period in treated_periods:
             R = np.zeros(len(coefs))
             for cohort in cohort_list:
-                cohort_pattern = rf"^(?:.+)::{period}:(?:.+)::{cohort}$"
-                match_idx = [
-                    i
-                    for i, name in enumerate(coefnames)
-                    if re.search(cohort_pattern, name)
-                ]
+                # the rows of `est` keep their position among all coefficients
+                est = cohort_event_dict[cohort]["est"]
+                match_idx = est.index[est["time"] == period]
                 cohort_int = int(cohort.replace("cohort_dummy_", ""))
                 R[match_idx] = (
                     weights_df.xs((cohort_int, period)).values[0]
@@ -476,11 +475,7 @@ def _saturated_event_study(
     ff = f"{outcome} ~ i(rel_time, C(first_treated_period), ref = -1, ref2=0){covariates} | {unit_id} + {time_id}"
     m = feols(fml=ff, data=df, vcov={"CRV1": cluster})  # type: ignore
     res = m.tidy().reset_index()
-    res = res.join(
-        res["Coefficient"].str.extract(
-            r".+::(?P<time>.+):.+::(?P<cohort>.+)", expand=True
-        )
-    )
+    res = res.join(res["Coefficient"].str.extract(_TIME_AND_COHORT))
     res["time"] = res["time"].astype(float)
     res_cohort_eventtime_dict: dict[str, dict[str, pd.DataFrame | np.ndarray]] = {}
     for cohort, res_cohort in res.groupby("cohort"):
@@ -513,9 +508,7 @@ def _test_treatment_heterogeneity(
     """
     mmres = model.tidy().reset_index()
     P = mmres.shape[0]
-    mmres[["time", "cohort"]] = mmres["Coefficient"].str.extract(
-        r".+::(?P<time>.+):.+::(?P<cohort>.+)", expand=True
-    )
+    mmres = mmres.join(mmres["Coefficient"].str.extract(_TIME_AND_COHORT))
     mmres["time"] = mmres["time"].astype(float)
     event_study_coefs = mmres.loc[~(mmres.cohort.isna()) & (mmres.time > 0)].index
     K = len(event_study_coefs)
