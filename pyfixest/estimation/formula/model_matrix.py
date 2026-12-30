@@ -436,10 +436,10 @@ class ModelMatrix:
         varying slopes and weights stay as they are. The rows are the estimation
         sample, numbered from zero, so none of them counts as dropped.
         """
-        first_stage = self._with_data(
-            self._data.reset_index(drop=True),
-            column_id_by_name=self._column_id_by_name,
-        )
+        # reset_index would copy the values under pandas 2.
+        data = self._data.copy(deep=False)
+        data.index = pd.RangeIndex(len(data))
+        first_stage = self._with_data(data, column_id_by_name=self._column_id_by_name)
         first_stage._dependent_column_names = self._endogenous_column_names
         first_stage._independent_column_names = self._instruments_column_names
         first_stage._endogenous_column_names = None
