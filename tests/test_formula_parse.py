@@ -1015,6 +1015,45 @@ class TestEdgeCases:
             Formula.parse(formula)
 
     @pytest.mark.parametrize(
+        "formula, error, match",
+        [
+            (
+                "Y ~ X1 + [X2 ~ Z1] + [X3 ~ Z2] | f1",
+                FormulaSyntaxError,
+                "Multiple instrument blocks",
+            ),
+            ("Y ~ X1 + [X2 ~ Z1] | f1 | f2", FormulaSyntaxError, "at most 2 parts"),
+            # The parser rejects these before pyfixest sees the block.
+            (
+                "Y ~ X1 + [X2 ~ Z1 ~ Z2] | f1",
+                formulaic.errors.FormulaSyntaxError,
+                "Operator `~` is incorrectly used",
+            ),
+            (
+                "Y ~ X1 + [~ Z1] | f1",
+                formulaic.errors.FormulaSyntaxError,
+                "Operator `~` is incorrectly used",
+            ),
+            (
+                "Y ~ X1 + [X2 ~] | f1",
+                formulaic.errors.FormulaSyntaxError,
+                "misplaced",
+            ),
+        ],
+        ids=[
+            "two-blocks",
+            "two-fixed-effect-parts",
+            "two-tildes",
+            "no-endogenous",
+            "no-instruments",
+        ],
+    )
+    def test_reject_malformed_instrument_blocks(self, formula, error, match):
+        """An IV formula has one block with one `~` and a term on each side."""
+        with pytest.raises(error, match=match):
+            Formula.parse(formula)
+
+    @pytest.mark.parametrize(
         "rhs",
         [
             "X1 - [X2 ~ Z1]",
