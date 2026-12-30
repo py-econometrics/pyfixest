@@ -136,6 +136,48 @@ def test_algos_internally(data, fml, resampvar, reps, cluster):
     assert np.allclose(ritest_stats1, ritest_stats2, atol=1e-8, rtol=1e-8)
 
 
+@pytest.mark.parametrize(
+    "fml", ["Y~X1+D_cluster", "Y~X1+D_cluster|f1", "Y~X1+D_cluster|f1+f2"]
+)
+@pytest.mark.parametrize(
+    "resampvar, cluster", [("X1", None), ("D_cluster", "group_id")]
+)
+def test_wls_algos_internally(data, fml, resampvar, cluster):
+    # The slow algorithm refits a weighted feols for every draw, so the fast
+    # algorithm must return the same WLS coefficients.
+    fit = pf.feols(fml, data=data, weights="weights")
+
+    results = {}
+    for algorithm in ["slow", "fast"]:
+        res = fit.ritest(
+            resampvar=resampvar,
+            cluster=cluster,
+            reps=30,
+            type="randomization-c",
+            rng=np.random.default_rng(1234),
+            choose_algorithm=algorithm,
+            store_ritest_statistics=True,
+        )
+        results[algorithm] = (res, fit.ritest_statistics.statistics.copy())
+
+    (res1, ritest_stats1), (res2, ritest_stats2) = results["slow"], results["fast"]
+    np.testing.assert_allclose(
+        res1["Pr(>|t|)"],
+        res2["Pr(>|t|)"],
+        rtol=0,
+        atol=1e-12,
+        err_msg="Fast and slow WLS randomization p-values disagree",
+    )
+    # 2-FE MAP demeaning (tol=1e-8) and LSMR refits can differ at ~1e-8.
+    np.testing.assert_allclose(
+        ritest_stats1,
+        ritest_stats2,
+        rtol=1e-8,
+        atol=1e-7,
+        err_msg="Fast and slow WLS permutation statistics disagree",
+    )
+
+
 @pytest.mark.extended
 @pytest.mark.parametrize("fml", ["Y~X1+f3", "Y~X1+f3|f1"])
 @pytest.mark.parametrize("resampvar", ["X1"])
@@ -429,3 +471,161 @@ def test_ritest_cluster_override_preserves_fit(initial_vcov, statistic, h0):
         atol=1e-10,
         err_msg="Cluster override observed statistic differs from the direct CRV1 fit",
     )
+
+
+@pytest.mark.parametrize(
+    "fml, cluster, vcov, h0, statistic, algorithm",
+    [
+        ("Y ~ D + x", None, "iid", 0.0, "randomization-c", "fast"),
+        ("Y ~ 0 + D", None, "iid", 0.0, "randomization-c", "fast"),
+        ("Y ~ D | f1", None, "iid", 0.0, "randomization-c", "fast"),
+        ("Y ~ D + x | f1", None, "iid", 0.0, "randomization-c", "fast"),
+        ("Y ~ D + x | f1 + f2", None, "iid", 0.0, "randomization-c", "fast"),
+        ("Y ~ D + x | f1", "g", "iid", 0.0, "randomization-c", "fast"),
+        ("Y ~ D * x", None, "iid", 0.0, "randomization-c", "auto"),
+        ("Y ~ D + x | f1", None, "hetero", 0.25, "randomization-t", "slow"),
+        ("Y ~ D + x | f1", "g", "iid", 0.25, "randomization-t", "slow"),
+    ],
+)
+def test_wls_ritest_matches_direct_feols_oracle(
+    fml, cluster, vcov, h0, statistic, algorithm
+):
+    """Direct WLS feols refits bypass ritest across FE, cluster, and t/c paths."""
+    rng = np.random.default_rng(2026)
+    n_clusters = 15
+    cluster_size = 10
+    n = n_clusters * cluster_size
+    g = np.repeat(np.arange(n_clusters), cluster_size)
+    if cluster is None:
+        D = rng.integers(0, 2, size=n).astype(float)
+        assignments = D
+    else:
+        cluster_D = rng.integers(0, 2, size=n_clusters).astype(float)
+        D = np.repeat(cluster_D, cluster_size)
+        assignments = cluster_D
+
+    x = rng.normal(size=n)
+    f1 = np.tile(np.arange(10), n_clusters)
+    f2 = rng.integers(0, 6, size=n)
+    w = rng.uniform(0.25, 4.0, size=n)
+    Y = 1.5 + 0.4 * D + 0.7 * x + 0.3 * f1 - 0.2 * f2 + rng.normal(size=n)
+    data = pd.DataFrame({"Y": Y, "D": D, "x": x, "f1": f1, "f2": f2, "g": g, "w": w})
+
+    correction = pf.ssc(k_adj=False, G_adj=False)
+    fit = pf.feols(fml, data=data, weights="w", vcov=vcov, ssc=correction)
+    oracle_vcov = {"CRV1": cluster} if cluster is not None else vcov
+
+    def oracle_stat(df: pd.DataFrame, *, null: float = 0.0) -> float:
+        ref_fit = pf.feols(fml, data=df, weights="w", vcov=oracle_vcov, ssc=correction)
+        val = float(ref_fit.coef().loc["D"]) - null
+        if statistic == "randomization-t":
+            val /= float(ref_fit.se().loc["D"])
+        return val
+
+    reps = 6
+    draw_rng = np.random.default_rng(77)
+    expected_draws = []
+    for _ in range(reps):
+        perm = draw_rng.permutation(assignments)
+        permuted_D = perm if cluster is None else np.repeat(perm, cluster_size)
+        expected_draws.append(oracle_stat(data.assign(D=permuted_D)))
+    expected_sample = oracle_stat(data, null=h0)
+
+    res = fit.ritest(
+        f"D={h0}",
+        cluster=cluster,
+        type=statistic,
+        choose_algorithm=algorithm,
+        reps=reps,
+        rng=np.random.default_rng(77),
+        store_ritest_statistics=True,
+    )
+
+    # 2-FE MAP demeaning (tol=1e-8) and LSMR refits can differ at ~1e-8.
+    tol = 1e-7 if "f2" in fml else 1e-10
+    np.testing.assert_allclose(
+        fit.ritest_statistics.statistics,
+        expected_draws,
+        rtol=tol,
+        atol=tol,
+        err_msg=f"WLS RI draws differ from direct feols oracle for {fml}",
+    )
+    np.testing.assert_allclose(
+        fit.ritest_statistics.sample_stat,
+        expected_sample,
+        rtol=0,
+        atol=1e-10,
+        err_msg=f"WLS RI sample statistic differs from direct feols oracle for {fml}",
+    )
+    expected_pval = np.mean(np.abs(expected_draws[1:]) >= abs(expected_sample))
+    assert res["Pr(>|t|)"] == pytest.approx(expected_pval, abs=1e-12)
+
+
+@pytest.mark.parametrize(
+    "statistic,algorithm",
+    [
+        ("randomization-c", "fast"),
+        ("randomization-c", "slow"),
+        ("randomization-t", "slow"),
+    ],
+)
+def test_wls_ritest_aligns_after_dropped_na_zero_weights_and_singletons(
+    statistic, algorithm
+):
+    """Dropped NaNs, zero weights, and FE singletons keep weights aligned with sample."""
+    rng = np.random.default_rng(99)
+    n = 120
+    data = pd.DataFrame(
+        {
+            "Y": rng.normal(size=n),
+            "D": rng.integers(0, 2, size=n).astype(float),
+            "x": rng.normal(size=n),
+            "f1": np.repeat(np.arange(12), 10),
+            "w": rng.uniform(0.5, 3.0, size=n),
+        }
+    )
+    # Introduce NaNs in outcome, regressor, FE, and weights, zero weights, and a singleton FE.
+    data.loc[0, "Y"] = np.nan
+    data.loc[1, "x"] = np.nan
+    data.loc[2, "f1"] = np.nan
+    data.loc[3, "w"] = np.nan
+    data.loc[[4, 5], "w"] = 0.0
+    data.loc[6, "f1"] = 999.0  # singleton fixed-effect level
+
+    fml = "Y ~ D + x | f1"
+    fit = pf.feols(fml, data=data, weights="w", vcov="hetero")
+    assert fit.sample_info.n_obs < n
+    surviving = fit._data.copy(deep=True)
+
+    reps = 5
+    res = fit.ritest(
+        "D",
+        type=statistic,
+        choose_algorithm=algorithm,
+        reps=reps,
+        rng=np.random.default_rng(11),
+        store_ritest_statistics=True,
+    )
+
+    draw_rng = np.random.default_rng(11)
+    expected = []
+    for _ in range(reps):
+        perm = draw_rng.permutation(surviving["D"].to_numpy())
+        ref = pf.feols(fml, data=surviving.assign(D=perm), weights="w", vcov="hetero")
+        expected.append(
+            float(
+                ref.tstat().loc["D"]
+                if statistic == "randomization-t"
+                else ref.coef().loc["D"]
+            )
+        )
+
+    np.testing.assert_allclose(
+        fit.ritest_statistics.statistics,
+        expected,
+        rtol=1e-10,
+        atol=1e-10,
+        err_msg="WLS RI draws misaligned after dropping NaNs, zero weights, or singletons",
+    )
+    pd.testing.assert_frame_equal(fit._data, surviving)
+    assert 0.0 <= res["Pr(>|t|)"] <= 1.0
