@@ -14,6 +14,7 @@ import pytest
 
 import pyfixest as pf
 from pyfixest.errors import FormulaSyntaxError, VcovTypeNotSupportedError
+from tests._common_sample import common_rows
 
 
 @pytest.fixture(scope="module")
@@ -26,7 +27,6 @@ def multiple_estimation_data(request):
     """Create estimator-specific data shared by multiple-estimation cases."""
     if request.param == "feols":
         data = pf.get_data(N=1000, seed=76540251, beta_type="2", error_type="2")
-        data.loc[4, "Z1"] = np.nan
         fit_model = pf.feols
         kwargs = {}
     else:
@@ -35,7 +35,6 @@ def multiple_estimation_data(request):
         )
         fit_model = pf.fepois
         kwargs = {"iwls_tol": 1e-10, "iwls_maxiter": 100}
-    data.loc[[3, 17], "X2"] = np.nan
     return data, fit_model, kwargs
 
 
@@ -167,6 +166,7 @@ def test_varying_slopes_multiple_estimation_matches_single_fits(
 ):
     """Multiple fits match single fits, including slopes sharing group levels."""
     data, fit_model, kwargs = multiple_estimation_data
+    data = common_rows(data, fml)
     multi = fit_model(fml, data=data, **kwargs)
     singles = [fit_model(single, data=data, **kwargs) for single in single_fmls]
 

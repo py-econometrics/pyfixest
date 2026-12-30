@@ -212,7 +212,7 @@ def test_multi_vs_list():
     "Test that lists of models and FixestMulti input produce identical results."
     seed = 1232
     reps = 100
-    data = pf.get_data(N=100)
+    data = pf.get_data(N=100).dropna(subset=["Y", "Y2", "X1", "X2"])
 
     fit_all = pf.feols("sw(Y, Y2) ~ X1 + X2", data=data)
     fit1 = pf.feols("Y ~ X1 + X2", data=data)

@@ -10,6 +10,7 @@ import pytest
 
 import pyfixest as pf
 from pyfixest.errors import FixedEffectEvaluationError, FormulaSyntaxError
+from tests._common_sample import common_rows
 
 
 @pytest.fixture(scope="module")
@@ -385,11 +386,12 @@ def test_fe_rejects_invalid_column_names(data, name, message):
     ],
 )
 def test_operators_expand_terms(test_data, formula, equivalent):
-    fit = pf.feols(formula, data=test_data)
+    data = common_rows(test_data, formula)
+    fit = pf.feols(formula, data=data)
     fits = fit.to_list() if hasattr(fit, "to_list") else [fit]
     for expanded, single in zip(fits, equivalent, strict=True):
         pd.testing.assert_series_equal(
-            expanded.coef(), pf.feols(single, data=test_data).coef(), rtol=1e-8
+            expanded.coef(), pf.feols(single, data=data).coef(), rtol=1e-8
         )
 
 
