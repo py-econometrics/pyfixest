@@ -524,31 +524,29 @@ def test_unused_categories(df_unused_categories, r_fml, py_fml):
 def test_unused_category_reference(df_unused_categories):
     """An unused category cannot be the reference, matching fixest."""
     fml = "Y ~ i(f_cat, ref='avocado')"
-    with pytest.raises(ValueError, match=r"avocado.*not among the provided levels"):
+    with pytest.raises(ValueError, match=r"avocado.*not among the fitted levels"):
         feols(fml, data=df_unused_categories)
     with pytest.raises(RRuntimeError, match="no match was found for 'avocado'"):
         fixest.feols(ro.Formula(fml), df_unused_categories)
 
 
 @pytest.mark.against_r_core
-@pytest.mark.parametrize(
-    "r_fml,py_fml",
-    [
-        ("Y ~ X1 + i(f_str)", None),
-        ("Y ~ X1 + i(f_cat)", None),
-        (
-            "Y ~ X1 + i(f_cat, i.g_cat, ref2='X')",
-            "Y ~ X1 + i(f_cat, g_cat, ref2='X')",
-        ),
-    ],
-)
-def test_levels_fixed_before_missing_row_filter(df_unused_categories, r_fml, py_fml):
-    """Levels observed only on excluded rows still affect reference selection."""
+def test_levels_come_from_the_estimation_rows(df_unused_categories):
+    """A level without an outcome cannot be the reference, unlike in fixest.
+
+    fixest keeps the level and drops another one as collinear, which gives an
+    equivalent model.
+    """
     df = df_unused_categories.copy()
-    df.loc[(df["f_str"] == "apple") | (df["g"] == "X"), "Y"] = np.nan
-    with pytest.warns(UserWarning, match="collinear regressors? (was|were) dropped"):
-        py_names, py_values, r_names, r_values = compare_with_r(r_fml, df, py_fml)
-    assert_models_match(py_names, py_values, r_names, r_values)
+    df.loc[df["f_str"] == "apple", "Y"] = np.nan
+    for fml in ("Y ~ X1 + i(f_str)", "Y ~ X1 + i(f_cat)"):
+        fit_py = feols(fml, df)
+        complete = feols(fml, df.dropna(subset=["Y"]))
+        pd.testing.assert_series_equal(fit_py.coef(), complete.coef())
+        fit_r = fixest.feols(ro.Formula(fml), df)
+        np.testing.assert_allclose(
+            fit_py.predict(), stats.fitted(fit_r), rtol=RTOL, atol=ATOL
+        )
 
 
 @pytest.fixture(scope="module", params=["string", "category"])
@@ -633,7 +631,7 @@ def test_split_reference_validity(df_split_levels, split_arg):
     r_models = fixest.feols(ro.Formula(fml), data, **{split_arg: ro.Formula("~grp")})
     # R accepts apple despite its absence from g2, for both split options.
     assert len(r_models) == (3 if split_arg == "fsplit" else 2)
-    with pytest.raises(ValueError, match=r"apple.*not among the provided levels"):
+    with pytest.raises(ValueError, match=r"apple.*not among the fitted levels"):
         feols(fml, data=data, **{split_arg: "grp"})
 
 

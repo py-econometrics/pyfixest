@@ -268,6 +268,15 @@ def test_shared_sample_warning_counts_undefined_values(data):
     assert [fit._N for fit in multi.to_list()] == [85, 85]
 
 
+def test_transformations_use_only_the_estimation_rows(data):
+    """A row without an outcome does not move the mean that `scale()` subtracts."""
+    data.loc[:9, "Y"] = np.nan
+    complete = data.dropna()
+    fit = pf.feols("Y ~ scale(X1) + poly(X2, 2)", data=data)
+    reference = pf.feols("Y ~ scale(X1) + poly(X2, 2)", data=complete)
+    np.testing.assert_allclose(fit.coef(), reference.coef())
+
+
 def test_fe_unseen_combination_predicts_nan(data):
     """Reject new pairs of individually seen levels."""
     frame = data.copy()
