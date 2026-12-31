@@ -157,45 +157,37 @@ def fixed_effect_levels(design: FittedDesign) -> dict[str, pd.DataFrame]:
     }
 
 
-def replay_design_matrix(design: FittedDesign, data: pd.DataFrame) -> pd.DataFrame:
-    """Evaluate the fitted design matrix on `data`.
+def replay_design(
+    design: FittedDesign, data: pd.DataFrame
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Evaluate the fitted regressors and fixed effects on `data`.
 
     Returns
     -------
-    pd.DataFrame
-        The design matrix without the rows that it cannot be evaluated on: those
-        with a missing or infinite value, or with a level that the fit did not see.
+    tuple[pd.DataFrame, pd.DataFrame]
+        The regressors, and the codes of the fit with one column per fixed effect.
+        Both lack the rows that cannot be evaluated: those with a missing or
+        infinite value, or with a level that the fit did not see.
     """
-    if not design.formula.terms(Role.Independent):
-        return pd.DataFrame(index=data.index)
-    replayed = _replay(design.formula.select(Role.Independent), design, data)
+    roles = [
+        role
+        for role in (Role.Independent, Role.FixedEffect)
+        if design.formula.terms(role)
+    ]
+    if not roles:
+        return pd.DataFrame(index=data.index), pd.DataFrame(index=data.index)
+    replayed = _replay(design.formula.select(roles), design, data)
     is_valid = replayed.is_valid()
-    return pd.DataFrame(
-        {
-            name: column.filter(is_valid).cast(pl.Float64).to_numpy()
-            for name, column in role_columns(replayed, Role.Independent).items()
-        },
-        index=data.index[is_valid.to_numpy()],
-    )
-
-
-def replay_fixed_effect_codes(design: FittedDesign, data: pd.DataFrame) -> pd.DataFrame:
-    """Encode the fixed effects of `data` with the codes of the fit.
-
-    Returns
-    -------
-    pd.DataFrame
-        One column of codes per fixed effect and one row per row of `data`.
-        A missing value and a level that the fit did not see are `NaN`.
-    """
-    replayed = _replay(design.formula.select(Role.FixedEffect), design, data)
-    return pd.DataFrame(
-        {
-            str(effect.effect): fixed_effect_codes(effect).cast(pl.Float64).to_numpy()
-            for effect in replayed.fixed_effects
-        },
-        index=data.index,
-    )
+    index = data.index[is_valid.to_numpy()]
+    regressors = {
+        name: column.filter(is_valid).cast(pl.Float64).to_numpy()
+        for name, column in role_columns(replayed, Role.Independent).items()
+    }
+    codes = {
+        str(effect.effect): fixed_effect_codes(effect).filter(is_valid).to_numpy()
+        for effect in replayed.fixed_effects
+    }
+    return pd.DataFrame(regressors, index=index), pd.DataFrame(codes, index=index)
 
 
 def replay_offset(design: FittedDesign, data: pd.DataFrame) -> NDArray[np.float64]:
@@ -215,7 +207,7 @@ def _replay(
         )
         if not frame.width:
             # An intercept reads no column, but needs the number of rows.
-            frame = pl.DataFrame({INTERCEPT: np.ones(len(data))})
+            frame = pl.DataFrame(height=len(data))
         return fitted.transform(frame)
 
 

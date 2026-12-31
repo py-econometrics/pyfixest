@@ -22,8 +22,7 @@ from pyfixest.errors import (
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.model_spec import (
     fixed_effect_levels,
-    replay_design_matrix,
-    replay_fixed_effect_codes,
+    replay_design,
     replay_offset,
 )
 from pyfixest.estimation.formula.parse import regressor_column, regressor_name
@@ -1709,32 +1708,24 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 drop=True
             )
             n_observations = newdata.shape[0]
-            # Each role is replayed on its own because the dependent variable
-            # may not be available in newdata; the row indices are then
-            # intersected so a NaN in *any* variable (covariate or FE) marks
-            # the whole row as NaN in the output.
             model_spec = self.model.model_spec
             assert model_spec is not None, (
                 "predict() runs after the model matrix is built"
             )
-            # Rows with a categorical level (in C()/i()) that the fit did not see
-            # are left out, as those with an unseen fixed-effect level are below.
-            X_mm = replay_design_matrix(model_spec, newdata)
+            # Rows with a missing value, or with a level that the fit did not see,
+            # are left out here and stay NaN in the output.
+            X_mm, fe_mm = replay_design(model_spec, newdata)
             valid_idx = X_mm.index.to_numpy()
             if self.model.has_fixef:
-                # unseen-level rows are kept, as NaN codes
-                fe_mm = replay_fixed_effect_codes(model_spec, newdata)
-                valid_fixed_effects = fe_mm.notna().all(axis="columns").to_numpy()
-                valid_idx = valid_idx[valid_fixed_effects[valid_idx]]
                 if not hasattr(self, "fixef_estimates"):
                     require_retained(self, "predict", "_data")
                     self.fixef(atol, btol)
                 fe_hat = sum_fixed_effects(
-                    codes=fe_mm.loc[valid_idx],
+                    codes=fe_mm,
                     fixed_effects=self.fixef_estimates.fixed_effects,
                 )
 
-            X_coef = X_mm.loc[valid_idx, self._coefnames].to_numpy()
+            X_coef = X_mm[self._coefnames].to_numpy()
             y_hat = np.full(n_observations, np.nan)
             y_hat[valid_idx] = X_coef @ self._beta_hat
             if self.model.has_fixef:
