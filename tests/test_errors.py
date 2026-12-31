@@ -570,6 +570,12 @@ def test_numeric_reference_of_a_categorical_names_a_solution():
         feols("Y ~ i(k, ref=1)", data)
 
 
+def test_boolean_reference_names_a_solution():
+    data = get_data().assign(b=lambda frame: frame["X2"] > 0)
+    with pytest.raises(FactorEvaluationError, match="write `ref=1`"):
+        feols("Y ~ i(b, ref=True)", data)
+
+
 def test_column_of_mixed_types_is_named():
     data = get_data()
     data["f1"] = data["f1"].astype(str).astype(object)

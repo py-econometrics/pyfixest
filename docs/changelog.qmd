@@ -74,6 +74,8 @@ Some formulas now raise an error that says what to write instead:
   R `fixest`. Before, it was dropped from the regressors.
 - `i(k, ref=1)` on a pandas categorical with the levels 1, 2, ...: write
   `ref='1'`.
+- `i(b, ref=True)` on a Boolean: write `ref=1`. The levels of a Boolean are 0
+  and 1, as in the coefficient name ``C(b)[`1`]``.
 - A bin with the name of a level outside the bin, as in
   `i(k, bin={'2': [0, 1]})` when `k` has the level 2.
 - A space between a function and its parenthesis, as in `log (X1)`.

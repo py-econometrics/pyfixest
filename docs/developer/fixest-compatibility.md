@@ -349,8 +349,8 @@ coding, giving the same fit as a float column.
 **`fixest`:** `fixest` 0.14.0 rejects it: "variables with varying slopes must be
 numeric".
 
-**Rationale:** pyfixest reads a boolean column as 0/1 in every position except
-in `C()`, `i()`, and as a fixed effect.
+**Rationale:** pyfixest reads a boolean column as 0/1 in every position. In
+`C()`, `i()`, and as a fixed effect, 0 and 1 are its levels.
 
 **Tests:**
 `tests/test_varying_slopes.py::test_varying_slopes_boolean_slope_equals_zero_one_slope`;

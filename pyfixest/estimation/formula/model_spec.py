@@ -219,7 +219,7 @@ def _as_dtype(column: pl.Series, dtype: pl.DataType) -> pl.Series:
 def _numbers_to_float(
     frame: pl.DataFrame, formulas: list[formulars.Formula]
 ) -> pl.DataFrame:
-    """Convert Boolean and integer columns that no formula reads as levels.
+    """Convert Booleans to 0/1, and integers that no formula reads as levels to floats.
 
     `formulars` would treat a Boolean as categorical, and accept only integers in
     new data for a column that was an integer in the fit.
@@ -238,9 +238,9 @@ def _numbers_to_float(
         for effect in formula.fixed_effects
         for factor in effect.group
     )
-    return frame.with_columns(
-        cs.boolean().exclude(categorical).cast(pl.Int64)
-    ).with_columns(cs.integer().exclude(categorical | grouping).cast(pl.Float64))
+    return frame.with_columns(cs.boolean().cast(pl.Int64)).with_columns(
+        cs.integer().exclude(categorical | grouping).cast(pl.Float64)
+    )
 
 
 def _inputs(formula: formulars.Formula, *roles: Role) -> set[str]:
@@ -290,9 +290,11 @@ def _as_evaluation_error() -> Generator[None]:
     try:
         yield
     except (SyntaxError, TypeError, ValueError, pl.exceptions.PolarsError) as exc:
-        solution = (
-            "\nQuote the levels of a categorical column, for example `ref='1'`."
-            if "incompatible with input dtype Enum" in str(exc)
-            else ""
-        )
+        solution = ""
+        if "incompatible with input dtype Enum" in str(exc):
+            solution = (
+                "\nQuote the levels of a categorical column, for example `ref='1'`."
+            )
+        elif "has dtype Boolean, which is incompatible with" in str(exc):
+            solution = "\nThe levels of a Boolean column are 0 and 1: write `ref=1`."
         raise FactorEvaluationError(f"{exc}{solution}") from exc
