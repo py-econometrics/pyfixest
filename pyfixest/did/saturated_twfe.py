@@ -1,7 +1,7 @@
 import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
@@ -471,7 +471,7 @@ def _saturated_event_study(
 ):
     covariates = f" + {xfml}" if xfml is not None else ""
     ff = f"{outcome} ~ i(rel_time, C(first_treated_period), ref = -1, ref2=0){covariates} | {unit_id} + {time_id}"
-    m = feols(fml=ff, data=df, vcov={"CRV1": cluster})  # type: ignore
+    m = cast(Feols, feols(fml=ff, data=df, vcov={"CRV1": cluster}))  # type: ignore
     res = m.tidy().reset_index().join(_cohorts_and_times(m))
     res_cohort_eventtime_dict: dict[str, dict[str, pd.DataFrame | np.ndarray]] = {}
     for cohort, res_cohort in res.groupby("cohort"):
@@ -501,12 +501,12 @@ def _cohorts_and_times(model: Feols) -> pd.DataFrame:
         }:
             levels[column.name] = (
                 str(keys["first_treated_period"]),
-                float(keys["rel_time"]),
+                str(keys["rel_time"]),
             )
     return pd.DataFrame(
         [levels.get(name, (None, np.nan)) for name in model._coefnames],
         columns=["cohort", "time"],
-    )
+    ).astype({"time": float})
 
 
 def _test_treatment_heterogeneity(
