@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator, Iterable
+from collections.abc import Generator, Iterable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -111,7 +111,7 @@ def role_columns(built: formulars.BuiltFormula, role: Role) -> dict[str, pl.Seri
     }
 
 
-def factor_levels(design: FittedDesign) -> dict[str, dict[str, object]]:
+def factor_levels(design: FittedDesign) -> Mapping[str, Mapping[str, object]]:
     """Return the levels that each cell of categorical variables stands for.
 
     For example, ``C(f1)[`1`]:C(f2)[`0`]`` gives `{"f1": 1, "f2": 0}`. Regressors

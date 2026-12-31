@@ -230,7 +230,7 @@ def test_booleans_in_new_data_are_zero_one_columns(data):
     frame = data.assign(b=data["X2"] > 0)
     fit = pf.feols("Y ~ b:X1 + C(b)", data=frame)
     np.testing.assert_allclose(fit.predict(newdata=frame.iloc[:10]), fit.predict()[:10])
-    with pytest.raises(FactorEvaluationError, match="`?b`?.*bool"):
+    with pytest.raises(FactorEvaluationError, match="expected bool, received i64"):
         fit.predict(newdata=frame.iloc[:10].astype({"b": "int64"}))
 
 
