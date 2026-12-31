@@ -306,6 +306,27 @@ def test_ritest_preserves_treatment_names(estimator, statistic, monkeypatch):
     pd.testing.assert_frame_equal(fit._data, original)
 
 
+@pytest.mark.parametrize("name", ["T.x", "`T.x`", "T x", "`T x`"])
+@pytest.mark.parametrize("choose_algorithm", ["slow", "fast"])
+def test_ritest_finds_a_treatment_that_formulas_quote(name, choose_algorithm):
+    """The coefficient is `` `T x` ``, the column `T x`; both names work.
+
+    The name keeps its spaces, so the regressor `Tx` is not tested instead.
+    """
+    column = name.strip("`")
+    data = pf.get_data(N=100).dropna()
+    data["D"] = data[column] = (data["X1"] > 0).astype(float)
+    data["Tx"] = data["X2"]
+    options = {"reps": 5, "choose_algorithm": choose_algorithm}
+    expected = pf.feols("Y ~ D + X2", data).ritest(
+        "D=0.1", rng=np.random.default_rng(1), **options
+    )
+    actual = pf.feols(f"Y ~ `{column}` + Tx", data).ritest(
+        f"{name} = 0.1", rng=np.random.default_rng(1), **options
+    )
+    pd.testing.assert_series_equal(actual.drop("H0"), expected.drop("H0"))
+
+
 def _fail_on_reparse(*args, **kwargs):
     raise AssertionError("Randomization inference must reuse the parsed formula.")
 

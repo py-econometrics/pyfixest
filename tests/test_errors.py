@@ -1157,6 +1157,9 @@ def test_ritest_error(data):
     ):
         fit.ritest(resampvar="X2", reps=1000)
 
+    with pytest.raises(ValueError, match=r"resampvar='no\.col' is absent"):
+        fit.ritest(resampvar="no.col", reps=1000)
+
     with pytest.raises(
         ValueError, match="cluster='CLUST' is absent from the model's estimation sample"
     ):

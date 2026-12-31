@@ -10,6 +10,7 @@ from numpy.typing import NDArray
 from scipy.stats import norm
 from tqdm import tqdm
 
+from pyfixest.estimation.formula.parse import regressor_column
 from pyfixest.utils.dev_utils import _find_stack_level
 
 # Numba is an optional dependency. The fast randomization-inference path uses it;
@@ -51,7 +52,7 @@ def _get_ritest_stats_slow(
     data : pd.DataFrame
         The input data set.
     resampvar : str
-        The name of the treatment variable.
+        The name of the coefficient of the treatment variable.
     type : str
         The type of the test statistic. Must be one of 'randomization-c'
         or 'randomization-t'. If 'randomization-c', the statistic
@@ -79,16 +80,17 @@ def _get_ritest_stats_slow(
     # the resampled column goes into a shallow copy, so `data` keeps its
     # columns; `fit_fn` must not modify its input
     data_resampled = data.copy(deep=False)
+    column = regressor_column(resampvar)
 
     assignment, unit_codes = _assignment_units(
-        resampvar_arr=data_resampled[resampvar].to_numpy(),
+        resampvar_arr=data_resampled[column].to_numpy(),
         clustervar_arr=clustervar_arr,
     )
 
     ri_stats = np.zeros(reps)
 
     for i in tqdm(range(reps)):
-        data_resampled[resampvar] = rng.permutation(assignment)[unit_codes]
+        data_resampled[column] = rng.permutation(assignment)[unit_codes]
 
         fixest_fit = fit_fn(data=data_resampled)
         if type == "randomization-c":
@@ -410,20 +412,25 @@ def _decode_resampvar(resampvar: str) -> tuple[str, float, str, str]:
     if "=" in resampvar:
         resampvar_, h0_value_str = resampvar.split("=", 1)
         test_type = "two-sided"
-        hypothesis = f"{resampvar_}={h0_value_str}"
+        operator = "="
     elif ">" in resampvar:
         resampvar_, h0_value_str = resampvar.split(">", 1)
         test_type = "greater"
-        hypothesis = f"{resampvar_}>{h0_value_str}"
+        operator = ">"
     elif "<" in resampvar:
         resampvar_, h0_value_str = resampvar.split("<", 1)
         test_type = "lower"
-        hypothesis = f"{resampvar_}<{h0_value_str}"
+        operator = "<"
     else:
         resampvar_ = resampvar
         test_type = "two-sided"
-        hypothesis = f"{resampvar_}=0"
+        operator = "="
         h0_value_str = "0"
+
+    # Spaces inside the name belong to the column.
+    resampvar_ = resampvar_.strip(" ")
+    h0_value_str = h0_value_str.replace(" ", "")
+    hypothesis = f"{resampvar_}{operator}{h0_value_str}"
 
     try:
         h0_value_float = float(h0_value_str)
