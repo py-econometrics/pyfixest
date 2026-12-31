@@ -74,7 +74,6 @@ Some formulas now raise an error that says what to write instead:
   R `fixest`. Before, it was dropped from the regressors.
 - `i(k, ref=1)` on a pandas categorical with the levels 1.0, 2.0, ...: write
   `ref=1.0`.
-- `i(b, ref=True)` on a Boolean: write `ref=1`.
 - A bin with the name of a level outside the bin, as in
   `i(k, bin={'2': [0, 1]})` when `k` has the level 2.
 - A space between a function and its parenthesis, as in `log (X1)`.
@@ -99,10 +98,10 @@ Other changes:
   | `I(X1 * X2)` | `I(X1 * X2)` | `mul(X1, X2)` |
   | `X2:X1` | `X2:X1` | `X1:X2` |
   | `poly(X1, 2)` | `poly(X1, 2)[1]` | `poly(X1, degree=2, raw=false)[1]` |
-- **The levels of a Boolean are 0 and 1**, no longer `False` and `True`. For a
-  Boolean `b`, the coefficient of `C(b)` and `i(b)` is ``C(b)[`1`]`` (before,
-  `C(b)[T.True]` and `b::True`), and `fixef()` lists the levels 0 and 1.
-  `i(k, b, ref2=1)` now fits; in 0.70 it raised an error.
+- **Booleans are 0/1 columns with the levels `False` and `True`.** For a Boolean
+  `b`, the coefficient of `C(b)` and `i(b)` is ``C(b)[`True`]`` (before,
+  `C(b)[T.True]` and `b::True`). Set the reference with `ref=True`, not `ref=1`.
+  `i(k, b, ref2=True)` now fits; in 0.70 it raised an error.
 - **Names of models** in a multiple estimation are those of `formulars`, too. Print
   `list(multi.all_fitted_models)` before you select a model by name.
 - **`predict()` requires the dtypes of the estimation data.** A column of

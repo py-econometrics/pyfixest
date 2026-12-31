@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 import pyfixest as pf
+from pyfixest.errors import FactorEvaluationError
 
 
 @pytest.fixture(scope="module")
@@ -191,21 +192,31 @@ def test_unseen_level_of_transformed_categorical_is_nan(data: pd.DataFrame) -> N
         "Y ~ b*X1",
         "Y ~ b:f1 | f2",
         "Y ~ i(f1, b)",
+        "Y ~ I(b*X1) + scale(b)",
         "Y ~ 1 + [X1 ~ b]",
         "Y ~ C(b)",
-        "Y ~ i(b, X1, ref=1)",
+        "Y ~ i(b, X1, ref=True)",
         # One use as a factor does not make the others categorical.
         "Y ~ b:X1 + C(b)",
         "Y ~ X1 + b:X1 | b",
     ],
 )
 def test_booleans_are_zero_one_columns(data, formula):
-    """A Boolean is the integer 0 or 1, also where a formula reads its levels."""
+    """A Boolean fits the same model as the integers 0 and 1."""
     frame = data.assign(b=data["X2"] > 0)
     boolean = pf.feols(formula, data=frame)
-    number = pf.feols(formula, data=frame.astype({"b": "int64"}))
-    assert boolean.coef().index.equals(number.coef().index)
+    number = pf.feols(formula.replace("True", "1"), data=frame.astype({"b": "int64"}))
     np.testing.assert_allclose(boolean.coef(), number.coef())
+
+
+def test_booleans_keep_their_levels(data):
+    """The levels of a Boolean are `False` and `True`, also of a fixed effect."""
+    frame = data.assign(b=data["X2"] > 0)
+    assert pf.feols("Y ~ C(b)", data=frame).coef().index[1] == "C(b)[`True`]"
+    fit = pf.feols("Y ~ i(b, ref=True)", data=frame)
+    assert fit.coef().index[1] == "C(b, omit=True)[`False`]"
+    fixed_effects = pf.feols("Y ~ X1 | b", data=frame).fixef()
+    assert fixed_effects["level"].tolist() == ["False", "True"]
 
 
 def test_a_number_names_the_level_of_a_categorical(data):
@@ -219,6 +230,8 @@ def test_booleans_in_new_data_are_zero_one_columns(data):
     frame = data.assign(b=data["X2"] > 0)
     fit = pf.feols("Y ~ b:X1 + C(b)", data=frame)
     np.testing.assert_allclose(fit.predict(newdata=frame.iloc[:10]), fit.predict()[:10])
+    with pytest.raises(FactorEvaluationError, match="`?b`?.*bool"):
+        fit.predict(newdata=frame.iloc[:10].astype({"b": "int64"}))
 
 
 def test_a_factor_of_one_model_does_not_change_another_model(data):

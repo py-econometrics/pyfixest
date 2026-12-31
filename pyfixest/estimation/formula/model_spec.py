@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -11,7 +10,6 @@ import formulars
 import numpy as np
 import pandas as pd
 import polars as pl
-import polars.selectors as cs
 from formulars import Role
 from numpy.typing import NDArray
 
@@ -221,7 +219,7 @@ def _inputs(formula: formulars.Formula, *roles: Role) -> set[str]:
 
 
 def _to_polars(data: pd.DataFrame, names: Iterable[str]) -> pl.DataFrame:
-    """Convert the columns `names` to polars, and Booleans to 0/1."""
+    """Convert the columns `names` to polars."""
     if missing := sorted(set(names) - set(data.columns)):
         raise ValueError(
             f"The formula uses the columns {missing}, which are not in the data. "
@@ -248,8 +246,7 @@ def _to_polars(data: pd.DataFrame, names: Iterable[str]) -> pl.DataFrame:
                 f"{exc}. Convert it to one type, for example with "
                 "`.astype('string')`."
             ) from exc
-    # `formulars` would treat a Boolean as categorical.
-    return pl.DataFrame(columns).with_columns(cs.boolean().cast(pl.Int64))
+    return pl.DataFrame(columns)
 
 
 @contextmanager
@@ -258,13 +255,4 @@ def _as_evaluation_error() -> Generator[None]:
     try:
         yield
     except (SyntaxError, TypeError, ValueError, pl.exceptions.PolarsError) as exc:
-        solution = ""
-        if match := re.search(
-            r"value (True|False) has dtype Boolean.* input dtype Int64", str(exc)
-        ):
-            level = match[1]
-            solution = (
-                "\nBooleans are read as 0 and 1: "
-                f"write `{int(level == 'True')}` instead of `{level}`."
-            )
-        raise FactorEvaluationError(f"{exc}{solution}") from exc
+        raise FactorEvaluationError(str(exc)) from exc
