@@ -594,7 +594,7 @@ def evaluate_sample(
         weights_source = "`{}` - 1".format(weights.replace("`", "``"))
     offset_source = None if offset is None else parse_offset(offset)
     sources_by_model = {
-        formula.render(): [
+        formula.source: [
             source
             for source in (formula.source, first, weights_source, offset_source)
             if source is not None

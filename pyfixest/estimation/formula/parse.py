@@ -82,22 +82,6 @@ class Formula:
         blocks = self.parsed.children(Role.Independent)
         return [blocks[i] for i in range(len(blocks))]
 
-    def render(self) -> str:
-        """Return the readable public name of the model.
-
-        `formulars` writes `Y ~ X1 | f1` as `Y ~ X1 - 1 | f1`, and `Y ~ 1 | f1` as
-        `Y ~ -1 | f1`. The name leaves out the `- 1` unless it matters, as in
-        `Y ~ X1 - 1 | f1[[X2]]`.
-        """
-        # A fixed effect with an intercept removes the constant by itself.
-        if not any(effect.intercept for effect in self.parsed.fixed_effects):
-            return self.source
-        fixed_effects = f" | {self.fixed_effects_key}"
-        regression = self.source.removesuffix(fixed_effects).removesuffix(" - 1")
-        if regression.endswith(" ~ -1"):
-            regression = regression.removesuffix("-1") + "1"
-        return regression + fixed_effects
-
     @property
     def fixed_effects_key(self) -> str | None:
         """The text of the fixed effects, equal for models that can share a batch."""
@@ -237,7 +221,7 @@ class Formula:
         from pyfixest.estimation.formula.parse import Formula
 
         formulas = Formula.parse("Y ~ X1 + csw(X2, X3) | f1")
-        [formula.render() for formula in formulas]
+        [formula.source for formula in formulas]
         ```
 
         See Also

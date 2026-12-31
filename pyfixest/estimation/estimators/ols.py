@@ -310,7 +310,7 @@ def look_up_demeaned_values(
 
 def name_model(formula: Formula, *, sample_split: SampleSplit | None) -> str:
     """Name a model by its formula and its sample split."""
-    model_name = formula.render()
+    model_name = formula.source
     if sample_split is None:
         return model_name
     sample_label = "all" if sample_split.value is None else repr(sample_split.value)

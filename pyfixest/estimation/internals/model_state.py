@@ -306,7 +306,7 @@ class ModelDescription:
     @property
     def formula(self) -> str:
         """The expanded formula, preserving quoting, expressions, and intercepts."""
-        return self.parsed_formula.render()
+        return self.parsed_formula.source
 
     @property
     def has_fixef(self) -> bool:

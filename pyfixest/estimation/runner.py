@@ -223,7 +223,7 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
     options = first.options
     name_in_errors = partial(_name_model_in_errors, sample_split=sample_split)
     if len(first.data) == 0:
-        with name_in_errors(first.formula.render()):
+        with name_in_errors(first.formula.source):
             # Raises: the estimator reports the missing rows.
             first.estimate(
                 first,
@@ -234,7 +234,7 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
             )
 
     fits_by_spec_index: dict[int, tuple[Feols, ...]] = {}
-    all_models = ", ".join(spec.formula.render() for spec in specs)
+    all_models = ", ".join(spec.formula.source for spec in specs)
     with name_in_errors(all_models):
         sample = evaluate_sample(
             [spec.formula for spec in specs],
@@ -252,7 +252,7 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
         demeaned = None
         if MODEL_REGISTRY[first.method].demeans_batch:
             spec = specs[positions[0]]
-            with name_in_errors(spec.formula.render()):
+            with name_in_errors(spec.formula.source):
                 demeaned = demean_batch(batch, spec=spec, vcov=vcov)
         preconditioner_cache = PreconditionerCache()
         for spec_index in positions:
@@ -260,7 +260,7 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
             model_matrix = batch.model_matrix(spec_index)
             # The models of a quantile process share neither arrays nor formula state.
             copies = [deepcopy(model_matrix) for _ in range(spec.n_models - 1)]
-            with name_in_errors(spec.formula.render()):
+            with name_in_errors(spec.formula.source):
                 fits_by_spec_index[spec_index] = spec.estimate(
                     spec,
                     model_matrices=[model_matrix, *copies],
