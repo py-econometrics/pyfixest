@@ -247,6 +247,27 @@ def test_fe_rejects_object_dtype(data, term, prediction, kind):
             pf.feols(f"Y ~ X1 | {term}", data=frame)
 
 
+def test_multiple_estimation_warns_about_the_shared_sample(data):
+    """Every model uses the rows that all models can use."""
+    data.loc[:9, "X2"] = np.nan
+    with pytest.warns(UserWarning, match="3 models .* share the 90 rows"):
+        multi = pf.feols("Y ~ csw0(X1, X2)", data=data)
+    complete = data.dropna()
+    for fit, formula in zip(
+        multi.to_list(), ["Y ~ 1", "Y ~ X1", "Y ~ X1 + X2"], strict=True
+    ):
+        np.testing.assert_allclose(fit.coef(), pf.feols(formula, complete).coef())
+
+
+def test_shared_sample_warning_counts_undefined_values(data):
+    data = data.assign(X1=1.0 + data.X1.abs())
+    data.loc[:9, "X1"] = -1.0
+    data.loc[10:14, "X2"] = np.nan
+    with pytest.warns(UserWarning, match="share the 85 rows"):
+        multi = pf.feols("Y ~ sw(log(X1), X2)", data=data)
+    assert [fit._N for fit in multi.to_list()] == [85, 85]
+
+
 def test_fe_unseen_combination_predicts_nan(data):
     """Reject new pairs of individually seen levels."""
     frame = data.copy()

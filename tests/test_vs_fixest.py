@@ -1422,9 +1422,9 @@ def test_multi_fit(N, seed, beta_type, error_type, fml_multi, r_fml):
     """Test pyfixest against fixest_multi objects."""
     data = get_data(N=N, seed=seed, beta_type=beta_type, error_type=error_type)
     data.where(data != "nan", np.nan, inplace=True)
+    # The models of one call share the rows that all of them can use.
     data = data.dropna()
     if "log(Y2)" in fml_multi:
-        # The logarithm is missing for the other rows.
         data = data[data["Y2"] > 0]
 
     # suppress correction for fixed effects
@@ -1489,7 +1489,6 @@ def test_multi_fit(N, seed, beta_type, error_type, fml_multi, r_fml):
     [
         same("Y ~ X1"),
         same("Y ~ X1 | f2"),
-        # Without `dropna`, `X1` is missing in a row that the model of `X2` uses.
         same("Y ~ sw(X1, X2)"),
         ("Y ~ 1 + [X1 ~ Z1]", "Y ~ 1 | X1 ~ Z1"),
     ],
@@ -1506,7 +1505,8 @@ def test_split_fit(
 
     data = get_data(N=N, seed=seed, beta_type=beta_type, error_type=error_type)
     data.where(data != "nan", np.nan, inplace=True)
-    if dropna:
+    if dropna or "sw(" in fml_multi:
+        # The models of one sample share the rows that all of them can use.
         data = data.dropna()
 
     # suppress correction for fixed effects
