@@ -84,4 +84,4 @@ def test_multicollinearity_with_fixed_effects(data_nested_fe, model, fml):
     # as they are collinear with the unit_id fixed effects
     dropped = fit.collinearity.dropped_coef_names
     assert dropped
-    assert all(name.startswith("C(unit_fixed_effect)") for name in dropped)
+    assert all(name.startswith("unit_fixed_effect::") for name in dropped)

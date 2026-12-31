@@ -55,8 +55,8 @@ pf.feols("Y ~ X2_w", data.assign(X2_w=winsorize(data["X2"])))
 ## Categorical variables: `C()` and `i()`
 
 `C(f3)` and `i(f3)` make the same dummies; the first level in the estimation rows
-is the reference when the model has an intercept. Print `fit.coef().index` for
-the names. `i()` takes these keyword arguments:
+is the reference when the model has an intercept. The coefficient of level 2 is
+`f3::2`; print `fit.coef().index` for the names. `i()` takes these keyword arguments:
 
 | Argument | Meaning |
 |---|---|

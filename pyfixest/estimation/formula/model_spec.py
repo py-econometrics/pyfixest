@@ -43,13 +43,8 @@ class FittedDesign:
 
     @property
     def factor_columns(self) -> tuple[str, ...]:
-        """The regressors that belong to a level of a categorical variable."""
-        return tuple(
-            column.name
-            for term in self.formula.terms(Role.Independent)
-            for column in term.columns
-            if column.levels
-        )
+        """The coefficients that belong to a level of a categorical variable."""
+        return tuple(column.short_name for column in regressors(self) if column.levels)
 
 
 class EvaluatedFormulas:
@@ -105,22 +100,55 @@ def role_columns(built: formulars.BuiltFormula, role: Role) -> dict[str, pl.Seri
     """Return the columns of one role by name, none for a role without terms."""
     if not built.fitted.terms(role):
         return {}
+    return {column.name: column for column in built.select(role).design()}
+
+
+def coefficient_names(fitted: formulars.FittedFormula) -> dict[str, str]:
+    """Return the names that the columns of a formula have in the results.
+
+    The column ``C(f1, omit=1)[`2`]`` has the coefficient `f1::2`. Other columns can
+    have the same coefficient name, but not the same column name.
+    """
     return {
-        INTERCEPT if column.name == "1" else column.name: column
-        for column in built.select(role).design()
+        column.name: column.short_name if column.contributions else INTERCEPT
+        for role in (Role.Dependent, Role.Independent)
+        for term in fitted.terms(role)
+        for column in term.columns
     }
+
+
+def regressors(design: FittedDesign) -> list[formulars.FormulaColumn]:
+    """Return the regressors, without the endogenous one of an IV model."""
+    terms = design.formula.terms(Role.Independent)
+    return [column for term in terms for column in term.columns]
 
 
 def factor_levels(design: FittedDesign) -> Mapping[str, Mapping[str, object]]:
     """Return the levels that each cell of categorical variables stands for.
 
-    For example, ``C(f1)[`1`]:C(f2)[`0`]`` gives `{"f1": 1, "f2": 0}`. Regressors
-    with another part, such as the slope ``C(f1)[`1`]:X1``, are left out.
+    For example, `f1::1:f2::0` gives `{"f1": 1, "f2": 0}`. Regressors with another
+    part, such as the slope `f1::1:X1`, are left out.
     """
     return {
-        column.name: column.levels
-        for column in design.formula.columns(Role.Independent)
+        column.short_name: column.levels
+        for column in regressors(design)
         if 0 < len(column.levels) == len(column.contributions)
+    }
+
+
+def coefficient_parts(design: FittedDesign) -> dict[str, list[tuple[str, object]]]:
+    """Return the variables and levels in the name of each coefficient.
+
+    For example, `f1::1:X1` gives `[("f1", 1), ("X1", None)]`.
+    """
+    return {
+        column.short_name: [
+            (str(call.inputs[0]), part.key)
+            if (call := part.factor.call) and call.name == "C"
+            else (str(part), None)
+            for part in column.contributions
+        ]
+        for column in regressors(design)
     }
 
 
@@ -131,11 +159,10 @@ def find_regressor(design: FittedDesign, name: str) -> tuple[str, str] | None:
     `T.x`, whose coefficient has backticks. The result has both, in this order. It is
     `None` for other regressors, such as interactions and transformations.
     """
-    for term in design.formula.terms(Role.Independent):
-        for column in term.columns:
-            factors = [part.factor.column for part in column.contributions]
-            if len(factors) == 1 and factors[0] and name in (column.name, factors[0]):
-                return column.name, factors[0]
+    for column in regressors(design):
+        factors = [part.factor.column for part in column.contributions]
+        if len(factors) == 1 and factors[0] and name in (column.name, factors[0]):
+            return column.name, factors[0]
     return None
 
 
@@ -157,7 +184,7 @@ def fixed_effect_levels(design: FittedDesign) -> dict[str, pd.DataFrame]:
 def fixed_effect_level_names(design: FittedDesign) -> dict[str, list[str]]:
     """Return the names that the levels of each fixed effect have as regressors.
 
-    The name of the level with the code `i`, such as ``C(f1)[`1`]``, is at position `i`.
+    The name of the level with the code `i`, such as `f1::1`, is at position `i`.
     """
     return {
         str(effect.effect): effect.level_names()
@@ -183,15 +210,16 @@ def replay_design(
     replayed = _replay(design.formula.select(roles), data)
     is_valid = replayed.is_valid()
     index = data.index[is_valid.to_numpy()]
-    regressors = {
-        name: column.filter(is_valid).cast(pl.Float64).to_numpy()
+    names = coefficient_names(design.formula)
+    values = {
+        names[name]: column.filter(is_valid).cast(pl.Float64).to_numpy()
         for name, column in role_columns(replayed, Role.Independent).items()
     }
     codes = {
         str(effect.effect): effect.codes.filter(is_valid).to_numpy()
         for effect in replayed.fixed_effects
     }
-    return pd.DataFrame(regressors, index=index), pd.DataFrame(codes, index=index)
+    return pd.DataFrame(values, index=index), pd.DataFrame(codes, index=index)
 
 
 def replay_offset(design: FittedDesign, data: pd.DataFrame) -> NDArray[np.float64]:

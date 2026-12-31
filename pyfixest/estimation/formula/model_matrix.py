@@ -15,9 +15,9 @@ from within import Effect
 from pyfixest.core.detect_singletons import detect_singletons
 from pyfixest.errors import EmptyEstimationSampleError
 from pyfixest.estimation.formula.model_spec import (
-    INTERCEPT,
     EvaluatedFormulas,
     FittedDesign,
+    coefficient_names,
     role_columns,
 )
 from pyfixest.estimation.formula.parse import Formula, parse_term
@@ -71,8 +71,9 @@ class ModelMatrix:
     ----------
     data : pd.DataFrame
         The columns on the estimation sample. It can hold columns of other models.
-    names_by_role : Mapping[str, list[str]]
-        The columns of this model by role, without the fixed effects.
+    names_by_role : Mapping[str, Mapping[str, str]]
+        The columns of this model by role, without the fixed effects. Each column of
+        `data` has the name that its coefficient has in the results.
     fixed_effect_specifications : tuple[FixedEffectSpecification, ...]
         The fixed effects and their columns.
     model_spec : FittedDesign
@@ -137,12 +138,14 @@ class ModelMatrix:
         self,
         data: pd.DataFrame,
         *,
-        names_by_role: Mapping[str, list[str]],
+        names_by_role: Mapping[str, Mapping[str, str]],
         fixed_effect_specifications: tuple[FixedEffectSpecification, ...],
         model_spec: FittedDesign,
         dropped_row_index: frozenset[int],
         dropped_by_stage: DroppedRowCounts,
     ) -> None:
+        for role in ("independent", "instruments"):
+            _reject_equal_names(names_by_role.get(role, {}))
         self._data = data
         self._names_by_role = names_by_role
         self._fixed_effect_specifications = fixed_effect_specifications
@@ -161,10 +164,22 @@ class ModelMatrix:
         ].copy()
         return model_matrix
 
-    def _columns(self, role: str) -> pd.DataFrame | None:
+    def names_in_batch(self, role: str) -> list[str]:
+        """Return the names that the columns of one role have in the whole batch.
+
+        They tell columns of two models apart that have the same coefficient name.
+        """
+        return list(self._names_by_role[role])
+
+    def _columns(self, role: str) -> pd.DataFrame:
+        """Return the columns of one role under the names of their coefficients."""
+        columns = self._data.loc[:, self.names_in_batch(role)]
+        columns.columns = pd.Index(self._names_by_role[role].values())
+        return columns
+
+    def _optional_columns(self, role: str) -> pd.DataFrame | None:
         """Return the columns of one role, `None` if the model lacks it."""
-        names = self._names_by_role.get(role)
-        return None if names is None else self._data.loc[:, names]
+        return self._columns(role) if role in self._names_by_role else None
 
     def without_rows(self, rows: list[int], *, stage: DropStageOptions) -> ModelMatrix:
         """Return a shallow copy without ``rows``, counted under ``stage``.
@@ -197,7 +212,7 @@ class ModelMatrix:
             `DataFrame` containing the dependent variable (left-hand side
             of the main equation).
         """
-        return self._data.loc[:, self._names_by_role["dependent"]]
+        return self._columns("dependent")
 
     @property
     def independent(self) -> pd.DataFrame:
@@ -211,7 +226,7 @@ class ModelMatrix:
             Intercept columns are excluded when a fixed effect has level
             intercepts or `drop_intercept=True`.
         """
-        return self._data.loc[:, self._names_by_role["independent"]]
+        return self._columns("independent")
 
     @property
     def fixed_effects(self) -> pd.DataFrame | None:
@@ -280,7 +295,7 @@ class ModelMatrix:
         pd.DataFrame or None
             The endogenous regressor in an IV model, or `None` for other models.
         """
-        return self._columns("endogenous")
+        return self._optional_columns("endogenous")
 
     @property
     def instruments(self) -> pd.DataFrame | None:
@@ -295,7 +310,7 @@ class ModelMatrix:
             using instrumental variables. Intercept columns are excluded when
             fixed effects are present.
         """
-        return self._columns("instruments")
+        return self._optional_columns("instruments")
 
     @property
     def weights(self) -> pd.DataFrame | None:
@@ -308,7 +323,7 @@ class ModelMatrix:
             `DataFrame` containing the observation weights (must be non-negative
             numeric values), or `None` if no weights are specified.
         """
-        return self._columns("weights")
+        return self._optional_columns("weights")
 
     @property
     def offset(self) -> pd.DataFrame | None:
@@ -322,7 +337,7 @@ class ModelMatrix:
             added to the linear predictor with a fixed coefficient of 1, or
             `None` if no offset is specified.
         """
-        return self._columns("offset")
+        return self._optional_columns("offset")
 
     @property
     def model_spec(self) -> FittedDesign:
@@ -459,7 +474,7 @@ class ModelMatrixBatch:
             name
             for model_matrix in model_matrices
             for role in ("dependent", "independent", "endogenous", "instruments")
-            for name in model_matrix._names_by_role.get(role, [])
+            for name in model_matrix._names_by_role.get(role, ())
         )
         return model_matrices[0]._data.loc[:, list(names)]
 
@@ -527,14 +542,19 @@ class EvaluatedSample:
         offset = _single_column(evaluated, self.offset, "offset")
         shared |= weights | offset
 
-        names_by_role_by_position: dict[int, dict[str, list[str]]] = {}
+        names_by_role_by_position: dict[int, dict[str, dict[str, str]]] = {}
         for position in positions:
+            second_stage = self.formulas[position].source
+            first_stage = self.first_stages[position]
             columns = _regression_columns(
                 evaluated,
-                second_stage=self.formulas[position].source,
-                first_stage=self.first_stages[position],
+                second_stage=second_stage,
+                first_stage=first_stage,
                 drop_intercept=drop_intercept,
             )
+            coefficients = coefficient_names(evaluated[second_stage].fitted)
+            if first_stage is not None:
+                coefficients |= coefficient_names(evaluated[first_stage].fitted)
             for role_columns_ in columns.values():
                 shared |= role_columns_
             if weights:
@@ -542,7 +562,8 @@ class EvaluatedSample:
             if offset:
                 columns["offset"] = offset
             names_by_role_by_position[position] = {
-                role: list(names) for role, names in columns.items()
+                role: {name: coefficients.get(name, name) for name in names}
+                for role, names in columns.items()
             }
 
         frame, dropped_by_stage = _estimation_sample(
@@ -691,8 +712,9 @@ def _regression_columns(
         )
         columns["independent"] |= columns["endogenous"]
     if drop_intercept:
-        columns["independent"].pop(INTERCEPT, None)
-        columns.get("instruments", {}).pop(INTERCEPT, None)
+        # The name of the intercept; a column `1` of the data has backticks.
+        columns["independent"].pop("1", None)
+        columns.get("instruments", {}).pop("1", None)
     omitted = {
         str(term): None
         for source in (second_stage, first_stage)
@@ -717,6 +739,19 @@ def _regression_columns(
             stacklevel=_find_stack_level(),
         )
     return columns
+
+
+def _reject_equal_names(names: Mapping[str, str]) -> None:
+    """Raise if two columns of a model have the same coefficient name."""
+    column_by_name: dict[str, str] = {}
+    for column, name in names.items():
+        if name in column_by_name:
+            raise ValueError(
+                f"The columns {[column_by_name[name], column]} would both have the "
+                f"coefficient name `{name}`. Give the bins of a variable different "
+                "labels."
+            )
+        column_by_name[name] = column
 
 
 def _single_column(

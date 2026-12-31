@@ -92,25 +92,25 @@ Some formulas now raise an error that says what to write instead:
 
 Other changes:
 
-- **Coefficient names** of categorical, transformed and interacted regressors are
-  those of `formulars`. Look them up with `fit.coef().index` before you select
-  coefficients by name, for example in `keep`, `decompose()` or `wildboottest()`:
+- **Coefficient names.** Every level is now written as in `i()` and in R `fixest`,
+  such as `f1::2` or, with a slope, `f1::2:X1`. The names of `i()` stay the same,
+  except in the last two rows. Look up names with `fit.coef().index` before you
+  select coefficients, for example in `keep`, `decompose()` or `wildboottest()`:
 
   | Formula | Before | Now |
   |---|---|---|
-  | `i(f1)` | `f1::1.0` | ``C(f1)[`1.0`]`` |
-  | `i(f1, ref=1)` | `f1::2.0` | ``C(f1, omit=1)[`2.0`]`` |
-  | `i(f1, X2)` | `f1::1.0:X2` | ``C(f1)[`1.0`]:X2`` |
-  | `C(f1)` | `C(f1)[T.1.0]` | ``C(f1)[`1.0`]`` |
-  | `g`, a text column | `g[T.b]` | ``C(g)[`b`]`` |
+  | `C(f1)` | `C(f1)[T.1.0]` | `f1::1.0` |
+  | `C(f1):X2` | `C(f1)[1.0]:X2` | `f1::1.0:X2` |
+  | `g`, a text column | `g[T.b]` | `g::b` |
   | `I(X1**2)` | `I(X1 ** 2)` | `pow(X1, 2)` |
   | `I(X1 * X2)` | `I(X1 * X2)` | `mul(X1, X2)` |
-  | `X2:X1` | `X2:X1` | `X1:X2` |
   | `poly(X1, 2)` | `poly(X1, 2)[1]` | `poly(X1, degree=2, raw=false)[1]` |
+  | `X2:X1` | `X2:X1` | `X1:X2` |
+  | `i(k, C(h))` | `k::1:h::2` | `h::2:k::1` |
+  | `i(g)`, a level with a colon | `g::a:b` | ``g::`a:b` `` |
 - **Booleans are 0/1 columns with the levels `False` and `True`.** For a Boolean
-  `b`, the coefficient of `C(b)` and `i(b)` is ``C(b)[`True`]`` (before,
-  `C(b)[T.True]` and `b::True`). Set the reference with `ref=True`, not `ref=1`.
-  `i(k, b, ref2=True)` now fits; in 0.70 it raised an error.
+  `b`, the coefficient of `C(b)` and `i(b)` is `b::True`. Set the reference with
+  `ref=True`, not `ref=1`. `i(k, b, ref2=True)` now fits; in 0.70 it raised an error.
 - **The reference of a pandas categorical** must have the type of its categories,
   or the formula raises an error. Write `i(k, ref=1.0)` for the categories 1.0 and
   2.0, and `i(k, ref=1)` for 1 and 2. For a column of numbers, both work.

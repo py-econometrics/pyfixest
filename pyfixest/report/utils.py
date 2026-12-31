@@ -1,9 +1,9 @@
-import re
 import warnings
 from collections import Counter
-from collections.abc import ValuesView
+from collections.abc import Iterable, ValuesView
 
 from pyfixest.estimation.FixestMulti_ import FixestMulti
+from pyfixest.estimation.formula.model_spec import coefficient_parts
 from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
@@ -22,30 +22,41 @@ def _check_label_keys_in_covars(label_keys: list[str], covariate_names: list[str
             )
 
 
-def _coefficient_label(
-    name: str, labels: dict[str, str], cat_template: str | None
-) -> str:
-    """Return the text that a plot shows for a coefficient.
+def _coefficient_labels(
+    models: Iterable[Feols],
+    names: Iterable[str],
+    *,
+    labels: dict[str, str] | None,
+    cat_template: str | None,
+) -> list[str]:
+    """Return the texts that a plot shows for the coefficients `names` of `models`.
 
     `labels` replaces whole names, or the variables in them. `cat_template` sets
     how a level of a categorical variable is written, by default as `f1=2`. An
     empty template keeps the name.
     """
-    if name in labels or cat_template == "":
-        return labels.get(name, name)
+    labels = labels or {}
     template = "{variable}={value}" if cat_template is None else cat_template
+    parts_by_name: dict[str, list[tuple[str, object]]] = {}
+    for model in models:
+        if model.model.model_spec is not None and template:
+            parts_by_name |= coefficient_parts(model.model.model_spec)
 
-    def replace(match: re.Match[str]) -> str:
-        variable, value = match.groups()
-        if variable is None:
-            return labels.get(match[0], match[0])
-        value_int = re.sub(r"^(-?\d+)\.0$", r"\1", value)
+    def part_label(variable: str, level: object) -> str:
+        variable = labels.get(variable, variable)
+        if level is None:
+            return variable
+        value = str(level)
         return template.format(
-            variable=labels.get(variable, variable), value=value, value_int=value_int
+            variable=variable, value=value, value_int=value.removesuffix(".0")
         )
 
-    # Either a level, such as "C(f1, omit=1)[`2`]", or another variable.
-    return re.sub(r"C\(([^,)]+)[^`]*\)\[`([^`]*)`\]|[^:]+", replace, name)
+    return [
+        labels[name]
+        if name in labels
+        else ":".join(part_label(*part) for part in parts_by_name.get(name, ())) or name
+        for name in names
+    ]
 
 
 def _post_processing_input_checks(

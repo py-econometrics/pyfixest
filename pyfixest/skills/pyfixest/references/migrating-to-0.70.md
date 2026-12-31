@@ -39,8 +39,9 @@ The release after 0.70 replaces Formulaic with the `formulars` package:
   functions, comparisons, `Treatment()` and `contr.*` raise: add a column to the
   data, or choose the reference with `i(f, ref=...)`.
 - `| 0` raises: leave out the bar.
-- Names of transformed, categorical and interacted coefficients changed. Look
-  them up with `fit.coef().index` before selecting by name.
+- `C(f)[T.2]` and `g[T.b]` are now `f::2` and `g::b`. Names of transformed and
+  interacted coefficients changed, too. Look them up with `fit.coef().index`
+  before selecting by name.
 - All models of a multiple estimation share the rows without missing values in
   any of them.
 - `pf.iplot(fit)` also plots `C()` terms and text columns; select with `keep=`.

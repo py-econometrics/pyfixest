@@ -14,7 +14,7 @@ from pyfixest.estimation.models.fepois_ import Fepois
 from pyfixest.estimation.quantreg.quantreg_ import Quantreg
 from pyfixest.report.utils import (
     _check_label_keys_in_covars,
-    _coefficient_label,
+    _coefficient_labels,
     _post_processing_input_checks,
 )
 from pyfixest.utils.dev_utils import _select_order_coefs
@@ -114,7 +114,7 @@ def iplot(
     keep : str or list of str, optional
         Coefficient names or regular-expression patterns to retain (filtering
         preserves existing coefficient order rather than reordering). For
-        example, `"f1"` matches all coefficients of `f1` and ``r"\[`[12]`\]$"``
+        example, `"f1"` matches all coefficients of `f1` and `r"::[12]$"`
         matches levels 1 and 2. `None` retains all coefficients. Set
         `exact_match=True` to match complete coefficient names.
     drop: str or list of str, optional
@@ -232,6 +232,9 @@ def iplot(
             label_keys=list(labels.keys()),
             covariate_names=df["Coefficient"].unique().tolist(),
         )
+    df["Coefficient"] = _coefficient_labels(
+        models, df["Coefficient"], labels=labels, cat_template=cat_template
+    )
 
     return _coefplot(
         plot_backend=plot_backend,
@@ -243,8 +246,6 @@ def iplot(
         rotate_xticks=rotate_xticks,
         title=title,
         flip_coord=coord_flip,
-        labels=labels,
-        cat_template=cat_template,
         ax=ax,
     )
 
@@ -412,6 +413,9 @@ def coefplot(
             label_keys=list(labels.keys()),
             covariate_names=df["Coefficient"].unique().tolist(),
         )
+    df["Coefficient"] = _coefficient_labels(
+        models, df["Coefficient"], labels=labels, cat_template=None
+    )
 
     return _coefplot(
         plot_backend=plot_backend,
@@ -423,7 +427,6 @@ def coefplot(
         rotate_xticks=rotate_xticks,
         title=title,
         flip_coord=coord_flip,
-        labels=labels,
         ax=ax,
     )
 
@@ -549,8 +552,6 @@ def _coefplot_lets_plot(
     rotate_xticks: float = 0,
     title: str | None = None,
     flip_coord: bool | None = True,
-    labels: dict | None = None,
-    cat_template: str | None = None,
     ax=None,  # for compatibility with matplotlib backend
 ):
     """
@@ -574,12 +575,6 @@ def _coefplot_lets_plot(
         The title of the plot.
     flip_coord : bool, optional
         Whether to flip the coordinates of the plot. Default is True.
-    labels : dict, optional
-        A dictionary to relabel the variables. The keys are the original variable names and the values the new names.
-    cat_template : str, optional
-        Template to relabel categorical variables. None by default, which applies no relabeling.
-        Other options include combinations of "{variable}" and "{value}", e.g. "{variable}::{value}",
-        "{variable}--{value}", "{variable}{value}" or just "{value}".
     ax : None, optional
         Not used. Only for compatibility with the matplotlib backend.
 
@@ -609,11 +604,6 @@ def _coefplot_lets_plot(
 
     df = df.reset_index().rename(columns={"fml": "Model"})
     ub, lb = 1 - alpha / 2, alpha / 2
-
-    df["Coefficient"] = [
-        _coefficient_label(name, labels or {}, cat_template)
-        for name in df["Coefficient"]
-    ]
 
     plot = (
         ggplot(df, aes(x="Coefficient", y="Estimate", color="Model"))
@@ -651,8 +641,6 @@ def _coefplot_matplotlib(
     rotate_xticks: float = 0,
     title: str | None = None,
     flip_coord: bool | None = True,
-    labels: dict | None = None,
-    cat_template: str | None = None,
     ax: plt.Axes | None = None,
     dodge: float = 0.5,
     **fig_kwargs,
@@ -679,12 +667,6 @@ def _coefplot_matplotlib(
         The title of the plot.
     flip_coord : bool, optional
         Whether to flip the coordinates of the plot. Default is True.
-    labels : dict, optional
-        A dictionary to relabel the variables. The keys are the original variable names and the values the new names.
-    cat_template : str, optional
-        Template to relabel categorical variables. None by default, which applies no relabeling.
-        Other options include combinations of "{variable}" and "{value}", e.g. "{variable}::{value}",
-        "{variable}--{value}", "{variable}{value}" or just "{value}".
     dodge : float, optional
         The amount to dodge each model's points by. Default is 0.1.
     fig_kwargs : dict
@@ -696,11 +678,6 @@ def _coefplot_matplotlib(
         A matplotlib Figure object.
     """
     import matplotlib.pyplot as plt
-
-    df["Coefficient"] = [
-        _coefficient_label(name, labels or {}, cat_template)
-        for name in df["Coefficient"]
-    ]
 
     ub, lb = (f"{round(x * 100, 1)}%" for x in [1 - alpha / 2, alpha / 2])
 
