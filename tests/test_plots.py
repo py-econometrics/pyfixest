@@ -31,7 +31,7 @@ def fit2(data):
 
 @pytest.fixture
 def fit3(data):
-    return feols(fml="Y ~ i(f2, X1, ref=1.0)", data=data, vcov="iid")
+    return feols(fml="Y ~ i(f2, X1, ref='1.0')", data=data, vcov="iid")
 
 
 @pytest.fixture
@@ -162,9 +162,9 @@ def test_iplot_error(data, preceding_model):
     ) as exc:
         iplot(models)
     assert str(exc.value) == (
-        f"Model {len(models)} cannot be plotted with `iplot` because it does not "
-        f"use the `i` syntax: {fit.model.formula!r}. Use coefplot() for ordinary "
-        "regressors. See https://pyfixest.org/tutorials/formula-syntax.html"
+        f"Model {len(models)} cannot be plotted with `iplot` because it has no "
+        f"categorical regressor: {fit.model.formula!r}. Mark one with `i()` or "
+        "`C()`, or use coefplot() for ordinary regressors. See https://pyfixest.org/tutorials/formula-syntax.html"
     )
 
 
@@ -173,7 +173,7 @@ def test_iplot_rejects_double_colon_column_without_i(data):
     """A '::' in a column name must not be mistaken for i() syntax."""
     renamed = data.rename(columns={"X1": "a::b"})
     fit = feols(fml="Y ~ `a::b` + X2", data=renamed, vcov="iid")
-    with pytest.raises(ValueError, match="does not use the `i` syntax"):
+    with pytest.raises(ValueError, match="has no categorical regressor"):
         fit.iplot()
 
 

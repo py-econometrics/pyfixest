@@ -14,112 +14,38 @@ ModelInputType = FixestMulti | Feols | Fepois | Feiv | list[Feols | Fepois | Fei
 
 def _check_label_keys_in_covars(label_keys: list[str], covariate_names: list[str]):
     for label_key in label_keys:
-        if label_key not in covariate_names:
+        if not any(label_key in name for name in covariate_names):
             warnings.warn(
-                f"The `labels` key '{label_key}' is not the name of a plotted coefficient.",
+                f"The `labels` key '{label_key}' is not part of the name of a plotted coefficient.",
                 UserWarning,
                 stacklevel=_find_stack_level(),
             )
 
 
-def _relabel_expvar(
-    varname: str, labels: dict, interaction_symbol: str, cat_template=""
-):
+def _coefficient_label(
+    name: str, labels: dict[str, str], cat_template: str | None
+) -> str:
+    """Return the text that a plot shows for a coefficient.
+
+    `labels` replaces whole names, or the variables in them. `cat_template` sets
+    how a level of a categorical variable is written, by default as `f1=2`. An
+    empty template keeps the name.
     """
-    Relabel a variable name using the labels dictionary
-    Also automatically relabel interaction terms using the labels of the individual variables
-    and categorical variables using the cat_template.
+    if name in labels or cat_template == "":
+        return labels.get(name, name)
+    template = "{variable}={value}" if cat_template is None else cat_template
 
-    Parameters
-    ----------
-    varname: str
-        The varname in the regression.
-    labels: dict
-        A dictionary to relabel the variables. The keys are the original variable names and the values the new names.
-    interaction_symbol: str
-        The symbol to use for displaying the interaction term.
-    cat_template: str
-        Template to relabel categorical variables. When empty, the function will not relabel categorical variables.
-        You can use {variable}, {value}, or {value_int} placeholders.
-        e.g. "{variable}::{value_int}" if you want to force integer format when possible.
+    def replace(match: re.Match[str]) -> str:
+        variable, value = match.groups()
+        if variable is None:
+            return labels.get(match[0], match[0])
+        value_int = re.sub(r"^(-?\d+)\.0$", r"\1", value)
+        return template.format(
+            variable=labels.get(variable, variable), value=value, value_int=value_int
+        )
 
-    Returns
-    -------
-    str
-        The relabeled variable
-    """
-    warnings.warn(
-        "The function `_relabel_expvar` is deprecated, please rely on the `labels` and `cat_template` arguments of `pf.etable()` instead. ",
-        DeprecationWarning,
-        stacklevel=2,
-    )
-
-    if (
-        not labels
-        and cat_template != ""
-        and ("C(" in varname or "[" in varname or "::" in varname)
-    ):
-        v = _rename_categorical(varname, template=cat_template, labels=labels)
-    else:
-        v = labels.get(varname, varname)
-
-    return v.replace(interaction_symbol, ":")
-
-
-def _rename_categorical(
-    col_name, template="{variable}::{value}", labels: dict | None = None
-):
-    """
-    Rename categorical variables, optionally converting floats to ints in the category label.
-
-    Parameters
-    ----------
-    col_name : str
-        A single coefficient string (e.g. "C(var)[T.1]").
-    template: str, optional
-        String template for formatting. You can use {variable}, {value}, or {value_int} placeholders.
-        e.g. "{variable}::{value_int}" if you want to force integer format when possible.
-    labels: dict, optional
-        Dictionary that replaces variable names with user-specified labels.
-
-    Returns
-    -------
-    str
-        The renamed categorical variable.
-    """
-    warnings.warn(
-        "The function `_relabel_expvar` is deprecated, please rely on the `labels` and `cat_template` arguments of `pf.etable()` instead. ",
-        DeprecationWarning,
-        stacklevel=2,
-    )
-
-    # Here two patterns are used to extract the variable and level
-    # Note the second pattern matches the notation when the variable is categorical at the outset
-    if col_name.startswith("C("):
-        pattern = r"C\(([^,]+)(?:,[^]]+)?\)\[(?:T\.)?([^]]+)\]"
-    elif "::" in col_name:
-        pattern = r"(.+?)::(.+)"
-    else:
-        pattern = r"([^[]+)\[(?:T\.)?([^]]+)\]"
-    if labels is None:
-        labels = {}
-    match = re.search(pattern, col_name)
-    if match:
-        variable = match.group(1)
-        variable = labels.get(variable, variable)
-        value_raw = match.group(2)
-
-        # Try parsing as float so that e.g. "2.0" can become "2"
-        value_int = value_raw
-        try:
-            numeric_val = float(value_raw)
-            value_int = int(numeric_val) if numeric_val.is_integer() else numeric_val
-        except ValueError:
-            pass
-
-        return template.format(variable=variable, value=value_raw, value_int=value_int)
-    else:
-        return col_name
+    # Either a level, such as "C(f1, omit=1)[`2`]", or another variable.
+    return re.sub(r"C\(([^,)]+)[^`]*\)\[`([^`]*)`\]|[^:]+", replace, name)
 
 
 def _post_processing_input_checks(

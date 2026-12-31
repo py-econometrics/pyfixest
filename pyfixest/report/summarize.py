@@ -14,6 +14,7 @@ from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
 from pyfixest.report.utils import _post_processing_input_checks
+from pyfixest.utils.dev_utils import _select_order_coefs
 
 if TYPE_CHECKING:
     from docx.document import Document
@@ -131,8 +132,8 @@ def etable(
         The command is applied after the `keep` and `drop` commands.
     cat_template: str, optional
         Template to relabel categorical variables. `None` by default, which uses
-        the maketables default "{variable}={value}" (e.g. `job[T.Admin]` is
-        shown as `job=Admin`). Other options include combinations of
+        the maketables default "{variable}={value}" (e.g. the level
+        `Admin` of `job` is shown as `job=Admin`). Other options include combinations of
         `{variable}` and `{value}`, e.g. `{variable}::{value}`,
         `{variable}--{value}`, `{variable}{value}` or just `{value}`.
     show_fe: bool, optional
@@ -291,6 +292,12 @@ def etable(
                     f"custom_model_stats[{stat!r}] has {len(values)} values for "
                     f"{n_models} fitted models. Pass one value per fitted model."
                 )
+
+    if keep:
+        # maketables selects the coefficients; this only warns about patterns
+        # that match none.
+        coefnames = [name for model in models_list for name in model.coef().index]
+        _select_order_coefs(coefnames, keep, drop, exact_match)
 
     # maketables adds strings to the coefficient column, which stays numeric when a
     # model has no coefficients. Only the str dtype of pandas 3 rejects that.
