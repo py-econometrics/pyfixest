@@ -247,6 +247,39 @@ def test_fe_rejects_object_dtype(data, term, prediction, kind):
             pf.feols(f"Y ~ X1 | {term}", data=frame)
 
 
+@pytest.mark.parametrize(
+    "formula",
+    [
+        "b ~ X1",
+        "Y ~ b",
+        "Y ~ b*X1",
+        "Y ~ b:f1 | f2",
+        "Y ~ i(f1, b)",
+        "Y ~ 1 + [X1 ~ b]",
+        "Y ~ C(b)",
+        "Y ~ i(b, X1, ref=1)",
+        # One use as a factor does not make the others categorical.
+        "Y ~ b:X1 + C(b)",
+        "Y ~ X1 + b:X1 | b",
+    ],
+)
+def test_booleans_are_zero_one_columns(data, formula):
+    """A Boolean is the integer 0 or 1, also where a formula reads its levels."""
+    frame = data.assign(b=data["X2"] > 0)
+    boolean = pf.feols(formula, data=frame)
+    number = pf.feols(formula, data=frame.astype({"b": "int64"}))
+    assert boolean.coef().index.equals(number.coef().index)
+    np.testing.assert_allclose(boolean.coef(), number.coef())
+
+
+def test_a_factor_of_one_model_does_not_change_another_model(data):
+    """`C(b)` in the second model leaves `b` a number in the first."""
+    frame = data.assign(b=data["X2"] > 0)
+    first, _ = pf.feols("Y ~ sw(b:X1, C(b))", data=frame).to_list()
+    alone = pf.feols("Y ~ b:X1", data=frame)
+    pd.testing.assert_series_equal(first.coef(), alone.coef())
+
+
 def test_multiple_estimation_warns_about_the_shared_sample(data):
     """Every model uses the rows that all models can use."""
     data.loc[:9, "X2"] = np.nan
