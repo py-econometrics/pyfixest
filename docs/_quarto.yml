@@ -416,7 +416,6 @@ quartodoc:
     contents:
     - estimation.formula.parse.Formula
     - estimation.formula.model_matrix.create_model_matrix
-    - estimation.formula.transforms.factor_interaction.factor_interaction
     - estimation.demean
     - name: demeaners.BaseDemeaner
       members: []
