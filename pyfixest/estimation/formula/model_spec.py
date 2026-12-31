@@ -44,12 +44,11 @@ class FittedDesign:
     @property
     def factor_columns(self) -> tuple[str, ...]:
         """The regressors that belong to a level of a categorical variable."""
-        if not self.formula.terms(Role.Independent):
-            return ()
         return tuple(
             column.name
-            for column in self.formula.columns(Role.Independent)
-            if is_level(column)
+            for term in self.formula.terms(Role.Independent)
+            for column in term.columns
+            if column.levels
         )
 
 
@@ -112,26 +111,17 @@ def role_columns(built: formulars.BuiltFormula, role: Role) -> dict[str, pl.Seri
     }
 
 
-def is_level(column: formulars.FormulaColumn) -> bool:
-    """Whether a column belongs to a level of a categorical variable."""
-    calls = [part.factor.call for part in column.contributions]
-    return any(call is not None and call.name == "C" for call in calls)
-
-
 def factor_levels(design: FittedDesign) -> dict[str, dict[str, object]]:
     """Return the levels that each cell of categorical variables stands for.
 
     For example, ``C(f1)[`1`]:C(f2)[`0`]`` gives `{"f1": 1, "f2": 0}`. Regressors
     with another part, such as the slope ``C(f1)[`1`]:X1``, are left out.
     """
-    levels: dict[str, dict[str, object]] = {}
-    for column in design.formula.columns(Role.Independent):
-        parts = [(part.factor.call, part.key) for part in column.contributions]
-        if parts and all(call is not None and call.name == "C" for call, _ in parts):
-            levels[column.name] = {
-                str(call.inputs[0]): key for call, key in parts if call is not None
-            }
-    return levels
+    return {
+        column.name: column.levels
+        for column in design.formula.columns(Role.Independent)
+        if 0 < len(column.levels) == len(column.contributions)
+    }
 
 
 def fixed_effect_codes(effect: formulars.BuiltFixedEffect) -> pl.Series:

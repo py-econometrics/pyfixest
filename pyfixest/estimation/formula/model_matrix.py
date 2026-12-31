@@ -19,7 +19,6 @@ from pyfixest.estimation.formula.model_spec import (
     EvaluatedFormulas,
     FittedDesign,
     fixed_effect_codes,
-    is_level,
     role_columns,
 )
 from pyfixest.estimation.formula.parse import Formula, parse_offset
@@ -704,7 +703,7 @@ def _single_column(
     if source is None:
         return {}
     built = evaluated[source]
-    if [is_level(column) for column in built.fitted.columns(role)] != [False]:
+    if [column.levels for column in built.fitted.columns(role)] != [{}]:
         raise TypeError(
             f"The {label} must be one numeric column; got "
             f"{[str(term) for term in built.fitted.terms(role)]}. Convert a "
