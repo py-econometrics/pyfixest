@@ -391,8 +391,10 @@ appears if a variable with missing values is in some of the models but not in al
 fit the two models on different samples.
 
 **Rationale:** The formula engine evaluates the models of a call on one sample,
-which lets them share columns, and the models of a table can be compared.
-Separate calls give each model all of its rows.
+which lets them share columns, and the models of a table can be compared. With
+own rows, a level can be missing in one model only. The same coefficient would
+then have another reference level in each model. Separate calls give each model
+all of its rows.
 
 **Tests:**
 `tests/test_formula_public_api.py::test_multiple_estimation_warns_about_the_shared_sample`;
