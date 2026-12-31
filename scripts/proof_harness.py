@@ -387,11 +387,22 @@ def multiple_estimation_cases(
     pf: Any, data: pd.DataFrame, cases: dict[str, Record]
 ) -> None:
     """Multiple estimations: their models, the order and the names."""
+    # Row 0 leaves both models of `sw(y_infinite, y_missing)` and is the only
+    # row of its level. pyfixest today drops rows with missing values before it
+    # encodes categoricals but drops infinite rows afterwards, so only the
+    # model of `y_missing` encodes the contrast without that level. The case
+    # pins today's numbers, not a decided behavior.
+    data_with_lone_level = data.assign(
+        cat=data["cat"].where(data.index != 0, "lone"),
+        y_infinite=data["y"].where(data.index != 0, np.inf),
+        y_missing=data["y"].where(data.index != 0),
+    )
+
     calls = {
         "csw regressors": lambda: pf.feols("y ~ csw(x1, x2) | group", data),
         "sw0 fixed effects": lambda: pf.feols("y ~ x1 | sw0(group, period)", data),
         "two dependent variables, csw0 fixed effects": lambda: pf.feols(
-            "y + y2 ~ x1 | csw0(group, period)", data
+            "sw(y, y2) ~ x1 | csw0(group, period)", data
         ),
         "sw dependent variables": lambda: pf.feols("sw(y, y2) ~ x1 + x2", data),
         "missing values, two samples": lambda: pf.feols(
@@ -410,6 +421,13 @@ def multiple_estimation_cases(
         # the second model adds a float, an integer and a float column
         "sw regressors of mixed dtypes": lambda: pf.feols(
             "y ~ sw(x1, x2 + assigned + z) | group", data
+        ),
+        # both models store a column `C(cat, contr.sum)[S.a]`, with other values
+        "sw dependent variables, contrast on other levels": lambda: pf.feols(
+            "sw(y_infinite, y_missing) ~ x1 + C(cat, contr.sum)", data_with_lone_level
+        ),
+        "quantile process, sw dependent variables": lambda: pf.quantreg(
+            "sw(y, y2) ~ scale(x1)", data, quantile=[0.25, 0.75]
         ),
         "poisson, csw regressors": lambda: pf.fepois(
             "count ~ csw(x1, x2_missing) | group", data

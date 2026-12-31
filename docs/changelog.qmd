@@ -30,6 +30,20 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   support no update. See
   [data retention](/reference-guide/model-retention.qmd).
 
+### Performance
+
+- `feols()` demeans the columns of all models of a multiple estimation that
+  share a sample, fixed effects and weights in one call. With several threads,
+  multiple estimations with fixed effects are typically 10% to 25% faster. With
+  one thread, large models with three fixed effects can be up to 8% slower. A
+  call close to `fixef_maxiter` can now fail to converge, as the single fit of
+  the same model does.
+- Estimation functions copy the data once per call instead of once more for
+  every model, which lowers peak memory. The effect is largest for multiple
+  estimations that drop no rows: with one million rows and pandas 3, `csw` over
+  ten regressors needs 820 MB instead of 1,874 MB
+  ([#2413](https://github.com/py-econometrics/pyfixest/pull/2413)).
+
 ### Breaking Changes
 
 - pyfixest now requires `within-py>=0.5,<0.6`. Results of the default demeaner
@@ -42,6 +56,20 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   default; `torch` keeps `1e-8`. `fixef_atol` and `fixef_btol` default to
   `None` for the backend's tolerance, which `fixef_tol` reports
   ([#2325](https://github.com/py-econometrics/pyfixest/pull/2325)).
+- `feols()`, `fepois()`, `feglm()` and `quantreg()` no longer support
+  `context=`, and raise a `FeatureDeprecationError` when it is passed. A formula
+  can read the columns of `data` and call the built-in transformations. Add the
+  result of any other function to the data before estimation, and to `newdata`
+  before prediction: `data["x_t"] = my_function(data["x"])`
+  ([#2419](https://github.com/py-econometrics/pyfixest/pull/2419)).
+- Three formula spellings deprecated since 0.70.0 now raise a
+  `FormulaSyntaxError`:
+  - `Y ~ X1 | f1 | X2 ~ Z1`: write `Y ~ X1 + [X2 ~ Z1] | f1`, or
+    `Y ~ X1 + [X2 ~ Z1]` without fixed effects.
+  - `Y ~ X1 | f1^f2`: write `Y ~ X1 | f1:f2`. Every other `^` after `|` raises
+    as well, also where it worked without a warning, as in
+    `Y ~ X1 | ((f1 + f2)^2)`: write `Y ~ X1 | (f1 + f2)**2`.
+  - `Y + Y2 ~ X1`: write `sw(Y, Y2) ~ X1`.
 - Removed the `use_compression`, `reps`, and `seed` arguments of `feols()`.
   `use_compression=True` has raised a `NotImplementedError` since 0.60.0, and
   `reps` and `seed` only configured the bootstrap of the removed compressed
@@ -69,9 +97,52 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   no longer stored on the fit: replace
   `fit.IV_Diag(); fit.first_stage.diagnostics.eff_f` with `fit.eff_F()`
   ([#2222](https://github.com/py-econometrics/pyfixest/issues/2222)).
+- `create_model_matrix()` no longer has a `context` argument, and names defined
+  in the caller's frame are no longer visible inside its formulas. Add them to
+  the data as columns
+  ([#1816](https://github.com/py-econometrics/pyfixest/issues/1816)).
+- Removed the methods of fitted models that were internal steps of the
+  estimation: `prepare_model_matrix()` and `get_fit()` on every fit,
+  `residualize()` on GLM fits, and `to_array()`, `drop_multicol_vars()`,
+  `fit_qreg_fn()` and `fit_qreg_pfn()` on quantile regression fits. They were
+  not part of the documented API. To estimate a model again, call its estimation
+  function, such as `feols()`. Use `quantreg()` in place of `fit_qreg_fn()` and
+  `fit_qreg_pfn()`, and `pyfixest.estimation.demean()` in place of
+  `residualize()`. Also removed `fit.get_performance()`, deprecated since 0.70.0:
+  use `fit.fitstat`.
+- Removed `formulaic_column` from the records in
+  `fit.fixef_estimates.fixed_effects`. It repeated the key of the record: use the
+  key, or `name` for the label of the fixed effect.
 
 ### Bug Fixes
 
+- `fit.objective_value` of `quantreg()` now returns the check loss that the fit
+  minimizes, as `rho` in R `quantreg`. Before, it used the absolute residuals,
+  understated the loss, and could be negative
+  ([#2197](https://github.com/py-econometrics/pyfixest/issues/2197)).
+- Fits without coefficients, such as `feols("Y ~ 1 | f1")`, now have empty
+  inference components: a 0 x 0 `fit.variance_covariance`, a `fit.coeftable`
+  without rows, and a `fit.wald` with a NaN statistic. `fit.vcov()` records the
+  new variance estimator on them. `summary()`, `etable()`, `confint()`,
+  `wald_test()` and `decompose()` no longer fail with an `AttributeError`, a
+  pandas `TypeError`, or a message about `keep` and `drop` patterns. On
+  `Y ~ 0`, `predict(se_fit=True)` returns standard errors of zero, and
+  `update()` raises a `ValueError` that names the missing regressors.
+- `feols()` fits made with `lean=True` no longer keep demeaned columns in
+  memory. Before, each fit held its own and those of other models in the same
+  multiple estimation
+  ([#2373](https://github.com/py-econometrics/pyfixest/pull/2373)).
+- `fit.preconditioner` is now always the one the model was fitted with. Before,
+  it changed when a later model of the same multiple estimation switched to the
+  additive preconditioner. The OLS and IV models that are demeaned together
+  share one, which can be additive although a single fit of the same model
+  would not need it. Estimates are unchanged
+  ([#2373](https://github.com/py-econometrics/pyfixest/pull/2373)).
+- Models of one multiple estimation are no longer demeaned with the fixed
+  effects or weights of another model when these have equal names and other
+  values, as with a data column named `np.exp(X1)` next to the expression
+  `np.exp(X1)`. Before, the later model could report other estimates than its
+  single fit.
 - `quantreg()` now raises a `ValueError` when the residuals have no spread to
   estimate a density from, as with a constant outcome. Before, the `"iid"`,
   `"hetero"` and `"CRV1"` standard errors were NaN.
@@ -111,6 +182,18 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   with a single level now count that fixed effect in the small-sample
   correction. Their standard errors were slightly too large before
   ([#2245](https://github.com/py-econometrics/pyfixest/pull/2245)).
+- Saturated `feols()` and `feglm(family="gaussian")` fits with no residual
+  degrees of freedom now return `NaN` for adjusted R² and adjusted within R²
+  instead of raising `ZeroDivisionError`; the identified coefficients and R²
+  are preserved
+  ([#1536](https://github.com/py-econometrics/pyfixest/issues/1536)).
+- A multiple estimation with fixed effects no longer gives a model the
+  demeaned column of an earlier model when both columns have the same name but
+  other values. The coefficients of sum, Helmert and polynomial contrasts such
+  as `C(x, contr.sum)` could be wrong when two models dropped the same rows for
+  different reasons, for example a missing value in one and a singleton fixed
+  effect in the other
+  ([#1915](https://github.com/py-econometrics/pyfixest/issues/1915)).
 
 ### Deprecations
 
@@ -118,6 +201,19 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   It now returns the coefficient table and no longer changes `fit.coeftable`,
   which `fit.vcov()` keeps up to date. Use `fit.tidy(alpha=...)` or
   `fit.confint(alpha=...)` for other significance levels.
+
+### Bug Fixes
+
+- `rwolf()` and `wyoung()` with `sampling_method="ri"` on clustered models no
+  longer fail when `reps` exceeds `2**G`; randomization inference now keeps all
+  `reps` draws instead of applying the wild-bootstrap enumeration limit
+  ([#2200](https://github.com/py-econometrics/pyfixest/issues/2200)).
+
+### Bug Fixes
+
+- `Feols.decompose()` no longer overwrites compiled regular expressions in the
+  caller's `combine_covariates` dictionary with the matched regressor names
+  ([#2232](https://github.com/py-econometrics/pyfixest/pull/2232)).
 
 ## PyFixest 0.70.1
 

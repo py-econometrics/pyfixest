@@ -2,8 +2,7 @@
 
 R fixest is the reference for coefficients, standard errors, observation
 counts, degrees of freedom, residuals, and fit statistics of models with `f[z]`
-and `f[[z]]` fixed effects. The formulas live in `tests/_varying_slope_cases.py`,
-which `tests/test_formula_parse.py` also checks at the parsing layer.
+and `f[[z]]` fixed effects. The formulas live in `tests/_varying_slope_cases.py`.
 """
 
 from __future__ import annotations

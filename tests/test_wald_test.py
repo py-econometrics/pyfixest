@@ -349,9 +349,8 @@ def test_stored_joint_wald_test_matches_fixest(estimator, vcov, vcov_r):
         "ssc": fixest.ssc(True, "nonnested", False, True, "min", "min"),
     }
     if estimator == "IV":
-        fml = "Y2 ~ X2 | f2 | X1 ~ Z1"
-        fit = pf.feols(fml, data, vcov=vcov)
-        fit_r = fixest.feols(ro.Formula(fml), **r_kwargs)
+        fit = pf.feols("Y2 ~ X2 + [X1 ~ Z1] | f2", data, vcov=vcov)
+        fit_r = fixest.feols(ro.Formula("Y2 ~ X2 | f2 | X1 ~ Z1"), **r_kwargs)
     else:
         fml, family = {
             "Poisson": ("Y ~ X1 + X2 | f2", "poisson"),

@@ -1,7 +1,7 @@
 """Tests for estimation planning.
 
-Covers the model registry, `fit_one`, and the order and model classes of
-fitted models returned by estimation functions.
+Covers the model registry, and the order and model classes of fitted models
+returned by estimation functions.
 """
 
 from __future__ import annotations
@@ -10,38 +10,19 @@ import re
 from functools import partial
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import pyfixest as pf
 from pyfixest.demeaners import MapDemeaner
-from pyfixest.estimation.formula.parse import Formula
+from pyfixest.errors import VcovTypeNotSupportedError
 from pyfixest.estimation.internals.model_state import (
     EstimationOptions,
     GlmEstimationOptions,
     QuantregEstimationOptions,
-    VcovSpec,
 )
 from pyfixest.estimation.models.feiv_ import Feiv
-from pyfixest.estimation.plan_ import MODEL_REGISTRY, ModelSpec, fit_one
-from pyfixest.estimation.quantreg.QuantregMulti import QuantregMulti
-from pyfixest.utils.utils import Ssc
-
-_SHARED_OPTIONS = dict(
-    ssc=Ssc(),
-    drop_singletons=True,
-    drop_intercept=False,
-    weights=None,
-    weights_type="aweights",
-    offset=None,
-    collin_tol=1e-9,
-    solver="scipy.linalg.solve",
-    demeaner=MapDemeaner(),
-    store_data=True,
-    copy_data=True,
-    lean=False,
-    context={},
-)
-
+from pyfixest.estimation.plan_ import MODEL_REGISTRY
 
 # ---------------------------------------------------------------------------
 # Model registry
@@ -98,8 +79,8 @@ def test_multiple_estimation_fits_by_sample_then_fixed_effects(sample_option, sa
 
 def test_feols_fits_iv_formulas_with_feiv():
     data = pf.get_data()
-    assert type(pf.feols("Y ~ X2 | f1 | X1 ~ Z1", data=data)) is Feiv
-    multi = pf.feols("sw(Y, Y2) ~ X2 | csw0(f1) | X1 ~ Z1", data=data)
+    assert type(pf.feols("Y ~ X2 + [X1 ~ Z1] | f1", data=data)) is Feiv
+    multi = pf.feols("sw(Y, Y2) ~ X2 + [X1 ~ Z1] | csw0(f1)", data=data)
     assert [type(fit) for fit in multi.to_list()] == [Feiv] * 4
 
 
@@ -134,7 +115,7 @@ def test_estimators_without_iv_reject_iv_formulas(estimate, estimator):
         "See https://pyfixest.org/tutorials/instrumental-variables.html"
     )
     with pytest.raises(NotImplementedError, match=f"^{re.escape(message)}$"):
-        estimate("Y ~ 1 | X1 ~ Z1", data=pf.get_data())
+        estimate("Y ~ 1 + [X1 ~ Z1]", data=pf.get_data())
 
 
 # ---------------------------------------------------------------------------
@@ -264,7 +245,7 @@ def test_multiple_estimation_models_share_the_estimation_options():
 
 
 def test_quantile_process_children_get_distinct_quantiles_shared_options():
-    """Each child `Quantreg` in `QuantregMulti` carries its own quantile but
+    """Each child `Quantreg` of a quantile process carries its own quantile but
     shares every other option, notably `seed`, so bootstrap-style draws stay
     reproducible across the quantiles fit within one process.
     """
@@ -283,6 +264,118 @@ def test_quantile_process_children_get_distinct_quantiles_shared_options():
 # ---------------------------------------------------------------------------
 
 
+def test_multiple_estimation_keeps_formula_order_across_batches():
+    """Return models in formula order when a batch's models are not adjacent.
+
+    `X2` has missing values, so the first and the third model share an
+    estimation sample and the second has its own.
+    """
+    data = pf.get_data(N=200, seed=17).dropna()
+    data.loc[data.index[::4], "X2"] = np.nan
+    multi = pf.feols("Y ~ sw(X1, X2, Z1) | f1", data=data)
+    assert list(multi.all_fitted_models) == [
+        "Y ~ X1 | f1",
+        "Y ~ X2 | f1",
+        "Y ~ Z1 | f1",
+    ]
+    assert [fit.sample_info.n_rows for fit in multi.to_list()] == [
+        pf.feols(f"Y ~ {regressor} | f1", data=data).sample_info.n_rows
+        for regressor in ["X1", "X2", "Z1"]
+    ]
+
+
+@pytest.fixture
+def contrast_data() -> pd.DataFrame:
+    """Return data whose last row a model of `y` and a model of `v` both drop."""
+    return pd.DataFrame(
+        {
+            "y": [1, 4, 3, 6, 2, 7, 5, 9, np.inf],
+            "v": [1, 4, 3, 6, 2, 7, 5, 9, np.nan],
+            "g": [0, 1, 0, 1, 0, 1, 0, 1, 2],
+            "f": [0, 0, 0, 0, 1, 1, 1, 1, 0],
+            "x": [2, 3, 1, 7, 3, 5, 4, 8, 1],
+            "z": [1, 2, 0, 4, 1, 1, 3, 5, 2],
+            "w": [1, 2, 1, 3, 2, 1, 2, 1, 1],
+        }
+    )
+
+
+@pytest.mark.parametrize("fixed_effects", ["", " | f"])
+@pytest.mark.filterwarnings("ignore:Dropped 1 row", "ignore:1 collinear regressor")
+def test_multiple_estimation_keeps_equally_named_columns_of_other_values_apart(
+    contrast_data, fixed_effects
+):
+    """Give a model of a batch its own column when another model's has its name.
+
+    Both models drop the last row: `y` is infinite there and `v` is missing.
+    A contrast is encoded on the rows without missing values, so only the
+    model of `v` encodes it without the level of the last row. With fixed
+    effects, the model of `v` must also demean its own column.
+    """
+    multi = pf.feols(f"sw(y, v) ~ C(g, contr.sum){fixed_effects}", data=contrast_data)
+    alone = pf.feols(f"v ~ C(g, contr.sum){fixed_effects}", data=contrast_data)
+    np.testing.assert_allclose(multi.to_list()[1].coef(), alone.coef(), rtol=1e-10)
+
+
+@pytest.mark.filterwarnings("ignore:Dropped 1 row", "ignore:1 column of the instrument")
+def test_multiple_iv_estimation_keeps_equally_named_instruments_apart(contrast_data):
+    """Give an IV model its own instruments when another model's have their names.
+
+    The contrast of `g` differs between the models as in the test above. The
+    test compares the demeaned instruments because the coefficient of `x` would
+    not show a mix-up: after demeaning, the other model's contrast column is a
+    multiple of the right one.
+    """
+    formula = "{} ~ 1 + [x ~ C(g, contr.sum) + z] | f"
+    multi = pf.feols(formula.format("sw(y, v)"), data=contrast_data, weights="w")
+    alone = pf.feols(formula.format("v"), data=contrast_data, weights="w")
+    np.testing.assert_allclose(
+        multi.to_list()[1].within_data.instruments,
+        alone.within_data.instruments,
+        rtol=1e-10,
+    )
+
+
+@pytest.mark.parametrize(
+    "fml, expected",
+    [
+        pytest.param("sw(Y, Y2) ~ X1 + X2 | f1", [4], id="ols"),
+        # The columns of both models, then the first stage of each model.
+        pytest.param("sw(Y, Y2) ~ X2 + [X1 ~ Z1] | f1", [5, 3, 3], id="iv"),
+    ],
+)
+def test_models_of_a_batch_demean_their_columns_in_one_call(monkeypatch, fml, expected):
+    """Demean every column of the batch once, in one call before the first model."""
+    demean = MapDemeaner.demean
+    n_demeaned_columns: list[int] = []
+
+    def count_columns(self, x, *args, **kwargs):
+        n_demeaned_columns.append(x.shape[1])
+        return demean(self, x, *args, **kwargs)
+
+    monkeypatch.setattr(MapDemeaner, "demean", count_columns)
+    data = pf.get_data(N=200, seed=17).dropna()
+    pf.feols(fml, data=data, demeaner=MapDemeaner())
+    assert n_demeaned_columns == expected
+
+
+@pytest.mark.parametrize(
+    "fml, vcov",
+    [("Y ~ sw(X1, X2) | f1", "HC3"), ("Y ~ X2 + [X1 ~ Z1] | f1", {"CRV3": "f1"})],
+    ids=["ols", "iv"],
+)
+def test_unsupported_vcov_is_rejected_before_demeaning(monkeypatch, fml, vcov):
+    """Do not let the user wait for the demeaning, which can take long."""
+
+    def fail(self, x, *args, **kwargs):
+        pytest.fail("The columns were demeaned first.")
+
+    monkeypatch.setattr(MapDemeaner, "demean", fail)
+    data = pf.get_data(N=200, seed=17).dropna()
+    with pytest.raises(VcovTypeNotSupportedError):
+        pf.feols(fml, data=data, vcov=vcov, demeaner=MapDemeaner())
+
+
 def test_public_feols_matches_legacy_behavior():
     """Sanity check: the planner doesn't change end-to-end results."""
     data = pf.get_data()
@@ -291,108 +384,9 @@ def test_public_feols_matches_legacy_behavior():
     assert abs(fit.coef().iloc[0] - (-0.9240461507764969)) < 1e-10
 
 
-def test_fit_one_uses_the_structural_lifecycle_contract():
-    """The generic pipeline delegates estimator-specific work through hooks."""
-    events: list[str] = []
-
-    class StubModel:
-        _X_is_empty = False
-
-        def __init__(self, **kwargs):
-            self.events = events
-
-        def prepare_model_matrix(self):
-            self.events.append("prepare")
-
-        def _validate_response(self):
-            self.events.append("validate")
-
-        def get_fit(self):
-            self.events.append("fit")
-
-        def _publish_fit_statistics(self):
-            self.events.append("fit statistics")
-
-        def _check_vcov_support(self, spec):
-            assert spec == iid
-            self.events.append("check vcov")
-
-        def _vcov_from_spec(self, spec):
-            assert spec == iid
-            self.events.append("vcov")
-
-        def _finalize_fit(self):
-            self.events.append("finalize")
-
-        def _clear_attributes(self):
-            self.events.append("clear")
-
-        def _iter_fitted_models(self):
-            return ()
-
-    iid = VcovSpec.from_user_input("iid")
-    formula = Formula.parse("Y ~ X1")[0]
-    spec = ModelSpec(
-        method="quantreg",
-        model_cls=StubModel,
-        formula=formula,
-        fixef_key=None,
-        data=pf.get_data(),
-        options=EstimationOptions(**_SHARED_OPTIONS),
-        sample_split=None,
-    )
-
-    fit_one(
-        spec,
-        lookup_demeaned_data={},
-        lookup_preconditioner={},
-        vcov=iid,
-    )
-
-    assert events == [
-        "prepare",
-        "validate",
-        "check vcov",
-        "fit",
-        "fit statistics",
-        "vcov",
-        "finalize",
-    ], "fit_one returns complete models; the estimation functions apply retention"
-
-
-def test_quantreg_multi_prepares_children_in_lifecycle_hook():
-    """Multi-quantile construction is deferred to the preparation phase."""
-    events: list[str] = []
-
-    class StubQuantreg:
-        def prepare_model_matrix(self):
-            events.append("prepare")
-
-        def to_array(self):
-            events.append("to_array")
-
-        def drop_multicol_vars(self):
-            events.append("drop_multicol_vars")
-
-    fit = QuantregMulti.__new__(QuantregMulti)
-    fit.all_quantregs = {0.25: StubQuantreg(), 0.75: StubQuantreg()}
-
-    fit.prepare_model_matrix()
-
-    assert events == [
-        "prepare",
-        "to_array",
-        "drop_multicol_vars",
-        "prepare",
-        "to_array",
-        "drop_multicol_vars",
-    ]
-    assert fit._X_is_empty is False
-
-
 @pytest.mark.parametrize("weights", [None, "weights"])
 def test_distinct_structures_with_same_display_survive(weights):
-    """#1776: model identity and demean-cache scopes use parsed semantics."""
+    """#1776: model identity and shared demeaned columns use parsed semantics."""
     data = pf.get_data(N=400, seed=123).dropna()
     references = ["Y ~ {X1 + X2} | f1", "Y ~ X1 + X2 | f1"]
     multi = pf.feols(
@@ -422,20 +416,20 @@ def test_distinct_structures_with_same_display_survive(weights):
     "first_term, second_term",
     [
         pytest.param("`X1 ** 2`", "{X1 ** 2}", id="literal_vs_expression"),
-        pytest.param("i(f3, X2)", "i(f3, np.exp(X2 / 5))", id="transformed_i"),
+        pytest.param("i(f3, X2)", "i(f3, exp(X2 / 5))", id="transformed_i"),
         pytest.param("i(f3, log(X2 + 10))", "i(f3, log(X2 + 20))", id="shifted_log_i"),
     ],
 )
 @pytest.mark.parametrize("reverse_order", [False, True], ids=["forward", "reversed"])
-def test_demean_cache_distinguishes_colliding_columns(
+def test_a_batch_distinguishes_colliding_columns(
     first_term, second_term, reverse_order
 ):
-    """Sharing a demeaning cache must not change either model's results.
+    """Sharing demeaned columns must not change either model's results.
 
     Here, "colliding" means equal encoded column names but different values,
     e.g. a literal ``X1 ** 2`` column versus the evaluated square of ``X1``.
     Each model in ``sw(...)`` must match its own separate fit in coefficients,
-    standard errors, and predictions, whichever model populates the cache first.
+    standard errors, and predictions, whichever model comes first.
     """
     data = pf.get_data(N=1000, seed=7).dropna().reset_index(drop=True)
     # The literal column must differ from the calculated square.
@@ -447,7 +441,7 @@ def test_demean_cache_distinguishes_colliding_columns(
     first_alone = pf.feols(f"Y ~ {first_term} | f1", data=data, fixef_rm="none")
     second_alone = pf.feols(f"Y ~ {second_term} | f1", data=data, fixef_rm="none")
 
-    # These models share a cache because they use the same fixed effects.
+    # These models share a batch because they use the same fixed effects.
     stepwise_fits = pf.feols(
         f"Y ~ sw({first_term}, {second_term}) | f1", data=data, fixef_rm="none"
     ).to_list()
@@ -464,6 +458,42 @@ def test_demean_cache_distinguishes_colliding_columns(
         np.testing.assert_allclose(
             stepwise_fit.predict(), separate_fit.predict(), rtol=1e-10, atol=1e-10
         )
+
+
+@pytest.mark.parametrize(
+    "models, second_model, weights",
+    [
+        pytest.param(
+            "Y ~ sw(exp(X1), X2) | f1", "Y ~ X2 | f1", "exp(X1)", id="weights"
+        ),
+        pytest.param(
+            "sw(`exp(X1)`, Y) ~ X2 | f1[exp(X1)]",
+            "Y ~ X2 | f1[exp(X1)]",
+            None,
+            id="varying_slopes",
+        ),
+    ],
+)
+def test_models_with_other_weights_or_slopes_are_not_demeaned_together(
+    models, second_model, weights
+):
+    """The column `exp(X1)` is named like the expression, with other values.
+
+    Only the first model uses both, so its weights or slopes differ from those of
+    the second model.
+    """
+    data = pf.get_data(N=1000, seed=7).dropna().reset_index(drop=True)
+    data["exp(X1)"] = 2 + np.sin(data.X2)
+    fit = partial(pf.feols, data=data, weights=weights, vcov="iid")
+
+    second_fit = fit(models).to_list()[1]
+    separate_fit = fit(second_model)
+
+    np.testing.assert_allclose(second_fit.coef(), separate_fit.coef(), rtol=1e-8)
+    np.testing.assert_allclose(second_fit.se(), separate_fit.se(), rtol=1e-8)
+    np.testing.assert_allclose(
+        second_fit.resid(), separate_fit.resid(), rtol=1e-8, atol=1e-8
+    )
 
 
 def test_full_sample_and_group_named_all_have_distinct_identity():
@@ -533,8 +563,8 @@ def test_expanded_models_have_unambiguous_string_keys():
         (pf.quantreg, "Y ~ X1 - 1", "0 + X1"),
         (pf.feols, "Y ~ {X1 + X2}", "{X1 + X2}"),
         (pf.feols, "`out come` ~ `X1 + X2`", "`out come` ~ 1 + `X1 + X2`"),
-        (pf.feols, "Y ~ X1 - 1 | X2 ~ Z1 - 1", "0 + X1 + [X2 ~ Z1]"),
-        (pf.feols, "Y ~ {X1 + X1 ** 2} | f1 | X2 ~ {Z1 + Z2}", "{Z1 + Z2}"),
+        (pf.feols, "Y ~ X1 - 1 + [X2 ~ Z1 - 1]", "0 + X1 + [X2 ~ Z1]"),
+        (pf.feols, "Y ~ {X1 + X1 ** 2} + [X2 ~ {Z1 + Z2}] | f1", "{Z1 + Z2}"),
     ],
 )
 def test_public_formula_roundtrip_preserves_estimation(estimator, fml, preserved):

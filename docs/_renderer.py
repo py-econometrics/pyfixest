@@ -51,7 +51,7 @@ _INSTANCE_ACCESS = {
     "CollinearityCheck": "fit.collinearity",
     "VcovSpec": "fit.variance_covariance.spec",
     "ModelMatrix": "fit.model_matrix",
-    "FixedEffect": "fit.fixef_estimates.fixed_effects[formulaic_column]",
+    "FixedEffect": "fit.fixef_estimates.fixed_effects[column]",
     "GelbachResults": "decomposition.results",
     "Formula": "fit.model.parsed_formula",
 }

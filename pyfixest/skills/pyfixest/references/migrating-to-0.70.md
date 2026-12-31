@@ -11,7 +11,7 @@ pytest `filterwarnings = ["error::DeprecationWarning", "error::FutureWarning"]`.
 
 ## Formula spellings
 
-Deprecated (`PyfixestDeprecationWarning`, a `FutureWarning`):
+Deprecated in 0.70 and removed in the release after it (`FormulaSyntaxError`):
 
 ```text
 Y ~ X1 | f1^f2                ->  Y ~ X1 | f1:f2
@@ -69,7 +69,7 @@ fit.capabilities  # was _support_* and _supports_*
 | `fit.FixestFormula` | removed: `fit.model.parsed_formula` |
 | `fit.na_index` | removed: `fit.sample_info.dropped_row_index` |
 | `fit._fixef_dict`, `fit.fixef()` as dict | `fit.fixef()` returns a DataFrame (`variable`, `code`, `level`, `coefficient`) |
-| `fit.get_performance()` | deprecated: read `fit.fitstat` |
+| `fit.get_performance()` | removed after 0.70.1: `fit.fitstat` |
 | `fit.n_separation_na` | deprecated: `fit.sample_info.dropped_by_stage.separation` |
 | `fit.maxiter`, `fit.tol`, `fit.separation_check` (GLM) | deprecated: `fit.options.maxiter`, ... |
 | `fit._convergence` | `fit.convergence` (GLM, a bool) |

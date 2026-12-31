@@ -26,9 +26,10 @@ from tests._feols_test_cases import (
     FEOLS_FORMULAS,
     build_feols_data_variants,
     glm_fmls,
+    instrument_block_to_fixest,
     iv_fmls,
     ols_fmls,
-    ssc_formula_vcov_dropna_cases,
+    ssc_fml_pair_vcov_dropna_cases,
 )
 from tests._feols_test_cases import (
     convert_f3 as _convert_f3,
@@ -94,9 +95,9 @@ SSC_CASES = [
     ("Y ~ X1 + X2 | f1 + f2", True, "f1+f2"),
     ("Y ~ X1 + X2 | f1:f2", False, "iid"),
 ]
-assert set(SSC_CASES) <= set(ssc_formula_vcov_dropna_cases), (
-    "SSC_CASES must remain a subset of the cases test_vs_fixest.py checks against R"
-)
+assert set(SSC_CASES) <= {
+    (fml, dropna, vcov) for fml, _, dropna, vcov in ssc_fml_pair_vcov_dropna_cases
+}, "SSC_CASES must remain a subset of the cases test_vs_fixest.py checks against R"
 
 
 @pytest.fixture(scope="module")
@@ -253,7 +254,7 @@ def test_legacy_table_metadata(case, data_feols, data_fepois, baseline):
     elif case == "iv":
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
-            mod = pf.feols("Y ~ X2 | X1 ~ Z1", data_feols)
+            mod = pf.feols(baseline.fml("Y ~ X2 + [X1 ~ Z1]"), data_feols)
     elif case in ("split_full", "split_group"):
         fits = pf.feols("Y ~ 1 + X1", data_feols, fsplit="f2").to_list()
         mod = fits[0 if case == "split_full" else 1]
@@ -548,7 +549,6 @@ ALIAS_NUMERIC = {
 ALIAS_SPECIAL = {
     "_sample_split_value": "Compare the split value separately; the unsplit sentinel changed.",
     "_model_1st_stage": "Compare the first-stage model's coefficients, not its identity.",
-    "get_performance": "Compare the callable's result and resulting fit statistics.",
 }
 ALIAS_EXCEPTIONS = {
     "_r2_adj": "This compatibility name was added for table integrations after 0.60.",
@@ -581,7 +581,10 @@ def _separated(data):
     return data.assign(Y_bin=data.Y_bin.where(data.f1 != data.f1.iloc[0], 0))
 
 
-def _with_iv_diag(fit):
+def _feiv_with_diag(fml, data, **kwargs):
+    if pf.__version__ == RELEASE_VERSION:
+        fml = instrument_block_to_fixest(fml)
+    fit = pf.feols(fml, data, **kwargs)
     fit.eff_F()
     return fit
 
@@ -603,15 +606,11 @@ LEGACY_ALIAS_CASES = {
     ),
     "feiv": (
         "Feiv",
-        lambda d: _with_iv_diag(
-            pf.feols("Y ~ X2 | f1 | X1 ~ Z1", d, vcov={"CRV1": "f1"})
-        ),
+        lambda d: _feiv_with_diag("Y ~ X2 + [X1 ~ Z1] | f1", d, vcov={"CRV1": "f1"}),
     ),
     "feiv_weighted_collinear_z": (
         "Feiv",
-        lambda d: _with_iv_diag(
-            pf.feols("Y ~ X2 | f1 | X1 ~ Z1 + Z2", d, weights="weights")
-        ),
+        lambda d: _feiv_with_diag("Y ~ X2 + [X1 ~ Z1 + Z2] | f1", d, weights="weights"),
     ),
     "feglm": ("Feglm", lambda d: pf.feglm("Y_bin ~ X1 + X2 | f1", d, family="logit")),
     "feglm_separated": (
@@ -716,11 +715,15 @@ def test_legacy_alias_special_cases(data_feols, baseline):
     data = _legacy_alias_data(data_feols)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", FutureWarning)
-        iv = pf.feols("Y ~ X2 | f1 | X1 ~ Z1", data, vcov={"CRV1": "f1"})
+        iv = pf.feols(
+            baseline.fml("Y ~ X2 + [X1 ~ Z1] | f1"), data, vcov={"CRV1": "f1"}
+        )
         baseline.check("Feiv._model_1st_stage.coef", iv._model_1st_stage.coef())
-        fit = pf.feols("Y ~ X1 + X2 | f1", data, vcov={"CRV1": "f1"})
-        baseline.check_exact("get_performance.result", fit.get_performance())
         split = pf.feols("Y ~ X1", data, split="f2").to_list()[0]
         baseline.check_exact("_sample_split_value", split._sample_split_value)
         for name, reason in ALIAS_EXCEPTIONS.items():
             baseline.skip(name, reason=reason)
+        baseline.skip(
+            "get_performance",
+            reason="Removed: it returned None, and `fitstat` holds the statistics.",
+        )
