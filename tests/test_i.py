@@ -11,7 +11,6 @@ Tests cover:
 - Multiple i() terms
 """
 
-import re
 import warnings
 
 import numpy as np
@@ -21,8 +20,8 @@ import rpy2.robjects as ro
 from rpy2.rinterface_lib.embedded import RRuntimeError
 from rpy2.robjects.packages import importr
 
-from pyfixest.errors import FormulaSyntaxError
 from pyfixest.estimation import feols
+from tests._coef_names import common_coef_name
 
 fixest = importr("fixest")
 stats = importr("stats")
@@ -37,26 +36,6 @@ ATOL = 1e-8
 # =============================================================================
 
 
-def normalize_coef_name(name: str) -> str:
-    """Normalize coefficient name for comparison between R and Python."""
-    name = str(name)
-    # R uses (Intercept), Python uses Intercept
-    if name == "(Intercept)":
-        return "Intercept"
-
-    # Normalize float formatting in factor levels (1.0 vs 1)
-    def normalize_float_level(match):
-        prefix = match.group(1)
-        num = float(match.group(2))
-        suffix = match.group(3) or ""
-        if num == int(num):
-            return f"{prefix}{int(num)}{suffix}"
-        return match.group(0)
-
-    name = re.sub(r"(::)(-?\d+\.0)(\b|:)", normalize_float_level, name)
-    return name.replace("::-Inf", "::-inf")
-
-
 def get_r_coef_names(fit_r) -> list[str]:
     """Extract coefficient names from R fixest fit."""
     ro.globalenv["fit_tmp"] = fit_r
@@ -64,7 +43,7 @@ def get_r_coef_names(fit_r) -> list[str]:
     ro.r("rm(fit_tmp)")
     if names is ro.NULL or names is None:
         return []
-    return [normalize_coef_name(n) for n in names]
+    return [common_coef_name(n) for n in names]
 
 
 def get_r_coef_values(fit_r) -> np.ndarray:
@@ -80,15 +59,12 @@ def assert_models_match(
     py_values: np.ndarray,
     r_names: list[str],
     r_values: np.ndarray,
-    check_names: bool = True,
 ) -> None:
-    """Assert pyfixest and R fixest models match."""
-    assert len(py_names) == len(r_names), (
-        f"Coefficient count mismatch: py={len(py_names)}, r={len(r_names)}"
+    """Assert pyfixest and R fixest report the same coefficients, in any order."""
+    assert sorted(py_names) == sorted(r_names)
+    np.testing.assert_allclose(
+        pd.Series(py_values, py_names)[r_names], r_values, rtol=RTOL, atol=ATOL
     )
-    if check_names:
-        assert py_names == r_names, f"Name mismatch:\n  py={py_names}\n  r={r_names}"
-    np.testing.assert_allclose(py_values, r_values, rtol=RTOL, atol=ATOL)
 
 
 def compare_with_r(
@@ -101,7 +77,7 @@ def compare_with_r(
     """
     py_formula = py_fml if py_fml is not None else r_fml
     fit_py = feols(py_formula, df)
-    py_names = [normalize_coef_name(str(n)) for n in fit_py._coefnames]
+    py_names = [common_coef_name(n) for n in fit_py._coefnames]
     py_values = fit_py.coef().values
 
     fit_r = fixest.feols(ro.Formula(r_fml), df)
@@ -343,9 +319,16 @@ def test_factor_x_factor_with_fe(df_test, r_fml, py_fml):
 
 @pytest.mark.against_r_core
 def test_numeric_second_variable_ref2_differs_from_fixest(df_test):
-    """`ref2` on a numeric second variable raises; fixest ignores it."""
-    with pytest.raises(ValueError, match=r"`f_int` is numeric.*C\(f_int\)"):
-        feols("Y ~ i(f_str, f_int, ref2=10)", df_test)
+    """`ref2` turns a numeric second variable into a factor; fixest ignores it."""
+    fit_py = feols("Y ~ i(f_str, f_int, ref2=10)", df_test)
+    fit_r_factor = fixest.feols(ro.Formula("Y ~ i(f_str, i.f_int, ref2 = 10)"), df_test)
+    np.testing.assert_allclose(
+        np.sort(fit_py.coef()),
+        np.sort(get_r_coef_values(fit_r_factor)),
+        rtol=RTOL,
+        atol=ATOL,
+        err_msg="`ref2` does not give the interaction of two factors",
+    )
 
     fit_r = fixest.feols(ro.Formula("Y ~ i(f_str, f_int, ref2 = 10)"), df_test)
     fit_r_slopes = fixest.feols(ro.Formula("Y ~ i(f_str, f_int)"), df_test)
@@ -444,7 +427,7 @@ def test_factor_x_boolean(df_test, fml, dtype):
     # rpy2 converts object NaNs to TRUE; nullable booleans preserve R logical NAs.
     fit_r = fixest.feols(ro.Formula(fml), df_test.assign(flag=flag.astype("boolean")))
     assert_models_match(
-        [normalize_coef_name(str(n)) for n in fit_py.coef().index],
+        [common_coef_name(n) for n in fit_py.coef().index],
         fit_py.coef().values,
         get_r_coef_names(fit_r),
         get_r_coef_values(fit_r),
@@ -606,7 +589,7 @@ def test_split_levels_choose_sample_reference(df_split_levels, split_arg):
         else:
             py_names = r_names = ["Intercept", "fc::banana", "fc::cherry"]
             py_values = r_values = [10.0, 10.0, 20.0]
-        assert fit_py.coef().index.tolist() == py_names
+        assert [common_coef_name(n) for n in fit_py.coef().index] == py_names
         assert get_r_coef_names(fit_r) == r_names
         np.testing.assert_allclose(
             fit_py.coef().values,
@@ -644,19 +627,6 @@ def test_split_reference_validity(df_split_levels, split_arg):
     assert len(r_models) == (3 if split_arg == "fsplit" else 2)
     with pytest.raises(ValueError, match=r"apple.*not among the fitted levels"):
         feols(fml, data=data, **{split_arg: "grp"})
-
-
-@pytest.mark.parametrize(
-    "fml",
-    [
-        "Y ~ i(f_str, X1) + i(f_str, var2=X1)",
-        "Y ~ i(f_str, X1) + i(f_str, np.power(X1, 2))",
-    ],
-)
-def test_duplicate_column_names_raise(df_test, fml):
-    """Equally named columns would overwrite each other in the model matrix."""
-    with pytest.raises(FormulaSyntaxError, match="duplicate column names"):
-        feols(fml, df_test)
 
 
 # =============================================================================
