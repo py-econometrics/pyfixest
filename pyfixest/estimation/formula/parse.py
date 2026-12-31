@@ -270,7 +270,6 @@ _SOLUTIONS = (
         "Write `i(f1, ref=...)` to choose the reference level; other contrasts are "
         "not available.",
     ),
-    (r"transform `standardize`", "Write `scale(...)`."),
     (
         r"unknown transform `(\w+)`",
         "`{0}()` is not available in formulas. " + _NOT_AVAILABLE,

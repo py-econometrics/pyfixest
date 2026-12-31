@@ -550,7 +550,6 @@ def test_instruments_after_the_first_part_raise(estimator, fml):
         ("Y ~ np.square(X2)", r"`np\.square\(\)` is not available"),
         ("Y ~ np.linalg.norm(X2)", r"`np\.linalg\.norm\(\)` is not available"),
         ("Y ~ bs(X2)", r"`bs\(\)` is not available"),
-        ("Y ~ standardize(X2)", r"Write `scale\(\.\.\.\)`"),
         ("Y ~ C(f1, contr.sum)", r"`i\(f1, ref=\.\.\.\)` to choose the reference"),
         ("Y ~ C(f1, Treatment(1))", r"`i\(f1, ref=\.\.\.\)` to choose the reference"),
         ("Y ~ i(f1, X1, ref=a)", r"quoted text, as in `i\(f1, X1, ref='a'\)`"),

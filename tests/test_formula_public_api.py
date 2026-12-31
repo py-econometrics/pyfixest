@@ -284,6 +284,16 @@ def test_functions_have_the_values_of_numpy(data, function, expected):
     np.testing.assert_allclose(fit.coef(), pf.feols("Y ~ z", data=frame).coef())
 
 
+def test_standardize_divides_by_the_number_of_rows(data):
+    """`standardize()` divides by n, `scale()` by n - 1, as in formulaic."""
+    frame = data.assign(z=lambda d: (d["X1"] - d["X1"].mean()) / d["X1"].std(ddof=0))
+    fit = pf.feols("Y ~ standardize(X1)", data=frame)
+    np.testing.assert_allclose(fit.coef(), pf.feols("Y ~ z", data=frame).coef())
+    scaled = pf.feols("Y ~ scale(X1)", data=frame)
+    ratio = fit.coef().iloc[1] / scaled.coef().iloc[1]
+    np.testing.assert_allclose(ratio, np.sqrt(99 / 100))
+
+
 def test_transformations_use_only_the_estimation_rows(data):
     """A row without an outcome does not move the mean that `scale()` subtracts."""
     data.loc[:9, "Y"] = np.nan
