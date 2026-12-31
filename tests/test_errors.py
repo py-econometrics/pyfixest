@@ -550,6 +550,7 @@ def test_instruments_after_the_first_part_raise(estimator, fml):
         ("Y ~ np.square(X2)", r"`np\.square\(\)` is not available"),
         ("Y ~ np.linalg.norm(X2)", r"`np\.linalg\.norm\(\)` is not available"),
         ("Y ~ bs(X2)", r"`bs\(\)` is not available"),
+        ("Y ~ X1 | f1 | f2", "Put all fixed effects in one part"),
         ("Y ~ X1:I(X1)", r"use `I\(X1\*\*2\)` for its square"),
         ("Y ~ i(f1, X2):X2", r"use `I\(X2\*\*2\)` for its square"),
         ("Y ~ (X1 + I(X1))^2", r"use `I\(X1\*\*2\)` for its square"),
@@ -577,6 +578,13 @@ def test_instruments_after_the_first_part_raise(estimator, fml):
 def test_rejected_formulas_name_a_solution(fml, solution):
     with pytest.raises(FormulaSyntaxError, match=solution):
         feols(fml, data=get_data())
+
+
+@pytest.mark.parametrize("formula", ["Y ~ X1:I(X1) | f1", "Y ~ X1 + | f1"])
+def test_one_part_of_fixed_effects_gives_no_hint_about_them(formula):
+    with pytest.raises(FormulaSyntaxError) as error:
+        feols(formula, data=get_data())
+    assert "fixed effects" not in str(error.value)
 
 
 def test_a_number_is_not_taken_for_a_column_with_a_dot():

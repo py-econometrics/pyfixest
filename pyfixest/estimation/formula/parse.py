@@ -252,7 +252,10 @@ _SOLUTIONS = (
         "Write instruments in brackets among the regressors: "
         "`Y ~ X1 + [X2 ~ Z1] | f1` instead of `Y ~ X1 | f1 | X2 ~ Z1`.",
     ),
-    (r"§\s*\|", "Put all fixed effects in one part, as in `Y ~ X1 | f1 + f2`."),
+    (
+        r"§\s*\|(.|\n)*expected a formula operator or end of input",
+        "Put all fixed effects in one part, as in `Y ~ X1 | f1 + f2`.",
+    ),
     (r"\|.*\^\s*§", "Write interacted fixed effects as `f1:f2` instead of `f1^f2`."),
     (
         r"[|(,+]\s*[01]§(.|\n)*invalid fixed-effect",
