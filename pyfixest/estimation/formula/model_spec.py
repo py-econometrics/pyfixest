@@ -259,11 +259,7 @@ def _as_evaluation_error() -> Generator[None]:
         yield
     except (SyntaxError, TypeError, ValueError, pl.exceptions.PolarsError) as exc:
         solution = ""
-        if "incompatible with input dtype Enum" in str(exc):
-            solution = (
-                "\nQuote the levels of a categorical column, for example `ref='1'`."
-            )
-        elif match := re.search(
+        if match := re.search(
             r"value (True|False) has dtype Boolean.* input dtype Int64", str(exc)
         ):
             level = match[1]

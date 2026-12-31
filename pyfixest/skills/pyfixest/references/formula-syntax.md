@@ -80,7 +80,8 @@ pf.feols("Y ~ i(f3, C(f2), ref=0, ref2=1)", data)  # f3-by-f2 dummies
   gives one slope per level of the first; wrap it in `C()` to interact two
   factors. A string or categorical second variable is a factor already.
 - A `ref` that is not a level in the estimation rows raises `ValueError`. For a
-  pandas categorical, quote it, also when the levels are numbers: `ref='1'`.
+  pandas categorical, a number matches the text of a level: `ref=1` is the level
+  1 or '1', and `ref=1.0` the level 1.0.
 - `X2` next to an interaction, as in `i(f3) * X2` or `X2 + i(f3, X2)`, is the slope
   of the first level, and the interactions are differences from it. Set
   `ref=` to choose the level, or write `i(f3, X2)` alone for one slope per level.

@@ -208,6 +208,13 @@ def test_booleans_are_zero_one_columns(data, formula):
     np.testing.assert_allclose(boolean.coef(), number.coef())
 
 
+def test_a_number_names_the_level_of_a_categorical(data):
+    frame = data.assign(k=pd.Categorical(data["f2"]))
+    fit = pf.feols("Y ~ i(k, ref=1)", data=frame)
+    quoted = pf.feols("Y ~ i(k, ref='1')", data=frame)
+    np.testing.assert_allclose(fit.coef(), quoted.coef())
+
+
 def test_booleans_in_new_data_are_zero_one_columns(data):
     frame = data.assign(b=data["X2"] > 0)
     fit = pf.feols("Y ~ b:X1 + C(b)", data=frame)

@@ -580,12 +580,6 @@ def test_a_number_is_not_taken_for_a_column_with_a_dot():
     assert "backticks" not in str(error.value)
 
 
-def test_numeric_reference_of_a_categorical_names_a_solution():
-    data = get_data().assign(k=lambda frame: pd.Categorical(frame["f1"]))
-    with pytest.raises(FactorEvaluationError, match=r"for example `ref='1'`"):
-        feols("Y ~ i(k, ref=1)", data)
-
-
 def test_boolean_reference_names_a_solution():
     data = get_data().assign(b=lambda frame: frame["X2"] > 0)
     with pytest.raises(FactorEvaluationError, match="write `0` instead of `False`"):

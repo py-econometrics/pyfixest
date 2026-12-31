@@ -72,8 +72,8 @@ Some formulas now raise an error that says what to write instead:
   `sw(0, f1)` among the fixed effects.
 - A regressor that is also endogenous, as in `Y ~ X1 + [X1 ~ Z1]`, raises, as in
   R `fixest`. Before, it was dropped from the regressors.
-- `i(k, ref=1)` on a pandas categorical with the levels 1, 2, ...: write
-  `ref='1'`.
+- `i(k, ref=1)` on a pandas categorical with the levels 1.0, 2.0, ...: write
+  `ref=1.0`.
 - `i(b, ref=True)` on a Boolean: write `ref=1`.
 - A bin with the name of a level outside the bin, as in
   `i(k, bin={'2': [0, 1]})` when `k` has the level 2.
