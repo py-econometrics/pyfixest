@@ -846,12 +846,9 @@ def test_predict_warns_about_unseen_fixed_effect_levels(n_unseen):
     assert np.isfinite(prediction[n_unseen:]).all()
 
 
-@pytest.mark.parametrize(
-    "formula, dtype",
-    [("Y ~ X1 + f1", "int64"), ("Y ~ X1 + C(f1)", "string"), ("Y ~ X1 | f1", "int64")],
-)
-def test_predict_requires_the_dtypes_of_the_fit(formula, dtype):
-    """`predict()` does not decide which values of two dtypes are equal."""
+@pytest.mark.parametrize("dtype", ["string", "bool"])
+@pytest.mark.parametrize("formula", ["Y ~ X1 + f1", "Y ~ X1 + C(f1)", "Y ~ X1 | f1"])
+def test_predict_rejects_text_and_booleans_for_numbers(formula, dtype):
     data = get_data().dropna()
     fit = feols(formula, data=data)
     newdata = data.iloc[0:10].astype({"f1": dtype})

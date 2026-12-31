@@ -284,6 +284,31 @@ def test_functions_have_the_values_of_numpy(data, function, expected):
     np.testing.assert_allclose(fit.coef(), pf.feols("Y ~ z", data=frame).coef())
 
 
+@pytest.mark.parametrize(
+    "formula", ["Y ~ f1", "Y ~ C(f1)", "Y ~ X1 | f1", "Y ~ i(f1, X1)"]
+)
+def test_predict_accepts_any_number_type(data, formula):
+    """Levels are compared by value, so 1.5 is a value of `f1` but not a level."""
+    fit = pf.feols(formula, data=data.astype({"f1": "int64"}))
+    newdata = data.iloc[:6].reset_index(drop=True)
+    expected = fit.predict(newdata=newdata)
+    for dtype in ["int8", "float64"]:
+        actual = fit.predict(newdata=newdata.astype({"f1": dtype}))
+        np.testing.assert_allclose(actual, expected)
+
+    # pandas turns whole numbers with a missing value into decimals
+    actual = fit.predict(newdata=newdata.assign(f1=[1.5, None, *newdata["f1"][2:]]))
+    np.testing.assert_allclose(actual[2:], expected[2:])
+    assert np.isnan(actual[:2]).tolist() == [formula != "Y ~ f1", True]
+
+
+def test_predict_accepts_whole_numbers_for_decimals(data):
+    fit = pf.feols("Y ~ X1", data=data)
+    actual = fit.predict(newdata=pd.DataFrame({"X1": [1, 2]}))
+    expected = fit.predict(newdata=pd.DataFrame({"X1": [1.0, 2.0]}))
+    np.testing.assert_allclose(actual, expected)
+
+
 def test_a_product_of_a_variable_with_itself_is_the_variable(data):
     fit = pf.feols("Y ~ X1:X1", data=data)
     pd.testing.assert_series_equal(fit.coef(), pf.feols("Y ~ X1", data=data).coef())
