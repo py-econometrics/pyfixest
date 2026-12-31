@@ -200,7 +200,7 @@ platforms = [
 
 [tool.pixi.dependencies]
 python = ">=3.11,<3.16"
-rust = "*"
+rust = ">=1.95"
 pip = "*"
 pixi-pycharm = "*"
 pytest = ">=8.0"
@@ -218,6 +218,8 @@ ty = ">=1.0.0"
 
 [tool.pixi.pypi-dependencies]
 pyfixest = { path = ".", editable = true, extras = ["plots", "numba"] }
+# Until formulars releases what this branch needs. Update with `pixi update formulars`.
+formulars = { git = "https://github.com/py-econometrics/formulars", branch = "dev/pyfixest" }
 wildboottest = ">=0.3.2"
 maturin-import-hook = ">=0.2.0"
 maturin = ">=1.8"
