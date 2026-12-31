@@ -662,8 +662,15 @@ def test_poisson_offset_errors():
         pf.fepois("Y ~ X1", data=data_str, offset="offset_str")
 
     # offset expression must evaluate to one column
-    with pytest.raises(FormulaSyntaxError, match="must be one numeric expression"):
-        pf.fepois("Y ~ X1", data=data, offset="X1 + X2")
+    for offset, solution in [
+        ("X1 + X2", r"write a sum as `I\(x1 \+ x2\)`"),
+        # Not the column `X1`
+        ("X1 - X2", "must be one numeric expression"),
+        ("my offset", "in backticks"),
+        ("np.log(X1)", r"Write `log\(...\)` without `np.`"),
+    ]:
+        with pytest.raises(FormulaSyntaxError, match=solution):
+            pf.fepois("Y ~ X1", data=data, offset=offset)
 
     # predict(newdata=...) with offset variable missing in newdata
     data = data.copy()

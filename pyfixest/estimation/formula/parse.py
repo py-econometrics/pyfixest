@@ -226,19 +226,15 @@ class Formula:
 
 def parse_offset(offset: str) -> str:
     """Return the formula that has the offset as its only column."""
-    parsed = _parse(offset)
-    terms = [term for term in _terms(parsed[0], Role.Independent) if term != "1"]
-    source = f"{' + '.join(terms)} - 1"
-    if (
-        len(parsed) != 1
-        or len(terms) != 1
-        or str(parsed[0]) not in (f"1 + {terms[0]}", source)
-    ):
+    try:
+        return str(formulars.parse_term(offset))
+    except SyntaxError as exc:
         raise FormulaSyntaxError(
             f"offset={offset!r} must be one numeric expression. Pass a column or a "
-            "transformation such as `log(x)`, and write a sum as `I(x1 + x2)`."
-        )
-    return source
+            "transformation such as `log(x)`, write a sum as `I(x1 + x2)`, and put a "
+            "name with spaces or other special characters in backticks."
+            f"\n{exc.msg}{_solution(exc.msg)}"
+        ) from exc
 
 
 def _parse(formula: str) -> formulars.Formulas:
