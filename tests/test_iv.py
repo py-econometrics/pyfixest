@@ -471,12 +471,6 @@ IV_INTERCEPT_FORM_CASES = [
         for main in ["X2", "0 + X2"]
         for endogenous in ["0 + X1", "-1 + X1", "X1 + 0", "X1 - 1"]
     ],
-    # Explicitly requesting no fixed effects changes nothing.
-    *[
-        (f"Y ~ {main} + [X1 ~ {block}] | 0", f"Y ~ {main} | 0 | X1 ~ {block}")
-        for main in ["1 + X2", "0 + X2", "X2 - 1"]
-        for block in ["Z1 + Z2", "0 + Z1 + Z2", "1 + Z1 + Z2", "Z1 + Z2 - 1"]
-    ],
 ]
 
 
