@@ -68,6 +68,18 @@ WEIGHTED_RMSE_MATCHES_FIXEST = (
     "the sum of the weights instead of the number of observations, as fixest"
 )
 
+# Formulas whose coefficients have another meaning since `formulars` builds the
+# design matrix. Their fitted values and the coefficient of X1 are the same.
+OTHER_COEFFICIENTS = {
+    "Y ~ X1 + i(f1,X2) + i(f2, X2)": (
+        "the slopes of the second interaction are differences from the first level "
+        "of f2 instead of the last (changelog: New Formula Engine)"
+    ),
+    "Y ~ X1 + poly(X2, 2) | f1": (
+        "poly() is computed on the estimation rows (changelog: New Formula Engine)"
+    ),
+}
+
 # The IRLS rewrite moves fepois' converged point slightly; the measured drift
 # across this matrix stays below 2e-6.
 FEPOIS_TOLERANCE = {"rtol": 1e-5, "reason": FEPOIS_IRLS_ACCELERATION}
@@ -157,8 +169,13 @@ def _covariance_field(mod, name: str):
     return getattr(mod, f"_{name}")
 
 
-def _check_structure(baseline: Baseline, mod) -> None:
-    baseline.check_exact("coefnames", list(mod._coefnames))
+def _check_structure(
+    baseline: Baseline, mod, *, other_coefficients: str | None = None
+) -> None:
+    if other_coefficients is None:
+        baseline.check_exact("coefnames", list(mod._coefnames))
+    else:
+        baseline.skip("coefnames", reason=other_coefficients)
     # The pinned release predates `EstimationSample`; `_N` was its `n_obs`.
     nobs = mod.sample_info.n_obs if hasattr(mod, "sample_info") else mod._N
     baseline.check_exact("nobs", int(nobs))
@@ -188,15 +205,18 @@ def _check_fit(baseline: Baseline, mod, *, confint: bool = True) -> None:
     baseline.check("vcov_offdiag", np.linalg.norm(vcov - np.diag(np.diag(vcov))))
 
 
-def _check_fit_at_x1(baseline: Baseline, mod, **tolerance) -> None:
+def _check_fit_at_x1(
+    baseline: Baseline, mod, *, other_coefficients: str | None = None, **tolerance
+) -> None:
     """Check the IRLS estimators at `X1`, as test_vs_fixest.py does.
 
     Some `ols_fmls` entries are near-singular under a Poisson likelihood and
     produce non-finite standard errors for the interacted columns, so both
     suites compare the well-conditioned `X1` row rather than the full vector.
-    The structural check still covers every coefficient name.
+    The structural check still covers every coefficient name, unless
+    `other_coefficients` says why they differ from the release.
     """
-    _check_structure(baseline, mod)
+    _check_structure(baseline, mod, other_coefficients=other_coefficients)
     baseline.check("coef", mod.coef().xs("X1"), **tolerance)
     baseline.check("se", mod.se().xs("X1"), **tolerance)
     baseline.check("tstat", mod.tstat().xs("X1"), **tolerance)
@@ -335,7 +355,10 @@ def test_single_fit_feols(
         ssc=ssc(k_adj=True, G_adj=True),
     )
 
-    _check_fit(baseline, mod)
+    if (reason := OTHER_COEFFICIENTS.get(fml)) is None:
+        _check_fit(baseline, mod)
+    else:
+        _check_fit_at_x1(baseline, mod, other_coefficients=reason)
     baseline.check("resid", mod.resid()[0:5])
     baseline.check("predict", mod.predict()[0:5])
     if weights is None:
@@ -375,7 +398,12 @@ def test_single_fit_fepois(data_fepois, inference, fml, weights, offset, baselin
         offset="offset_var" if offset else None,
     )
 
-    _check_fit_at_x1(baseline, mod, **FEPOIS_TOLERANCE)
+    _check_fit_at_x1(
+        baseline,
+        mod,
+        other_coefficients=OTHER_COEFFICIENTS.get(fml),
+        **FEPOIS_TOLERANCE,
+    )
     baseline.check("deviance", _fit_statistic(mod, "deviance", "deviance"))
     baseline.check("loglik", _fit_statistic(mod, "loglik", "_loglik"))
     baseline.check("pearson_chi2", _fit_statistic(mod, "pearson_chi2", "_pearson_chi2"))
@@ -643,6 +671,7 @@ ALIAS_CHANGES = {
             "quantreg",
         )
     },
+    ("feols_i_twoway", "_fml"): "formulars writes i(f3, X1) as C(f3):X1.",
     ("feols_i_twoway", "_fixef"): "fit.model.fixef joins terms with '+' and no spaces.",
     ("feols_weighted", "_rmse"): "Weighted RMSE divides by the sum of weights (#1883).",
     **dict.fromkeys(

@@ -27,6 +27,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from tests._coef_names import common_coef_name
 from tests._feols_test_cases import (
     fixed_effect_interactions_to_legacy,
     instrument_block_to_fixest,
@@ -151,6 +152,17 @@ def _flatten(name: str, value: Any) -> dict[str, Any]:
     }
 
 
+def _rename_coefficients(values: dict[str, Any]) -> dict[str, Any]:
+    """Spell coefficients alike in all versions, in labels and in `coefnames`."""
+    renamed = {}
+    for key, value in values.items():
+        name, separator, label = key.partition("|")
+        if name in ("coefnames", "_coefnames"):
+            value = sorted(map(common_coef_name, value))
+        renamed[f"{name}{separator}{common_coef_name(label)}"] = value
+    return renamed
+
+
 def _as_float(values: dict[str, Any]) -> dict[str, float]:
     return {key: float(value) for key, value in values.items()}
 
@@ -167,7 +179,7 @@ class Baseline:
     """Record or compare one case's results against the pinned release."""
 
     def __init__(self, recorded: dict[str, Any], *, recording: bool, node_id: str):
-        self._recorded = recorded
+        self._recorded = recorded if recording else _rename_coefficients(recorded)
         self._recording = recording
         self._node_id = node_id
 
@@ -193,6 +205,7 @@ class Baseline:
         if self._recording:
             self._recorded.update(actual)
             return
+        actual = _rename_coefficients(actual)
         keys = sorted(actual)
         expected = _as_float(self._expect(name, keys))
         message = f"{name} differs from pyfixest {RELEASE_VERSION}"
@@ -211,6 +224,7 @@ class Baseline:
         if self._recording:
             self._recorded.update(entry)
             return
+        entry = _rename_coefficients(entry)
         expected = self._expect(name, [name])
         assert entry == expected, (
             f"{name} differs from pyfixest {RELEASE_VERSION}: "
