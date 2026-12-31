@@ -258,7 +258,7 @@ class ResultAccessorMixin(TidyColumnAccessors):
         -------
         pd.Series
             Sequential p-values indexed by coefficient name, with `Series` name
-            `"Pr(>|t|)"`. There is no adjustment across coefficients.
+            `"p_value"`. There is no adjustment across coefficients.
 
         Examples
         --------

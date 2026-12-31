@@ -226,6 +226,14 @@ def test_savi_hc0_coefficients_match_avlm_longley():
     )
 
 
+def test_savi_series_are_not_labelled_as_tail_probabilities():
+    """Check that sequential p-values are not named like fixed-sample ones."""
+    fit = feols("Y ~ X1", pf.get_data(), vcov="hetero")
+
+    assert fit.pvalue_savi().name == "p_value"
+    assert fit.pvalue().name == "Pr(>|t|)"
+
+
 def test_optimal_mixture_precision_is_a_local_minimum_of_the_confidence_radius():
     """Check that the closed-form precision minimizes confidence-sequence width."""
     nobs = 10_000
