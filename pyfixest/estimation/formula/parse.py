@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
 from contextlib import suppress
 from dataclasses import dataclass
 from functools import cached_property
@@ -16,23 +15,6 @@ from pyfixest.errors import (
     IVIdentificationError,
     UnderDeterminedIVError,
 )
-
-
-def input_columns(factors: Iterable[formulars.Factor]) -> set[str]:
-    """Name the data columns that factors read, also inside of transformations."""
-    names: set[str] = set()
-    for factor in factors:
-        if factor.column is not None:
-            names.add(factor.column)
-        elif factor.call is not None:
-            names |= input_columns(factor.call.inputs)
-    return names
-
-
-def regressor_name(column: str) -> str:
-    """Return the coefficient name of a data column, in backticks if it needs them."""
-    quoted = "`{}`".format(column.replace("`", "``"))
-    return str(formulars.parse(f"0 + {quoted}")[0].terms(Role.Independent)[0])
 
 
 def _terms(formula: formulars.Formula, role: Role) -> list[str]:
@@ -114,9 +96,9 @@ class Formula:
         interaction or a transform, is evaluated from `variable`.
         """
         terms = self.parsed.terms
-        name = regressor_name(variable)
         return any(
-            variable in input_columns(term.factors) and str(term) != name
+            variable in term.input_names
+            and [factor.column for factor in term.factors] != [variable]
             for term in [*terms(Role.Dependent), *terms(Role.Independent)]
         )
 
