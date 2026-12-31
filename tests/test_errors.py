@@ -540,6 +540,7 @@ def test_instruments_after_the_first_part_raise(estimator, fml):
         ("Y ~ X1 | f1 ^ f2 + f3", "`f1:f2` instead of"),
         ("Y ~ X1 | f1*f2", r"`f1 \+ f2 \+ f1:f2` instead of"),
         ("Y ~ X1 | log(f1)", "add a transformed variable to the data"),
+        ("Y ~ sw (X1, X2)", r"Remove the space before `\("),
         ("Y ~ X1 | f1 | f2", r"as in `Y ~ X1 \| f1 \+ f2`"),
         ("Y ~ X1 | 0", r"Leave out `\| 0`"),
         ("Y ~ X1 | sw(0, f1)", r"write `sw0\(f1\)`"),

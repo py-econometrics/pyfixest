@@ -77,8 +77,8 @@ Some formulas now raise an error that says what to write instead:
   `sw(0, f1)` among the fixed effects.
 - A regressor that is also endogenous, as in `Y ~ X1 + [X1 ~ Z1]`, raises, as in
   R `fixest`. Before, it was dropped from the regressors.
-- `i(k, ref=1)` on a pandas categorical with the levels 1.0, 2.0, ...: write
-  `ref=1.0`.
+- A space before the parenthesis of a stepwise function, as in `sw (X1, X2)`.
+  Remove it.
 - A bin with the name of a level outside the bin, as in
   `i(k, bin={'2': [0, 1]})` when `k` has the level 2. Before, pyfixest could mix up
   the bin and the level and return wrong estimates without an error, for example
@@ -111,13 +111,17 @@ Other changes:
   `b`, the coefficient of `C(b)` and `i(b)` is ``C(b)[`True`]`` (before,
   `C(b)[T.True]` and `b::True`). Set the reference with `ref=True`, not `ref=1`.
   `i(k, b, ref2=True)` now fits; in 0.70 it raised an error.
+- **The reference of a pandas categorical** must have the type of its categories,
+  or the formula raises an error. Write `i(k, ref=1.0)` for the categories 1.0 and
+  2.0, and `i(k, ref=1)` for 1 and 2. For a column of numbers, both work.
 - **Names of models** in a multiple estimation are those of `formulars`, too. Print
   `list(multi.all_fitted_models)` before you select a model by name.
 - **`predict()` compares numbers by value.** A column of `newdata` can have another
   number type than in the estimation, also for fixed effects, which raised an error
   before. A value that is not a level, such as 1.5 for a categorical with whole
   numbers, gives `NaN`. Text or Booleans in place of numbers raise an error, as
-  does a categorical with other categories.
+  does a categorical with other categories. After a fit on a Boolean column, 0 and
+  1 raise an error, too: convert them with `astype(bool)`.
 - **`iplot()` plots every categorical regressor**: the levels of all `i()` and
   `C()` terms and of text columns. Before, it plotted only `i()` terms. Use
   `keep` to select some of them: after
