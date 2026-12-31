@@ -468,7 +468,7 @@ for them.
 ### Functions in formulas
 
 **pyfixest:** Formulas know a fixed set of functions, such as `log`, `exp`,
-`sqrt`, `scale`, `center`, and `poly`. Any other function and every comparison
+`sqrt`, `abs`, `scale`, `center`, and `poly`. Any other function and every comparison
 raises a `FormulaSyntaxError` that says to add the result to the data as a column.
 
 **`fixest`:** `fixest` 0.14.0 evaluates any R expression.

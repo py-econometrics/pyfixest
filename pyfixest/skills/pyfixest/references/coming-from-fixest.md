@@ -130,7 +130,7 @@ multi.all_fitted_models["Y2 ~ 1 + X1"]  # est[lhs = "Y2"]; keys are canonical fo
 - **Multiple estimation** fits all models of a call on the same rows, those
   without missing values in any of the models, and warns; `fixest` uses the rows
   of each model. Fit the models separately to match it.
-- **Functions**: formulas know `log`, `exp`, `sqrt`, `scale`, `center` and `poly`. Add
+- **Functions**: formulas know `log`, `log2`, `log10`, `log1p`, `exp`, `sqrt`, `abs`, `scale`, `center` and `poly`. Add
   the result of any other function or comparison to the data as a column.
 - **Products** keep a repeated variable once: `x:I(x)` is `x`, not its square.
 - **Level order of strings** is by code point, so `"Banana"` sorts before

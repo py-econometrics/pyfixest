@@ -72,7 +72,7 @@ for fml in formulas:
     pf.feols(fml, data)
 ```
 
-Formulas know `log`, `exp`, `sqrt`, `scale`, `center` and `poly`, but no numpy or
+Formulas know `log`, `log2`, `log10`, `log1p`, `exp`, `sqrt`, `abs`, `scale`, `center` and `poly`, but no numpy or
 other Python function and no comparison: add such a column to the data first.
 Look up coefficient names with `fit.coef().index` instead of guessing them.
 

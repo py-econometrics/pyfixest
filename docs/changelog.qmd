@@ -62,7 +62,8 @@ Some formulas now fit another model or report other coefficients:
 
 Some formulas now raise an error that says what to write instead:
 
-- Formulas know `log`, `exp`, `sqrt`, `scale`, `center`, `poly`, `C` and `i`. Write
+- Formulas know `abs`, `exp`, `log`, `log1p`, `log2`, `log10`, `sqrt`, `scale`,
+  `center`, `poly`, `C` and `i`. Write
   `log(X1)` for `np.log(X1)` and `scale(X1)` for `standardize(X1)`. For any other
   function and for comparisons such as `X1 > 0`, add the result to the data as a
   column.

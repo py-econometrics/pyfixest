@@ -274,6 +274,16 @@ def test_shared_sample_warning_counts_undefined_values(data):
     assert [fit._N for fit in multi.to_list()] == [85, 85]
 
 
+@pytest.mark.parametrize(
+    ("function", "expected"),
+    [("abs", np.abs), ("log2", np.log2), ("log10", np.log10), ("log1p", np.log1p)],
+)
+def test_functions_have_the_values_of_numpy(data, function, expected):
+    frame = data.assign(x=data["X1"].abs() + 0.1, z=lambda d: expected(d["x"]))
+    fit = pf.feols(f"Y ~ {function}(x)", data=frame)
+    np.testing.assert_allclose(fit.coef(), pf.feols("Y ~ z", data=frame).coef())
+
+
 def test_transformations_use_only_the_estimation_rows(data):
     """A row without an outcome does not move the mean that `scale()` subtracts."""
     data.loc[:9, "Y"] = np.nan

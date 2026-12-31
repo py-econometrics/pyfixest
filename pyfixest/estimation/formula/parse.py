@@ -275,7 +275,10 @@ _SOLUTIONS = (
         r"unknown transform `(\w+)`",
         "`{0}()` is not available in formulas. " + _NOT_AVAILABLE,
     ),
-    (r"\bnp§\.(log|exp|sqrt)\(", "Write `{0}(...)` without `np.`."),
+    (
+        r"\bnp§\.(abs|exp|log|log1p|log2|log10|sqrt)\(",
+        "Write `{0}(...)` without `np.`.",
+    ),
     (
         r"\b([^\W\d]\w*)§((?:\.\w+)+)\(",
         "`{0}{1}()` is not available in formulas. " + _NOT_AVAILABLE,
