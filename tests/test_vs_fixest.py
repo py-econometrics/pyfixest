@@ -1970,7 +1970,7 @@ def test_inf_dropping(fml, weights):
     n_zeros = (data.Y == 0).sum()
     with pytest.warns(
         UserWarning,
-        match=f"Dropped {n_zeros} rows with an infinite value.",
+        match=f"Dropped {n_zeros} rows in which a variable or function is infinite",
     ):
         fit_py = feols(fml=fml, data=data, weights=weights, fixef_rm="none")
 

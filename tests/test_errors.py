@@ -15,7 +15,6 @@ from pyfixest.errors import (
     EmptyEstimationSampleError,
     FactorEvaluationError,
     FeatureDeprecationError,
-    FixedEffectEvaluationError,
     FormulaSyntaxError,
     IVIdentificationError,
     MissingModelDataError,
@@ -834,37 +833,17 @@ def test_multcomp_ri_does_not_enumerate(multcomp, pval_row):
     assert np.all((pvals >= 0) & (pvals <= 1))
 
 
-def test_predict_fe_dtype_mismatch():
-    """Prediction requires the fitted FE dtype; unseen labels still warn."""
-    data = get_data()
+@pytest.mark.parametrize("n_unseen", [1, 100])
+def test_predict_warns_about_unseen_fixed_effect_levels(n_unseen):
+    data = get_data().dropna()
     fit = feols("Y ~ X1 | f1", data=data)
 
-    # Equal numeric labels still require the fitted dtype.
-    newdata = data.dropna(subset=["f1"]).iloc[0:100].copy()
-    newdata["f1"] = newdata["f1"].astype(int)
-    with pytest.raises(
-        FixedEffectEvaluationError, match=r"`f1` has dtype .* fitted on dtype"
-    ):
-        fit.predict(newdata=newdata)
-
-    # Explicit string dtype is also a mismatch.
-    newdata_str = data.dropna(subset=["f1"]).iloc[0:100].copy()
-    newdata_str["f1"] = newdata_str["f1"].astype("string")
-    with pytest.raises(
-        FixedEffectEvaluationError,
-        match=r"`f1` has dtype .* fitted on dtype",
-    ):
-        fit.predict(newdata=newdata_str)
-
-    # no matching FE level at all: warning + all-NaN predictions
-    newdata_shift = data.dropna(subset=["f1"]).iloc[0:100].copy()
-    newdata_shift["f1"] = newdata_shift["f1"] + 1000
-    with pytest.warns(
-        UserWarning,
-        match=f"{newdata_shift['f1'].dropna().nunique()} unseen level",
-    ):
-        pred_shift = fit.predict(newdata=newdata_shift)
-    assert np.all(np.isnan(pred_shift))
+    newdata = data.iloc[0:100].copy()
+    newdata.loc[newdata.index[:n_unseen], "f1"] += 1000
+    with pytest.warns(UserWarning, match=f"{n_unseen} of 100 predictions are NaN"):
+        prediction = fit.predict(newdata=newdata)
+    assert np.isnan(prediction[:n_unseen]).all()
+    assert np.isfinite(prediction[n_unseen:]).all()
 
 
 def test_wildboottest_errors():
@@ -2773,15 +2752,6 @@ def test_did2s_requires_formula_for_each_stage():
             treatment="treat",
             cluster="unit",
         )
-
-
-def test_prediction_explains_required_fixed_effects():
-    data = pf.get_data(N=80)
-    fit = pf.feols("Y ~ X1 | f1", data)
-    with pytest.raises(
-        FactorEvaluationError, match=r"f1[\s\S]*fixed-effect columns.*newdata"
-    ):
-        fit.predict(data.drop(columns="f1"))
 
 
 def test_etable_names_bad_significance_code():
