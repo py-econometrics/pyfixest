@@ -67,7 +67,10 @@ Some formulas now raise an error that says what to write instead:
   For any other function and for comparisons such as `X1 > 0`, add the result to
   the data as a column.
 - Contrasts such as `C(k, Treatment(1))` and `C(k, contr.sum)` are not available.
-  Write `i(k, ref=1)` to choose the reference level.
+  Write `C(k, ref=1)` to choose the reference level.
+- `C(k, levels=[3, 2, 1])` is not available. Write `C(k, ref=3)` to choose the
+  reference level. To set the order of all levels, make the column a pandas
+  `Categorical`.
 - `Y ~ X1 | 0` and `Y ~ X1 | 1`: leave out the bar. Write `sw0(f1)` for
   `sw(0, f1)` among the fixed effects.
 - A regressor that is also endogenous, as in `Y ~ X1 + [X1 ~ Z1]`, raises, as in

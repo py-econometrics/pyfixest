@@ -267,8 +267,13 @@ _SOLUTIONS = (
     ),
     (
         r"transform `Treatment`|\bcontr§\.",
-        "Write `i(f1, ref=...)` to choose the reference level; other contrasts are "
+        "Write `C(f1, ref=...)` to choose the reference level; other contrasts are "
         "not available.",
+    ),
+    (
+        r"unexpected keywords for transform `C`: .*\blevels\b",
+        "Write `C(f1, ref=...)` to choose the reference level. To set the order of all "
+        "levels, make the column a pandas `Categorical`.",
     ),
     (
         r"unknown transform `(\w+)`",
