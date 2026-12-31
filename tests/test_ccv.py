@@ -158,6 +158,19 @@ def compute_CCV_AAIW(data, depvar, cluster, seed, nmx, pk):
     return V_CCV
 
 
+@pytest.mark.parametrize("name", ["T.x", "`T.x`"])
+def test_ccv_finds_a_treatment_that_formulas_quote(name):
+    """The coefficient is `` `T.x` ``, the column `T.x`; both names work."""
+    rng = np.random.default_rng(1)
+    data = pd.DataFrame({"D": rng.binomial(1, 0.5, 400), "g": np.arange(400) % 10})
+    data["Y"] = 0.5 * data["D"] + rng.normal(size=400)
+    data["T.x"] = data["D"]
+    options = {"cluster": "g", "pk": 0.5, "qk": 0.5, "n_splits": 2, "seed": 1}
+    expected = feols("Y ~ D", data).ccv(treatment="D", **options)
+    actual = feols("Y ~ `T.x`", data).ccv(treatment=name, **options)
+    pd.testing.assert_frame_equal(actual, expected)
+
+
 @pytest.mark.parametrize("pk", [0.05, 0.5, 0.95])
 @pytest.mark.extended
 def test_ccv_against_AAIW(data, pk):

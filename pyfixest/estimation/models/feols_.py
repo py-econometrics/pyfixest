@@ -26,6 +26,7 @@ from pyfixest.estimation.formula.model_spec import (
     replay_fixed_effect_codes,
     replay_offset,
 )
+from pyfixest.estimation.formula.parse import regressor_column, regressor_name
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
     DegreesOfFreedomCounts,
@@ -955,6 +956,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 "The causal cluster variance estimator is currently not supported for models with weights."
             )
 
+        treatment_column = regressor_column(treatment)
+        if treatment not in self._coefnames:
+            treatment = regressor_name(treatment_column)
         if treatment not in self._coefnames:
             raise ValueError(
                 f"ccv() treatment={treatment!r} is absent from the fitted coefficients. "
@@ -997,7 +1001,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         data = self._data
         Y = self.within_data.response.flatten()
-        W = data[treatment].to_numpy()
+        W = data[treatment_column].to_numpy()
         if not np.all(np.isin(W, [0, 1])):
             raise ValueError(
                 f"Treatment variable '{treatment}' must be binary with values 0 and 1. "
@@ -1883,6 +1887,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         resampvar = resampvar.replace(" ", "")
         resampvar_, h0_value, hypothesis, test_type = _decode_resampvar(resampvar)
 
+        resampvar_column = regressor_column(resampvar_)
+        if resampvar_ not in self._coefnames:
+            resampvar_ = regressor_name(resampvar_column)
         if resampvar_ not in self._coefnames:
             raise ValueError(
                 f"ritest() resampvar={resampvar_!r} is absent from the fitted "
@@ -1916,7 +1923,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         if (
             cluster is not None
-            and self._data.groupby(cluster)[resampvar_].nunique().gt(1).any()
+            and self._data.groupby(cluster)[resampvar_column].nunique().gt(1).any()
         ):
             raise ValueError(
                 f"`{resampvar_}` varies within clusters of `{cluster}`. Cluster "
@@ -1964,7 +1971,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         # The fast solver replaces only the bare treatment column. Formula
         # refits must rebuild interactions, transforms, and a response that
         # depends on the assignment.
-        if self.model.parsed_formula.needs_variable_beyond_its_own_term(resampvar_):
+        if self.model.parsed_formula.needs_variable_beyond_its_own_term(
+            resampvar_column
+        ):
             choose_algorithm = "slow"
 
         if choose_algorithm == "slow" or not self._closed_form_ols:
@@ -2003,7 +2012,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             )
             # encoded fixed effects also cover interactions and expressions
             fval_df = self.model_matrix.fixed_effects
-            D = self._data[resampvar_].to_numpy()
+            D = self._data[resampvar_column].to_numpy()
 
             ri_stats = _get_ritest_stats_fast(
                 Y=self.within_data.response,

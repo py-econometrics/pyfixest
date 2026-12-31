@@ -28,6 +28,19 @@ def input_columns(factors: Iterable[formulars.Factor]) -> set[str]:
     return names
 
 
+def regressor_name(column: str) -> str:
+    """Return the coefficient name of a data column, in backticks if it needs them."""
+    quoted = "`{}`".format(column.replace("`", "``"))
+    return str(formulars.parse(f"0 + {quoted}")[0].terms(Role.Independent)[0])
+
+
+def regressor_column(name: str) -> str:
+    """Return the data column that a user names with or without backticks."""
+    if len(name) > 2 and name.startswith("`") and name.endswith("`"):
+        return name[1:-1].replace("``", "`")
+    return name
+
+
 def _terms(formula: formulars.Formula, role: Role) -> list[str]:
     return [str(term) for term in formula.terms(role)]
 
@@ -110,14 +123,15 @@ class Formula:
         return "1" in _terms(self.parsed, Role.Independent)
 
     def needs_variable_beyond_its_own_term(self, variable: str) -> bool:
-        """Whether `variable` enters other than as the regressor `variable`.
+        """Whether the column `variable` enters other than as a regressor itself.
 
         True when the dependent variable or another exogenous term, such as an
         interaction or a transform, is evaluated from `variable`.
         """
         terms = self.parsed.terms
+        name = regressor_name(variable)
         return any(
-            variable in input_columns(term.factors) and str(term) != variable
+            variable in input_columns(term.factors) and str(term) != name
             for term in [*terms(Role.Dependent), *terms(Role.Independent)]
         )
 
