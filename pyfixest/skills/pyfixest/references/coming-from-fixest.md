@@ -16,12 +16,12 @@ fit = pf.feols("Y ~ X1 + X2 | f1", data, vcov={"CRV1": "f1"})
 
 | R `fixest` | pyfixest |
 |---|---|
-| `x^2`, `I(x^2)` | `I(x**2)`; `^` is not a power |
+| `x^2`, `I(x^2)` | `I(x**2)`; without `I()`, `x^2` is just `x` |
 | `factor(x)`, `as.factor(x)` | `C(x)` or `i(x)` |
 | `i(f, ref = 1)` | `i(f, ref=1)` |
 | `i(f, k)`, numeric `k` | `i(f, k)`: one `k` slope per level of `f` |
 | `i(f, i.k)`, `i(f, factor(k))` | `i(f, C(k))` |
-| `i(f, keep = ...)` | no `keep`; filter rows or merge levels with `bin=` |
+| `i(f, keep = c(1, 2))` | `i(f, keep=[1, 2])` |
 | `\| f1^f2` | `\| f1:f2` |
 | `\| f1[x]`, `\| f1[[x]]` | same |
 | `y ~ x \| f \| d ~ z` | `y ~ x + [d ~ z] \| f` |
@@ -31,7 +31,7 @@ fit = pf.feols("Y ~ X1 + X2 | f1", data, vcov={"CRV1": "f1"})
 | `sw()`, `csw()`, `sw0()`, `csw0()`, `mvsw()` | same |
 | `..ctrl`, `setFixest_fml()`, `xpd()`, `.[x]`, `..("^x")` | build the string in Python |
 | `l(x, 1)`, `f(x)`, `d(x)`, `panel.id = ~id + t` | compute lags in pandas, see below |
-| `poly(x, 2)`, `log(x)` | available; `np.` functions also work |
+| `poly(x, 2)`, `log(x)` | the same, also `exp`, `sqrt`, `scale` and `center`; no other functions |
 | `sunab(cohort, period)` | `pf.event_study(..., estimator="saturated")` |
 
 ```python
@@ -121,10 +121,18 @@ multi.all_fitted_models["Y2 ~ 1 + X1"]  # est[lhs = "Y2"]; keys are canonical fo
 
 - **Clustering on interactions** (`~f1^f2`) raises `ValueError`; create the
   column.
-- **`i(f, k, ref2=...)` with a numeric `k`** raises `ValueError` instead of
-  ignoring `ref2`; write `i(f, C(k), ref2=...)`.
-- **`i(a) * x`**: `x` is the slope of the reference level of `a`; `fixest`
-  reports the last level's slope. Fitted values agree.
+- **`i(f, k, ref2=...)` with a numeric `k`** makes `k` a factor; `fixest` ignores
+  `ref2` and fits slopes.
+- **`x` next to an interaction**, as in `i(a) * x` or `x + i(a, x)`: `x` is the
+  slope of the first level of `a`; `fixest` drops the last collinear column.
+  Fitted values agree. `i(a, x)` alone and `x + i(a, x, ref=...)` give the same
+  coefficients in both.
+- **Multiple estimation** fits all models of a call on the same rows, those
+  without missing values in any of the models, and warns; `fixest` uses the rows
+  of each model. Fit the models separately to match it.
+- **Functions**: formulas know `log`, `exp`, `sqrt`, `scale`, `center` and `poly`. Add
+  the result of any other function or comparison to the data as a column.
+- **Products** keep a repeated variable once: `x:I(x)` is `x`, not its square.
 - **Level order of strings** is by code point, so `"Banana"` sorts before
   `"apple"`; R sorts by locale. Set `ref=` explicitly to match.
 - **`i()` without an intercept** (`0 + i(f, x) + i(f, g)`) keeps every cell
@@ -132,10 +140,9 @@ multi.all_fitted_models["Y2 ~ 1 + X1"]  # est[lhs = "Y2"]; keys are canonical fo
 - **Categorical IV instruments without an intercept**, as in
   `Y ~ 0 + X2 + [X1 ~ i(f)]`, keep every level; `fixest` drops a reference
   level.
-- **`i()` with `split=`**: levels and `ref` are checked within each split
-  sample; a `ref` missing from one sample raises `ValueError`.
-- **Fixed-effect columns** need a numeric, `"string"` or `"category"` dtype
-  and identifier names; `predict()` needs the fitted dtype.
+- **Levels of `i()`** come from the estimation rows, within each sample of
+  `split=`; a `ref` that is missing there raises `ValueError`.
+- **`predict()`** gives `NaN` instead of an infinite value, as for `log(0)`.
 - **Stepwise operators** combine with other operators: `csw(x1, x2):z` is
   allowed.
 - **Indefinite variance-covariance matrices** are not repaired (no `vcov_fix`), so a
