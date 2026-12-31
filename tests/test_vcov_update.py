@@ -324,7 +324,7 @@ def test_multiple_estimation_failing_to_compute_a_later_model_changes_none(
     # The cluster variable is missing in one row, which only the second model uses.
     data = panel.assign(y2=panel["y"], cluster=panel["group"].astype(float))
     data.loc[0, ["y", "cluster"]] = np.nan
-    multi = pf.feols("y + y2 ~ x1", data, vcov="iid")
+    multi = pf.feols("sw(y, y2) ~ x1", data, vcov="iid")
     before = [_inference_components(model) for model in multi.to_list()]
 
     with pytest.raises(NanInClusterVarError, match="'cluster'"):

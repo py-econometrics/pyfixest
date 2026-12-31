@@ -152,7 +152,8 @@ def encode_fixed_effect(*_columns, _state=None, _metadata=None, _context: Any = 
     """Look up data columns and code their observed level combinations.
 
     The column arguments expose dependencies to Formulaic. Read the columns
-    from its data layer to reject observation vectors captured in context.
+    from its data layer, because the name of a missing column can resolve to
+    something else, such as `id` to the Python builtin.
     Only fitted level mappings are retained for prediction; observation values
     always come from data/newdata.
     """

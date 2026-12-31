@@ -167,9 +167,10 @@ additive replacement, including when the original request was a prebuilt
 adaptive handle. Later iterations and compatible sibling models reuse it
 without repeating escalation and construction.
 
-As for OLS/IV, each GLM's `fit.preconditioner` exposes the shared cache entry
-for its retained sample: the initial handle or its additive replacement. It can
-be inspected, serialized, or explicitly reused on the same fixed-effect design.
+As for OLS/IV, each GLM's `fit.preconditioner` is the cache entry for its
+retained sample when its fit ended: the initial handle or its additive
+replacement. It can be inspected, serialized, or explicitly reused on the same
+fixed-effect design.
 
 ### Across sessions
 

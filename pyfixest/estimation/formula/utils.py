@@ -1,18 +1,15 @@
 from __future__ import annotations
 
 import re
-import warnings
-from collections.abc import Mapping
 from enum import Enum
 from typing import Any
 
 import pandas as pd
-from formulaic.parser.algos import tokenize
-from formulaic.parser.types import Token
-from formulaic.utils.context import capture_context as _capture_context
 
-from pyfixest.errors import FormulaSyntaxError, PyfixestDeprecationWarning
-from pyfixest.utils.dev_utils import _find_stack_level
+from pyfixest.errors import (
+    FeatureDeprecationError,
+    FormulaSyntaxError,
+)
 
 
 def _str_split_by_sep(string: str, separator: str = "+") -> list[str]:
@@ -98,161 +95,34 @@ _MULTIPLE_ESTIMATION_PATTERN = re.compile(
 )
 
 
-def _preprocess(formula: str) -> str:
-    formula = _preprocess_fixest_instrumental_variable(formula)
-    formula = _preprocess_fixed_effect_interactions(formula)
-    formula = _preprocess_fixest_multiple_dependents(formula)
-    return formula
-
-
-def _preprocess_fixed_effect_interactions(formula: str) -> str:
-    """Translate legacy top-level fixed-effect interactions to Formulaic syntax."""
-    parts = _str_split_by_sep(formula, separator="|")
-    if len(parts) < 2:
-        return formula
-
-    fixed_effect_parts = _str_split_by_sep(parts[1], separator="^")
-    if len(fixed_effect_parts) == 1:
-        return formula
-
-    formula_old = formula
-    parts[1] = ":".join(fixed_effect_parts)
-    formula = " | ".join(parts)
-    warnings.warn(
-        "The `^` operator for fixed-effect interactions is deprecated and will "
-        "throw an error in a future version. "
-        f"Instead of `{formula_old}` use `{formula}`",
-        PyfixestDeprecationWarning,
-        stacklevel=_find_stack_level(),
-    )
-    return formula
-
-
-def _count_formula_tildes(part: str) -> int:
-    """Count formula ``~`` operators, excluding Python expressions and names."""
-    count = 0
-    for token in tokenize(part):
-        if token.kind is Token.Kind.OPERATOR:
-            count += token.token.count("~")
-        elif token.kind is Token.Kind.PYTHON and _MULTIPLE_ESTIMATION_PATTERN.fullmatch(
-            token.token
-        ):
-            start, end = _get_position_of_first_parenthesis_pair(token.token)
-            count += _count_formula_tildes(token.token[start:end])
-    return count
-
-
-def _preprocess_fixest_instrumental_variable(formula: str) -> str:
-    """Convert legacy IV syntax after rejecting misplaced instrument blocks.
-
-    ``Y ~ X1 | f1 | X2 ~ Z2`` becomes ``Y ~ X1 + [X2 ~ Z2] | f1``.
-    Bracketed instrument blocks belong only in the first formula part.
-    """
-    main_part, *fixef_iv_parts = _str_split_by_sep(formula, separator="|")
-    supported = "Use `Y ~ X1 + [X2 ~ Z1] | f1` or `Y ~ X1 | f1 | X2 ~ Z1`."
-    iv_tilde_counts = [_count_formula_tildes(part) for part in fixef_iv_parts]
-    if not any(iv_tilde_counts):
-        return formula
-
-    iv_part = fixef_iv_parts[-1]
-    iv_sides = _str_split_by_sep(iv_part, separator="~")
-    too_many_formula_parts = len(fixef_iv_parts) > 2
-    iv_before_final_part = any(iv_tilde_counts[:-1])
-    iv_lacks_single_tilde = iv_tilde_counts[-1] != 1
-    iv_lacks_two_top_level_sides = len(iv_sides) != 2
-    iv_has_empty_side = not all(iv_sides)
-
-    if too_many_formula_parts:
-        reason = (
-            "Legacy IV syntax allows only the main formula, optional fixed effects, "
-            "and one IV part."
-        )
-    elif iv_before_final_part:
-        reason = "The legacy IV part must come last, after any fixed effects."
-    elif iv_lacks_single_tilde:
-        reason = "The IV part must contain exactly one formula-level `~`."
-    elif iv_lacks_two_top_level_sides:
-        reason = (
-            "The legacy IV separator `~` must be outside brackets. "
-            "Bracketed IV syntax belongs before `|`, alongside the regressors."
-        )
-    elif iv_has_empty_side:
-        reason = "Specify endogenous regressors before `~` and instruments after it."
-    else:
-        reason = None
-
-    if reason is not None:
-        raise FormulaSyntaxError(reason + " " + supported)
-
-    formula_old = formula
-    formula = f"{main_part} + [{iv_part}]"
-    if len(fixef_iv_parts) == 2:
-        fixed_effects_part = fixef_iv_parts[0]
-        formula = f"{formula} | {fixed_effects_part}"
-    warnings.warn(
-        "The fixest-style syntax for instrumental variable regressions is deprecated and will throw an error in a future version. "
-        f"Instead of `{formula_old}` use `{formula}`",
-        PyfixestDeprecationWarning,
-        stacklevel=_find_stack_level(),
-    )
-    return formula
-
-
-def _preprocess_fixest_multiple_dependents(formula: str) -> str:
-    """Convert multiple dependent variables to multiple estimation syntax.
-    Y + Y2 ~ X1 + X2 will be converted to sw(Y, Y2) ~ X1 + X2.
-    """
+def _validate(formula: str) -> None:
+    """Raise for a formula without `~`, and for fixest's `~` and `^` after `|`."""
     if "~" not in formula:
         raise FormulaSyntaxError(
             f"Formula must contain '~'; got {formula!r}. Use a formula such as "
             "'y ~ x | group'. See https://pyfixest.org/tutorials/formula-syntax.html#basic-syntax"
         )
-    dependent, rest = re.split(r"\s*~\s*", formula, maxsplit=1)
-    # Only a top-level `+` separates dependents: `I(Y + Y2)` is a single
-    # transformed dependent, not two.
-    dependents = _str_split_by_sep(dependent, separator="+")
-    if len(dependents) > 1:
-        formula_old = formula
-        formula = f"{_MultipleEstimationType.sw.name}({', '.join(dependents)}) ~ {rest}"
-        warnings.warn(
-            "Specifying multiple dependent variables with `+` is deprecated and will throw an error in a future version. "
-            f"Instead of `{formula_old}` use `{formula}`",
-            PyfixestDeprecationWarning,
-            stacklevel=_find_stack_level(),
+    for part in _str_split_by_sep(formula, separator="|")[1:]:
+        if "~" in part:
+            raise FormulaSyntaxError(
+                f"Only fixed effects can follow `|`, but `{part}` contains `~`. "
+                "Write instruments in brackets among the regressors: "
+                "`Y ~ X1 + [X2 ~ Z1] | f1` instead of `Y ~ X1 | f1 | X2 ~ Z1`."
+            )
+        if "^" in part:
+            raise FormulaSyntaxError(
+                f"Fixed effects cannot contain `^`; got `{part}`. Write "
+                "interactions with `:`, as in `f1:f2` instead of `f1^f2`, and "
+                "powers with `**`, as in `(f1 + f2)**2` or `f1[X1**2]`."
+            )
+
+
+def reject_context(context: Any) -> None:
+    """Raise for `context=`: formulas cannot call Python functions any more."""
+    if context is not None:
+        raise FeatureDeprecationError(
+            "The `context` argument is no longer supported: formulas can only use "
+            "columns of `data` and the built-in transformations. Add the "
+            "transformed variable to `data` before estimation, for example "
+            "`data['x_t'] = my_function(data['x'])`, and use `x_t` in the formula."
         )
-    return formula
-
-
-def capture_context(context: int | Mapping[str, Any]) -> Mapping[str, Any]:
-    """
-    Explicitly capture the context to be used by subsequent formula
-    materialisations.
-
-    Parameters
-    ----------
-    context: Union[int, Mapping[str, Any]]
-        The context from which variables (and custom transforms/etc)
-        should be inherited.
-
-        When specified as an integer, it is interpreted as a frame offset
-        from the caller's frame. Since we use this function in the context
-        of a library, we need to account for the extra frames, hence
-        we add 2 to the context (one for this and one for the frame the
-        function is being called in).
-
-        Otherwise, a mapping from variable name to value is expected.
-
-        When nesting in a library, and attempting to capture user-context,
-        make sure you account for the extra frames introduced by your wrappers.
-
-    Returns
-    -------
-    Mapping[str, Any]
-        The context that should be later passed to the Formulaic materialization
-        procedure like: `.get_model_matrix(..., context=<this object>)`.
-    """
-    # formulaic's `_capture_context` returns `None` when frame introspection
-    # fails; callers rely on an empty mapping (not None) for "no context".
-    return (
-        (_capture_context(context + 2) or {}) if isinstance(context, int) else context
-    )

@@ -11,6 +11,7 @@ from pyfixest.did.did import DID
 from pyfixest.errors import NanInClusterVarError
 from pyfixest.estimation import feols
 from pyfixest.estimation.formula.model_spec import (
+    fixed_effect_encodings,
     replay_design_matrix,
     replay_fixed_effect_codes,
 )
@@ -364,14 +365,11 @@ def _did2s_vcov(
     # be evaluated as Python (in particular, `a^b` is not a bitwise XOR).
     model_spec = first_stage.model.model_spec
     assert model_spec is not None
-    context = first_stage.options.context
-    fe_codes = replay_fixed_effect_codes(model_spec, data, context=context)
+    fe_codes = replay_fixed_effect_codes(model_spec, data)
     dummies = build_fixed_effect_dummies(
-        codes=fe_codes, formulaic_columns=fe_codes.columns.tolist()
+        codes=fe_codes, encodings=fixed_effect_encodings(model_spec)
     )
-    covariates = replay_design_matrix(model_spec, data, context=context)[
-        first_stage._coefnames
-    ]
+    covariates = replay_design_matrix(model_spec, data)[first_stage._coefnames]
     X1 = (
         hstack([csr_matrix(covariates.to_numpy()), dummies.matrix], format="csr")
         .multiply(weights_array[:, None])

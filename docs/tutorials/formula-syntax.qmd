@@ -68,8 +68,8 @@ fit6 = pf.feols("Y ~ X1 + X2 | f1 + f2", data=data)
 ```
 
 We can interact two fixed effects via the `:` operator. If you are coming from
-`fixest`, note that its `^` operator is deprecated here: see
-[Deprecated spellings](#deprecated-spellings).
+`fixest`, note that its `^` operator raises an error here: see
+[Removed `fixest` spellings](#removed-fixest-spellings).
 
 ```{python}
 fit7 = pf.feols("Y ~ X1 + X2 | f1:f2", data=data)
@@ -137,10 +137,8 @@ The main formula decides whether both stages have an intercept:
 inside the brackets has no effect.
 
 Before version `0.70.0`, `PyFixest` supported instrumental variables syntax similar to `fixest`'s. For
-example, the IV model above would have been written as `Y ~ X2 | f1 + f2 | X1 ~ Z1`. This syntax is
-deprecated: it raises a `PyfixestDeprecationWarning` (a `FutureWarning`) and will become an error
-in a future release. See the [formula-parsing changelog](/changelog.qmd#formulas-parsed-by-formulaic)
-for details.
+example, the IV model above would have been written as `Y ~ X2 | f1 + f2 | X1 ~ Z1`. This syntax was
+deprecated in 0.70 and now raises a `FormulaSyntaxError`.
 
 For all the details on IV estimation, take a look at the
 [Instrumental Variables](instrumental-variables.qmd) tutorial.
@@ -419,22 +417,19 @@ fit_fsplit = pf.feols("Y ~ X1 + X2 | f1", data=data, fsplit="f2")
 pf.etable(fit_fsplit)
 ```
 
-## Deprecated spellings
+## Removed `fixest` Spellings {#removed-fixest-spellings}
 
-We are deprecating multiple `fixest`-style syntax features with `PyFixest` 0.70.0. Our stated goal is to
-"mimic fixest syntax as much as Python allows". Most of the changes below stem from the fact that our
-model matrix engine `formulaic` supports the novel syntax better / easier, which leads to cleaner and
-less buggy code.
+Our stated goal is to "mimic fixest syntax as much as Python allows". Three `fixest` spellings that
+`PyFixest` 0.70.0 deprecated now raise a `FormulaSyntaxError`:
 
-| Deprecated | Use instead |
+| Removed | Use instead |
 |---|---|
 | `Y ~ X1 | f1^f2` | `Y ~ X1 | f1:f2` |
 | `Y ~ X1 | f1 | X2 ~ Z1` | `Y ~ X1 + [X2 ~ Z1] | f1` |
 | `Y + Y2 ~ X1` | `sw(Y, Y2) ~ X1` |
 
-The instrument block moves onto the right-hand side, so an IV model without
-fixed effects reads `Y ~ X1 + [X2 ~ Z1]`. The `|` separator is now reserved
-for fixed effects.
+The instrument block is part of the right-hand side, so an IV model without
+fixed effects reads `Y ~ X1 + [X2 ~ Z1]`. Only fixed effects can follow `|`.
 
 ## Where to Go Next
 

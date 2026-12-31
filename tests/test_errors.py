@@ -167,14 +167,6 @@ def test_cluster_na():
         (
             feols,
             "Y ~ X1 + [X2 ~ Z1]",
-            {},
-            {"store_data": False},
-            lambda fit, data: fit._fit_first_stage(),
-            "_fit_first_stage",
-        ),
-        (
-            feols,
-            "Y ~ X1 + [X2 ~ Z1]",
             {"vcov": "hetero"},
             {"lean": True},
             lambda fit, data: fit.eff_F(),
@@ -247,6 +239,19 @@ def test_error_hc23_fe():
         feols(fml="Y ~ X1 | f2", data=data, vcov="HC3")
 
 
+@pytest.mark.parametrize("fixed_effects", ["id", "id:f1"])
+def test_missing_fixed_effect_column_is_named(fixed_effects):
+    """Name a missing column, also when Python has a builtin of its name."""
+    data = get_data()
+    message = r"Column `id`.*is missing"
+    with pytest.raises(FixedEffectEvaluationError, match=message):
+        feols(f"Y ~ X1 | {fixed_effects}", data=data)
+
+    fit = feols(f"Y ~ X1 | {fixed_effects}", data=data.assign(id=data["f2"]))
+    with pytest.raises(FixedEffectEvaluationError, match=message):
+        fit.predict(newdata=data)
+
+
 def test_depvar_numeric():
     """Test if feols() throws an error when the dependent variable is not numeric."""
     data = get_data()
@@ -261,7 +266,7 @@ def test_depvar_numeric():
     "fml,categorical_endogenous,error_message",
     [
         (
-            "two_columns(Y) ~ X1",
+            "poly(Y, 2) ~ X1",
             False,
             "exactly one dependent variable",
         ),
@@ -269,11 +274,6 @@ def test_depvar_numeric():
             "Y ~ X1 + [X2 ~ Z1]",
             True,
             "endogenous regressor must be numeric",
-        ),
-        (
-            "Y ~ X1 + [two_columns(X2) ~ Z1]",
-            False,
-            "exactly one endogenous regressor",
         ),
         (
             "Y ~ X1 + [poly(X1, 2) ~ Z1]",
@@ -289,11 +289,8 @@ def test_dependent_and_endogenous_model_matrix_errors(
     if categorical_endogenous:
         data["X2"] = pd.Categorical(data["X2"] > 0)
 
-    def two_columns(x):
-        return np.column_stack((x, x))
-
     with pytest.raises(TypeError, match=error_message):
-        feols(fml=fml, data=data, context={"two_columns": two_columns})
+        feols(fml=fml, data=data)
 
 
 @pytest.mark.parametrize(
@@ -301,7 +298,7 @@ def test_dependent_and_endogenous_model_matrix_errors(
     [
         ("Y ~ center(X1) + [X1 ~ Z1]", "fully explained"),
         ("Y ~ poly(X1, 2) + [X1 ~ Z1]", "fully explained"),
-        ("Y ~ X1.fillna(0) + [X1 ~ Z1]", "fully explained"),
+        ("Y ~ I(X1 + 0) + [X1 ~ Z1]", "fully explained"),
         ("Y ~ X1 + [center(X1) ~ Z1]", "fully explained"),
         ("Y ~ X1 + [center(X1) ~ Z1] | f1", "fully explained"),
         (
@@ -377,9 +374,9 @@ def test_iv_errors():
 
     # under determined
     with pytest.raises(FormulaSyntaxError):
-        feols(fml="Y ~ X1 | Z1 + Z2 ~ X2", data=data)
+        feols(fml="Y ~ X1 + [Z1 + Z2 ~ X2]", data=data)
     with pytest.raises(UnderDeterminedIVError):
-        feols(fml="Y ~ X1 | Z1 ~ 1", data=data)
+        feols(fml="Y ~ X1 + [Z1 ~ 1]", data=data)
 
     # instrument specified as covariate
     # with pytest.raises(InstrumentsAsCovarsError):
@@ -391,21 +388,21 @@ def test_iv_errors():
     #    fixest.feols('Y ~ X1 | Z1 + Z2 ~ X2 + X3 ')
     # CRV3 inference
     with pytest.raises(VcovTypeNotSupportedError):
-        feols(fml="Y ~ 1 | Z1 ~ X1 ", vcov={"CRV3": "group_id"}, data=data)
+        feols(fml="Y ~ 1 + [Z1 ~ X1]", vcov={"CRV3": "group_id"}, data=data)
     # wild bootstrap
     with pytest.raises(NotImplementedError):
-        feols(fml="Y ~ 1 | Z1 ~ X1 ", data=data).wildboottest(param="Z1", reps=999)
+        feols(fml="Y ~ 1 + [Z1 ~ X1]", data=data).wildboottest(param="Z1", reps=999)
     # unsupported HC vcov
     with pytest.raises(
         VcovTypeNotSupportedError,
         match=r"HC2 and HC3 variance estimators.*variance estimator such as HC1",
     ):
-        feols(fml="Y  ~ 1 | Z1 ~ X1", vcov="HC2", data=data)
+        feols(fml="Y  ~ 1 + [Z1 ~ X1]", vcov="HC2", data=data)
     with pytest.raises(
         VcovTypeNotSupportedError,
         match=r"HC2 and HC3 variance estimators.*variance estimator such as HC1",
     ):
-        feols(fml="Y  ~ 1 | Z1 ~ X1", vcov="HC3", data=data)
+        feols(fml="Y  ~ 1 + [Z1 ~ X1]", vcov="HC3", data=data)
 
 
 @pytest.fixture
@@ -520,30 +517,36 @@ def test_iv_constant_instrument_without_intercept(iv_identification_data):
 
 @pytest.mark.parametrize("estimator", [feols, fepois])
 @pytest.mark.parametrize(
-    "fml, reason",
+    "fml",
     [
-        ("Y ~ X1 | f1 + [X2 ~ Z1]", "Bracketed IV syntax belongs before"),
-        ("Y ~ X1 | sw(f1, [X2 ~ Z1])", "Bracketed IV syntax belongs before"),
-        ("Y ~ X1 | f1 | [X2 ~ Z1]", "Bracketed IV syntax belongs before"),
-        ("Y ~ X1 | X2 ~ Z1 | f1", "The legacy IV part must come last"),
-        ("Y ~ X1 | X2 ~ Z1 | X3 ~ Z2", "The legacy IV part must come last"),
-        ("Y ~ X1 | f1 | X2 ~ Z1 + [X3 ~ Z2]", "exactly one formula-level"),
-        ("Y ~ X1 | f1 | X2 ~ Z1 ~ Z2", "exactly one formula-level"),
-        ("Y ~ X1 | f1 | f2 | X2 ~ Z1", "Legacy IV syntax allows only"),
-        ("Y ~ X1 | f1 | ~ Z1", "Specify endogenous regressors"),
-        ("Y ~ X1 | f1 | X2 ~", "Specify endogenous regressors"),
+        "Y ~ X1 | X2 ~ Z1",
+        "Y ~ X1 | f1 | X2 ~ Z1",
+        "Y ~ X1 | X2 ~ Z1 | f1",
+        "Y ~ X1 | f1 + [X2 ~ Z1]",
+        "Y ~ X1 | sw(f1, [X2 ~ Z1])",
     ],
 )
-def test_misplaced_iv_syntax_errors(estimator, fml, reason):
+def test_instruments_after_the_first_part_raise(estimator, fml):
     # Missing formula columns ensure validation precedes materialization.
     data = pd.DataFrame({"unused": [1.0, 2.0]})
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", PyfixestDeprecationWarning)
-        with pytest.raises(FormulaSyntaxError, match=reason) as caught:
-            estimator(fml=fml, data=data)
-    assert "Use `Y ~ X1 + [X2 ~ Z1] | f1` or `Y ~ X1 | f1 | X2 ~ Z1`." in str(
-        caught.value
-    )
+    with pytest.raises(
+        FormulaSyntaxError, match=r"`Y ~ X1 \+ \[X2 ~ Z1\] \| f1` instead of"
+    ):
+        estimator(fml=fml, data=data)
+
+
+@pytest.mark.parametrize(
+    "fml, replacement",
+    [
+        ("Y ~ X1 | f1^f2", "`f1:f2` instead of"),
+        ("Y ~ X1 | sw(f1, f1^f2)", "`f1:f2` instead of"),
+        ("Y ~ X1 | ((f1 + f2)^2)", r"as in `\(f1 \+ f2\)\*\*2`"),
+        ("Y + Y2 ~ X1", r"use sw\(y1, y2\)"),
+    ],
+)
+def test_removed_fixest_spellings_name_their_replacement(fml, replacement):
+    with pytest.raises(FormulaSyntaxError, match=replacement):
+        feols(fml, data=get_data())
 
 
 @pytest.mark.skip("Not yet implemented.")
@@ -600,7 +603,7 @@ def test_poisson_errors():
     data = pf.get_data(model="Fepois")
     # iv not supported
     with pytest.raises(NotImplementedError):
-        pf.fepois("Y ~ 1 | X1 ~ Z1", data=data)
+        pf.fepois("Y ~ 1 + [X1 ~ Z1]", data=data)
 
 
 def test_poisson_offset_errors():
@@ -722,7 +725,7 @@ def test_multcomp_errors():
     data = get_data().dropna()
 
     # param not in model
-    fit1 = feols("Y + Y2 ~ X1 | f1", data=data)
+    fit1 = feols("sw(Y, Y2) ~ X1 | f1", data=data)
     with pytest.raises(ValueError):
         rwolf(fit1.to_list(), param="X2", reps=999, seed=92)
 
@@ -730,7 +733,7 @@ def test_multcomp_errors():
 def test_multcomp_sampling_errors():
     data = get_data().dropna()
     # Sampling method not supported in "rwolf"
-    fit1 = feols("Y + Y2 ~ X1 | f1", data=data)
+    fit1 = feols("sw(Y, Y2) ~ X1 | f1", data=data)
     with pytest.raises(ValueError):
         rwolf(fit1.to_list(), param="X1", reps=999, seed=92, sampling_method="abc")
 
@@ -740,7 +743,7 @@ def test_rwolf_error():
 
     data = get_data()
     data["f1"] = rng.choice(range(5), len(data), True)
-    fit = feols("Y + Y2 ~ X1 | f1", data=data, vcov={"CRV1": "f1"})
+    fit = feols("sw(Y, Y2) ~ X1 | f1", data=data, vcov={"CRV1": "f1"})
 
     # test for full enumeration warning
     with pytest.warns(UserWarning):
@@ -816,7 +819,7 @@ def test_wildboottest_errors():
 def test_summary_errors():
     "Test for appropriate errors when providing objects of type FixestMulti."
     data = get_data()
-    fit1 = feols("Y + Y2 ~ X1 | f1", data=data)
+    fit1 = feols("sw(Y, Y2) ~ X1 | f1", data=data)
     fit2 = feols("Y ~ X1 + X2 | f1", data=data)
 
     with pytest.raises(TypeError):
@@ -927,7 +930,7 @@ def test_errors_ccv():
         fit.ccv(treatment="D", pk=0.05, qk=0.5, n_splits=10, seed=929)
 
     # same for IV
-    fit = feols("Y ~ 1 | D ~ Z1", data=data)
+    fit = feols("Y ~ 1 + [D ~ Z1]", data=data)
     with pytest.raises(
         NotImplementedError, match=r"not supported for 'feols' fits with instruments"
     ):
@@ -1138,7 +1141,7 @@ def test_plot_error():
     ):
         fit.coefplot(plot_backend="plotnine")
 
-    fit_multi = feols("Y + Y2 ~ i(f1)", data=df)
+    fit_multi = feols("sw(Y, Y2) ~ i(f1)", data=df)
     with pytest.raises(ValueError):
         fit_multi.coefplot(joint=True)
 
@@ -1177,7 +1180,7 @@ def test_ritest_error(data):
     with pytest.raises(ValueError, match="`X1` varies within clusters of `f1`"):
         fit_clustered.ritest(resampvar="X1", cluster="f1", reps=100)
 
-    fit_iv = pf.feols("Y ~ 1 | X1 ~ Z1", data=data)
+    fit_iv = pf.feols("Y ~ 1 + [X1 ~ Z1]", data=data)
     with pytest.raises(NotImplementedError, match=r"randomization_inference is False"):
         fit_iv.ritest(resampvar="X1", reps=100)
 
@@ -1258,11 +1261,6 @@ def test_optional_dependency_fallbacks(data, monkeypatch):
             ),
             UserWarning,
             "rows? because of separation",
-        ),
-        (
-            lambda d: feols("Y + Y2 ~ X1", data=d),
-            PyfixestDeprecationWarning,
-            "Specifying multiple dependent variables",
         ),
         (
             lambda d: pf.quantreg("Y ~ X1", data=d.dropna(), quantile=0.5),
@@ -1389,7 +1387,7 @@ def setup_feiv_instance():
     # Setup necessary data for Feiv
 
     data = pf.get_data()
-    return pf.feols("Y ~ 1 | X1 ~ Z1", data=data)
+    return pf.feols("Y ~ 1 + [X1 ~ Z1]", data=data)
 
 
 @pytest.mark.parametrize(
@@ -1523,21 +1521,24 @@ def test_split_fsplit_errors(data, split, fsplit, expected_exception, error_mess
     "split_arg, dropped, sample_label",
     [("split", 2, "'east'"), ("fsplit", 3, "all nonmissing rows")],
 )
-def test_split_fit_error_note(split_arg, dropped, sample_label):
+@pytest.mark.parametrize("formula", ["y ~ 1 + x", "y ~ x | f + g"])
+def test_split_fit_error_note(formula, split_arg, dropped, sample_label):
     data = pd.DataFrame(
         {
             "y": [np.nan, np.nan, np.nan, 1.0],
             "x": [1.0, 2.0, 3.0, 4.0],
             "group": ["east", "east", "west", None],
+            "f": [1, 1, 2, 2],
+            "g": [1, 2, 1, 2],
         }
     )
 
     with pytest.raises(
         EmptyEstimationSampleError, match=rf"No observations.*missing values={dropped}"
     ) as error:
-        pf.feols("y ~ x", data=data, **{split_arg: "group"})
+        pf.feols(formula, data=data, **{split_arg: "group"})
 
-    note = f"While fitting 'y ~ 1 + x' for 'group' = {sample_label}."
+    note = f"While fitting {formula!r} for 'group' = {sample_label}."
     assert note in getattr(error.value, "__notes__", ())
 
 
@@ -1643,7 +1644,7 @@ def test_gelbach_errors():
         med.results.to_dict(relative_to="bogus")
 
     with pytest.raises(NotImplementedError):
-        pf.feols("y ~ 1 | x1 ~ x21", data=data).decompose(
+        pf.feols("y ~ 1 + [x1 ~ x21]", data=data).decompose(
             param="x1", combine_covariates={"g1": ["x21"]}
         )
 
@@ -1844,6 +1845,56 @@ def test_empty_vcov_error():
 
     with pytest.warns(UserWarning):
         fit.tidy()
+
+
+WITHOUT_COEFFICIENTS = {
+    "OLS with fixed effects": lambda data, **kwargs: feols(
+        "Y ~ 1 | f1", data, **kwargs
+    ),
+    "OLS": lambda data, **kwargs: feols("Y ~ 0", data, **kwargs),
+    "Poisson": lambda data, **kwargs: fepois("count ~ 1 | f1", data, **kwargs),
+    "logit": lambda data, **kwargs: pf.feglm(
+        "positive ~ 1 | f1", data, family="logit", **kwargs
+    ),
+}
+
+
+@pytest.mark.filterwarnings("ignore:Empty variance-covariance matrix:UserWarning")
+@pytest.mark.parametrize("estimator", WITHOUT_COEFFICIENTS)
+def test_fit_without_coefficients_has_empty_inference(data, capsys, estimator):
+    data = data.assign(positive=data["Y"] > 0, count=data["Y"].abs().round())
+    fit = WITHOUT_COEFFICIENTS[estimator](data, vcov={"CRV1": "f2"})
+
+    assert fit.variance_covariance.vcov.shape == (0, 0)
+    assert fit.variance_covariance.spec.clustervar == ("f2",)
+    assert fit.coeftable.conf_int.shape == (2, 0)
+    for wald in (fit.wald, fit.wald_test(), fit.wald_test(R=np.eye(2))):
+        assert np.isnan([wald.stat, wald.pvalue]).all()
+        assert (wald.df1, wald.vcov_type) == (0, "CRV1")
+
+    for table in (fit.tidy(), fit.confint(), fit.confint(inference_type="simult")):
+        assert table.empty
+        assert {"2.5%", "97.5%"} <= set(table.columns)
+    with pytest.raises(ValueError, match="No coefficients match the keep/drop"):
+        fit.confint(keep="X1")
+
+    fit.summary()
+    assert "Inference:  CRV1" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "operation, match",
+    [
+        (lambda fit: fit.wildboottest(param="X1", reps=9), "absent from the model's"),
+        (lambda fit: fit.ritest("X1", reps=9), "absent from the fitted"),
+        (lambda fit: fit.ccv("X1", cluster="f2"), "absent from the fitted"),
+        (lambda fit: fit.decompose(decomp_var="X1"), "not in the coefficient names"),
+        (lambda fit: fit.update(np.ones((1, 1)), np.ones(1)), "has no regressors"),
+    ],
+)
+def test_operation_on_a_coefficient_rejects_a_fit_without_any(data, operation, match):
+    with pytest.raises(ValueError, match=match):
+        operation(feols("Y ~ 0", data))
 
 
 def test_errors_quantreg(data):
@@ -2194,7 +2245,7 @@ def unsupported_savi_model(request):
         return fepois("Y ~ X1 + X2", pf.get_data(model="Fepois"))
     if request.param == "quantreg":
         return pf.quantreg("Y ~ X1 + X2", data=pf.get_data(), quantile=0.5)
-    return feols("Y ~ 1 | X1 ~ Z1", data=pf.get_data())
+    return feols("Y ~ 1 + [X1 ~ Z1]", data=pf.get_data())
 
 
 @pytest.fixture(scope="module", params=["fixef", "aweights", "fweights"])
@@ -2339,7 +2390,7 @@ def test_optimal_mixture_precision_validation(
 
 
 def test_fixest_multi_rejects_savi_tidy_argument():
-    fit = feols("Y + Y2 ~ X1 + X2", pf.get_data())
+    fit = feols("sw(Y, Y2) ~ X1 + X2", pf.get_data())
 
     with pytest.raises(TypeError):
         fit.tidy(inference_type="savi")

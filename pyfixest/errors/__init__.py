@@ -170,7 +170,7 @@ class EmptyDesignMatrixError(Exception):
 
 
 class FeatureDeprecationError(Exception):
-    """A removed method was called; the message names its replacement."""
+    """A removed method or argument was used; the message names its replacement."""
 
     pass
 
@@ -191,11 +191,11 @@ class EmptyEstimationSampleError(ValueError):
 
 class EmptyVcovError(Exception):
     r"""
-    The fitted model has no variance-covariance matrix because it estimated no coefficients.
+    The fitted model has no inference to report because it estimated no coefficients.
 
-    Raised when the formula contains only fixed effects (such as `"Y ~ 1 | f1"`)
-    or when every regressor is dropped as collinear. Add non-collinear
-    regressors to compute standard errors and inference.
+    Raised when an operation needs a coefficient but the formula has no
+    regressors, such as `"Y ~ 1 | f1"` or `"Y ~ 0"`. Add regressors to compute
+    standard errors and inference.
 
     See Also
     --------
@@ -205,10 +205,10 @@ class EmptyVcovError(Exception):
     def __init__(
         self,
         message: str = (
-            "This model has no variance-covariance matrix because it estimated "
-            "no coefficients: its formula only demeans the dependent variable by "
-            "fixed effects, such as 'Y ~ 1 | f1'. Add regressors to the formula to get "
-            "standard errors and inference."
+            "This model has no inference to report because it estimated no "
+            "coefficients: its formula has no regressors, such as 'Y ~ 1 | f1' or "
+            "'Y ~ 0'. Add regressors to the formula to get standard errors and "
+            "inference."
         ),
     ) -> None:
         super().__init__(message)

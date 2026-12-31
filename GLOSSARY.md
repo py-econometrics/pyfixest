@@ -56,6 +56,11 @@ quantiles. It is shorthand for the single fits: each model equals the one
 fitted on its own.
 _Avoid_: stepwise regression, multi-model fit
 
+**Batch**:
+The models of one multiple estimation that share an estimation sample, fixed
+effects and weights. Work that depends only on those is done once per batch.
+_Avoid_: block, group
+
 **Estimation options**:
 The settings a fitted model was estimated with, other than its formula and
 data.
