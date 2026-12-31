@@ -27,7 +27,6 @@ def multiple_estimation_data(request):
     """Create estimator-specific data shared by multiple-estimation cases."""
     if request.param == "feols":
         data = pf.get_data(N=1000, seed=76540251, beta_type="2", error_type="2")
-        data.loc[4, "Z1"] = np.nan
         fit_model = pf.feols
         kwargs = {}
     else:
@@ -36,8 +35,7 @@ def multiple_estimation_data(request):
         )
         fit_model = pf.fepois
         kwargs = {"iwls_tol": 1e-10, "iwls_maxiter": 100}
-    data.loc[[3, 17], "X2"] = np.nan
-    return data, fit_model, kwargs
+    return data.dropna(), fit_model, kwargs
 
 
 @pytest.mark.parametrize(

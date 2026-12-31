@@ -334,7 +334,16 @@ def test_fe_rejects_non_lookup_terms(data, expression):
         FormulaSyntaxError,
         match=r"Unsupported fixed-effect term.*existing data column.*specified with `:`",
     ):
-        pf.feols(f"Y ~ X1 | {expression}", data=data)
+        np.testing.assert_allclose(fit.coef(), pf.feols(formula, complete).coef())
+
+
+def test_transformations_use_only_the_estimation_rows(data):
+    """A row without an outcome does not move the mean that `scale()` subtracts."""
+    data.loc[:9, "Y"] = np.nan
+    complete = data.dropna()
+    fit = pf.feols("Y ~ scale(X1) + poly(X2, 2)", data=data)
+    reference = pf.feols("Y ~ scale(X1) + poly(X2, 2)", data=complete)
+    np.testing.assert_allclose(fit.coef(), reference.coef())
 
 
 def test_fe_unseen_combination_predicts_nan(data):
@@ -385,11 +394,12 @@ def test_fe_rejects_invalid_column_names(data, name, message):
     ],
 )
 def test_operators_expand_terms(test_data, formula, equivalent):
-    fit = pf.feols(formula, data=test_data)
+    data = test_data.dropna()
+    fit = pf.feols(formula, data=data)
     fits = fit.to_list() if hasattr(fit, "to_list") else [fit]
     for expanded, single in zip(fits, equivalent, strict=True):
         pd.testing.assert_series_equal(
-            expanded.coef(), pf.feols(single, data=test_data).coef(), rtol=1e-8
+            expanded.coef(), pf.feols(single, data=data).coef(), rtol=1e-8
         )
 
 

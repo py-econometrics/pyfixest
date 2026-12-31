@@ -321,10 +321,11 @@ def test_multiple_estimation_rejecting_the_vcov_for_a_later_model_changes_none(
 def test_multiple_estimation_failing_to_compute_a_later_model_changes_none(
     panel: pd.DataFrame,
 ) -> None:
-    # The cluster variable is missing in one row, which only the second model uses.
-    data = panel.assign(y2=panel["y"], cluster=panel["group"].astype(float))
-    data.loc[0, ["y", "cluster"]] = np.nan
-    multi = pf.feols("sw(y, y2) ~ x1", data, vcov="iid")
+    # The cluster variable is missing in one row of the second sample.
+    data = panel.assign(half=np.arange(len(panel)) % 2)
+    data["cluster"] = panel["group"].astype(float)
+    data.loc[1, "cluster"] = np.nan
+    multi = pf.feols("y ~ x1", data, vcov="iid", split="half")
     before = [_inference_components(model) for model in multi.to_list()]
 
     with pytest.raises(NanInClusterVarError, match="'cluster'"):

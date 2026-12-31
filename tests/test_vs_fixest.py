@@ -1328,7 +1328,6 @@ def test_glm_vs_fixest(
 @pytest.mark.parametrize("seed", [17021])
 @pytest.mark.parametrize("beta_type", ["1"])
 @pytest.mark.parametrize("error_type", ["3"])
-@pytest.mark.parametrize("dropna", [False, True])
 @pytest.mark.parametrize(
     "fml_multi,r_fml",
     [
@@ -1345,7 +1344,7 @@ def test_glm_vs_fixest(
         same("Y~ I(X1**2) + csw(f1,f2)"),
         same("Y~ X1 + csw(f1, f2) | f3"),
         same("Y~ X1 + csw0(X2, f3)"),
-        # fixest doesn't recognise duplicates: `Y ~ X2 + X2`. TODO: Cover that this is correctly identified in tests/test_formula_parse
+        # fixest doesn't recognise duplicates: `Y ~ X2 + X2`.
         # ("Y~ csw0(X2, f3) + X2"),
         # ("Y~ X1 + csw0(X2, f3) + X2"),
         same("Y ~ X1 + csw0(f1, f2) | f3"),
@@ -1419,12 +1418,14 @@ def test_glm_vs_fixest(
         # ("Y ~ i(f1,X2, ref = -8) | csw(f2, f3)"),
     ],
 )
-def test_multi_fit(N, seed, beta_type, error_type, dropna, fml_multi, r_fml):
+def test_multi_fit(N, seed, beta_type, error_type, fml_multi, r_fml):
     """Test pyfixest against fixest_multi objects."""
     data = get_data(N=N, seed=seed, beta_type=beta_type, error_type=error_type)
     data.where(data != "nan", np.nan, inplace=True)
-    if dropna:
-        data = data.dropna()
+    # The models of one call share the rows that all of them can use.
+    data = data.dropna()
+    if "log(Y2)" in fml_multi:
+        data = data[data["Y2"] > 0]
 
     # suppress correction for fixed effects
     fixest.setFixest_ssc(fixest.ssc(True, "nonnested", False, True, "min", "min"))
@@ -1504,7 +1505,8 @@ def test_split_fit(
 
     data = get_data(N=N, seed=seed, beta_type=beta_type, error_type=error_type)
     data.where(data != "nan", np.nan, inplace=True)
-    if dropna:
+    if dropna or "sw(" in fml_multi:
+        # The models of one sample share the rows that all of them can use.
         data = data.dropna()
 
     # suppress correction for fixed effects
