@@ -10,7 +10,6 @@ from numpy.typing import NDArray
 from scipy.stats import norm
 from tqdm import tqdm
 
-from pyfixest.estimation.formula.parse import regressor_column
 from pyfixest.utils.dev_utils import _find_stack_level
 
 # Numba is an optional dependency. The fast randomization-inference path uses it;
@@ -38,6 +37,7 @@ _NUMBA_RITEST_ERROR = (
 def _get_ritest_stats_slow(
     data: pd.DataFrame,
     resampvar: str,
+    column: str,
     type: str,
     reps: int,
     fit_fn: Callable[..., Any],
@@ -53,6 +53,8 @@ def _get_ritest_stats_slow(
         The input data set.
     resampvar : str
         The name of the coefficient of the treatment variable.
+    column : str
+        The column of `data` with the treatment variable.
     type : str
         The type of the test statistic. Must be one of 'randomization-c'
         or 'randomization-t'. If 'randomization-c', the statistic
@@ -80,7 +82,6 @@ def _get_ritest_stats_slow(
     # the resampled column goes into a shallow copy, so `data` keeps its
     # columns; `fit_fn` must not modify its input
     data_resampled = data.copy(deep=False)
-    column = regressor_column(resampvar)
 
     assignment, unit_codes = _assignment_units(
         resampvar_arr=data_resampled[column].to_numpy(),

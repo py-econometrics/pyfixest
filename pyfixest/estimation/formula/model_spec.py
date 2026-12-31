@@ -124,6 +124,21 @@ def factor_levels(design: FittedDesign) -> Mapping[str, Mapping[str, object]]:
     }
 
 
+def find_regressor(design: FittedDesign, name: str) -> tuple[str, str] | None:
+    """Find a regressor that is a column of the data itself.
+
+    `name` is the coefficient or the data column; they differ for a column such as
+    `T.x`, whose coefficient has backticks. The result has both, in this order. It is
+    `None` for other regressors, such as interactions and transformations.
+    """
+    for term in design.formula.terms(Role.Independent):
+        for column in term.columns:
+            factors = [part.factor.column for part in column.contributions]
+            if len(factors) == 1 and factors[0] and name in (column.name, factors[0]):
+                return column.name, factors[0]
+    return None
+
+
 def fixed_effect_levels(design: FittedDesign) -> dict[str, pd.DataFrame]:
     """Return the levels of each fixed effect.
 
