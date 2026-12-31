@@ -490,8 +490,6 @@ class EvaluatedSample:
     ----------
     formulas : Sequence[Formula]
         The formulas of the models.
-    second_stages : list[str]
-        The formula of each model without its instrument block.
     first_stages : list[str or None]
         The first stage of each IV model, `None` for other models.
     weights : str or None
@@ -503,7 +501,6 @@ class EvaluatedSample:
     """
 
     formulas: Sequence[Formula]
-    second_stages: list[str]
     first_stages: list[str | None]
     weights: str | None
     offset: str | None
@@ -527,7 +524,7 @@ class EvaluatedSample:
         """
         evaluated = self.evaluated
         shared, fixed_effects = _fixed_effect_columns(
-            evaluated, self.second_stages[positions[0]]
+            evaluated, self.formulas[positions[0]].source
         )
         weights = _single_column(evaluated, self.weights, "weights")
         offset = _single_column(evaluated, self.offset, "offset")
@@ -537,7 +534,7 @@ class EvaluatedSample:
         for position in positions:
             columns = _regression_columns(
                 evaluated,
-                second_stage=self.second_stages[position],
+                second_stage=self.formulas[position].source,
                 first_stage=self.first_stages[position],
                 drop_intercept=drop_intercept,
             )
@@ -568,7 +565,7 @@ class EvaluatedSample:
                     names_by_role=names_by_role,
                     fixed_effect_specifications=fixed_effects,
                     model_spec=evaluated.fitted_design(
-                        self.second_stages[position], offset=self.offset
+                        self.formulas[position].source, offset=self.offset
                     ),
                     dropped_row_index=dropped_row_index,
                     dropped_by_stage=dropped_by_stage,
@@ -586,7 +583,6 @@ def evaluate_sample(
     offset: str | None,
 ) -> EvaluatedSample:
     """Evaluate the models of one call, and warn about the rows that they lose."""
-    second_stages = [formula.without_instruments().source for formula in formulas]
     first_stages = [
         str(formula.parsed.first_stages()[0])
         if formula.is_instrumental_variable
@@ -602,12 +598,10 @@ def evaluate_sample(
     sources_by_model = {
         formula.render(): [
             source
-            for source in (second, first, weights_source, offset_source)
+            for source in (formula.source, first, weights_source, offset_source)
             if source is not None
         ]
-        for formula, second, first in zip(
-            formulas, second_stages, first_stages, strict=True
-        )
+        for formula, first in zip(formulas, first_stages, strict=True)
     }
     evaluated = EvaluatedFormulas(list(chain(*sources_by_model.values())), data)
     _warn_dropped(
@@ -620,7 +614,6 @@ def evaluate_sample(
         _warn_shared_sample(evaluated, sources_by_model)
     return EvaluatedSample(
         formulas=formulas,
-        second_stages=second_stages,
         first_stages=first_stages,
         weights=weights_source,
         offset=offset_source,

@@ -143,23 +143,6 @@ class Formula:
             for term in [*terms(Role.Dependent), *terms(Role.Independent)]
         )
 
-    def without_instruments(self) -> Formula:
-        """Return the formula with the exogenous regressors only."""
-        if not self.is_instrumental_variable:
-            return self
-        (dependent,) = _terms(self.parsed, Role.Dependent)
-        return self._regression(dependent, _terms(self.parsed, Role.Independent))
-
-    def _regression(self, dependent: str, regressors: list[str]) -> Formula:
-        """Build a formula with the intercept and the fixed effects of this one."""
-        # Each instrument block has a constant of its own, which does not count.
-        constant = "1" if self.has_intercept else "0"
-        slopes = [term for term in regressors if term != "1"]
-        source = f"{dependent} ~ {' + '.join([constant, *slopes])}"
-        if self.is_fixed_effects:
-            source += f" | {self.fixed_effects_key}"
-        return Formula(str(formulars.parse(source)[0]))
-
     def _validate(self) -> None:
         """Reject what `formulars` reads but no estimator can fit."""
         if len(self.parsed.children(Role.Dependent)):

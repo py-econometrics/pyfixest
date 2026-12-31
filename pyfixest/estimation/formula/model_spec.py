@@ -28,7 +28,7 @@ class FittedDesign:
     Attributes
     ----------
     formula : formulars.FittedFormula
-        The fitted formula. For an IV model, it lacks the endogenous regressor.
+        The fitted formula. Its regressors lack the endogenous one of an IV model.
     offset : formulars.FittedFormula or None
         The fitted offset expression.
     dtypes : dict[str, pl.DataType]
