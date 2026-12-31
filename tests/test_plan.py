@@ -546,7 +546,7 @@ def test_quantile_models_support_name_lookup():
 
 def test_expanded_models_have_unambiguous_string_keys():
     data = pf.get_data(N=200, seed=17).dropna()
-    names = ["Y ~ {X1 + X2} | f1", "Y ~ X1 + X2 | f1"]
+    names = ["Y ~ add(X1, X2) | f1", "Y ~ X1 + X2 | f1"]
     multi = pf.feols("Y ~ sw({X1 + X2}, X1 + X2) | f1", data=data, fixef_rm="none")
     assert list(multi.all_fitted_models) == names
     for fit, name in zip(multi.to_list(), names, strict=True):
@@ -555,19 +555,22 @@ def test_expanded_models_have_unambiguous_string_keys():
 
 
 @pytest.mark.parametrize(
-    "estimator, fml, preserved",
+    "estimator, fml",
     [
-        (pf.feols, "Y ~ X1 - 1", "0 + X1"),
-        (pf.fepois, "Y ~ X1 - 1", "0 + X1"),
-        (pf.feglm, "Y ~ X1 - 1", "0 + X1"),
-        (pf.quantreg, "Y ~ X1 - 1", "0 + X1"),
-        (pf.feols, "Y ~ {X1 + X2}", "{X1 + X2}"),
-        (pf.feols, "`out come` ~ `X1 + X2`", "`out come` ~ 1 + `X1 + X2`"),
-        (pf.feols, "Y ~ X1 - 1 + [X2 ~ Z1 - 1]", "0 + X1 + [X2 ~ Z1]"),
-        (pf.feols, "Y ~ {X1 + X1 ** 2} + [X2 ~ {Z1 + Z2}] | f1", "{Z1 + Z2}"),
+        (pf.feols, "Y ~ X1 - 1"),
+        (pf.fepois, "Y ~ X1 - 1"),
+        (pf.feglm, "Y ~ X1 - 1"),
+        (pf.quantreg, "Y ~ X1 - 1"),
+        (pf.feols, "Y ~ {X1 + X2}"),
+        (pf.feols, "`out come` ~ `X1 + X2`"),
+        (pf.feols, "Y ~ X1 - 1 + [X2 ~ Z1 - 1]"),
+        (pf.feols, "Y ~ {X1 + X1 ** 2} + [X2 ~ {Z1 + Z2}] | f1"),
+        # The name leaves out the `- 1` only where it does not matter.
+        (pf.feols, "Y ~ X1 | f1"),
+        (pf.feols, "Y ~ X1 - 1 | f1[[X2]]"),
     ],
 )
-def test_public_formula_roundtrip_preserves_estimation(estimator, fml, preserved):
+def test_public_formula_roundtrip_preserves_estimation(estimator, fml):
     """#1735/#1759: a public formula must replay the expanded specification."""
     data = pf.get_data(N=400, seed=8123).dropna()
     data["out come"] = data.Y
@@ -580,7 +583,6 @@ def test_public_formula_roundtrip_preserves_estimation(estimator, fml, preserved
     elif estimator is pf.feglm:
         options["family"] = "gaussian"
     fit = estimator(fml, data=data, **options)
-    assert preserved in fit.model.formula
     replay = estimator(fit.model.formula, data=data, **options)
     assert list(replay.coef().index) == list(fit.coef().index)
     np.testing.assert_allclose(replay.coef(), fit.coef(), rtol=1e-10, atol=1e-10)

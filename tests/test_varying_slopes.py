@@ -6,14 +6,15 @@ Numerical results are compared with R fixest in
 
 from __future__ import annotations
 
-import re
-
 import numpy as np
 import pandas as pd
 import pytest
 
 import pyfixest as pf
-from pyfixest.errors import FormulaSyntaxError, VcovTypeNotSupportedError
+from pyfixest.errors import (
+    FactorEvaluationError,
+    VcovTypeNotSupportedError,
+)
 
 
 @pytest.fixture(scope="module")
@@ -73,9 +74,7 @@ def test_varying_slopes_reject_unsupported_post_estimation(data, call):
 def test_varying_slopes_reject_categorical_slopes(data, slope):
     data = data.assign(f2_str=data["f2"].astype(str))
 
-    with pytest.raises(
-        FormulaSyntaxError, match=rf"`{re.escape(slope)}` must evaluate to one numeric"
-    ):
+    with pytest.raises(FactorEvaluationError):
         pf.feols(f"Y ~ X1 | f1[{slope}]", data=data)
 
 

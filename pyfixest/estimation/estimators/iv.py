@@ -111,9 +111,7 @@ def estimate_iv(
     fixef_counts = _fixed_effect_counts(model_matrix)
 
     # Demeaned columns
-    demeaned_values_of = partial(
-        look_up_demeaned_values, model_matrix=model_matrix, demeaned=demeaned
-    )
+    demeaned_values_of = partial(look_up_demeaned_values, demeaned=demeaned)
     response_demeaned = demeaned_values_of(dependent)
     design_demeaned = demeaned_values_of(design)
     endogenous_demeaned = demeaned_values_of(endogenous)

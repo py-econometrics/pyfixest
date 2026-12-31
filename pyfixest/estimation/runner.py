@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import warnings
 from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
 from copy import deepcopy
@@ -12,7 +11,8 @@ import pandas as pd
 from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.estimators.ols import demean_batch
 from pyfixest.estimation.FixestMulti_ import FixestMulti
-from pyfixest.estimation.formula.batch import create_model_matrix_batches
+from pyfixest.estimation.formula.batch import ModelMatrixBatch
+from pyfixest.estimation.formula.model_matrix import create_model_matrices
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demean_ import PreconditionerCache
 from pyfixest.estimation.internals.literals import EstimationMethod
@@ -25,13 +25,13 @@ from pyfixest.estimation.plan_ import (
     EstimatorCallable,
     ModelSpec,
 )
-from pyfixest.utils.dev_utils import _find_stack_level, _narwhals_to_pandas
+from pyfixest.utils.dev_utils import _narwhals_to_pandas
 
 
 def _prepare_data(config: EstimationConfig) -> pd.DataFrame:
     """Convert input data to pandas with a clean RangeIndex.
 
-    Reindexing is required because formulaic's model matrix starts from 0:N
+    Reindexing is required because the model matrix labels its rows from 0:N
     and downstream `dropna()` calls would otherwise produce mis-aligned indices.
     """
     data = _narwhals_to_pandas(config.data)
@@ -159,7 +159,7 @@ def _expand_specs(
     data: pd.DataFrame,
     splits: list[SampleSplit | None],
 ) -> Iterator[list[ModelSpec]]:
-    """Yield the `ModelSpec`s of the call, one list per sample split and fixed effects.
+    """Yield the `ModelSpec`s of the call, one list per sample split.
 
     The specs of one sample split share its rows, which are selected when the
     first of them is requested.
@@ -173,24 +173,24 @@ def _expand_specs(
 
     for sample_split in splits:
         sample = _sample_of(data, sample_split)
-        for formulas in formula_dict.values():
-            yield [
-                ModelSpec(
-                    method=config.method,
-                    estimate=estimate,
-                    formula=formula,
-                    data=sample,
-                    options=config.options,
-                    sample_split=sample_split,
-                    quantile_process=config.quantile_process,
-                )
-                for formula in formulas
-            ]
+        yield [
+            ModelSpec(
+                method=config.method,
+                estimate=estimate,
+                formula=formula,
+                data=sample,
+                options=config.options,
+                sample_split=sample_split,
+                quantile_process=config.quantile_process,
+            )
+            for formulas in formula_dict.values()
+            for formula in formulas
+        ]
 
 
 @contextmanager
 def _name_model_in_errors(
-    formula: Formula, *, sample_split: SampleSplit | None
+    model: str, *, sample_split: SampleSplit | None
 ) -> Generator[None]:
     """Add a note that names the model and its sample split to an error."""
     try:
@@ -203,28 +203,28 @@ def _name_model_in_errors(
                 else repr(sample_split.value)
             )
             exc.add_note(
-                f"While fitting {formula.render()!r} for "
-                f"{sample_split.var!r} = {sample}."
+                f"While fitting {model!r} for {sample_split.var!r} = {sample}."
             )
         raise
 
 
 def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
-    """Fit the models of one sample split that have the same fixed effects.
+    """Fit the models of one sample split.
 
-    Every model matrix is built before the first model is fitted, because the
-    rows a model drops decide its batch. For OLS and IV, the columns of all
-    models of a batch are then demeaned in one call, which is usually faster than
-    one call per model. The models of a batch are fitted one after the other. A
-    quantile process counts as one model of its batch: its formula is evaluated
-    once, and every quantile gets its own copy of the model matrix. The fitted
-    models come back in the order of `specs`.
+    All formulas are evaluated in one call, on the rows that all of them can use.
+    The models with the same fixed effects form a batch. For OLS and IV, the
+    columns of all models of a batch are demeaned in one call, which is usually
+    faster than one call per model. The models of a batch are then fitted one
+    after the other. A quantile process counts as one model of its batch: its
+    formula is evaluated once, and every quantile gets its own copy of the model
+    matrix. The fitted models come back in the order of `specs`.
     """
     first = specs[0]
     sample_split = first.sample_split
     options = first.options
+    name_in_errors = partial(_name_model_in_errors, sample_split=sample_split)
     if len(first.data) == 0:
-        with _name_model_in_errors(first.formula, sample_split=sample_split):
+        with name_in_errors(first.formula.render()):
             # Raises: the estimator reports the missing rows.
             first.estimate(
                 first,
@@ -235,19 +235,24 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
             )
 
     fits_by_spec_index: dict[int, tuple[Feols, ...]] = {}
-    for batch in create_model_matrix_batches(
+    model_matrices_by_batch = create_model_matrices(
         [spec.formula for spec in specs],
         first.data,
         weights=options.weights,
         offset=options.offset,
         drop_singletons=options.drop_singletons,
         drop_intercept=options.drop_intercept,
-        name_model_in_errors=partial(_name_model_in_errors, sample_split=sample_split),
-    ):
+    )
+    while True:
+        with name_in_errors(", ".join(spec.formula.render() for spec in specs)):
+            model_matrices = next(model_matrices_by_batch, None)
+        if model_matrices is None:
+            break
+        batch = ModelMatrixBatch(model_matrices)
         demeaned = None
         if MODEL_REGISTRY[first.method].demeans_batch:
             spec = specs[batch.model_positions[0]]
-            with _name_model_in_errors(spec.formula, sample_split=sample_split):
+            with name_in_errors(spec.formula.render()):
                 demeaned = demean_batch(batch, spec=spec, vcov=vcov)
         preconditioner_cache = PreconditionerCache()
         for spec_index in batch.model_positions:
@@ -255,7 +260,7 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
             model_matrix = batch.model_matrix(spec_index)
             # The models of a quantile process share neither arrays nor formula state.
             copies = [deepcopy(model_matrix) for _ in range(spec.n_models - 1)]
-            with _name_model_in_errors(spec.formula, sample_split=sample_split):
+            with name_in_errors(spec.formula.render()):
                 fits_by_spec_index[spec_index] = spec.estimate(
                     spec,
                     model_matrices=[model_matrix, *copies],
@@ -295,8 +300,6 @@ def run_estimation(config: EstimationConfig) -> Feols | Fepois | Feiv | FixestMu
         data=data,
     )
 
-    duplicate_model_names: list[str] = []
-
     for specs in _expand_specs(
         config=config,
         estimate=estimate,
@@ -305,21 +308,7 @@ def run_estimation(config: EstimationConfig) -> Feols | Fepois | Feiv | FixestMu
         splits=all_splits,
     ):
         for fit in _fit_by_batch(specs, vcov=config.vcov):
-            model_name = fit.model.model_name
-            if model_name in fixest.all_fitted_models:
-                duplicate_model_names.append(model_name)
-            fixest.all_fitted_models[model_name] = fit
-
-    if duplicate_model_names:
-        # Formulaic drops repeated terms, so steps such as `csw(X1, X1)` or a
-        # step repeating the endogenous variable render to the same model.
-        warnings.warn(
-            "Several multiple estimation steps parse to the same model after "
-            "repeated terms are dropped; only one model is returned for each of: "
-            f"{sorted(set(duplicate_model_names))}.",
-            UserWarning,
-            stacklevel=_find_stack_level(),
-        )
+            fixest.all_fitted_models[fit.model.model_name] = fit
 
     if plan.is_multiple_estimation:
         return fixest

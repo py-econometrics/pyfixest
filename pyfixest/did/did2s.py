@@ -11,7 +11,6 @@ from pyfixest.did.did import DID
 from pyfixest.errors import NanInClusterVarError
 from pyfixest.estimation import feols
 from pyfixest.estimation.formula.model_spec import (
-    fixed_effect_encodings,
     replay_design_matrix,
     replay_fixed_effect_codes,
 )
@@ -198,7 +197,7 @@ def _did2s_estimate(
         ("first_stage", first_formulas),
         ("second_stage", second_formulas),
     ):
-        if len(formulas) != 1 or formulas[0].n_dependent_terms != 1:
+        if len(formulas) != 1:
             raise ValueError(
                 f"{name} must specify a single model. Pass one formula without "
                 "stepwise operators."
@@ -361,14 +360,11 @@ def _did2s_vcov(
     else:
         weights_array = np.sqrt(observation_weights)
 
-    # Replay fitted encodings on the full sample: raw FE expressions must never
-    # be evaluated as Python (in particular, `a^b` is not a bitwise XOR).
+    # Replay fitted encodings on the full sample.
     model_spec = first_stage.model.model_spec
     assert model_spec is not None
     fe_codes = replay_fixed_effect_codes(model_spec, data)
-    dummies = build_fixed_effect_dummies(
-        codes=fe_codes, encodings=fixed_effect_encodings(model_spec)
-    )
+    dummies = build_fixed_effect_dummies(fe_codes)
     covariates = replay_design_matrix(model_spec, data)[first_stage._coefnames]
     X1 = (
         hstack([csr_matrix(covariates.to_numpy()), dummies.matrix], format="csr")

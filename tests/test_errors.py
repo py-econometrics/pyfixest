@@ -9,13 +9,12 @@ from functools import partial
 import numpy as np
 import pandas as pd
 import pytest
-from formulaic.errors import FactorEvaluationError
 
 import pyfixest as pf
 from pyfixest.errors import (
     EmptyEstimationSampleError,
+    FactorEvaluationError,
     FeatureDeprecationError,
-    FixedEffectEvaluationError,
     FormulaSyntaxError,
     IVIdentificationError,
     MissingModelDataError,
@@ -243,12 +242,12 @@ def test_error_hc23_fe():
 def test_missing_fixed_effect_column_is_named(fixed_effects):
     """Name a missing column, also when Python has a builtin of its name."""
     data = get_data()
-    message = r"Column `id`.*is missing"
-    with pytest.raises(FixedEffectEvaluationError, match=message):
+    message = r"uses the columns \['id'\], which are not in the data"
+    with pytest.raises(FactorEvaluationError, match=message):
         feols(f"Y ~ X1 | {fixed_effects}", data=data)
 
     fit = feols(f"Y ~ X1 | {fixed_effects}", data=data.assign(id=data["f2"]))
-    with pytest.raises(FixedEffectEvaluationError, match=message):
+    with pytest.raises(FactorEvaluationError, match=message):
         fit.predict(newdata=data)
 
 
@@ -268,17 +267,17 @@ def test_depvar_numeric():
         (
             "poly(Y, 2) ~ X1",
             False,
-            "exactly one dependent variable",
+            "dependent variable must be one numeric column",
         ),
         (
             "Y ~ X1 + [X2 ~ Z1]",
             True,
-            "endogenous regressor must be numeric",
+            "endogenous regressor must be one numeric column",
         ),
         (
             "Y ~ X1 + [poly(X1, 2) ~ Z1]",
             False,
-            "exactly one endogenous regressor",
+            "endogenous regressor must be one numeric column",
         ),
     ],
 )
@@ -298,7 +297,7 @@ def test_dependent_and_endogenous_model_matrix_errors(
     [
         ("Y ~ center(X1) + [X1 ~ Z1]", "fully explained"),
         ("Y ~ poly(X1, 2) + [X1 ~ Z1]", "fully explained"),
-        ("Y ~ X1.fillna(0) + [X1 ~ Z1]", "fully explained"),
+        ("Y ~ I(X1 + 0) + [X1 ~ Z1]", "fully explained"),
         ("Y ~ X1 + [center(X1) ~ Z1]", "fully explained"),
         ("Y ~ X1 + [center(X1) ~ Z1] | f1", "fully explained"),
         (
@@ -616,11 +615,11 @@ def test_poisson_offset_errors():
     # offset expression is not numeric
     data_str = data.copy()
     data_str["offset_str"] = "a"
-    with pytest.raises(TypeError, match="must be numeric"):
+    with pytest.raises(TypeError, match="offset must be one numeric column"):
         pf.fepois("Y ~ X1", data=data_str, offset="offset_str")
 
     # offset expression must evaluate to one column
-    with pytest.raises(ValueError, match="exactly one column"):
+    with pytest.raises(FormulaSyntaxError, match="must be one numeric expression"):
         pf.fepois("Y ~ X1", data=data, offset="X1 + X2")
 
     # predict(newdata=...) with offset variable missing in newdata
@@ -640,7 +639,8 @@ def test_poisson_offset_errors():
 def test_all_variables_multicollinear():
     data = get_data()
     with pytest.raises(
-        ValueError, match=r"All regressors are collinear at collin_tol=.*f1"
+        ValueError,
+        match=r"All regressors of .* are collinear with its fixed effects: \['f1'\]",
     ):
         feols("Y ~ f1 | f1", data=data)
 
