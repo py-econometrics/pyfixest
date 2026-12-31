@@ -60,6 +60,8 @@ class EvaluatedFormulas:
         a missing value, or one that is infinite or undefined, such as `log(-1)`.
     n_missing : int
         Number of rows outside the sample with a missing input value.
+    n_infinite : int
+        Number of the other rows outside the sample.
     """
 
     def __init__(self, sources: list[str], data: pd.DataFrame) -> None:
@@ -77,6 +79,7 @@ class EvaluatedFormulas:
             pl.any_horizontal(pl.all().is_null())
         ).to_series()
         self.n_missing = int((is_missing & ~self.is_valid).sum())
+        self.n_infinite = int((~self.is_valid).sum()) - self.n_missing
 
     def n_complete(self, sources: Iterable[str]) -> int:
         """Count the rows in which no input of some of the formulas is missing."""

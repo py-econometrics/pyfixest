@@ -11,8 +11,7 @@ import pandas as pd
 from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.estimators.ols import demean_batch
 from pyfixest.estimation.FixestMulti_ import FixestMulti
-from pyfixest.estimation.formula.batch import ModelMatrixBatch
-from pyfixest.estimation.formula.model_matrix import create_model_matrices
+from pyfixest.estimation.formula.model_matrix import evaluate_sample
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.demean_ import PreconditionerCache
 from pyfixest.estimation.internals.literals import EstimationMethod
@@ -235,27 +234,28 @@ def _fit_by_batch(specs: list[ModelSpec], *, vcov: VcovSpec) -> list[Feols]:
             )
 
     fits_by_spec_index: dict[int, tuple[Feols, ...]] = {}
-    model_matrices_by_batch = create_model_matrices(
-        [spec.formula for spec in specs],
-        first.data,
-        weights=options.weights,
-        offset=options.offset,
-        drop_singletons=options.drop_singletons,
-        drop_intercept=options.drop_intercept,
-    )
-    while True:
-        with name_in_errors(", ".join(spec.formula.render() for spec in specs)):
-            model_matrices = next(model_matrices_by_batch, None)
-        if model_matrices is None:
-            break
-        batch = ModelMatrixBatch(model_matrices)
+    all_models = ", ".join(spec.formula.render() for spec in specs)
+    with name_in_errors(all_models):
+        sample = evaluate_sample(
+            [spec.formula for spec in specs],
+            first.data,
+            weights=options.weights,
+            offset=options.offset,
+        )
+    for positions in sample.batches:
+        with name_in_errors(all_models):
+            batch = sample.batch(
+                positions,
+                drop_singletons=options.drop_singletons,
+                drop_intercept=options.drop_intercept,
+            )
         demeaned = None
         if MODEL_REGISTRY[first.method].demeans_batch:
-            spec = specs[batch.model_positions[0]]
+            spec = specs[positions[0]]
             with name_in_errors(spec.formula.render()):
                 demeaned = demean_batch(batch, spec=spec, vcov=vcov)
         preconditioner_cache = PreconditionerCache()
-        for spec_index in batch.model_positions:
+        for spec_index in positions:
             spec = specs[spec_index]
             model_matrix = batch.model_matrix(spec_index)
             # The models of a quantile process share neither arrays nor formula state.

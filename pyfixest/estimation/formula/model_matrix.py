@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import copy
 import warnings
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import chain
 
@@ -422,115 +422,131 @@ def create_model_matrix(
     [ModelMatrix](/reference/estimation.state.ModelMatrix.qmd) : Inspect frames, offsets, and dropped rows.
     [Formula syntax](/tutorials/formula-syntax.qmd) : Public formula interface.
     """
-    (model_matrices,) = create_model_matrices(
-        [formula],
-        data,
-        weights=weights,
-        offset=offset,
-        drop_singletons=drop_singletons,
-        drop_intercept=drop_intercept,
+    sample = evaluate_sample([formula], data, weights=weights, offset=offset)
+    batch = sample.batch(
+        [0], drop_singletons=drop_singletons, drop_intercept=drop_intercept
     )
-    return model_matrices[0]
+    return batch.model_matrix(0)
 
 
-def create_model_matrices(
-    formulas: Sequence[Formula],
-    data: pd.DataFrame,
-    *,
-    weights: str | None,
-    offset: str | None,
-    drop_singletons: bool,
-    drop_intercept: bool,
-) -> Iterator[dict[int, ModelMatrix]]:
-    """Create the model matrices of several formulas on one common sample.
+class ModelMatrixBatch:
+    """The model matrices of one batch, with the columns they share stored once.
 
-    A row that one formula, the weights or the offset cannot use is dropped for
-    all formulas. Rows with zero weight and singletons are then dropped for each
-    set of fixed effects.
+    A batch is the models of one multiple estimation that share an estimation
+    sample, fixed effects and weights. Their model matrices have the same rows.
 
-    Yields
-    ------
-    dict[int, ModelMatrix]
-        The model matrices of the formulas with the same fixed effects, by their
-        positions in `formulas`. They share one frame, which stores a column of
-        several models once: columns with equal names have equal values.
+    Parameters
+    ----------
+    model_matrix_by_position : Mapping[int, ModelMatrix]
+        The model matrices by the positions of their models in the call. They
+        share one frame, which stores a column of several models once: columns
+        with equal names have equal values.
     """
-    second_stages = [formula.without_instruments().source for formula in formulas]
-    first_stages = [
-        formula.as_first_stage().source if formula.is_instrumental_variable else None
-        for formula in formulas
-    ]
-    sources = [source for source in [*second_stages, *first_stages] if source]
-    weights_source = offset_source = None
-    if weights is not None:
-        data = data.copy(deep=False)
-        data[weights] = _get_weights(data, weights)
-        weights_source = "`{}` - 1".format(weights.replace("`", "``"))
-        sources.append(weights_source)
-    if offset is not None:
-        offset_source = parse_offset(offset)
-        sources.append(offset_source)
-    evaluated = EvaluatedFormulas(sources, data)
-    n_infinite = int((~evaluated.is_valid).sum()) - evaluated.n_missing
-    _warn_dropped(
-        n_infinite,
-        ("from all models of this call " if len(formulas) > 1 else "")
-        + "in which a variable or function is infinite or undefined, such as "
-        "`log(0)` or `log(-1)`.",
-    )
-    if len(formulas) > 1:
-        _warn_shared_sample(
-            evaluated,
-            {
-                formula.render(): [
-                    source
-                    for source in (second, first, weights_source, offset_source)
-                    if source is not None
-                ]
-                for formula, second, first in zip(
-                    formulas, second_stages, first_stages, strict=True
-                )
-            },
-        )
 
-    positions_by_fixed_effects: dict[str | None, list[int]] = {}
-    for position, formula in enumerate(formulas):
-        positions_by_fixed_effects.setdefault(formula.fixed_effects_key, []).append(
-            position
+    def __init__(self, model_matrix_by_position: Mapping[int, ModelMatrix]) -> None:
+        self._model_matrix_by_position = model_matrix_by_position
+
+    @property
+    def model_positions(self) -> tuple[int, ...]:
+        """The positions of the batch's models in the call."""
+        return tuple(self._model_matrix_by_position)
+
+    def columns_to_demean(self) -> pd.DataFrame:
+        """Select the columns that OLS or IV models demean, for all models at once.
+
+        These are the dependent variables, regressors, endogenous regressors and
+        instruments. A column that several models use occurs once.
+        """
+        model_matrices = list(self._model_matrix_by_position.values())
+        names = dict.fromkeys(
+            name
+            for model_matrix in model_matrices
+            for role in ("dependent", "independent", "endogenous", "instruments")
+            for name in model_matrix._names_by_role.get(role, [])
         )
-    for positions in positions_by_fixed_effects.values():
-        # Models with the same fixed effects and weights also drop the same rows.
-        shared: dict[str, pl.Series] = {}
-        fixed_effects: list[FixedEffectSpecification] = []
-        for effect in evaluated[second_stages[positions[0]]].fixed_effects:
-            slopes = {slope.name: slope for slope in effect.loadings}
-            shared |= {effect.codes.name: fixed_effect_codes(effect), **slopes}
-            fixed_effects.append(
-                FixedEffectSpecification(
-                    name=str(effect.effect),
-                    codes=effect.codes.name,
-                    intercept=effect.intercept,
-                    slopes=tuple(slopes),
-                )
-            )
-        weight_columns = _single_column(evaluated, weights_source, "weights")
-        shared |= weight_columns
-        offset_columns = _single_column(evaluated, offset_source, "offset")
+        return model_matrices[0]._data.loc[:, list(names)]
+
+    def model_matrix(self, model_position: int) -> ModelMatrix:
+        """Hand out the model matrix of one model of the batch.
+
+        No two fitted models share arrays: each model of a batch gets a copy of
+        its columns. The only model of a batch gets the stored arrays, so a
+        single fit makes no copy.
+        """
+        model_matrix = self._model_matrix_by_position[model_position]
+        if len(self._model_matrix_by_position) == 1:
+            return model_matrix
+        return model_matrix._with_own_columns()
+
+
+@dataclass(frozen=True, kw_only=True)
+class EvaluatedSample:
+    """The models of one call, evaluated on the rows that all of them can use.
+
+    Create it with `evaluate_sample()`. A row that one formula, the weights or the
+    offset cannot use is left out for all models.
+
+    Attributes
+    ----------
+    formulas : Sequence[Formula]
+        The formulas of the models.
+    second_stages : list[str]
+        The formula of each model without its instrument block.
+    first_stages : list[str or None]
+        The first stage of each IV model, `None` for other models.
+    weights : str or None
+        The formula of the weights column.
+    offset : str or None
+        The formula of the offset.
+    evaluated : EvaluatedFormulas
+        The columns of all these formulas.
+    """
+
+    formulas: Sequence[Formula]
+    second_stages: list[str]
+    first_stages: list[str | None]
+    weights: str | None
+    offset: str | None
+    evaluated: EvaluatedFormulas
+
+    @property
+    def batches(self) -> list[list[int]]:
+        """The positions of the models that have the same fixed effects."""
+        batches: dict[str | None, list[int]] = {}
+        for position, formula in enumerate(self.formulas):
+            batches.setdefault(formula.fixed_effects_key, []).append(position)
+        return list(batches.values())
+
+    def batch(
+        self, positions: Sequence[int], *, drop_singletons: bool, drop_intercept: bool
+    ) -> ModelMatrixBatch:
+        """Build the model matrices of the models at `positions`.
+
+        The models must have the same fixed effects. Rows with zero weight and
+        singletons are dropped here, for all of these models at once.
+        """
+        evaluated = self.evaluated
+        shared, fixed_effects = _fixed_effect_columns(
+            evaluated, self.second_stages[positions[0]]
+        )
+        weights = _single_column(evaluated, self.weights, "weights")
+        offset = _single_column(evaluated, self.offset, "offset")
+        shared |= weights | offset
 
         names_by_role_by_position: dict[int, dict[str, list[str]]] = {}
         for position in positions:
             columns = _regression_columns(
                 evaluated,
-                second_stage=second_stages[position],
-                first_stage=first_stages[position],
+                second_stage=self.second_stages[position],
+                first_stage=self.first_stages[position],
                 drop_intercept=drop_intercept,
             )
-            if weights is not None:
-                columns["weights"] = weight_columns
-            if offset is not None:
-                columns["offset"] = offset_columns
             for role_columns_ in columns.values():
                 shared |= role_columns_
+            if weights:
+                columns["weights"] = weights
+            if offset:
+                columns["offset"] = offset
             names_by_role_by_position[position] = {
                 role: list(names) for role, names in columns.items()
             }
@@ -538,27 +554,96 @@ def create_model_matrices(
         frame, dropped_by_stage = _estimation_sample(
             shared,
             evaluated,
-            n_infinite=n_infinite,
-            weights=list(weight_columns),
+            weights=list(weights),
             fixed_effects=fixed_effects,
             drop_singletons=drop_singletons,
         )
-        is_dropped = np.ones(len(data), dtype=np.bool_)
+        is_dropped = np.ones(len(evaluated.is_valid), dtype=np.bool_)
         is_dropped[frame.index] = False
         dropped_row_index = frozenset(np.flatnonzero(is_dropped).tolist())
-        yield {
-            position: ModelMatrix(
-                frame,
-                names_by_role=names_by_role,
-                fixed_effect_specifications=tuple(fixed_effects),
-                model_spec=evaluated.fitted_design(
-                    second_stages[position], offset=offset_source
-                ),
-                dropped_row_index=dropped_row_index,
-                dropped_by_stage=dropped_by_stage,
+        return ModelMatrixBatch(
+            {
+                position: ModelMatrix(
+                    frame,
+                    names_by_role=names_by_role,
+                    fixed_effect_specifications=fixed_effects,
+                    model_spec=evaluated.fitted_design(
+                        self.second_stages[position], offset=self.offset
+                    ),
+                    dropped_row_index=dropped_row_index,
+                    dropped_by_stage=dropped_by_stage,
+                )
+                for position, names_by_role in names_by_role_by_position.items()
+            }
+        )
+
+
+def evaluate_sample(
+    formulas: Sequence[Formula],
+    data: pd.DataFrame,
+    *,
+    weights: str | None,
+    offset: str | None,
+) -> EvaluatedSample:
+    """Evaluate the models of one call, and warn about the rows that they lose."""
+    second_stages = [formula.without_instruments().source for formula in formulas]
+    first_stages = [
+        formula.as_first_stage().source if formula.is_instrumental_variable else None
+        for formula in formulas
+    ]
+    weights_source = None
+    if weights is not None:
+        data = data.copy(deep=False)
+        data[weights] = _get_weights(data, weights)
+        weights_source = "`{}` - 1".format(weights.replace("`", "``"))
+    offset_source = None if offset is None else parse_offset(offset)
+    sources_by_model = {
+        formula.render(): [
+            source
+            for source in (second, first, weights_source, offset_source)
+            if source is not None
+        ]
+        for formula, second, first in zip(
+            formulas, second_stages, first_stages, strict=True
+        )
+    }
+    evaluated = EvaluatedFormulas(list(chain(*sources_by_model.values())), data)
+    _warn_dropped(
+        evaluated.n_infinite,
+        ("from all models of this call " if len(formulas) > 1 else "")
+        + "in which a variable or function is infinite or undefined, such as "
+        "`log(0)` or `log(-1)`.",
+    )
+    if len(formulas) > 1:
+        _warn_shared_sample(evaluated, sources_by_model)
+    return EvaluatedSample(
+        formulas=formulas,
+        second_stages=second_stages,
+        first_stages=first_stages,
+        weights=weights_source,
+        offset=offset_source,
+        evaluated=evaluated,
+    )
+
+
+def _fixed_effect_columns(
+    evaluated: EvaluatedFormulas, source: str
+) -> tuple[dict[str, pl.Series], tuple[FixedEffectSpecification, ...]]:
+    """Return the codes and slopes of the fixed effects, and what they belong to."""
+    columns: dict[str, pl.Series] = {}
+    specifications = []
+    for effect in evaluated[source].fixed_effects:
+        slopes = {slope.name: slope for slope in effect.loadings}
+        columns |= {effect.codes.name: fixed_effect_codes(effect), **slopes}
+        specifications.append(
+            FixedEffectSpecification(
+                name=str(effect.effect),
+                codes=effect.codes.name,
+                intercept=effect.intercept,
+                slopes=tuple(slopes),
             )
-            for position, names_by_role in names_by_role_by_position.items()
-        }
+        )
+    return columns, tuple(specifications)
 
 
 def _regression_columns(
@@ -633,7 +718,6 @@ def _estimation_sample(
     columns: Mapping[str, pl.Series],
     evaluated: EvaluatedFormulas,
     *,
-    n_infinite: int,
     weights: list[str],
     fixed_effects: Sequence[FixedEffectSpecification],
     drop_singletons: bool,
@@ -676,7 +760,7 @@ def _estimation_sample(
         pd.DataFrame(values, index=rows, copy=False),
         DroppedRowCounts(
             missing=evaluated.n_missing,
-            infinite=n_infinite,
+            infinite=evaluated.n_infinite,
             zero_weight=n_zero_weight,
             singleton=n_singletons,
         ),

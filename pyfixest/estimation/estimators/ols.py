@@ -13,7 +13,7 @@ from numpy.typing import NDArray
 from within import Effect
 
 from pyfixest.core.demean import Preconditioner
-from pyfixest.estimation.formula.model_matrix import ModelMatrix
+from pyfixest.estimation.formula.model_matrix import ModelMatrix, ModelMatrixBatch
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
 from pyfixest.estimation.internals.demean_ import (
@@ -64,7 +64,6 @@ from pyfixest.estimation.models.feols_ import (
 from pyfixest.estimation.refit import refit_model
 
 if TYPE_CHECKING:
-    from pyfixest.estimation.formula.batch import ModelMatrixBatch
     from pyfixest.estimation.plan_ import ModelSpec
 
 
