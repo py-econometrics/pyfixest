@@ -115,6 +115,22 @@ def is_level(column: formulars.FormulaColumn) -> bool:
     return any(call is not None and call.name == "C" for call in calls)
 
 
+def factor_levels(design: FittedDesign) -> dict[str, dict[str, object]]:
+    """Return the levels that each cell of categorical variables stands for.
+
+    For example, ``C(f1)[`1`]:C(f2)[`0`]`` gives `{"f1": 1, "f2": 0}`. Regressors
+    with another part, such as the slope ``C(f1)[`1`]:X1``, are left out.
+    """
+    levels: dict[str, dict[str, object]] = {}
+    for column in design.formula.columns(Role.Independent):
+        parts = [(part.factor.call, part.key) for part in column.contributions]
+        if parts and all(call is not None and call.name == "C" for call, _ in parts):
+            levels[column.name] = {
+                str(call.inputs[0]): key for call, key in parts if call is not None
+            }
+    return levels
+
+
 def fixed_effect_codes(effect: formulars.BuiltFixedEffect) -> pl.Series:
     """Return codes that number the levels in sorted order, not as they occur."""
     sorted_levels = effect.levels.select(pl.arg_sort_by(effect.levels.columns))

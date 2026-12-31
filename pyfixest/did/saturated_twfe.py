@@ -5,10 +5,10 @@ from typing import Any, cast
 
 import numpy as np
 import pandas as pd
-from formulars import Role
 from scipy.stats import norm
 
 from pyfixest.estimation import feols
+from pyfixest.estimation.formula.model_spec import factor_levels
 from pyfixest.estimation.internals.inference import wald_test_from_covariance
 from pyfixest.estimation.internals.model_state import WaldTest
 from pyfixest.estimation.models.feols_ import Feols
@@ -488,25 +488,14 @@ def _cohorts_and_times(model: Feols) -> pd.DataFrame:
     """
     model_spec = model.model.model_spec
     assert model_spec is not None, "an event study has a design matrix"
-    levels = {}
-    for column in model_spec.formula.columns(Role.Independent):
-        keys = {
-            part.factor.call.inputs[0].column: part.key
-            for part in column.contributions
-            if part.factor.call is not None
-        }
-        if len(column.contributions) == 2 and keys.keys() == {
-            "first_treated_period",
-            "rel_time",
-        }:
-            levels[column.name] = (
-                str(keys["first_treated_period"]),
-                str(keys["rel_time"]),
-            )
-    return pd.DataFrame(
-        [levels.get(name, (None, np.nan)) for name in model._coefnames],
-        columns=["cohort", "time"],
-    ).astype({"time": float})
+    levels_by_name = factor_levels(model_spec)
+    cohorts, times = [], []
+    for name in model._coefnames:
+        levels = levels_by_name.get(name, {})
+        is_effect = levels.keys() == {"first_treated_period", "rel_time"}
+        cohorts.append(str(levels["first_treated_period"]) if is_effect else None)
+        times.append(str(levels["rel_time"]) if is_effect else None)
+    return pd.DataFrame({"cohort": cohorts, "time": times}).astype({"time": float})
 
 
 def _test_treatment_heterogeneity(
