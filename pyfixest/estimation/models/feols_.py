@@ -22,6 +22,7 @@ from pyfixest.errors import (
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.model_spec import (
     find_regressor,
+    fixed_effect_level_names,
     fixed_effect_levels,
     replay_design,
     replay_offset,
@@ -1104,6 +1105,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 self.model_matrix.independent[self._coefnames],
                 codes=cast(pd.DataFrame, self.model_matrix.fixed_effects),
                 levels_by_name=fixed_effect_levels(self.model_matrix.model_spec),
+                level_names_by_name=fixed_effect_level_names(
+                    self.model_matrix.model_spec
+                ),
             )
             Y = self.model_matrix.dependent.to_numpy().flatten()
             X = X if output == "sparse" else X.toarray(order="C")

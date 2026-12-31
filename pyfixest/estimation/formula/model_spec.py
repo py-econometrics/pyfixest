@@ -154,6 +154,17 @@ def fixed_effect_levels(design: FittedDesign) -> dict[str, pd.DataFrame]:
     }
 
 
+def fixed_effect_level_names(design: FittedDesign) -> dict[str, list[str]]:
+    """Return the names that the levels of each fixed effect have as regressors.
+
+    The name of the level with the code `i`, such as ``C(f1)[`1`]``, is at position `i`.
+    """
+    return {
+        str(effect.effect): effect.level_names()
+        for effect in design.formula.fixed_effects
+    }
+
+
 def replay_design(
     design: FittedDesign, data: pd.DataFrame
 ) -> tuple[pd.DataFrame, pd.DataFrame]:

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -284,11 +284,12 @@ def build_dummy_design(
     *,
     codes: pd.DataFrame,
     levels_by_name: Mapping[str, pd.DataFrame],
+    level_names_by_name: Mapping[str, Sequence[str]],
 ) -> tuple[csc_matrix, list[str]]:
     """Build a design matrix with an intercept and the fixed effects as dummies.
 
-    Each fixed effect omits its first observed level. The dummies are named as
-    `formulars` names the levels of a categorical regressor.
+    Each fixed effect omits its first observed level. `level_names_by_name` names the
+    dummies of each fixed effect, one per code.
 
     Returns
     -------
@@ -306,14 +307,8 @@ def build_dummy_design(
     dummies = build_fixed_effect_dummies(codes)
     names = ["Intercept", *regressors.columns]
     for name, positions in dummies.coefficient_positions.items():
-        levels = levels_by_name[name].iloc[positions.observed_codes[1:]]
-        names += [
-            ":".join(
-                f"C({variable})[`{value}`]"
-                for variable, value in zip(levels, level, strict=True)
-            )
-            for level in levels.itertuples(index=False)
-        ]
+        level_names = level_names_by_name[name]
+        names += [level_names[code] for code in positions.observed_codes[1:]]
     design = hstack(
         [
             np.ones((len(regressors), 1)),
