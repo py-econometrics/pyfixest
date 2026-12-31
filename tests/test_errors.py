@@ -1152,7 +1152,7 @@ def test_errors_confint():
             "level 'a1' is in bins 'ax' and 'ay'",
         ),
         # A bin with the name of a level that is not in it.
-        ("Y ~ i(f_str, bin={'a3': ['a1', 'a2']})", "same name as an unbinned level"),
+        ("Y ~ i(f_str, bin={'a3': ['a1', 'a2']})", "add 'a3' to the bin"),
         # Mistyped level of the second variable.
         ("Y ~ i(f1, f_str, bin2={'ax': 'a12'})", "'a12' is not among the fitted"),
     ],

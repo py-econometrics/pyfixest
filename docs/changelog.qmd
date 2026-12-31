@@ -77,8 +77,9 @@ Some formulas now raise an error that says what to write instead:
 - `i(k, ref=1)` on a pandas categorical with the levels 1.0, 2.0, ...: write
   `ref=1.0`.
 - A bin with the name of a level outside the bin, as in
-  `i(k, bin={'2': [0, 1]})` when `k` has the level 2.
-- A space between a function and its parenthesis, as in `log (X1)`.
+  `i(k, bin={'2': [0, 1]})` when `k` has the level 2. Before, pyfixest could mix up
+  the bin and the level and return wrong estimates without an error, for example
+  with `ref=3`. Add the level to the bin, `bin={'2': [0, 1, 2]}`, or rename the bin.
 - Python code in an argument, as in `i(k, bin={'low': list(range(3))})`. Insert the
   value with an f-string: `f"Y ~ i(k, bin={bins})"`.
 - `offset=` and `weights=` must be a single numeric expression. Write
