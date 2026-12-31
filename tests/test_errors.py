@@ -552,6 +552,7 @@ def test_instruments_after_the_first_part_raise(estimator, fml):
         ("Y ~ bs(X2)", r"`bs\(\)` is not available"),
         ("Y ~ X1:I(X1)", r"use `I\(X1\*\*2\)` for its square"),
         ("Y ~ i(f1, X2):X2", r"use `I\(X2\*\*2\)` for its square"),
+        ("Y ~ (X1 + I(X1))^2", r"use `I\(X1\*\*2\)` for its square"),
         ("Y ~ C(f1, contr.sum)", r"`C\(f1, ref=\.\.\.\)` to choose the reference"),
         ("Y ~ C(f1, Treatment(1))", r"`C\(f1, ref=\.\.\.\)` to choose the reference"),
         ("Y ~ C(f1, levels=[3, 2, 1])", "make the column a pandas `Categorical`"),
@@ -670,6 +671,7 @@ def test_poisson_offset_errors():
         ("X1 + X2", r"write a sum as `I\(x1 \+ x2\)`"),
         # Not the column `X1`
         ("X1 - X2", "must be one numeric expression"),
+        ("I(1)", "must be one numeric expression"),
         ("my offset", "in backticks"),
         ("np.log(X1)", r"Write `log\(...\)` without `np.`"),
     ]:
