@@ -13,8 +13,7 @@ from numpy.typing import NDArray
 from within import Effect
 
 from pyfixest.core.demean import Preconditioner
-from pyfixest.estimation.formula.model_matrix import ModelMatrix
-from pyfixest.estimation.formula.model_spec import i_columns
+from pyfixest.estimation.formula.model_matrix import ModelMatrix, ModelMatrixBatch
 from pyfixest.estimation.formula.parse import Formula
 from pyfixest.estimation.internals.collinearity import drop_multicollinear_variables
 from pyfixest.estimation.internals.demean_ import (
@@ -65,7 +64,6 @@ from pyfixest.estimation.models.feols_ import (
 from pyfixest.estimation.refit import refit_model
 
 if TYPE_CHECKING:
-    from pyfixest.estimation.formula.batch import ModelMatrixBatch
     from pyfixest.estimation.plan_ import ModelSpec
 
 
@@ -150,12 +148,8 @@ def estimate_ols(
     fixef_counts = _fixed_effect_counts(model_matrix)
 
     # Demeaned columns
-    response_demeaned = look_up_demeaned_values(
-        dependent, model_matrix=model_matrix, demeaned=demeaned
-    )
-    design_demeaned = look_up_demeaned_values(
-        design, model_matrix=model_matrix, demeaned=demeaned
-    )
+    response_demeaned = look_up_demeaned_values(dependent, demeaned=demeaned)
+    design_demeaned = look_up_demeaned_values(design, demeaned=demeaned)
 
     sandwich = None
     fitstat = FitStatistics()
@@ -296,25 +290,22 @@ def demean_batch(
     values.setflags(write=False)
     return DemeanedColumns(
         values=values,
-        column_ids=tuple(columns.columns),
+        names=tuple(columns.columns),
         preconditioner=preconditioner,
     )
 
 
 def look_up_demeaned_values(
-    columns: pd.DataFrame,
-    *,
-    model_matrix: ModelMatrix,
-    demeaned: DemeanedColumns | None,
+    columns: pd.DataFrame, *, demeaned: DemeanedColumns | None
 ) -> NDArray[np.float64]:
-    """Return the demeaned values of some columns of `model_matrix`.
+    """Return the demeaned values of some columns of a model matrix.
 
     Nothing is demeaned here: `demeaned` holds the values for the whole batch.
     Without fixed effects it is `None`, and the original values are returned.
     """
     if demeaned is None:
         return columns.to_numpy(dtype=np.float64)
-    return demeaned.select(model_matrix._column_ids(columns.columns))
+    return demeaned.select(columns.columns.tolist())
 
 
 def name_model(formula: Formula, *, sample_split: SampleSplit | None) -> str:
@@ -357,7 +348,7 @@ def describe_model(
         inference_dist=inference_dist,
         depvar=model_matrix.dependent.columns[0],
         fixed_effects=_fixed_effect_names(model_matrix),
-        interacted_covariates=i_columns(model_matrix.model_spec),
+        interacted_covariates=model_matrix.model_spec.factor_columns,
         model_spec=model_matrix.model_spec,
     )
 

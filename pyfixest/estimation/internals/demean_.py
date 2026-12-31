@@ -22,20 +22,20 @@ class DemeanedColumns:
     ----------
     values : NDArray[np.float64]
         Demeaned columns, read-only because the models share them.
-    column_ids : tuple[int, ...]
-        The id that each column of `values` has in the batch.
+    names : tuple[str, ...]
+        The name that each column of `values` has in the batch.
     preconditioner : Preconditioner or None
         The one the columns were demeaned with, `None` without one.
     """
 
     values: NDArray[np.float64]
-    column_ids: tuple[int, ...]
+    names: tuple[str, ...]
     preconditioner: Preconditioner | None
 
-    def select(self, column_ids: Sequence[int]) -> NDArray[np.float64]:
-        """Return the columns with these ids, in that order and read-only."""
-        index_by_column_id = {c: i for i, c in enumerate(self.column_ids)}
-        column_indices = [index_by_column_id[c] for c in column_ids]
+    def select(self, names: Sequence[str]) -> NDArray[np.float64]:
+        """Return the columns with these names, in that order and read-only."""
+        index_by_name = {name: i for i, name in enumerate(self.names)}
+        column_indices = [index_by_name[name] for name in names]
         first_index = column_indices[0] if column_indices else 0
         end_index = first_index + len(column_indices)
         if column_indices == list(range(first_index, end_index)):

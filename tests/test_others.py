@@ -12,15 +12,16 @@ from pyfixest.utils.utils import get_data, ssc
 
 def test_multicol_overdetermined_iv():
     data = get_data()
-    fit = feols(
-        fml="Y ~ X2 +  f1 + [X1 ~ Z1 + Z2] | f1",
-        data=data,
-        ssc=ssc(k_adj=False),
-        vcov={"CRV1": "f1"},
-    )
+    with pytest.warns(UserWarning, match=r"\['f1'\] of .* have no coefficient"):
+        fit = feols(
+            fml="Y ~ X2 +  f1 + [X1 ~ Z1 + Z2] | f1",
+            data=data,
+            ssc=ssc(k_adj=False),
+            vcov={"CRV1": "f1"},
+        )
 
-    assert fit.collinearity.dropped_coef_names == ("f1",)
-    assert fit.collinearity_instruments.dropped_coef_names == ("f1",)
+    assert fit.coef().index.tolist() == ["X2", "X1"]
+    assert fit.first_stage.instruments == ("Z1", "Z2")
 
     np.testing.assert_allclose(
         fit._beta_hat, np.array([-0.174227, -0.993607], dtype=float), rtol=1e-5
@@ -205,7 +206,7 @@ def test_predict_newdata_unseen_category(fml):
     """
     Rows whose categorical level was not seen during fitting must predict NaN.
 
-    Otherwise formulaic/i() silently encode the unseen level as the reference
+    Otherwise `i()` would silently encode the unseen level as the reference
     level, yielding a finite-but-wrong prediction.
     """
     data = get_data(N=500, seed=42).dropna()

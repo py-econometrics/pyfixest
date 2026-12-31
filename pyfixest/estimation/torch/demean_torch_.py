@@ -2,7 +2,7 @@
 FWL demeaning via LSMR in pure PyTorch.
 
 Builds a sparse dummy matrix D directly from integer-encoded fixed effects
-(no formulaic/pandas dependency), then solves D @ theta = x via LSMR per column.
+(no pandas dependency), then solves D @ theta = x via LSMR per column.
 Diagonal preconditioning normalizes column norms when group sizes vary.
 
 Sparse format is chosen per device: CSR on CUDA/CPU (cuSPARSE / native),
