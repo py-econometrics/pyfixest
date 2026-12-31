@@ -20,8 +20,7 @@ from pyfixest.estimation.formula.model_spec import (
     FittedDesign,
     role_columns,
 )
-from pyfixest.estimation.formula.parse import Formula, parse_offset
-from pyfixest.estimation.formula.utils import _get_weights
+from pyfixest.estimation.formula.parse import Formula, parse_term
 from pyfixest.estimation.internals.literals import DropStageOptions
 from pyfixest.estimation.internals.model_state import DroppedRowCounts
 from pyfixest.utils.dev_utils import _find_stack_level
@@ -374,9 +373,9 @@ def create_model_matrix(
         The input data containing all variables referenced in the formula.
         It is not modified.
     weights : str or None, default=None
-        Column name for observation weights, converted with `pandas.to_numeric`.
-        Values must be nonnegative. Missing and zero-weight rows are removed;
-        negative or nonnumeric weights raise ValueError. `None` omits weights.
+        Expression that evaluates to one numeric column of observation weights.
+        Rows with a missing, infinite or zero weight are removed; negative
+        weights raise a ValueError. `None` omits weights.
     offset : str or None, default=None
         Expression that evaluates to one numeric offset column. The
         offset is added to the linear predictor with a fixed coefficient of 1.
@@ -587,12 +586,10 @@ def evaluate_sample(
         else None
         for formula in formulas
     ]
-    weights_source = None
-    if weights is not None:
-        data = data.copy(deep=False)
-        data[weights] = _get_weights(data, weights)
-        weights_source = "`{}` - 1".format(weights.replace("`", "``"))
-    offset_source = None if offset is None else parse_offset(offset)
+    weights_source, offset_source = (
+        None if text is None else parse_term(text, argument=argument)
+        for argument, text in (("weights", weights), ("offset", offset))
+    )
     sources_by_model = {
         formula.source: [
             source
@@ -602,6 +599,12 @@ def evaluate_sample(
         for formula, first in zip(formulas, first_stages, strict=True)
     }
     evaluated = EvaluatedFormulas(list(chain(*sources_by_model.values())), data)
+    for column in _single_column(evaluated, weights_source, "weights").values():
+        if n_negative := int((column < 0).sum()):
+            raise ValueError(
+                f"weights={weights!r} must have only non-negative values. Found "
+                f"{n_negative} negative values. Check the weight calculation."
+            )
     _warn_dropped(
         evaluated.n_infinite,
         ("from all models of this call " if len(formulas) > 1 else "")

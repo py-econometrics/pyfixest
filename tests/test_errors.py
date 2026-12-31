@@ -750,7 +750,9 @@ def test_fetch_model_reports_index_bounds():
 def test_wls_errors():
     data = get_data()
 
-    with pytest.raises(ValueError, match="weights must be a column in data"):
+    with pytest.raises(
+        FactorEvaluationError, match=r"\['weights2'\].* not in the data"
+    ):
         feols(fml="Y ~ X1", data=data, weights="weights2")
 
     with pytest.raises(ValueError):
@@ -767,10 +769,9 @@ def test_wls_errors():
     with pytest.raises(ValueError):
         feols("Y ~ X1", data=data, weights="weights", vcov="iid")
 
-    # test for ValueError when weights are not numeric
+    # numbers stored as text are not converted
     data["weights"] = data["weights"].astype("str")
-    data.loc[10, "weights"] = "a"
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError, match="weights must be one numeric column"):
         feols("Y ~ X1", data=data, weights="weights", vcov="iid")
 
     data = get_data()
@@ -2623,8 +2624,8 @@ def test_estimation_rejects_nan_tolerances_and_bool_iwls_maxiter():
 
 
 def test_invalid_weights_report_the_column_and_count():
-    data = pf.get_data(N=20).assign(weight=-1.0)
-    with pytest.raises(ValueError, match=r"weights column 'weight'.*20 negative"):
+    data = pf.get_data(N=20).fillna(0).assign(weight=-1.0)
+    with pytest.raises(ValueError, match=r"weights='weight'.*20 negative"):
         pf.feols("Y ~ X1", data, weights="weight")
 
 

@@ -410,7 +410,7 @@ def test_models_whose_second_stages_differ_in_order():
     "models, second_model, weights",
     [
         pytest.param(
-            "Y ~ sw(exp(X1), X2) | f1", "Y ~ X2 | f1", "exp(X1)", id="weights"
+            "Y ~ sw(exp(X1), X2) | f1", "Y ~ X2 | f1", "`exp(X1)`", id="weights"
         ),
         pytest.param(
             "sw(`exp(X1)`, Y) ~ X2 | f1[exp(X1)]",

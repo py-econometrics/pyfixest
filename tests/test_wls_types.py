@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 import pyfixest as pf
+from pyfixest.errors import FormulaSyntaxError
 
 # Frequency weights are tested in this module only. Every estimator is fit on
 # aggregate rows carrying counts and on the literal expansion of those rows, and
@@ -258,16 +259,54 @@ def test_fweights_glm_sample_sizes_after_separation():
 
 
 @pytest.mark.parametrize("weights_name", ["my w", "w-x", "w+1"])
-def test_weights_column_names_are_literal(weights_name):
+def test_weights_columns_with_special_names_need_backticks(weights_name):
     data = pf.get_data()
     data[weights_name] = data["weights"]
 
     reference = pf.feols("Y ~ X1", data=data, weights="weights")
-    fit = pf.feols("Y ~ X1", data=data, weights=weights_name)
+    fit = pf.feols("Y ~ X1", data=data, weights=f"`{weights_name}`")
 
     # Renaming the same weight values must leave results exactly unchanged.
     pd.testing.assert_series_equal(fit.coef(), reference.coef(), check_exact=True)
     pd.testing.assert_series_equal(fit.se(), reference.se(), check_exact=True)
+
+    with pytest.raises(FormulaSyntaxError, match="in backticks"):
+        pf.feols("Y ~ X1", data=data, weights=weights_name)
+
+
+@pytest.mark.parametrize(
+    ("formula", "expression", "values"),
+    [
+        ("Y ~ X1 | f1", "log(w)", lambda w: np.log(w)),
+        ("Y ~ X1 + [X2 ~ Z1]", "I(2*w + 1)", lambda w: 2 * w + 1),
+    ],
+)
+def test_weights_can_be_an_expression(formula, expression, values):
+    data = pf.get_data().assign(w=lambda frame: 2 + frame["weights"].abs())
+    data.loc[0, "w"] = np.nan
+    data["evaluated"] = values(data["w"])
+    fit = pf.feols(formula, data=data, weights=expression)
+    reference = pf.feols(formula, data=data, weights="evaluated")
+    np.testing.assert_allclose(fit.coef(), reference.coef(), rtol=1e-12)
+    np.testing.assert_allclose(fit.se(), reference.se(), rtol=1e-12)
+    assert fit.sample_info == reference.sample_info
+
+
+def test_weights_expressions_drop_and_reject_rows_as_columns():
+    data = pf.get_data().dropna().reset_index(drop=True).assign(w=3.0)
+    data.loc[0, "w"] = np.nan
+    data.loc[1:2, "w"] = 0.0
+    data.loc[3:5, "w"] = 1.0
+    with pytest.warns(UserWarning, match="Dropped"):
+        fit = pf.feols("Y ~ X1", data=data, weights="log(w)")
+    dropped = fit.sample_info.dropped_by_stage
+    assert (dropped.missing, dropped.infinite, dropped.zero_weight) == (1, 2, 3)
+
+    data.loc[6, "w"] = 0.5
+    with pytest.raises(ValueError, match="must have only non-negative values"):
+        pf.feols("Y ~ X1", data=data, weights="log(w)")
+    with pytest.raises(TypeError, match="weights must be one numeric column"):
+        pf.feols("Y ~ X1", data=data.astype({"w": str}), weights="w")
 
 
 def test_aweights():

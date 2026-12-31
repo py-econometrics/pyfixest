@@ -2,27 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import pandas as pd
-
 from pyfixest.errors import FeatureDeprecationError
-
-
-def _get_weights(data: pd.DataFrame, weights: str) -> pd.Series:
-    w = data[weights]
-    try:
-        w = pd.to_numeric(w, errors="raise")
-    except (TypeError, ValueError) as exc:
-        raise ValueError(
-            f"The weights column {weights!r} must be numeric; got dtype {w.dtype}. "
-            "Correct the values or pass a numeric column to weights."
-        ) from exc
-    negative = w < 0
-    if negative.any():
-        raise ValueError(
-            f"The weights column {weights!r} must have only non-negative values. "
-            f"Found {int(negative.sum())} negative values. Check the weight calculation."
-        )
-    return w
 
 
 def reject_context(context: Any) -> None:

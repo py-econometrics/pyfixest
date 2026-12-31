@@ -49,7 +49,7 @@ The sample size is `fit.sample_info.n_obs`, and
 
 Each returns one fitted model, or a `FixestMulti` when the formula, `split`,
 `fsplit` or a list `quantile=[0.25, 0.5]` asks for several models.
-`weights="w"` names a column (`weights_type="fweights"` for frequency
+`weights="w"` names a column or an expression such as `"log(w)"` (`weights_type="fweights"` for frequency
 weights). The demeaner is `demeaner=pf.LsmrDemeaner()` (default; tolerances
 `fixef_atol`, `fixef_btol`) or `pf.MapDemeaner(fixef_tol=1e-8)`.
 
