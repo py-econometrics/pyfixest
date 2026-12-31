@@ -22,19 +22,31 @@ Y + Y2 ~ X1                   ->  sw(Y, Y2) ~ X1
 
 Rules that old code often breaks:
 
-- Squares are `I(X1**2)`; `^` is not a power.
-- `log()` is `np.log`: zeros give `-inf` and are dropped as infinite values
-  with a warning, not as missing values.
+- Squares are `I(X1**2)`; `^` outside `I()` is not a power.
+- `log()` of zero or a negative number is dropped as an infinite value with a
+  warning, not as a missing value.
 - `i(f, k)` with a numeric `k` gives slopes; write `i(f, C(k))` for
-  factor-by-factor dummies. `ref2=` or `bin2=` on a numeric `k` raise.
-- Fixed effects must be data columns or `:` interactions with identifier
-  names; `C(f1)` after `|` and `object` dtype columns raise.
+  factor-by-factor dummies.
+- Fixed effects must be data columns or `:` interactions; `C(f1)` after `|` raises.
 - In IV models the main formula sets the intercept of both stages.
 - Multiple-estimation model names are canonical: `"Y ~ sw(X1, X2)"` gives
   keys `"Y ~ 1 + X1"` and `"Y ~ 1 + X2"`. Update `rename_models` mappings and
   lookups into `all_fitted_models`.
-- Some malformed formulas raise `formulaic.errors.FormulaSyntaxError`, a
-  different class from `pyfixest.errors.FormulaSyntaxError`; catch both.
+
+The release after 0.70 replaces Formulaic with the `formulars` package:
+
+- `np.log(x)` becomes `log(x)`; the same holds for `exp` and `sqrt`. Other
+  functions, comparisons, `Treatment()` and `contr.*` raise: add a column to the
+  data, or choose the reference with `i(f, ref=...)`.
+- `| 0` raises: leave out the bar.
+- Names of transformed, categorical and interacted coefficients changed. Look
+  them up with `fit.coef().index` before selecting by name.
+- All models of a multiple estimation share the rows without missing values in
+  any of them.
+- `pf.iplot(fit)` also plots `C()` terms and text columns; select with `keep=`.
+- `rename_event_study_coefs()` and `rename_categoricals()` are gone; use `labels=`
+  and `cat_template=` of `pf.etable()` and `pf.iplot()`.
+- Catch `pyfixest.errors.FormulaSyntaxError`, not that of `formulaic`.
 
 ## Fitted-model attributes
 
