@@ -29,13 +29,18 @@ class FittedDesign:
         The fitted formula. Its regressors lack the endogenous one of an IV model.
     offset : formulars.FittedFormula or None
         The fitted offset expression.
-    dtypes : dict[str, pl.DataType]
-        The dtypes of the input columns in the fit.
     """
 
     formula: formulars.FittedFormula
     offset: formulars.FittedFormula | None
-    dtypes: dict[str, pl.DataType]
+
+    @property
+    def input_names(self) -> set[str]:
+        """The data columns that a prediction reads."""
+        names = set() if self.offset is None else self.offset.input_names
+        if roles := _predictor_roles(self.formula):
+            names |= self.formula.select(roles).input_names
+        return names
 
     @property
     def factor_columns(self) -> tuple[str, ...]:
@@ -92,13 +97,9 @@ class EvaluatedFormulas:
 
     def fitted_design(self, source: str, *, offset: str | None) -> FittedDesign:
         """Return the state of a formula and the offset without the data."""
-        inputs = _inputs(self._parsed[source], Role.Independent, Role.FixedEffect)
-        if offset is not None:
-            inputs |= _inputs(self._parsed[offset])
         return FittedDesign(
             formula=self[source].fitted,
             offset=None if offset is None else self[offset].fitted,
-            dtypes={name: self._data.schema[name] for name in inputs},
         )
 
 
@@ -149,11 +150,9 @@ def fixed_effect_levels(design: FittedDesign) -> dict[str, pd.DataFrame]:
         One frame per fixed effect, by its name. Row `i` holds the values of the
         level with the code `i`, in one column per interacted variable.
     """
-    no_rows = pl.DataFrame(schema=design.dtypes)
-    fixed_effects = design.formula.select(Role.FixedEffect).transform(no_rows)
     return {
         str(effect.effect): effect.levels.sort(effect.levels.columns).to_pandas()
-        for effect in fixed_effects.fixed_effects
+        for effect in design.formula.fixed_effects
     }
 
 
@@ -169,14 +168,10 @@ def replay_design(
         Both lack the rows that cannot be evaluated: those with a missing or
         infinite value, or with a level that the fit did not see.
     """
-    roles = [
-        role
-        for role in (Role.Independent, Role.FixedEffect)
-        if design.formula.terms(role)
-    ]
+    roles = _predictor_roles(design.formula)
     if not roles:
         return pd.DataFrame(index=data.index), pd.DataFrame(index=data.index)
-    replayed = _replay(design.formula.select(roles), design, data)
+    replayed = _replay(design.formula.select(roles), data)
     is_valid = replayed.is_valid()
     index = data.index[is_valid.to_numpy()]
     regressors = {
@@ -193,26 +188,32 @@ def replay_design(
 def replay_offset(design: FittedDesign, data: pd.DataFrame) -> NDArray[np.float64]:
     """Evaluate the fitted offset on `data`; it is `NaN` where it is undefined."""
     assert design.offset is not None, "the model was fitted without an offset"
-    (offset,) = _replay(design.offset, design, data).design()
+    (offset,) = _replay(design.offset, data).design()
     return offset.cast(pl.Float64).to_numpy()
 
 
+def _predictor_roles(formula: formulars.FittedFormula) -> list[Role]:
+    return [
+        role for role in (Role.Independent, Role.FixedEffect) if formula.terms(role)
+    ]
+
+
 def _replay(
-    fitted: formulars.FittedFormula, design: FittedDesign, data: pd.DataFrame
+    fitted: formulars.FittedFormula, data: pd.DataFrame
 ) -> formulars.BuiltFormula:
     with _as_evaluation_error():
-        frame = _to_polars(data, design.dtypes)
+        frame = _to_polars(data, fitted.input_names)
         if not frame.width:
             # An intercept reads no column, but needs the number of rows.
             frame = pl.DataFrame(height=len(data))
         return fitted.transform(frame)
 
 
-def _inputs(formula: formulars.Formula, *roles: Role) -> set[str]:
-    """Name the data columns that some roles of a formula read, by default all."""
+def _inputs(formula: formulars.Formula) -> set[str]:
+    """Name the data columns that a formula reads."""
     return input_columns(
         factor
-        for role in roles or (Role.Dependent, Role.Independent, Role.FixedEffect)
+        for role in (Role.Dependent, Role.Independent, Role.FixedEffect)
         for term in formula.terms(role)
         for factor in term.factors
     )

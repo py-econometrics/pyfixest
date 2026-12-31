@@ -1746,7 +1746,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                     )
 
                 y_hat += offset
-            _warn_undefined_predictions(y_hat, newdata[[*model_spec.dtypes]])
+            _warn_undefined_predictions(y_hat, newdata[[*model_spec.input_names]])
 
         if se_fit or interval == "prediction":
             prediction_df = _compute_prediction_error(
