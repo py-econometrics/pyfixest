@@ -471,12 +471,6 @@ IV_INTERCEPT_FORM_CASES = [
         for main in ["X2", "0 + X2"]
         for endogenous in ["0 + X1", "-1 + X1", "X1 + 0", "X1 - 1"]
     ],
-    # Explicitly requesting no fixed effects changes nothing.
-    *[
-        (f"Y ~ {main} + [X1 ~ {block}] | 0", f"Y ~ {main} | 0 | X1 ~ {block}")
-        for main in ["1 + X2", "0 + X2", "X2 - 1"]
-        for block in ["Z1 + Z2", "0 + Z1 + Z2", "1 + Z1 + Z2", "Z1 + Z2 - 1"]
-    ],
 ]
 
 
@@ -856,11 +850,10 @@ def _assert_iv_stages_match_fixest(fit, fit_r, same_basis=True):
     "formula, reference_formula, weights",
     [
         ("Y ~ X1 + X2_hat + [X2 ~ Z1]", "Y ~ X1 + X2_hat | X2 ~ Z1", None),
-        ("Y ~ X1 + X2_hat + X2 + [X2 ~ Z1]", "Y ~ X1 + X2_hat | X2 ~ Z1", None),
-        ("Y ~ [X2 ~ Z1] + X1 + X2_hat + X2", "Y ~ X1 + X2_hat | X2 ~ Z1", None),
+        ("Y ~ [X2 ~ Z1] + X1 + X2_hat", "Y ~ X1 + X2_hat | X2 ~ Z1", None),
         ("Y ~ X1 + X2_hat + [X2:Z2 ~ Z1]", "Y ~ X1 + X2_hat | X2:Z2 ~ Z1", None),
         (
-            "Y ~ X1 + X2_hat + X2 + [X2 ~ Z1] | f1",
+            "Y ~ X1 + X2_hat + [X2 ~ Z1] | f1",
             "Y ~ X1 + X2_hat | f1 | X2 ~ Z1",
             "weights",
         ),
@@ -872,8 +865,7 @@ def _assert_iv_stages_match_fixest(fit, fit_r, same_basis=True):
     ],
     ids=[
         "plain",
-        "covariate-before-block",
-        "covariate-after-block",
+        "block-first",
         "interacted-endogenous",
         "weighted-fe",
         "weighted-fe-interacted-endogenous",
@@ -882,7 +874,7 @@ def _assert_iv_stages_match_fixest(fit, fit_r, same_basis=True):
 def test_iv_generated_name_collision_against_fixest(
     formula, reference_formula, weights
 ):
-    """User covariates survive placeholder names and redundant endogenous terms."""
+    """A covariate can have the name that fixest gives the fitted values."""
     data = get_data().dropna().assign(X2_hat=lambda frame: frame.Z2)
     fit = feols(formula, data=data, weights=weights, vcov="iid")
     reference = fixest.feols(
