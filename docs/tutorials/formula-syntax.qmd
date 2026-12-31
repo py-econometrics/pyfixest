@@ -357,8 +357,9 @@ repo_root = next(
     for path in [Path.cwd(), *Path.cwd().parents]
     if (path / "benchmarks/modular/dgp_functions.py").exists()
 )
-sys.path.insert(0, str(repo_root))
-from benchmarks.modular.dgp_functions import base_dgp
+# The wheel of `marginaleffects` has a package `benchmarks` that would hide ours.
+sys.path.insert(0, str(repo_root / "benchmarks/modular"))
+from dgp_functions import base_dgp
 
 
 model_k = 16
