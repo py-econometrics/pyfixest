@@ -345,6 +345,11 @@ def test_distinct_structures_with_same_display_survive(weights):
         pytest.param("`X1 ** 2`", "{X1 ** 2}", id="literal_vs_expression"),
         pytest.param("i(f3, X2)", "i(f3, exp(X2 / 5))", id="transformed_i"),
         pytest.param("i(f3, log(X2 + 10))", "i(f3, log(X2 + 20))", id="shifted_log_i"),
+        pytest.param(
+            "i(f3, bin={'low': [0, 1]})", "i(f3, bin={'low': [0, 2]})", id="other_bins"
+        ),
+        pytest.param("i(f3, ref=0)", "i(f3, ref=1)", id="other_reference"),
+        pytest.param("poly(X2, 2)", "poly(X2, 2, raw=True)", id="other_polynomial"),
     ],
 )
 @pytest.mark.parametrize("reverse_order", [False, True], ids=["forward", "reversed"])
@@ -384,6 +389,20 @@ def test_a_batch_distinguishes_colliding_columns(
         )
         np.testing.assert_allclose(
             stepwise_fit.predict(), separate_fit.predict(), rtol=1e-10, atol=1e-10
+        )
+
+
+def test_models_whose_second_stages_differ_in_order():
+    """`formulars` evaluates `Y ~ X1 + f1` and `Y ~ f1 + X1` only once."""
+    data = pf.get_data(N=500, seed=7).dropna()
+    formulas = ["X1 + f1 + [X2 ~ Z1]", "f1 + X1 + [X2 ~ Z2]"]
+
+    fits = pf.feols(f"Y ~ sw({', '.join(formulas)})", data=data).to_list()
+
+    for fit, formula in zip(fits, formulas, strict=True):
+        separate_fit = pf.feols(f"Y ~ {formula}", data=data)
+        np.testing.assert_allclose(
+            fit.coef(), separate_fit.coef()[fit.coef().index], rtol=1e-10
         )
 
 
@@ -473,28 +492,33 @@ def test_quantile_models_support_name_lookup():
 
 def test_expanded_models_have_unambiguous_string_keys():
     data = pf.get_data(N=200, seed=17).dropna()
-    names = ["Y ~ {X1 + X2} | f1", "Y ~ X1 + X2 | f1"]
+    names = ["Y ~ add(X1, X2) | f1", "Y ~ X1 + X2 | f1"]
     multi = pf.feols("Y ~ sw({X1 + X2}, X1 + X2) | f1", data=data, fixef_rm="none")
     assert list(multi.all_fitted_models) == names
     for fit, name in zip(multi.to_list(), names, strict=True):
         assert fit.model.model_name == name
         assert multi.all_fitted_models[name] is fit
+    without_regressors = pf.feols("Y ~ sw0(X1) | f1", data=data)
+    assert list(without_regressors.all_fitted_models) == ["Y ~ 1 | f1", "Y ~ X1 | f1"]
 
 
 @pytest.mark.parametrize(
-    "estimator, fml, preserved",
+    "estimator, fml",
     [
-        (pf.feols, "Y ~ X1 - 1", "0 + X1"),
-        (pf.fepois, "Y ~ X1 - 1", "0 + X1"),
-        (pf.feglm, "Y ~ X1 - 1", "0 + X1"),
-        (pf.quantreg, "Y ~ X1 - 1", "0 + X1"),
-        (pf.feols, "Y ~ {X1 + X2}", "{X1 + X2}"),
-        (pf.feols, "`out come` ~ `X1 + X2`", "`out come` ~ 1 + `X1 + X2`"),
-        (pf.feols, "Y ~ X1 - 1 + [X2 ~ Z1 - 1]", "0 + X1 + [X2 ~ Z1]"),
-        (pf.feols, "Y ~ {X1 + X1 ** 2} + [X2 ~ {Z1 + Z2}] | f1", "{Z1 + Z2}"),
+        (pf.feols, "Y ~ X1 - 1"),
+        (pf.fepois, "Y ~ X1 - 1"),
+        (pf.feglm, "Y ~ X1 - 1"),
+        (pf.quantreg, "Y ~ X1 - 1"),
+        (pf.feols, "Y ~ {X1 + X2}"),
+        (pf.feols, "`out come` ~ `X1 + X2`"),
+        (pf.feols, "Y ~ X1 - 1 + [X2 ~ Z1 - 1]"),
+        (pf.feols, "Y ~ {X1 + X1 ** 2} + [X2 ~ {Z1 + Z2}] | f1"),
+        # The name leaves out the `- 1` only where it does not matter.
+        (pf.feols, "Y ~ X1 | f1"),
+        (pf.feols, "Y ~ X1 - 1 | f1[[X2]]"),
     ],
 )
-def test_public_formula_roundtrip_preserves_estimation(estimator, fml, preserved):
+def test_public_formula_roundtrip_preserves_estimation(estimator, fml):
     """#1735/#1759: a public formula must replay the expanded specification."""
     data = pf.get_data(N=400, seed=8123).dropna()
     data["out come"] = data.Y
@@ -507,7 +531,6 @@ def test_public_formula_roundtrip_preserves_estimation(estimator, fml, preserved
     elif estimator is pf.feglm:
         options["family"] = "gaussian"
     fit = estimator(fml, data=data, **options)
-    assert preserved in fit.model.formula
     replay = estimator(fit.model.formula, data=data, **options)
     assert list(replay.coef().index) == list(fit.coef().index)
     np.testing.assert_allclose(replay.coef(), fit.coef(), rtol=1e-10, atol=1e-10)
