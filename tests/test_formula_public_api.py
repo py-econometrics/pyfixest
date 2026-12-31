@@ -315,24 +315,33 @@ def test_fe_rejects_object_dtype(data, term, prediction, kind):
 
 
 @pytest.mark.parametrize(
-    "expression",
+    "formula",
     [
-        "I(f1 * 10)",
-        "f1:{f1 // 2}",
-        "I(center(f1))",
-        "C(f1)",
-        "Q('f1')",
-        "f1:relabel(f2)",
-        "f1:2",
-        "C(f1)[X1]",
-        "f1:C(f2)[[X1]]",
+        "b ~ X1",
+        "Y ~ b",
+        "Y ~ b*X1",
+        "Y ~ b:f1 | f2",
+        "Y ~ i(f1, b)",
+        "Y ~ 1 + [X1 ~ b]",
     ],
 )
-def test_fe_rejects_non_lookup_terms(data, expression):
-    """Estimation rejects fixed-effect transforms, including slope levels."""
-    with pytest.raises(
-        FormulaSyntaxError,
-        match=r"Unsupported fixed-effect term.*existing data column.*specified with `:`",
+def test_booleans_are_zero_one_columns(data, formula):
+    """A Boolean is a number unless `i()`, `C()` or a fixed effect reads it."""
+    frame = data.assign(b=data["X2"] > 0)
+    boolean = pf.feols(formula, data=frame)
+    number = pf.feols(formula, data=frame.astype({"b": "float64"}))
+    assert boolean.coef().index.equals(number.coef().index)
+    np.testing.assert_allclose(boolean.coef(), number.coef())
+
+
+def test_multiple_estimation_warns_about_the_shared_sample(data):
+    """Every model uses the rows that all models can use."""
+    data.loc[:9, "X2"] = np.nan
+    with pytest.warns(UserWarning, match="3 models .* share the 90 rows"):
+        multi = pf.feols("Y ~ csw0(X1, X2)", data=data)
+    complete = data.dropna()
+    for fit, formula in zip(
+        multi.to_list(), ["Y ~ 1", "Y ~ X1", "Y ~ X1 + X2"], strict=True
     ):
         np.testing.assert_allclose(fit.coef(), pf.feols(formula, complete).coef())
 
