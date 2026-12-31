@@ -179,6 +179,14 @@ class Formula:
                 f"regressors {endogenous}. "
                 "See https://github.com/py-econometrics/pyfixest/issues/791"
             )
+        block = self._instrument_blocks[0]
+        if block.fixed_effects or len(block.children(Role.Independent)):
+            raise FormulaSyntaxError(
+                f"The instrument block of `{self.source}` can contain only one "
+                "endogenous regressor and its instruments. Write fixed effects after "
+                "the regressors, as in `Y ~ X1 + [X2 ~ Z1] | f1`, and do not nest "
+                "blocks."
+            )
         exogenous = _terms(self.parsed, Role.Independent)
         if endogenous[0] in exogenous:
             raise FormulaSyntaxError(
@@ -187,7 +195,7 @@ class Formula:
                 "outside the brackets, for example by writing `X2 + X1:X2` instead "
                 "of `X1*X2`."
             )
-        instruments = {*_terms(self._instrument_blocks[0], Role.Independent)} - {"1"}
+        instruments = {*_terms(block, Role.Independent)} - {"1"}
         if not instruments:
             raise UnderDeterminedIVError(
                 f"The IV system `{self.source}` is underdetermined. Supply at least "

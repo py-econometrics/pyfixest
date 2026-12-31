@@ -556,6 +556,9 @@ def test_instruments_after_the_first_part_raise(estimator, fml):
         ("Y ~ X2 * [X2 ~ Z1]", r"Add the instrument block with `\+`"),
         ("Y ~ X1 * X2 + [X2 ~ Z1]", r"writing `X2 \+ X1:X2` instead of `X1\*X2`"),
         ("Y ~ X1 + [X2 ~ Z1] + [X1 ~ Z2]", "must have a single block"),
+        ("Y ~ X1 + [X2 ~ Z1 | f1]", r"as in `Y ~ X1 \+ \[X2 ~ Z1\] \| f1`"),
+        ("Y ~ X1 + [X2 ~ Z1 | f1] | f2", "Write fixed effects after the regressors"),
+        ("Y ~ X1 + [X2 ~ Z1 + [Y2 ~ Z2]]", "do not nest blocks"),
         ("Y ~ X1 + sw([X2 ~ Z1], Z2)", "Fit the IV and non-IV models in separate"),
     ],
 )
