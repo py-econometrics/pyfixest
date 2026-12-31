@@ -550,6 +550,8 @@ def test_instruments_after_the_first_part_raise(estimator, fml):
         ("Y ~ np.square(X2)", r"`np\.square\(\)` is not available"),
         ("Y ~ np.linalg.norm(X2)", r"`np\.linalg\.norm\(\)` is not available"),
         ("Y ~ bs(X2)", r"`bs\(\)` is not available"),
+        ("Y ~ X1:I(X1)", r"use `I\(X1\*\*2\)` for its square"),
+        ("Y ~ i(f1, X2):X2", r"use `I\(X2\*\*2\)` for its square"),
         ("Y ~ C(f1, contr.sum)", r"`C\(f1, ref=\.\.\.\)` to choose the reference"),
         ("Y ~ C(f1, Treatment(1))", r"`C\(f1, ref=\.\.\.\)` to choose the reference"),
         ("Y ~ C(f1, levels=[3, 2, 1])", "make the column a pandas `Categorical`"),

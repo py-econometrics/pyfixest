@@ -44,9 +44,6 @@ Some formulas now fit another model or report other coefficients:
   differences from the level 1.
 - **`ref2` and `bin2` turn a numeric second variable of `i()` into a factor**:
   `i(k, X2, ref2=1)` now equals `i(k, C(X2), ref2=1)`. In 0.70 it raised an error.
-- **Products keep a repeated variable once**: `X1:I(X1)` is `X1`, and
-  `i(k, X2):X2` is `i(k, X2)`. Before, both contained a square. Write
-  `I(X1**2)` for a square.
 - **Levels come from the rows of the estimation.** A level that occurs only in
   rows with missing values cannot be the reference, and naming it in `ref`
   raises an error. The default reference is the first level that is left.
@@ -71,6 +68,8 @@ Some formulas now raise an error that says what to write instead:
 - `C(k, levels=[3, 2, 1])` is not available. Write `C(k, ref=3)` to choose the
   reference level. To set the order of all levels, make the column a pandas
   `Categorical`.
+- Products that repeat a variable, such as `X1:I(X1)` and `i(k, X2):X2`. Before,
+  they contained a square. Write `I(X1**2)` for a square. `X1:X1` is still `X1`.
 - `Y ~ X1 | 0` and `Y ~ X1 | 1`: leave out the bar. Write `sw0(f1)` for
   `sw(0, f1)` among the fixed effects.
 - A regressor that is also endogenous, as in `Y ~ X1 + [X1 ~ Z1]`, raises, as in

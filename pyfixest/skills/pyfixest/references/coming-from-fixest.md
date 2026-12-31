@@ -132,7 +132,7 @@ multi.all_fitted_models["Y2 ~ 1 + X1"]  # est[lhs = "Y2"]; keys are canonical fo
   of each model. Fit the models separately to match it.
 - **Functions**: formulas know `log`, `log2`, `log10`, `log1p`, `exp`, `sqrt`, `abs`, `scale`, `standardize`, `center` and `poly`. Add
   the result of any other function or comparison to the data as a column.
-- **Products** keep a repeated variable once: `x:I(x)` is `x`, not its square.
+- **Products** that repeat a variable, such as `x:I(x)`, raise. Write `I(x**2)`.
 - **Level order of strings** is by code point, so `"Banana"` sorts before
   `"apple"`; R sorts by locale. Set `ref=` explicitly to match.
 - **`i()` without an intercept** (`0 + i(f, x) + i(f, g)`) keeps every cell
