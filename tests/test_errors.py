@@ -545,6 +545,7 @@ def test_instruments_after_the_first_part_raise(estimator, fml):
         ("Y ~ X1 | sw(0, f1)", r"write `sw0\(f1\)`"),
         ("Y ~ np.log(X2)", r"Write `log\(\.\.\.\)` without `np\.`"),
         ("Y ~ X1 +\n    np.log(X2)", r"Write `log\(\.\.\.\)` without `np\.`"),
+        ("Y\n~ X1\n| f1\n| X2\n~ Z1", "Write instruments in brackets"),
         ("Y ~ np.square(X2)", r"`np\.square\(\)` is not available"),
         ("Y ~ np.linalg.norm(X2)", r"`np\.linalg\.norm\(\)` is not available"),
         ("Y ~ bs(X2)", r"`bs\(\)` is not available"),

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from contextlib import suppress
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -233,18 +232,15 @@ def parse_term(text: str, *, argument: str) -> str:
             f"{argument}={text!r} must be one numeric expression. Pass a column or a "
             "transformation such as `log(x)`, write a sum as `I(x1 + x2)`, and put a "
             "name with spaces or other special characters in backticks."
-            f"\n{exc.msg}{_solution(exc.msg)}"
+            f"\n{exc.msg}{_solution(text, exc)}"
         ) from exc
 
 
 def _parse(formula: str) -> formulars.Formulas:
-    with suppress(SyntaxError, ValueError):
-        return formulars.parse(formula)
     try:
-        # The message shows one line, and `_solution` needs the whole formula.
-        return formulars.parse(" ".join(formula.splitlines()))
-    except (SyntaxError, ValueError) as exc:
-        raise FormulaSyntaxError(f"{exc}{_solution(str(exc))}") from exc
+        return formulars.parse(formula)
+    except SyntaxError as exc:
+        raise FormulaSyntaxError(f"{exc.msg}{_solution(formula, exc)}") from exc
 
 
 _NOT_AVAILABLE = "Add the transformed variable to the data as a column."
@@ -308,15 +304,14 @@ _SOLUTIONS = (
 )
 
 
-def _solution(error: str) -> str:
+def _solution(formula: str, error: SyntaxError) -> str:
     """Return a line that says what to write instead, if we know."""
-    # The message has the line of the formula, a caret below the position, and why.
-    line, caret, *reasons = [*error.split("\n"), ""]
-    position = caret.find("^")
-    if position < 0:
-        return ""
-    text = "\n".join([f"{line[:position]}§{line[position:]}", *reasons])
+    assert error.lineno is not None and error.offset is not None
+    lines = formula.split("\n")
+    line = lines[error.lineno - 1]
+    before = " ".join([*lines[: error.lineno - 1], line[: error.offset - 1]])
+    after = " ".join([line[error.offset - 1 :], *lines[error.lineno :]])
     for pattern, solution in _SOLUTIONS:
-        if match := re.search(pattern, text):
+        if match := re.search(pattern, f"{before}§{after}\n{error.msg}"):
             return "\n" + solution.format(*match.groups())
     return ""
