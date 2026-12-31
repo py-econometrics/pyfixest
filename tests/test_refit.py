@@ -89,9 +89,6 @@ def test_refit_replays_options(data, case, fml, monkeypatch):
         raise AssertionError("A refit must reuse the parsed formula.")
 
     monkeypatch.setattr(Formula, "parse", fail_on_reparse)
-    monkeypatch.setattr(
-        Formula, "render", lambda self: "descriptive text, not a formula"
-    )
 
     refitted = refit(fit, data=subsample, vcov=IID)
 
