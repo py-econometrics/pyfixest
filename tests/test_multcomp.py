@@ -209,7 +209,10 @@ def test_sampling_scheme(seed, reps):
 
 @pytest.mark.extended
 def test_multi_vs_list():
-    "Test that lists of models and FixestMulti input produce identical results."
+    """A multiple estimation and a list of separate fits give the same results.
+
+    They agree up to rounding: a multiple estimation evaluates its models together.
+    """
     seed = 1232
     reps = 100
     data = pf.get_data(N=100).dropna()
@@ -218,9 +221,17 @@ def test_multi_vs_list():
     fit1 = pf.feols("Y ~ X1 + X2", data=data)
     fit2 = pf.feols("Y2 ~ X1 + X2", data=data)
 
-    assert bonferroni(fit_all, "X1").equals(bonferroni([fit1, fit2], "X1"))
-    assert rwolf(fit_all, "X1", seed=seed, reps=reps).equals(
-        rwolf([fit1, fit2], "X1", seed=seed, reps=reps)
+    pd.testing.assert_frame_equal(
+        bonferroni(fit_all, "X1"),
+        bonferroni([fit1, fit2], "X1"),
+        rtol=1e-10,
+        atol=1e-10,
+    )
+    pd.testing.assert_frame_equal(
+        rwolf(fit_all, "X1", seed=seed, reps=reps),
+        rwolf([fit1, fit2], "X1", seed=seed, reps=reps),
+        rtol=1e-10,
+        atol=1e-10,
     )
 
 
