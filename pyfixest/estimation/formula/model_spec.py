@@ -124,12 +124,6 @@ def factor_levels(design: FittedDesign) -> Mapping[str, Mapping[str, object]]:
     }
 
 
-def fixed_effect_codes(effect: formulars.BuiltFixedEffect) -> pl.Series:
-    """Return codes that number the levels in sorted order, not as they occur."""
-    sorted_levels = effect.levels.select(pl.arg_sort_by(effect.levels.columns))
-    return sorted_levels.to_series().arg_sort().gather(effect.codes)
-
-
 def fixed_effect_levels(design: FittedDesign) -> dict[str, pd.DataFrame]:
     """Return the levels of each fixed effect.
 
@@ -140,7 +134,7 @@ def fixed_effect_levels(design: FittedDesign) -> dict[str, pd.DataFrame]:
         level with the code `i`, in one column per interacted variable.
     """
     return {
-        str(effect.effect): effect.levels.sort(effect.levels.columns).to_pandas()
+        str(effect.effect): effect.levels.to_pandas()
         for effect in design.formula.fixed_effects
     }
 
@@ -168,7 +162,7 @@ def replay_design(
         for name, column in role_columns(replayed, Role.Independent).items()
     }
     codes = {
-        str(effect.effect): fixed_effect_codes(effect).filter(is_valid).to_numpy()
+        str(effect.effect): effect.codes.filter(is_valid).to_numpy()
         for effect in replayed.fixed_effects
     }
     return pd.DataFrame(regressors, index=index), pd.DataFrame(codes, index=index)

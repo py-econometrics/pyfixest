@@ -209,6 +209,17 @@ def test_booleans_are_zero_one_columns(data, formula):
     np.testing.assert_allclose(boolean.coef(), number.coef())
 
 
+def test_fixed_effects_do_not_depend_on_the_order_of_the_rows(data):
+    """The first level in sorted order is the reference, not the first row's."""
+    frame = data.assign(g=data["f2"].map({0: "b", 1: "c", 2: "a"}))
+    formula = "Y ~ X1 | f1 + g"
+    expected = pf.feols(formula, data=frame).fixef()
+    shuffled = pf.feols(formula, data=frame.sample(frac=1, random_state=1)).fixef()
+    pd.testing.assert_frame_equal(shuffled, expected)
+    reference = expected.query("variable == 'g' and level == 'a'")
+    assert reference["coefficient"].tolist() == [0.0]
+
+
 def test_booleans_keep_their_levels(data):
     """The levels of a Boolean are `False` and `True`, also of a fixed effect."""
     frame = data.assign(b=data["X2"] > 0)

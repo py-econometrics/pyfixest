@@ -18,7 +18,6 @@ from pyfixest.estimation.formula.model_spec import (
     INTERCEPT,
     EvaluatedFormulas,
     FittedDesign,
-    fixed_effect_codes,
     role_columns,
 )
 from pyfixest.estimation.formula.parse import Formula, parse_offset
@@ -628,7 +627,7 @@ def _fixed_effect_columns(
     specifications = []
     for effect in evaluated[source].fixed_effects:
         slopes = {slope.name: slope for slope in effect.loadings}
-        columns |= {effect.codes.name: fixed_effect_codes(effect), **slopes}
+        columns |= {effect.codes.name: effect.codes, **slopes}
         specifications.append(
             FixedEffectSpecification(
                 name=str(effect.effect),
