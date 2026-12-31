@@ -32,9 +32,10 @@ def event_study(
     and Abraham (2021,
     [Journal of Econometrics](https://doi.org/10.1016/j.jeconom.2020.09.006)).
 
-    `"twfe"` and `"did2s"` fit a static model with a single `is_treated`
-    coefficient, whereas `"saturated"` fits one coefficient per cohort and
-    event time. For a dynamic DID2S event study, call
+    By default, `"twfe"` and `"did2s"` fit a static model with a single
+    `is_treated` coefficient, whereas `"saturated"` fits one coefficient per
+    cohort and event time. With `att=False`, `"twfe"` fits a dynamic event
+    study instead; see `att`. For a dynamic DID2S event study, call
     [pf.did2s()](/reference/did.estimation.did2s.qmd) directly.
 
     Parameters
@@ -62,9 +63,14 @@ def event_study(
     estimator : str, optional
         Estimator to use: `"twfe"` (default), `"did2s"`, or `"saturated"`.
     att : bool, optional
-        Defaults to `True`. Currently has no effect: every estimator ignores
-        it, and `att=False` does not produce an event study with leads and
-        lags.
+        Defaults to `True`. With `estimator="twfe"`, `True` fits the static
+        model with a single `is_treated` coefficient, and `False` fits a
+        dynamic event study with one `rel_time::k` coefficient per event time
+        `k` (leads and lags), relative to the period before treatment
+        (`k = -1`). Never-treated units, and cohorts first treated after the
+        last period of the panel, have no event time: they are kept as
+        never-treated controls with every event-time indicator set to zero.
+        `"did2s"` and `"saturated"` ignore `att`.
 
     Returns
     -------
@@ -86,6 +92,16 @@ def event_study(
         estimator="twfe",
     )
     fit.tidy()
+    ```
+
+    For a dynamic TWFE event study with leads and lags, set `att=False`:
+
+    ```{python}
+    fit_dynamic = pf.event_study(
+        data, yname="log_earnings", idname="unit", tname="year", gname="g",
+        estimator="twfe", att=False,
+    )
+    fit_dynamic.tidy().head()
     ```
 
     For cohort-specific event-time curves, choose the saturated estimator:
