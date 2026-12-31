@@ -134,7 +134,7 @@ that the fit equals the one with `C()` and that R's fit equals the one without
 `ref2`; `tests/test_i.py::test_factor_x_factor` compares `C()`-marked second
 variables with R's `i.k`.
 
-**Status:** Intentional; pending maintainer review
+**Status:** Intentional; documented for 0.80.0
 
 ### Covariate powers
 
@@ -319,7 +319,7 @@ both. See [#1803](https://github.com/py-econometrics/pyfixest/issues/1803) and
 **Tests:** Confirmed with R 4.5.3 and `fixest` 0.14.0 on 2026-10-04 and
 2026-12-31
 
-**Status:** Intentional; pending maintainer review
+**Status:** Intentional; documented for 0.80.0
 
 ### Fixed-effect dtypes
 
@@ -395,7 +395,7 @@ Separate calls give each model all of its rows.
 `tests/test_vs_fixest.py::test_multi_fit` compares multiple estimations with
 `fixest` on complete rows. R 4.5.3 and `fixest` 0.14.0 on 2026-12-31
 
-**Status:** Intentional; pending maintainer review
+**Status:** Intentional; documented for 0.80.0
 
 ### Products that repeat a variable
 
@@ -427,7 +427,7 @@ level of `k` outside the bin.
 **Tests:** `tests/test_errors.py::test_i_invalid_levels`; R 4.5.3 and `fixest`
 0.14.0 on 2026-12-31
 
-**Status:** Intentional; pending maintainer review
+**Status:** Intentional; documented for 0.80.0
 
 ### Order of bins in a text column
 
@@ -445,7 +445,7 @@ numeric columns.
 reference; default references checked with R 4.5.3 and `fixest` 0.14.0 on
 2026-12-31
 
-**Status:** Pending maintainer review
+**Status:** Intentional; documented for 0.80.0
 
 ### Predictions from infinite inputs
 
@@ -461,7 +461,7 @@ for them.
 **Tests:** `tests/test_others.py::test_log_drop_stages`; R 4.5.3 and `fixest` 0.14.0 on
 2026-12-31
 
-**Status:** Intentional; pending maintainer review
+**Status:** Intentional; documented for 0.80.0
 
 ### Functions in formulas
 
@@ -476,7 +476,7 @@ code. A column in the data gives the same fit.
 
 **Tests:** `tests/test_errors.py::test_rejected_formulas_name_a_solution`
 
-**Status:** Intentional; pending maintainer review
+**Status:** Intentional; documented for 0.80.0
 
 ### Slope-only effects in multiple estimation
 
