@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import cached_property
@@ -281,5 +282,77 @@ def _parse(formula: str) -> formulars.Formulas:
     try:
         parsed = formulars.parse(formula)
     except (SyntaxError, ValueError) as exc:
-        raise FormulaSyntaxError(str(exc)) from exc
+        raise FormulaSyntaxError(f"{exc}{_solution(str(exc))}") from exc
     return parsed
+
+
+_NOT_AVAILABLE = "Add the transformed variable to the data as a column."
+# What to write instead of syntax that `formulars` rejects, by the message. The
+# formula in it has a `§` where `formulars` stopped reading. The first match counts.
+_SOLUTIONS = (
+    (
+        r"\|[^~\n]*§[^~\n]*~",
+        "Write instruments in brackets among the regressors: "
+        "`Y ~ X1 + [X2 ~ Z1] | f1` instead of `Y ~ X1 | f1 | X2 ~ Z1`.",
+    ),
+    (r"§\s*\|", "Put all fixed effects in one part, as in `Y ~ X1 | f1 + f2`."),
+    (r"\|.*\^§", "Write interacted fixed effects as `f1:f2` instead of `f1^f2`."),
+    (
+        r"[|(,+]\s*[01]§(.|\n)*invalid fixed-effect",
+        "Leave out `| 0` for a model without fixed effects, and write `sw0(f1)` "
+        "instead of `sw(0, f1)`.",
+    ),
+    (
+        r"invalid fixed-effect",
+        "Fixed effects are columns such as `f1`, interactions `f1:f2`, or varying "
+        "slopes `f1[x]`. Write `f1 + f2 + f1:f2` instead of `f1*f2`, and add a "
+        "transformed variable to the data as a column.",
+    ),
+    (
+        r"transform `Treatment`|\bcontr§\.",
+        "Write `i(f1, ref=...)` to choose the reference level; other contrasts are "
+        "not available.",
+    ),
+    (r"transform `standardize`", "Write `scale(...)`."),
+    (
+        r"unknown transform `(\w+)`",
+        "`{0}()` is not available in formulas. " + _NOT_AVAILABLE,
+    ),
+    (r"\bnp§\.(log|exp|sqrt)\(", "Write `{0}(...)` without `np.`."),
+    (
+        r"(\w+)§(\.\w+)\(",
+        "`{0}{1}()` is not available in formulas. " + _NOT_AVAILABLE,
+    ),
+    (r"(\w+)§(\.\w+)", "Write a column name with a dot in backticks: `` `{0}{1}` ``."),
+    (
+        r"§\s*([<>]|[=!]=)",
+        "Add the comparison to the data as a 0/1 column, for example "
+        "`data['d'] = (data['x'] > 0).astype(int)`.",
+    ),
+    (
+        r"\[[^\]\n]*~(.|\n)*operation is not supported",
+        "Add the instrument block with `+`, as in `Y ~ X1 + [X2 ~ Z1]`. To interact "
+        "the endogenous variable, add the product to the data as a column.",
+    ),
+    (
+        r"expected a scalar value",
+        "Pass a number or a quoted text, as in `i(f1, X1, ref='a')`. Insert other "
+        'Python values with an f-string, as in `f"Y ~ i(f1, bin={{bins}})"`.',
+    ),
+    (r"§[^|\n]*%|/§/", "This operator is not available. " + _NOT_AVAILABLE),
+    (r"\w +§\(", "Remove the space before `(`."),
+)
+
+
+def _solution(error: str) -> str:
+    """Return a line that says what to write instead, if we know."""
+    # The message has the line of the formula, a caret below the position, and why.
+    line, caret, *reasons = [*error.split("\n"), ""]
+    position = caret.find("^")
+    if position < 0:
+        return ""
+    text = "\n".join([f"{line[:position]}§{line[position:]}", *reasons])
+    for pattern, solution in _SOLUTIONS:
+        if match := re.search(pattern, text):
+            return "\n" + solution.format(*match.groups())
+    return ""

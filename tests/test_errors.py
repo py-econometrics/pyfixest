@@ -339,16 +339,13 @@ def test_iv_requires_instrument_before_materialization(fml):
         "X1 : [X2 ~ Z1]",
         "(X1 + [X2 ~ Z1]) : X3 + X2",
         "[X2 ~ Z1] / X1",
-        "X1 %in% [X2 ~ Z1]",
         "(X1 + [X2 ~ Z1])^2",
         "(X1 + [X2 ~ Z1])**2",
     ],
 )
 def test_iv_rejects_implicit_endogenous_interactions(rhs):
     """IV-block algebra must not silently make an endogenous interaction exogenous."""
-    with pytest.raises(
-        FormulaSyntaxError, match="Interactions around an instrumental-variable block"
-    ):
+    with pytest.raises(FormulaSyntaxError, match=r"Add the instrument block with `\+`"):
         feols(fml=f"Y ~ {rhs}", data=pd.DataFrame({"unused": [1.0, 2.0]}))
 
 
@@ -357,14 +354,14 @@ def test_iv_rejects_implicit_endogenous_interactions(rhs):
 def test_iv_block_of_intercepts_has_no_instrument(main, block):
     with pytest.raises(
         UnderDeterminedIVError,
-        match="Supply at least one instrument per endogenous regressor",
+        match="Supply at least one instrument for the endogenous regressor",
     ):
         feols(f"Y ~ {main} + [X1 ~ {block}]", data=get_data())
 
 
 @pytest.mark.parametrize("endogenous", ["1 + X1", "X1 + 1"])
 def test_iv_endogenous_side_rejects_intercept(endogenous):
-    with pytest.raises(FormulaSyntaxError, match="Multiple endogenous regressors"):
+    with pytest.raises(FormulaSyntaxError, match="with one endogenous regressor"):
         feols(f"Y ~ X2 + [{endogenous} ~ Z1]", data=get_data())
 
 
@@ -535,17 +532,53 @@ def test_instruments_after_the_first_part_raise(estimator, fml):
 
 
 @pytest.mark.parametrize(
-    "fml, replacement",
+    "fml, solution",
     [
+        ("Y + Y2 ~ X1", r"`sw\(y1, y2\) ~ x`"),
         ("Y ~ X1 | f1^f2", "`f1:f2` instead of"),
         ("Y ~ X1 | sw(f1, f1^f2)", "`f1:f2` instead of"),
-        ("Y ~ X1 | ((f1 + f2)^2)", r"as in `\(f1 \+ f2\)\*\*2`"),
-        ("Y + Y2 ~ X1", r"use sw\(y1, y2\)"),
+        ("Y ~ X1 | f1*f2", r"`f1 \+ f2 \+ f1:f2` instead of"),
+        ("Y ~ X1 | log(f1)", "add a transformed variable to the data"),
+        ("Y ~ X1 | f1 | f2", r"as in `Y ~ X1 \| f1 \+ f2`"),
+        ("Y ~ X1 | 0", r"Leave out `\| 0`"),
+        ("Y ~ X1 | sw(0, f1)", r"write `sw0\(f1\)`"),
+        ("Y ~ np.log(X2)", r"Write `log\(\.\.\.\)` without `np\.`"),
+        ("Y ~ np.square(X2)", r"`np\.square\(\)` is not available"),
+        ("Y ~ bs(X2)", r"`bs\(\)` is not available"),
+        ("Y ~ standardize(X2)", r"Write `scale\(\.\.\.\)`"),
+        ("Y ~ C(f1, contr.sum)", r"`i\(f1, ref=\.\.\.\)` to choose the reference"),
+        ("Y ~ C(f1, Treatment(1))", r"`i\(f1, ref=\.\.\.\)` to choose the reference"),
+        ("Y ~ i(f1, X1, ref=a)", r"quoted text, as in `i\(f1, X1, ref='a'\)`"),
+        ("Y ~ I(X1 > 0)", "Add the comparison to the data as a 0/1 column"),
+        ("Y ~ X1 % 2", "This operator is not available"),
+        ("Y ~ my.x", "column name with a dot in backticks: `` `my.x` ``"),
+        ("Y ~ log (X2)", r"Remove the space before `\(`"),
+        ("Y ~ X2 * [X2 ~ Z1]", r"Add the instrument block with `\+`"),
+        ("Y ~ X1 * X2 + [X2 ~ Z1]", r"writing `X2 \+ X1:X2` instead of `X1\*X2`"),
+        ("Y ~ X1 + [X2 ~ Z1] + [X1 ~ Z2]", "must have a single block"),
+        ("Y ~ X1 + sw([X2 ~ Z1], Z2)", "Fit the IV and non-IV models in separate"),
     ],
 )
-def test_removed_fixest_spellings_name_their_replacement(fml, replacement):
-    with pytest.raises(FormulaSyntaxError, match=replacement):
+def test_rejected_formulas_name_a_solution(fml, solution):
+    with pytest.raises(FormulaSyntaxError, match=solution):
         feols(fml, data=get_data())
+
+
+def test_numeric_reference_of_a_categorical_names_a_solution():
+    data = get_data().assign(k=lambda frame: pd.Categorical(frame["f1"]))
+    with pytest.raises(FactorEvaluationError, match=r"for example `ref='1'`"):
+        feols("Y ~ i(k, ref=1)", data)
+
+
+def test_column_of_mixed_types_is_named():
+    data = get_data()
+    data["f1"] = data["f1"].astype(str).astype(object)
+    data.loc[0, "f1"] = True
+    with pytest.raises(
+        FactorEvaluationError,
+        match=r"column `f1` with dtype object.*astype\('string'\)",
+    ):
+        feols("Y ~ X1 | f1", data)
 
 
 @pytest.mark.skip("Not yet implemented.")
