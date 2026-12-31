@@ -150,22 +150,6 @@ class Formula:
         (dependent,) = _terms(self.parsed, Role.Dependent)
         return self._regression(dependent, _terms(self.parsed, Role.Independent))
 
-    def as_first_stage(self) -> Formula:
-        """Return the regression of the endogenous regressor on all instruments.
-
-        The controls come first: they must survive collinearity selection before
-        the excluded instruments.
-        """
-        (block,) = self._instrument_blocks
-        (endogenous,) = _terms(block, Role.Dependent)
-        return self._regression(
-            endogenous,
-            [
-                *_terms(self.parsed, Role.Independent),
-                *_terms(block, Role.Independent),
-            ],
-        )
-
     def _regression(self, dependent: str, regressors: list[str]) -> Formula:
         """Build a formula with the intercept and the fixed effects of this one."""
         # Each instrument block has a constant of its own, which does not count.

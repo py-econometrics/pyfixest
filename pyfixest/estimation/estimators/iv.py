@@ -318,7 +318,7 @@ def fit_first_stage(
     """
     model = refit_model(
         method="feols",
-        formula=formula.as_first_stage(),
+        formula=Formula(str(formula.parsed.first_stages()[0])),
         options=options,
         data=data,
         vcov=vcov,

@@ -588,7 +588,9 @@ def evaluate_sample(
     """Evaluate the models of one call, and warn about the rows that they lose."""
     second_stages = [formula.without_instruments().source for formula in formulas]
     first_stages = [
-        formula.as_first_stage().source if formula.is_instrumental_variable else None
+        str(formula.parsed.first_stages()[0])
+        if formula.is_instrumental_variable
+        else None
         for formula in formulas
     ]
     weights_source = None
