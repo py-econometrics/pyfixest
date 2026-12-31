@@ -964,6 +964,9 @@ def test_iv_transformed_terms_against_fixest(
         # The control has a higher degree than the instrument; with fixed
         # effects the controls are also rebuilt without the intercept.
         ("Y ~ X1:Z1 + [X2 ~ I(X1 * Z1) + Z2] | f1", "Y ~ X1:Z1 + [X2 ~ Z2] | f1"),
+        # The slopes of all levels span `Z1`, so the first stage codes them
+        # differently when `Z1` is an instrument, too.
+        ("Y ~ i(f1, Z1) + [X2 ~ Z1 + Z2]", "Y ~ i(f1, Z1) + [X2 ~ Z2]"),
     ],
 )
 def test_iv_redundant_instruments_match_omitted_terms(fml, reference_fml):

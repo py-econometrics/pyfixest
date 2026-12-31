@@ -475,10 +475,21 @@ def test_interacted_fixed_effects(df_test):
 
 @pytest.mark.against_r_core
 def test_i_with_same_var_standalone(df_test):
-    """Test i(f, X) when X is also used standalone."""
+    """The slopes are differences from the first level; fixest omits the last.
+
+    Both fit the same model, and agree on the coefficients with a reference.
+    """
     fml = "Y ~ X1 + i(f_str, X1)"
-    py_names, py_values, r_names, r_values = compare_with_r(fml, df_test)
-    assert_models_match(py_names, py_values, r_names, r_values, check_names=False)
+    fit_py = feols(fml, df_test)
+    fit_r = fixest.feols(ro.Formula(fml), df_test)
+    np.testing.assert_allclose(
+        fit_py.predict(), stats.fitted(fit_r), rtol=RTOL, atol=ATOL
+    )
+    _, py_values, _, r_values = compare_with_r(
+        "Y ~ X1 + i(f_str, X1, ref='apple')", df_test
+    )
+    np.testing.assert_allclose(fit_py.coef(), py_values, rtol=RTOL, atol=ATOL)
+    np.testing.assert_allclose(py_values, r_values, rtol=RTOL, atol=ATOL)
 
 
 @pytest.fixture(scope="module")
