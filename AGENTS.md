@@ -6,7 +6,7 @@ formula syntax, inference, and post-estimation, with Rust kernels for hot loops.
 ## Essentials
 
 - Mirror `fixest` in overlapping user-facing behavior unless a difference is
-  intentional; formula semantics follow Formulaic
+  intentional; formula semantics follow the Wilkinson conventions
   ([ADR 0004](docs/adr/0004-wilkinson-formula-semantics.md)), and the
   [compatibility policy](docs/developer/fixest-compatibility.md) owns those
   decisions. Never silently fit a different model or return numbers
