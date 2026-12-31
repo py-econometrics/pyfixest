@@ -17,6 +17,137 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ## Unreleased
 
+### New Formula Engine
+
+[`formulars`](https://github.com/py-econometrics/formulars), a formula library
+written in Rust, now reads the formulas and builds the design matrices.
+Formulaic is no longer a dependency; `formulars`, `polars` and `pyarrow` are.
+A new installation gets `polars` 2, which `marginaleffects` 0.2.2 does not support:
+upgrade `marginaleffects`, for example to 0.6.2.
+Estimates of formulas that both engines accept are the same, except for the
+cases below.
+
+Some formulas now fit another model or report other coefficients:
+
+- **All models of a multiple estimation use the same rows**: those without a
+  missing value in the variables of any of the models. Before, each model used
+  all of its own rows. A warning tells you when a model would have more rows on
+  its own. Fit the models in separate calls to use all rows of each.
+- **`i(k, X2)` next to `X2` reports differences from the first level.** `X2` is
+  the slope of the first level of `k`, whatever the order of the terms. Before,
+  `X2 + i(k, X2)` reported differences from the last level, and `i(k, X2) + X2`
+  dropped `X2` and reported one slope per level. Likewise, in
+  `i(k, X2) + i(g, X2)` the slopes of the second interaction are now differences
+  from the first level of `g`, not from the last. The fitted values are the same.
+  Two spellings have the same meaning in every version and in R `fixest`:
+  `i(k, X2)` alone gives one slope per level, and `X2 + i(k, X2, ref=1)` gives
+  differences from the level 1.
+- **`ref2` and `bin2` turn a numeric second variable of `i()` into a factor**:
+  `i(k, X2, ref2=1)` now equals `i(k, C(X2), ref2=1)`. In 0.70 it raised an error.
+- **Products keep a repeated variable once**: `X1:I(X1)` is `X1`, and
+  `i(k, X2):X2` is `i(k, X2)`. Before, both contained a square. Write
+  `I(X1**2)` for a square.
+- **Levels come from the rows of the estimation.** A level that occurs only in
+  rows with missing values cannot be the reference, and naming it in `ref`
+  raises an error. The default reference is the first level that is left.
+- **A bin takes the place of its first level**, so the default reference can
+  change. For `f` with the levels `a`, `b` and `c`,
+  `i(f, bin={'low': ['a', 'b']})` now measures `c` against `low`. Before, and in
+  R `fixest`, bins of a text column were sorted by their label, which measured
+  `low` against `c`. Set `ref` to choose the reference yourself.
+- **`scale()`, `center()` and `poly()` learn from the same rows**, so they ignore
+  rows that are dropped for a missing value in another variable. The coefficients
+  can be on another scale; with an intercept or fixed effects, the fitted values
+  are unchanged. Rows that are dropped later, such as singletons, still count.
+
+Some formulas now raise an error that says what to write instead:
+
+- Formulas know `log`, `exp`, `sqrt`, `scale`, `center`, `poly`, `C` and `i`. Write
+  `log(X1)` for `np.log(X1)` and `scale(X1)` for `standardize(X1)`. For any other
+  function and for comparisons such as `X1 > 0`, add the result to the data as a
+  column.
+- Contrasts such as `C(k, Treatment(1))` and `C(k, contr.sum)` are not available.
+  Write `i(k, ref=1)` to choose the reference level.
+- `Y ~ X1 | 0` and `Y ~ X1 | 1`: leave out the bar. Write `sw0(f1)` for
+  `sw(0, f1)` among the fixed effects.
+- A regressor that is also endogenous, as in `Y ~ X1 + [X1 ~ Z1]`, raises, as in
+  R `fixest`. Before, it was dropped from the regressors.
+- `i(k, ref=1)` on a pandas categorical with the levels 1, 2, ...: write
+  `ref='1'`.
+- `i(b, ref=True)` on a Boolean: write `ref=1`.
+- A bin with the name of a level outside the bin, as in
+  `i(k, bin={'2': [0, 1]})` when `k` has the level 2.
+- A space between a function and its parenthesis, as in `log (X1)`.
+- Python code in an argument, as in `i(k, bin={'low': list(range(3))})`. Insert the
+  value with an f-string: `f"Y ~ i(k, bin={bins})"`.
+- `offset=` must be a single numeric expression.
+
+Other changes:
+
+- **Coefficient names** of categorical, transformed and interacted regressors are
+  those of `formulars`. Look them up with `fit.coef().index` before you select
+  coefficients by name, for example in `keep`, `decompose()` or `wildboottest()`:
+
+  | Formula | Before | Now |
+  |---|---|---|
+  | `i(f1)` | `f1::1.0` | ``C(f1)[`1.0`]`` |
+  | `i(f1, ref=1)` | `f1::2.0` | ``C(f1, omit=1)[`2.0`]`` |
+  | `i(f1, X2)` | `f1::1.0:X2` | ``C(f1)[`1.0`]:X2`` |
+  | `C(f1)` | `C(f1)[T.1.0]` | ``C(f1)[`1.0`]`` |
+  | `g`, a text column | `g[T.b]` | ``C(g)[`b`]`` |
+  | `I(X1**2)` | `I(X1 ** 2)` | `pow(X1, 2)` |
+  | `I(X1 * X2)` | `I(X1 * X2)` | `mul(X1, X2)` |
+  | `X2:X1` | `X2:X1` | `X1:X2` |
+  | `poly(X1, 2)` | `poly(X1, 2)[1]` | `poly(X1, degree=2, raw=false)[1]` |
+- **The levels of a Boolean are 0 and 1**, no longer `False` and `True`. For a
+  Boolean `b`, the coefficient of `C(b)` and `i(b)` is ``C(b)[`1`]`` (before,
+  `C(b)[T.True]` and `b::True`), and `fixef()` lists the levels 0 and 1.
+  `i(k, b, ref2=1)` now fits; in 0.70 it raised an error.
+- **Names of models** in a multiple estimation are those of `formulars`, too. Print
+  `list(multi.all_fitted_models)` before you select a model by name.
+- **`iplot()` plots every categorical regressor**: the levels of all `i()` and
+  `C()` terms and of text columns. Before, it plotted only `i()` terms. Use
+  `keep` to select some of them: after
+  `fit = pf.feols("Y ~ i(year, ref=2000) + C(state)", data)`,
+  `pf.iplot(fit, keep="year")` leaves out the states.
+- `keep` patterns in `etable()`, `coefplot()` and `iplot()` that match no
+  coefficient give a warning that lists the names.
+- `predict()` returns `NaN` instead of an infinite value when a regressor is
+  infinite, as in `log(X1)` for a row where `X1` is zero. It warns when a
+  prediction is `NaN` although no value of the row is missing, for example for
+  an unseen fixed-effect level.
+- Fixed effects can be `object` columns, and `predict()` accepts their values in
+  another type, for example integers for a fixed effect that was fitted on
+  floats. A column that mixes numbers and text raises an error.
+- Fixed-effect columns can have any name. Quote names that are not Python
+  identifiers with backticks, as in ``Y ~ X1 | `firm id` ``.
+- Rows where a transformation is undefined, such as `log(-1)`, count as
+  `infinite` instead of `missing` in `fit.sample_info.dropped_by_stage`.
+- `I(X1^2)` is a square, like `I(X1**2)`. Outside `I()`, `^` still expands
+  interactions.
+- Squares and products of small integer types no longer overflow. Before,
+  `I(X1**2)` on an `int8` column silently gave wrong estimates.
+- A term that other terms span completely, such as `C(f1)` in
+  `Y ~ X1 + C(f1) | f1`, is named in a warning, but its levels are no longer
+  listed as dropped collinear regressors.
+- `sw(X1, X1)` returns one fitted model, and a repeated call, as in
+  `sw(X1, X2) + sw(X1, X2)`, fits every combination.
+- Regressors in another order are the same regressors: `sw(X1 + X2, X2 + X1)`
+  returns one fitted model. Two IV models of one call that differ only in their
+  instruments and in the order of their regressors both drop the reference
+  levels of the first.
+- If a multiple estimation uses an integer column as a number in one model and
+  as levels in another, as in `Y ~ sw(k, C(k))`, `predict()` returns `NaN` with a
+  warning for a value between two integers, such as 1.5, in both models. Fit the
+  model with the numeric `k` on its own to predict such values.
+- Formula errors are always `pyfixest.errors.FormulaSyntaxError` or
+  `pyfixest.errors.FactorEvaluationError`. Replace `except` clauses that name
+  `formulaic.errors.FormulaSyntaxError`. `FixedEffectEvaluationError` is no longer
+  raised.
+- Removed `rename_categoricals()` and `rename_event_study_coefs()` from
+  `pyfixest.report.utils`, deprecated since 0.50. Use the `labels` and
+  `cat_template` arguments of `etable()` and `iplot()`.
+
 ### New Features
 
 - IV, GLM, and quantile regression fits store the joint Wald test that every
