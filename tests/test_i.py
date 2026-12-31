@@ -254,18 +254,22 @@ def test_with_intercept_drop_level(df_test, fml):
     "r_fml,py_fml",
     [
         (
-            "Y ~ i(f_str, bin=list(fruit=c('apple','banana')))",
-            "Y ~ i(f_str, bin={'fruit': ['apple','banana']})",
+            "Y ~ i(f_str, bin=list(fruit=c('apple','banana')), ref='cherry')",
+            "Y ~ i(f_str, bin={'fruit': ['apple','banana']}, ref='cherry')",
         ),
         # A scalar old level bins that level instead of its characters.
         (
-            "Y ~ i(f_str, bin=list(fruit='apple'))",
-            "Y ~ i(f_str, bin={'fruit': 'apple'})",
+            "Y ~ i(f_str, bin=list(fruit='apple'), ref='cherry')",
+            "Y ~ i(f_str, bin={'fruit': 'apple'}, ref='cherry')",
         ),
     ],
 )
 def test_binning_simple(df_test, r_fml, py_fml):
-    """Test i() with bin parameter."""
+    """Test i() with bin parameter.
+
+    The reference is explicit because fixest sorts a bin by its label, while
+    pyfixest puts it in the place of its first level.
+    """
     py_names, py_values, r_names, r_values = compare_with_r(r_fml, df_test, py_fml)
     assert_models_match(py_names, py_values, r_names, r_values)
 
