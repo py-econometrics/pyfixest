@@ -1527,6 +1527,14 @@ def test_split_fsplit_errors(data, split, fsplit, expected_exception, error_mess
         pf.feols("Y~X1", data=data, split=split, fsplit=fsplit)
 
 
+def test_empty_shared_sample_names_the_model_that_empties_it():
+    data = get_data().assign(empty=np.nan)
+    with pytest.raises(
+        EmptyEstimationSampleError, match=r"`Y ~ 1 \+ empty` alone has 0"
+    ):
+        feols("Y ~ sw(X1, empty)", data=data)
+
+
 @pytest.mark.parametrize(
     "split_arg, dropped, sample_label",
     [("split", 2, "'east'"), ("fsplit", 3, "all nonmissing rows")],

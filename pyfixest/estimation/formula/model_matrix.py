@@ -13,6 +13,7 @@ from formulars import Role
 from within import Effect
 
 from pyfixest.core.detect_singletons import detect_singletons
+from pyfixest.errors import EmptyEstimationSampleError
 from pyfixest.estimation.formula.model_spec import (
     INTERCEPT,
     EvaluatedFormulas,
@@ -685,12 +686,24 @@ def _estimation_sample(
 def _warn_shared_sample(
     evaluated: EvaluatedFormulas, sources_by_model: Mapping[str, list[str]]
 ) -> None:
-    """Warn if a model loses rows in which only other models miss a value."""
+    """Warn if a model loses rows in which only other models miss a value.
+
+    Raises if no row is left.
+    """
     n_shared = evaluated.n_complete(chain(*sources_by_model.values()))
-    n_alone, model = max(
+    n_by_model = [
         (evaluated.n_complete(sources), model)
         for model, sources in sources_by_model.items()
-    )
+    ]
+    n_alone, model = max(n_by_model)
+    if n_alone > n_shared == 0:
+        n_fewest, model = min(n_by_model)
+        raise EmptyEstimationSampleError(
+            f"No observations are available for the {len(sources_by_model)} models of "
+            "this call, which share the rows without missing values in any of them; "
+            f"`{model}` alone has {n_fewest}. Leave this model out, or fit the models "
+            "in separate calls."
+        )
     if n_alone > n_shared:
         warnings.warn(
             f"The {len(sources_by_model)} models of this call share the {n_shared} "
