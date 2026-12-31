@@ -5,6 +5,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from formulars import Role
 from scipy.stats import norm
 
 from pyfixest.estimation import feols
@@ -14,9 +15,6 @@ from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.utils.dev_utils import _find_stack_level
 
 from .did2s import DID
-
-# The levels in names such as "C(cohort, omit=0)[`5`]:C(rel_time, omit=-1)[`2`]".
-_COHORT_AND_TIME = r"\)\[`(?P<cohort>.+)`\]:C\(rel_time.*\)\[`(?P<time>.+)`\]"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -336,7 +334,7 @@ class SaturatedEventStudy(DID):
 
         coefs = model._beta_hat
         se = model.coeftable.se
-        names = pd.Series(model._coefnames).str.extract(_COHORT_AND_TIME)
+        levels = _cohorts_and_times(model)
 
         if weighting == "shares":
             weights_df = compute_period_weights(
@@ -357,8 +355,7 @@ class SaturatedEventStudy(DID):
             R = np.zeros(len(coefs))
             for cohort in cohort_list:
                 match_idx = np.flatnonzero(
-                    (names["cohort"] == cohort)
-                    & (names["time"].astype(float) == period)
+                    (levels["cohort"] == cohort) & (levels["time"] == period)
                 )
                 cohort_int = int(cohort.replace("cohort_dummy_", ""))
                 R[match_idx] = (
@@ -475,15 +472,41 @@ def _saturated_event_study(
     covariates = f" + {xfml}" if xfml is not None else ""
     ff = f"{outcome} ~ i(rel_time, C(first_treated_period), ref = -1, ref2=0){covariates} | {unit_id} + {time_id}"
     m = feols(fml=ff, data=df, vcov={"CRV1": cluster})  # type: ignore
-    res = m.tidy().reset_index()
-    res = res.join(res["Coefficient"].str.extract(_COHORT_AND_TIME))
-    res["time"] = res["time"].astype(float)
+    res = m.tidy().reset_index().join(_cohorts_and_times(m))
     res_cohort_eventtime_dict: dict[str, dict[str, pd.DataFrame | np.ndarray]] = {}
     for cohort, res_cohort in res.groupby("cohort"):
         event_time = res_cohort["time"].to_numpy()
         res_cohort_eventtime_dict[str(cohort)] = {"est": res_cohort, "time": event_time}
 
     return m, res_cohort_eventtime_dict
+
+
+def _cohorts_and_times(model: Feols) -> pd.DataFrame:
+    """Return the cohort and event time of each coefficient, by its position.
+
+    Both are missing for the coefficients of other covariates.
+    """
+    model_spec = model.model.model_spec
+    assert model_spec is not None, "an event study has a design matrix"
+    levels = {}
+    for column in model_spec.formula.columns(Role.Independent):
+        keys = {
+            part.factor.call.inputs[0].column: part.key
+            for part in column.contributions
+            if part.factor.call is not None
+        }
+        if len(column.contributions) == 2 and keys.keys() == {
+            "first_treated_period",
+            "rel_time",
+        }:
+            levels[column.name] = (
+                str(keys["first_treated_period"]),
+                float(keys["rel_time"]),
+            )
+    return pd.DataFrame(
+        [levels.get(name, (None, np.nan)) for name in model._coefnames],
+        columns=["cohort", "time"],
+    )
 
 
 def _test_treatment_heterogeneity(
@@ -507,15 +530,8 @@ def _test_treatment_heterogeneity(
     WaldTest
         The chi2 statistic of the joint test and its p-value.
     """
-    mmres = model.tidy().reset_index()
-    P = mmres.shape[0]
-    mmres[["cohort", "time"]] = mmres["Coefficient"].str.extract(_COHORT_AND_TIME)
-    mmres["time"] = mmres["time"].astype(float)
-    event_study_coefs = mmres.loc[~(mmres.cohort.isna()) & (mmres.time > 0)].index
-    K = len(event_study_coefs)
-    R2 = np.zeros((K, P))
-    for i, idx in enumerate(event_study_coefs):
-        R2[i, idx] = 1
+    is_post_treatment = _cohorts_and_times(model)["time"].to_numpy() > 0
+    R2 = np.eye(len(is_post_treatment))[is_post_treatment]
 
     return wald_test_from_covariance(
         coefficients=model._beta_hat,
