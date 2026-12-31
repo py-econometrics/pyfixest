@@ -87,7 +87,8 @@ Some formulas now raise an error that says what to write instead:
   value with an f-string: `f"Y ~ i(k, bin={bins})"`.
 - `offset=` and `weights=` must be a single numeric expression. Write
   `` weights="`my w`" `` for a column whose name has spaces or other special
-  characters. Numbers stored as text raise an error; convert them first.
+  characters, as in `` weights="`log(w)`" ``. Numbers stored as text raise an
+  error; convert them first.
 
 Other changes:
 

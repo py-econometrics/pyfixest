@@ -585,9 +585,17 @@ def evaluate_sample(
         else None
         for formula in formulas
     ]
-    weights_source, offset_source = (
+    weights_term, offset_term = (
         None if text is None else parse_term(text, argument=argument)
         for argument, text in (("weights", weights), ("offset", offset))
+    )
+    if weights_term and weights in data and weights_term.input_names != {weights}:
+        raise ValueError(
+            f"weights={weights!r} is a column of the data, but is read as an expression. "
+            "Put the name in backticks to use the column."
+        )
+    weights_source, offset_source = (
+        None if term is None else str(term) for term in (weights_term, offset_term)
     )
     sources_by_model = [
         [

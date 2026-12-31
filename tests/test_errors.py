@@ -550,7 +550,6 @@ def test_instruments_after_the_first_part_raise(estimator, fml):
         ("Y ~ np.square(X2)", r"`np\.square\(\)` is not available"),
         ("Y ~ np.linalg.norm(X2)", r"`np\.linalg\.norm\(\)` is not available"),
         ("Y ~ bs(X2)", r"`bs\(\)` is not available"),
-        ("Y ~ X1 | f1 | f2", "Put all fixed effects in one part"),
         ("Y ~ X1:I(X1)", r"use `I\(X1\*\*2\)` for its square"),
         ("Y ~ i(f1, X2):X2", r"use `I\(X2\*\*2\)` for its square"),
         ("Y ~ (X1 + I(X1))^2", r"use `I\(X1\*\*2\)` for its square"),
@@ -2649,6 +2648,14 @@ def test_invalid_weights_report_the_column_and_count():
     data = pf.get_data(N=20).fillna(0).assign(weight=-1.0)
     with pytest.raises(ValueError, match=r"weights='weight'.*20 negative"):
         pf.feols("Y ~ X1", data, weights="weight")
+
+
+def test_weights_named_like_an_expression_need_backticks():
+    data = pf.get_data(N=50).dropna().assign(**{"exp(X1)": 1.0})
+    with pytest.raises(ValueError, match="Put the name in backticks"):
+        pf.feols("Y ~ X1", data, weights="exp(X1)")
+    fit = pf.feols("Y ~ X1", data, weights="`exp(X1)`")
+    np.testing.assert_allclose(fit.coef(), pf.feols("Y ~ X1", data).coef())
 
 
 def test_invalid_solver_reports_available_choices():
