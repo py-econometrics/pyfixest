@@ -22,6 +22,8 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 [`formulars`](https://github.com/py-econometrics/formulars), a formula library
 written in Rust, now reads the formulas and builds the design matrices.
 Formulaic is no longer a dependency; `formulars`, `polars` and `pyarrow` are.
+A new installation gets `polars` 2, which `marginaleffects` 0.2.2 does not support:
+upgrade `marginaleffects`, for example to 0.6.2.
 Estimates of formulas that both engines accept are the same, except for the
 cases below.
 

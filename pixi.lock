@@ -2699,11 +2699,11 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/02/3f/a6ec28c88e2d8e54d32598a1e0b5208a4baa72a8e7f6e241beab5731eb9d/interface_meta-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/12/db/dfad58f009d88e21a3c30ca0f152e31bdec4aad84527ae7f8e8c1fa3e7ee/within_py-0.4.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/18/95/a937741b28c3352888c9a80a5fe56381835dc9d3db55a13f8056d50575fd/marginaleffects-0.6.2-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/2a/aa/60ca56b300f88988388907dc551c033198b75443646c00739eac8fcb3b57/lets_plot-4.8.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/3e/b9/3766cc361d93edb2ce81e2e1f87dd98f314d7d513877a342d31b30741680/pypng-0.20220715.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/59/ea/f1d6ad95c0a12fbe761a7c28a57540341f188564dbe8ad730a4d1788cd32/maturin-1.12.6-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.musllinux_1_1_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/65/3c/1db1b0f878319bb227f35a0fca7cad64e1f528b518bcab1a708da305c86d/faicons-0.2.2-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/6d/e6/131647e06664a961bebb21377418cbf86b931ad948238911fc12734c5292/marginaleffects-0.2.2-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/78/24/cd32cb847edfa9b658bcb4647b3f4247c09ef7dc1f4f2cba5a620d266865/great_tables-0.21.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/88/44/b8717ad2b847f04d164b018cb1b746cd6873804cc65d28d62b1cb2775e5b/causaldata-0.1.5.tar.gz
       - pypi: https://files.pythonhosted.org/packages/8b/0b/1e1eb4b5affb3d9ab877d03524f2df633708bb03047cacf70eba37ff2faa/formulars-0.1.0-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
@@ -3224,12 +3224,12 @@ environments:
       - pypi: ./
       - pypi: https://files.pythonhosted.org/packages/02/3f/a6ec28c88e2d8e54d32598a1e0b5208a4baa72a8e7f6e241beab5731eb9d/interface_meta-1.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0a/ba/aa99706246f1938ca905eb6eeb7db832ac2e157aa4b805acb5cd4cd1791a/htmltools-0.6.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/18/95/a937741b28c3352888c9a80a5fe56381835dc9d3db55a13f8056d50575fd/marginaleffects-0.6.2-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/23/45/af03b985c2c27d876d59c3a18dc1f432b0c4a3a737dccbe65c2c1d490ada/lets_plot-4.8.2-cp312-cp312-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/2b/f8/4db016a5e547d4e054ff2f3b99203d63a497465f81ab78ec8eb2ff7b2304/llvmlite-0.46.0-cp312-cp312-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/3e/b9/3766cc361d93edb2ce81e2e1f87dd98f314d7d513877a342d31b30741680/pypng-0.20220715.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/5b/c8/3f5449d1311a4cf40de7495d2be18efa22ac5431fe7262f5a3c4b5fcc7d0/formulars-0.1.0-cp311-abi3-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/65/3c/1db1b0f878319bb227f35a0fca7cad64e1f528b518bcab1a708da305c86d/faicons-0.2.2-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/6d/e6/131647e06664a961bebb21377418cbf86b931ad948238911fc12734c5292/marginaleffects-0.2.2-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/70/a6/9fc52cb4f0d5e6d8b5f4d81615bc01012e3cf24e1052a60f17a68deb8092/numba-0.64.0-cp312-cp312-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/78/24/cd32cb847edfa9b658bcb4647b3f4247c09ef7dc1f4f2cba5a620d266865/great_tables-0.21.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/88/44/b8717ad2b847f04d164b018cb1b746cd6873804cc65d28d62b1cb2775e5b/causaldata-0.1.5.tar.gz
@@ -3724,10 +3724,10 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/win-64/zlib-ng-2.3.3-h0261ad2_1.conda
       - conda: https://conda.anaconda.org/conda-forge/win-64/zstd-1.5.7-h534d264_6.conda
       - pypi: ./
+      - pypi: https://files.pythonhosted.org/packages/18/95/a937741b28c3352888c9a80a5fe56381835dc9d3db55a13f8056d50575fd/marginaleffects-0.6.2-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/2f/f5/d281ae0f79378a5a91f308ea9fdb9f9cc068fddd09629edc0725a5a8fde1/llvmlite-0.47.0-cp312-cp312-win_amd64.whl
       - pypi: https://files.pythonhosted.org/packages/3e/b9/3766cc361d93edb2ce81e2e1f87dd98f314d7d513877a342d31b30741680/pypng-0.20220715.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/65/3c/1db1b0f878319bb227f35a0fca7cad64e1f528b518bcab1a708da305c86d/faicons-0.2.2-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/6d/e6/131647e06664a961bebb21377418cbf86b931ad948238911fc12734c5292/marginaleffects-0.2.2-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/78/24/cd32cb847edfa9b658bcb4647b3f4247c09ef7dc1f4f2cba5a620d266865/great_tables-0.21.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/88/44/b8717ad2b847f04d164b018cb1b746cd6873804cc65d28d62b1cb2775e5b/causaldata-0.1.5.tar.gz
       - pypi: https://files.pythonhosted.org/packages/88/70/7c1e0d65fa147d5479055a171541c82b8cdfc1c825d85a82240470f14176/maturin-1.13.1-py3-none-win_amd64.whl
@@ -44576,6 +44576,32 @@ packages:
   - ruff>=0.12.0 ; extra == 'dev'
   - cython-lint>=0.12.2 ; extra == 'dev'
   requires_python: '>=3.12'
+- pypi: https://files.pythonhosted.org/packages/18/95/a937741b28c3352888c9a80a5fe56381835dc9d3db55a13f8056d50575fd/marginaleffects-0.6.2-py3-none-any.whl
+  name: marginaleffects
+  version: 0.6.2
+  sha256: 24012225fbf8d73be87848c79f57ab4f1ce50e3b74622ffbfd9a31f6461ef1b6
+  requires_dist:
+  - formulaic>=1.0.2
+  - narwhals>=1.34.0
+  - numpy>=2.0.0
+  - patsy>=1.0.1
+  - polars>=1.26.0
+  - pydantic>=2.10.3
+  - plotnine>=0.14.5
+  - scipy>=1.14.1
+  - pyarrow>=19.0.1
+  - duckdb>=1.1.2 ; extra == 'test'
+  - matplotlib>=3.7.1 ; extra == 'test'
+  - linearmodels>=6.1 ; extra == 'test'
+  - pandas>=2.2.2 ; extra == 'test'
+  - pre-commit>=4.2.0 ; extra == 'test'
+  - numba ; extra == 'test'
+  - pyfixest>=0.28.0 ; extra == 'test'
+  - statsmodels>=0.14.0 ; extra == 'test'
+  - scikit-learn ; extra == 'test'
+  - typing-extensions>=4.7.0 ; extra == 'test'
+  - xgboost ; extra == 'test'
+  requires_python: '>=3.12'
 - pypi: https://files.pythonhosted.org/packages/19/0c/8f5a37a65fc9b7b17408508145edd5f86263ad69c19d3574e818f533a0eb/llvmlite-0.46.0-cp311-cp311-win_amd64.whl
   name: llvmlite
   version: 0.46.0
@@ -44931,33 +44957,6 @@ packages:
   - flake8>=6.0.0 ; python_full_version >= '3.8' and extra == 'dev'
   - pytest>=6.2.4 ; extra == 'test'
   requires_python: '>=3.8'
-- pypi: https://files.pythonhosted.org/packages/6d/e6/131647e06664a961bebb21377418cbf86b931ad948238911fc12734c5292/marginaleffects-0.2.2-py3-none-any.whl
-  name: marginaleffects
-  version: 0.2.2
-  sha256: 549482c3d912bd164ecf34fc34f128a159abb8e0d91f2fc6db44492e4add3142
-  requires_dist:
-  - formulaic>=1.0.2
-  - narwhals>=1.34.0
-  - numpy>=2.0.0
-  - patsy>=1.0.1
-  - polars>=1.26.0
-  - pydantic>=2.10.3
-  - plotnine>=0.14.5
-  - scipy>=1.14.1
-  - pyarrow>=19.0.1
-  - jax>=0.4.0 ; extra == 'autodiff'
-  - duckdb>=1.1.2 ; extra == 'test'
-  - matplotlib>=3.7.1 ; extra == 'test'
-  - linearmodels>=6.1 ; extra == 'test'
-  - pandas>=2.2.2 ; extra == 'test'
-  - pre-commit>=4.2.0 ; extra == 'test'
-  - pyarrow>=17.0.0 ; extra == 'test'
-  - pyfixest>=0.28.0 ; extra == 'test'
-  - statsmodels>=0.14.0 ; extra == 'test'
-  - scikit-learn ; extra == 'test'
-  - typing-extensions>=4.7.0 ; extra == 'test'
-  - xgboost ; extra == 'test'
-  requires_python: '>=3.10'
 - pypi: https://files.pythonhosted.org/packages/6e/17/556451fb9294df13779787f65257f28fb296b8868b3615572918948f449a/multimark-0.4.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
   name: multimark
   version: 0.4.0
