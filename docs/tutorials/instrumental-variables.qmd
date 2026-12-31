@@ -95,8 +95,8 @@ digraph IV2 {
 
 ## IV formula syntax in PyFixest 0.70
 
-Starting with PyFixest 0.70, write an IV model with Formulaic's
-bracketed multistage syntax:
+Starting with PyFixest 0.70, write an IV model with
+the bracketed multistage syntax:
 
 ```
 Y ~ exogenous_regressors + [endogenous ~ instruments] | fixed_effects
