@@ -13,7 +13,6 @@ from formulars import Role
 from within import Effect
 
 from pyfixest.core.detect_singletons import detect_singletons
-from pyfixest.errors import EmptyEstimationSampleError
 from pyfixest.estimation.formula.model_spec import (
     INTERCEPT,
     EvaluatedFormulas,
@@ -590,15 +589,15 @@ def evaluate_sample(
         None if text is None else parse_term(text, argument=argument)
         for argument, text in (("weights", weights), ("offset", offset))
     )
-    sources_by_model = {
-        formula.source: [
+    sources_by_model = [
+        [
             source
             for source in (formula.source, first, weights_source, offset_source)
             if source is not None
         ]
         for formula, first in zip(formulas, first_stages, strict=True)
-    }
-    evaluated = EvaluatedFormulas(list(chain(*sources_by_model.values())), data)
+    ]
+    evaluated = EvaluatedFormulas(list(chain(*sources_by_model)), data)
     for column in _single_column(evaluated, weights_source, "weights").values():
         if n_negative := int((column < 0).sum()):
             raise ValueError(
@@ -611,8 +610,15 @@ def evaluate_sample(
         + "in which a variable or function is infinite or undefined, such as "
         "`log(0)` or `log(-1)`.",
     )
-    if len(formulas) > 1:
-        _warn_shared_sample(evaluated, sources_by_model)
+    incomplete = [evaluated.incomplete_columns(model) for model in sources_by_model]
+    # Every model reads the weights and the offset, so they never make a difference.
+    if any(columns != incomplete[0] for columns in incomplete):
+        _warn_dropped(
+            evaluated.n_missing,
+            f"with a missing value in at least one of the {len(formulas)} models of "
+            "this call. Since pyfixest 0.80.0, all models of a call are fitted on the "
+            "same rows. Fit them in separate calls to use all rows of each.",
+        )
     return EvaluatedSample(
         formulas=formulas,
         first_stages=first_stages,
@@ -765,47 +771,6 @@ def _estimation_sample(
             singleton=n_singletons,
         ),
     )
-
-
-def _warn_shared_sample(
-    evaluated: EvaluatedFormulas, sources_by_model: Mapping[str, list[str]]
-) -> None:
-    """Warn if a model has no missing value in a row where another model has one.
-
-    Raises if no row is left. `formulars` reports undefined values such as `log(-1)`
-    only for all models together, so the warning cannot say how many rows a model
-    would use alone.
-    """
-    n_complete = evaluated.n_complete(chain(*sources_by_model.values()))
-    n_by_model = [
-        (evaluated.n_complete(sources), model)
-        for model, sources in sources_by_model.items()
-    ]
-    n_alone, _ = max(n_by_model)
-    if n_alone > n_complete == 0:
-        n_fewest, model = min(n_by_model)
-        raise EmptyEstimationSampleError(
-            f"No observations are available for the {len(sources_by_model)} models of "
-            "this call, which share the rows without missing values in any of them; "
-            f"`{model}` alone has {n_fewest}. Leave this model out, or fit the models "
-            "in separate calls."
-        )
-    n_shared = int(evaluated.is_valid.sum())
-    if n_complete > n_shared == 0:
-        raise EmptyEstimationSampleError(
-            f"No observations are available for the {len(sources_by_model)} models of "
-            "this call: every row without missing values has an infinite or undefined "
-            "value, such as `log(0)`, in at least one of them. Fit the models in "
-            "separate calls to find out which."
-        )
-    if n_alone > n_complete:
-        warnings.warn(
-            f"The {len(sources_by_model)} models of this call share the {n_shared} "
-            "rows without missing or undefined values in any of them. Fit the "
-            "models in separate calls to use all rows of each.",
-            UserWarning,
-            stacklevel=_find_stack_level(),
-        )
 
 
 def _warn_dropped(n_dropped: int, reason: str) -> None:

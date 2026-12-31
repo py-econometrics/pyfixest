@@ -31,8 +31,9 @@ Some formulas now fit another model or report other coefficients:
 
 - **All models of a multiple estimation use the same rows**: those without a
   missing value in the variables of any of the models. Before, each model used
-  all of its own rows. A warning tells you when a model would have more rows on
-  its own. Fit the models in separate calls to use all rows of each.
+  all of its own rows. A warning tells you when a variable with missing values
+  is in some of the models but not in all. Fit the models in separate calls to
+  use all rows of each.
 - **`i(k, X2)` next to `X2` reports differences from the first level.** `X2` is
   the slope of the first level of `k`, whatever the order of the terms. Before,
   `X2 + i(k, X2)` reported differences from the last level, and `i(k, X2) + X2`

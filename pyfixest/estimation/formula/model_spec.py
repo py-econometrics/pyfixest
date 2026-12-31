@@ -83,10 +83,10 @@ class EvaluatedFormulas:
         self.n_missing = int((is_missing & ~self.is_valid).sum())
         self.n_infinite = int((~self.is_valid).sum()) - self.n_missing
 
-    def n_complete(self, sources: Iterable[str]) -> int:
-        """Count the rows in which no input of some of the formulas is missing."""
+    def incomplete_columns(self, sources: Iterable[str]) -> set[str]:
+        """Name the columns with missing values that some of the formulas read."""
         inputs = set().union(*(self._parsed[source].input_names for source in sources))
-        return self._data.select(sorted(inputs)).drop_nulls().height
+        return {name for name in inputs if self._data[name].null_count()}
 
     def __getitem__(self, source: str) -> formulars.BuiltFormula:
         # The text of a built formula can differ, as in `C(g)` for a string `g`, and

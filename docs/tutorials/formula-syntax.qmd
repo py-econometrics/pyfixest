@@ -233,8 +233,8 @@ Last, `PyFixest` provides syntactic sugar to fit several models in one call. Thi
 For multiple estimation, we provide 5 stepwise operators: `sw`, `csw`, `sw0`, `csw0` and `mvsw`. Use `sw()` on the left-hand side for multiple dependent variables.
 
 All models of one call use the same rows: those without a missing value in the variables of any of the
-models. A warning tells you when a model would have more rows on its own. Fit the models in separate
-calls to use all rows of each.
+models. A warning tells you when a variable with missing values is in some of the models but not in all.
+Fit the models in separate calls to use all rows of each.
 
 ### Multiple dependent variables
 

@@ -179,9 +179,9 @@ pf.feols("Y ~ X1 | f1", data, fsplit="f3")  # full sample first, then each value
 - An expansion that mixes IV and non-IV models, such as
   `Y ~ X1 + sw([X2 ~ Z1], Z2)`, raises `FormulaSyntaxError`; fit them
   separately.
-- All models of one call share the rows without missing values in any of them; a
-  warning names a model that would have more rows on its own. Fit the models in
-  separate calls to use all rows of each.
+- All models of one call share the rows without missing values in any of them. A
+  warning appears if a variable with missing values is in some of the models but
+  not in all. Fit the models in separate calls to use all rows of each.
 - Model keys are canonical formulas: no fixed effects gives `Y ~ 1 + X1`,
   split samples end in `(Sample: f3 = 1.0)`, and `fsplit` adds
   `(Sample: f3 = all)`. Print `list(multi.all_fitted_models)` before

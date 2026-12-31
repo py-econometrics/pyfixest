@@ -1557,17 +1557,28 @@ def test_split_fsplit_errors(data, split, fsplit, expected_exception, error_mess
         pf.feols("Y~X1", data=data, split=split, fsplit=fsplit)
 
 
-def test_empty_shared_sample_names_the_model_that_empties_it():
-    data = get_data().assign(empty=np.nan)
-    with pytest.raises(
-        EmptyEstimationSampleError, match=r"`Y ~ 1 \+ empty` alone has 0"
+def test_models_without_common_complete_rows_raise():
+    data = get_data().dropna().reset_index(drop=True)
+    is_even = data.index % 2 == 0
+    data["even"] = data["X1"].where(is_even)
+    data["odd"] = data["X1"].where(~is_even)
+    with (
+        pytest.warns(UserWarning, match="at least one of the 2 models"),
+        pytest.raises(
+            EmptyEstimationSampleError, match=rf"missing values={len(data)}\b"
+        ),
     ):
-        feols("Y ~ sw(X1, empty)", data=data)
+        feols("Y ~ sw(even, odd)", data=data)
 
 
-def test_shared_sample_emptied_by_undefined_values_names_no_model():
-    data = get_data().assign(negative=-1.0)
-    with pytest.raises(EmptyEstimationSampleError, match="infinite or undefined"):
+def test_models_without_common_defined_rows_raise():
+    data = get_data().dropna().assign(negative=-1.0)
+    with (
+        pytest.warns(UserWarning, match="infinite or undefined"),
+        pytest.raises(
+            EmptyEstimationSampleError, match=rf"infinite values={len(data)}\b"
+        ),
+    ):
         feols("Y ~ sw(X1, log(negative))", data=data)
 
 

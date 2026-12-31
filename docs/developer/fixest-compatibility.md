@@ -385,7 +385,7 @@ errors differ); R 4.5.3 and `fixest` 0.14.0 on 2026-10-26
 
 **pyfixest:** All models of one call use the rows that have no missing value in
 the variables of any of them, separately for each `split` sample. A warning
-names a model that would have more rows on its own.
+appears if a variable with missing values is in some of the models but not in all.
 
 **`fixest`:** `fixest` 0.14.0 uses the rows of each model: `Y ~ sw(X1, X2)` can
 fit the two models on different samples.

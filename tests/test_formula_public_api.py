@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import warnings
 
 import numpy as np
 import pandas as pd
@@ -258,7 +259,7 @@ def test_a_factor_of_one_model_does_not_change_another_model(data):
 def test_multiple_estimation_warns_about_the_shared_sample(data):
     """Every model uses the rows that all models can use."""
     data.loc[:9, "X2"] = np.nan
-    with pytest.warns(UserWarning, match="3 models .* share the 90 rows"):
+    with pytest.warns(UserWarning, match="Dropped 10 rows .* 3 models of this call"):
         multi = pf.feols("Y ~ csw0(X1, X2)", data=data)
     complete = data.dropna()
     for fit, formula in zip(
@@ -267,11 +268,20 @@ def test_multiple_estimation_warns_about_the_shared_sample(data):
         np.testing.assert_allclose(fit.coef(), pf.feols(formula, complete).coef())
 
 
-def test_shared_sample_warning_counts_undefined_values(data):
+def test_models_that_read_the_same_incomplete_columns_do_not_warn(data):
+    """Each model alone would lose the same rows, those without an outcome."""
+    data.loc[:9, "Y"] = np.nan
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        multi = pf.feols("Y ~ csw(X1, X2)", data=data)
+    assert [fit._N for fit in multi.to_list()] == [90, 90]
+
+
+def test_shared_sample_warning_leaves_out_undefined_values(data):
     data = data.assign(X1=1.0 + data.X1.abs())
     data.loc[:9, "X1"] = -1.0
     data.loc[10:14, "X2"] = np.nan
-    with pytest.warns(UserWarning, match="share the 85 rows"):
+    with pytest.warns(UserWarning, match="Dropped 5 rows with a missing value"):
         multi = pf.feols("Y ~ sw(log(X1), X2)", data=data)
     assert [fit._N for fit in multi.to_list()] == [85, 85]
 

@@ -239,7 +239,7 @@ def test_fixest_multi_shares_the_sample_and_the_preconditioner(estimator):
     extra_na_index = data.index[complete][0]
     data.loc[extra_na_index, "X3"] = np.nan
 
-    with pytest.warns(UserWarning, match=r"The 3 models of this call share the"):
+    with pytest.warns(UserWarning, match="at least one of the 3 models of this call"):
         fit = estimator(
             "Y ~ csw(X1, X2, X3) | f1 + f2",
             data=data,
