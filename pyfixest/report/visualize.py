@@ -14,8 +14,8 @@ from pyfixest.estimation.models.fepois_ import Fepois
 from pyfixest.estimation.quantreg.quantreg_ import Quantreg
 from pyfixest.report.utils import (
     _check_label_keys_in_covars,
+    _coefficient_label,
     _post_processing_input_checks,
-    _relabel_expvar,
 )
 from pyfixest.utils.dev_utils import _select_order_coefs
 
@@ -83,7 +83,12 @@ def iplot(
     seed: int | None = None,
 ):
     r"""
-    Plot coefficients created by `i()` with confidence intervals.
+    Plot the coefficients of categorical variables with confidence intervals.
+
+    These are the levels of every `i()` and `C()` term and of every text column
+    among the regressors. Use `keep` to plot only some of them: after
+    `feols("Y ~ i(year, ref=2000) + C(state)", data)`, `iplot(fit, keep="year")`
+    leaves out the states.
 
     Parameters
     ----------
@@ -109,8 +114,8 @@ def iplot(
     keep : str or list of str, optional
         Coefficient names or regular-expression patterns to retain (filtering
         preserves existing coefficient order rather than reordering). For
-        example, `"f1::"` matches all `f1` interaction terms and `r"::[12]$"`
-        matches levels 1 and 2. `None` retains all `i()` coefficients. Set
+        example, `"f1"` matches all coefficients of `f1` and ``r"\[`[12]`\]$"``
+        matches levels 1 and 2. `None` retains all coefficients. Set
         `exact_match=True` to match complete coefficient names.
     drop: str or list of str, optional
         The pattern for excluding coefficient names. You can pass a string (one
@@ -200,9 +205,9 @@ def iplot(
     for x, fxst in enumerate(list(models)):
         if not fxst.model.interacted_covariates:
             raise ValueError(
-                f"Model {x + 1} cannot be plotted with `iplot` because it does not "
-                f"use the `i` syntax: {fxst.model.formula!r}. Use coefplot() for ordinary "
-                "regressors. See https://pyfixest.org/tutorials/formula-syntax.html"
+                f"Model {x + 1} cannot be plotted with `iplot` because it has no "
+                f"categorical regressor: {fxst.model.formula!r}. Mark one with `i()` or "
+                "`C()`, or use coefplot() for ordinary regressors. See https://pyfixest.org/tutorials/formula-syntax.html"
             )
         all_icovars += fxst.model.interacted_covariates
 
@@ -219,7 +224,7 @@ def iplot(
     else:
         idxs = df["Coefficient"]
     df = df.loc[df["Coefficient"].isin(idxs), :]
-    # keep only coefficients interacted via the i() syntax
+    # keep only the levels of categorical variables
     df = df[df["Coefficient"].isin(all_icovars)].reset_index()
 
     if labels is not None:
@@ -605,18 +610,10 @@ def _coefplot_lets_plot(
     df = df.reset_index().rename(columns={"fml": "Model"})
     ub, lb = 1 - alpha / 2, alpha / 2
 
-    labels_dict = {} if labels is None else labels
-
-    if not labels_dict or cat_template is not None:
-        interactionSymbol = ":"
-        df["Coefficient"] = df["Coefficient"].apply(
-            lambda x: _relabel_expvar(
-                x,
-                labels_dict,
-                interactionSymbol,
-                cat_template if cat_template is not None else "",
-            )
-        )
+    df["Coefficient"] = [
+        _coefficient_label(name, labels or {}, cat_template)
+        for name in df["Coefficient"]
+    ]
 
     plot = (
         ggplot(df, aes(x="Coefficient", y="Estimate", color="Model"))
@@ -700,18 +697,10 @@ def _coefplot_matplotlib(
     """
     import matplotlib.pyplot as plt
 
-    labels_dict = {} if labels is None else labels
-
-    if not labels_dict or cat_template is not None:
-        interactionSymbol = ":"
-        df["Coefficient"] = df["Coefficient"].apply(
-            lambda x: _relabel_expvar(
-                x,
-                labels_dict,
-                interactionSymbol,
-                cat_template if cat_template is not None else "",
-            )
-        )
+    df["Coefficient"] = [
+        _coefficient_label(name, labels or {}, cat_template)
+        for name in df["Coefficient"]
+    ]
 
     ub, lb = (f"{round(x * 100, 1)}%" for x in [1 - alpha / 2, alpha / 2])
 

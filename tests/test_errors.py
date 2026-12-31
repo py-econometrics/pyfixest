@@ -1324,7 +1324,7 @@ def test_optional_dependency_fallbacks(data, monkeypatch):
                 plot_backend="matplotlib",
             ),
             UserWarning,
-            "The `labels` key 'not_a_coef' is not the name of a plotted coefficient",
+            "The `labels` key 'not_a_coef' is not part of the name of a plotted",
         ),
         (
             lambda d: pf.coefplot(
