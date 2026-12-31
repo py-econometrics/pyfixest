@@ -556,7 +556,7 @@ def test_instruments_after_the_first_part_raise(estimator, fml):
         ("Y ~ C(f1, Treatment(1))", r"`C\(f1, ref=\.\.\.\)` to choose the reference"),
         ("Y ~ C(f1, levels=[3, 2, 1])", "make the column a pandas `Categorical`"),
         ("Y ~ i(f1, X1, ref=a)", r"quoted text, as in `i\(f1, X1, ref='a'\)`"),
-        ("Y ~ I(X1 > 0)", "Add the comparison to the data as a 0/1 column"),
+        ("Y ~ I(X1 > 0)", "a column that keeps missing values"),
         ("Y ~ X1 % 2", "This operator is not available"),
         ("Y ~ my.x", "column name with a dot in backticks: `` `my.x` ``"),
         ("Y ~ my.old.x", "column name with a dot in backticks: `` `my.old.x` ``"),

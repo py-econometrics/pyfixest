@@ -61,8 +61,10 @@ Some formulas now raise an error that says what to write instead:
 
 - Formulas know `abs`, `exp`, `log`, `log1p`, `log2`, `log10`, `sqrt`, `scale`,
   `standardize`, `center`, `poly`, `C` and `i`. Write `log(X1)` for `np.log(X1)`.
-  For any other function and for comparisons such as `X1 > 0`, add the result to
-  the data as a column.
+  For any other function, add the result to the data as a column.
+- Comparisons such as `I(X1 > 0)`: add the result to the data, as in
+  `data["d"] = (data["X1"] > 0).where(data["X1"].notna())`. Before, `I(X1 > 0)`
+  counted missing values of `X1` as 0; R `fixest` drops these rows, as `d` does.
 - Contrasts such as `C(k, Treatment(1))` and `C(k, contr.sum)` are not available.
   Write `C(k, ref=1)` to choose the reference level.
 - `C(k, levels=[3, 2, 1])` is not available. Write `C(k, ref=3)` to choose the

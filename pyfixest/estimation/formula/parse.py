@@ -293,8 +293,8 @@ _SOLUTIONS = (
     ),
     (
         r"§\s*([<>]|[=!]=)",
-        "Add the comparison to the data as a 0/1 column, for example "
-        "`data['d'] = (data['x'] > 0).astype(int)`.",
+        "Add the comparison to the data as a column that keeps missing values, for "
+        "example `data['d'] = (data['x'] > 0).where(data['x'].notna())`.",
     ),
     (
         r"\[[^\]\n]*~(.|\n)*operation is not supported",

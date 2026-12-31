@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pandas as pd
 import pytest
 
 import pyfixest as pf
-from pyfixest.errors import FactorEvaluationError
+from pyfixest.errors import FactorEvaluationError, FormulaSyntaxError
 
 
 @pytest.fixture(scope="module")
@@ -307,6 +309,19 @@ def test_predict_accepts_whole_numbers_for_decimals(data):
     actual = fit.predict(newdata=pd.DataFrame({"X1": [1, 2]}))
     expected = fit.predict(newdata=pd.DataFrame({"X1": [1.0, 2.0]}))
     np.testing.assert_allclose(actual, expected)
+
+
+def test_the_suggested_comparison_drops_missing_values(data):
+    data.loc[:9, "X1"] = np.nan
+    with pytest.raises(FormulaSyntaxError) as error:
+        pf.feols("Y ~ I(X1 > 0)", data=data)
+    suggestion = re.search(r"data\['d'\] = (.*)`\.", str(error.value))
+    assert suggestion is not None
+    data["d"] = eval(suggestion[1].replace("'x'", "'X1'"), {"data": data})
+    fit = pf.feols("Y ~ d", data=data)
+    complete = data[10:].assign(d=lambda frame: (frame["X1"] > 0).astype(int))
+    assert fit.sample_info.n_rows == 90
+    np.testing.assert_allclose(fit.coef(), pf.feols("Y ~ d", data=complete).coef())
 
 
 def test_a_product_of_a_variable_with_itself_is_the_variable(data):
