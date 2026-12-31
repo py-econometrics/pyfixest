@@ -87,7 +87,8 @@ class EvaluatedFormulas:
         return self._data.select(sorted(inputs)).drop_nulls().height
 
     def __getitem__(self, source: str) -> formulars.BuiltFormula:
-        # The text of a built formula can differ, as in `C(g)` for a string `g`.
+        # The text of a built formula can differ, as in `C(g)` for a string `g`, and
+        # formulas that differ only in the order of their terms are built once.
         return self._built[self._position_by_text[str(self._parsed[source])]]
 
     def fitted_design(self, source: str, *, offset: str | None) -> FittedDesign:

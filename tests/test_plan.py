@@ -345,6 +345,11 @@ def test_distinct_structures_with_same_display_survive(weights):
         pytest.param("`X1 ** 2`", "{X1 ** 2}", id="literal_vs_expression"),
         pytest.param("i(f3, X2)", "i(f3, exp(X2 / 5))", id="transformed_i"),
         pytest.param("i(f3, log(X2 + 10))", "i(f3, log(X2 + 20))", id="shifted_log_i"),
+        pytest.param(
+            "i(f3, bin={'low': [0, 1]})", "i(f3, bin={'low': [0, 2]})", id="other_bins"
+        ),
+        pytest.param("i(f3, ref=0)", "i(f3, ref=1)", id="other_reference"),
+        pytest.param("poly(X2, 2)", "poly(X2, 2, raw=True)", id="other_polynomial"),
     ],
 )
 @pytest.mark.parametrize("reverse_order", [False, True], ids=["forward", "reversed"])
@@ -384,6 +389,20 @@ def test_a_batch_distinguishes_colliding_columns(
         )
         np.testing.assert_allclose(
             stepwise_fit.predict(), separate_fit.predict(), rtol=1e-10, atol=1e-10
+        )
+
+
+def test_models_whose_second_stages_differ_in_order():
+    """`formulars` evaluates `Y ~ X1 + f1` and `Y ~ f1 + X1` only once."""
+    data = pf.get_data(N=500, seed=7).dropna()
+    formulas = ["X1 + f1 + [X2 ~ Z1]", "f1 + X1 + [X2 ~ Z2]"]
+
+    fits = pf.feols(f"Y ~ sw({', '.join(formulas)})", data=data).to_list()
+
+    for fit, formula in zip(fits, formulas, strict=True):
+        separate_fit = pf.feols(f"Y ~ {formula}", data=data)
+        np.testing.assert_allclose(
+            fit.coef(), separate_fit.coef()[fit.coef().index], rtol=1e-10
         )
 
 

@@ -95,8 +95,13 @@ class Formula:
         `formulars` writes `Y ~ X1 | f1` as `Y ~ X1 - 1 | f1`. The name leaves out
         the `- 1` unless it matters, as in `Y ~ X1 - 1 | f1[[X2]]`.
         """
-        name = self.source.replace(" - 1 | ", " | ", 1)
-        return name if str(formulars.parse(name)[0]) == self.source else self.source
+        fixed_effects = f" | {self.fixed_effects_key}"
+        ending = f" - 1{fixed_effects}"
+        # A fixed effect with an intercept removes the constant by itself.
+        is_implied = any(effect.intercept for effect in self.parsed.fixed_effects)
+        if is_implied and self.source.endswith(ending):
+            return self.source.removesuffix(ending) + fixed_effects
+        return self.source
 
     @property
     def fixed_effects_key(self) -> str | None:
