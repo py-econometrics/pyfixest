@@ -14,7 +14,6 @@ from formulars import Role
 from numpy.typing import NDArray
 
 from pyfixest.errors import FactorEvaluationError
-from pyfixest.estimation.formula.parse import input_columns
 
 INTERCEPT = "Intercept"
 
@@ -72,7 +71,7 @@ class EvaluatedFormulas:
         with _as_evaluation_error():
             self._parsed = formulars.parse(sources)
             formulas = [self._parsed[i] for i in range(len(self._parsed))]
-            names = set().union(*map(_inputs, formulas))
+            names = self._parsed.input_names
             if INTERCEPT in names:
                 raise ValueError(f"Rename the column `{INTERCEPT}` of `data`.")
             self._data = _to_polars(data, names)
@@ -87,7 +86,7 @@ class EvaluatedFormulas:
 
     def n_complete(self, sources: Iterable[str]) -> int:
         """Count the rows in which no input of some of the formulas is missing."""
-        inputs = set().union(*(_inputs(self._parsed[source]) for source in sources))
+        inputs = set().union(*(self._parsed[source].input_names for source in sources))
         return self._data.select(sorted(inputs)).drop_nulls().height
 
     def __getitem__(self, source: str) -> formulars.BuiltFormula:
@@ -207,16 +206,6 @@ def _replay(
             # An intercept reads no column, but needs the number of rows.
             frame = pl.DataFrame(height=len(data))
         return fitted.transform(frame)
-
-
-def _inputs(formula: formulars.Formula) -> set[str]:
-    """Name the data columns that a formula reads."""
-    return input_columns(
-        factor
-        for role in (Role.Dependent, Role.Independent, Role.FixedEffect)
-        for term in formula.terms(role)
-        for factor in term.factors
-    )
 
 
 def _to_polars(data: pd.DataFrame, names: Iterable[str]) -> pl.DataFrame:
