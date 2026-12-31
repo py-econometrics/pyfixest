@@ -206,6 +206,9 @@ def _as_dtype(column: pl.Series, dtype: pl.DataType) -> pl.Series:
     A level without a counterpart, such as `1.5` for integers, becomes missing,
     as any other level that the fit did not see.
     """
+    if isinstance(column.dtype, pl.Enum) and dtype.is_numeric():
+        # Polars converts only text to a number. A float level is written as "1.0".
+        column = column.cast(pl.String).str.strip_suffix(".0")
     if column.dtype == dtype or dtype.is_float():
         return column.cast(dtype)
     if isinstance(dtype, pl.Enum):
