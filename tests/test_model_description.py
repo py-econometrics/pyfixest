@@ -76,3 +76,8 @@ def test_summary_names_a_split_group_called_all(capsys):
 
     group_all.summary()
     assert "sample: group = all" in capsys.readouterr().out
+
+
+def test_summary_of_an_unsplit_fit_has_no_sample_line(capsys):
+    pf.feols("Y ~ X1", pf.get_data()).summary()
+    assert "sample:" not in capsys.readouterr().out

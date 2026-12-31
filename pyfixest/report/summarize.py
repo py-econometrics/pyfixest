@@ -420,10 +420,7 @@ def summary(
             depvar_fixef += f", Fixed effects: {fxst.model.fixef}"
         print(depvar_fixef)
         sample_split = fxst.model.sample_split
-        if sample_split is None:
-            # An unsplit fit reports the full sample, with no split variable.
-            print("sample: None = all")
-        else:
+        if sample_split is not None:
             sample = "all" if sample_split.value is None else sample_split.value
             print(f"sample: {sample_split.var} = {sample}")
         print("Inference: ", fxst.variance_covariance.spec.vcov_type_detail)
