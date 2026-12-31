@@ -13,6 +13,7 @@ from formulars import Role
 from within import Effect
 
 from pyfixest.core.detect_singletons import detect_singletons
+from pyfixest.errors import EmptyEstimationSampleError
 from pyfixest.estimation.formula.model_spec import (
     INTERCEPT,
     EvaluatedFormulas,
@@ -629,6 +630,13 @@ def evaluate_sample(
             f"with a missing value in at least one of the {len(formulas)} models of "
             "this call. Since pyfixest 0.80.0, all models of a call are fitted on the "
             "same rows. Fit them in separate calls to use all rows of each.",
+        )
+    if len(formulas) > 1 and len(data) and not evaluated.is_valid.any():
+        raise EmptyEstimationSampleError(
+            f"No observations are available for the {len(formulas)} models of this call. "
+            "They share the rows that all of them can use, and there is none (missing "
+            f"values={evaluated.n_missing}, infinite values={evaluated.n_infinite}). "
+            "Fit the models in separate calls."
         )
     return EvaluatedSample(
         formulas=formulas,

@@ -1574,7 +1574,8 @@ def test_models_without_common_complete_rows_raise():
     with (
         pytest.warns(UserWarning, match="at least one of the 2 models"),
         pytest.raises(
-            EmptyEstimationSampleError, match=rf"missing values={len(data)}\b"
+            EmptyEstimationSampleError,
+            match=rf"the 2 models of this call\. .*missing values={len(data)}\b",
         ),
     ):
         feols("Y ~ sw(even, odd)", data=data)
@@ -1585,7 +1586,8 @@ def test_models_without_common_defined_rows_raise():
     with (
         pytest.warns(UserWarning, match="infinite or undefined"),
         pytest.raises(
-            EmptyEstimationSampleError, match=rf"infinite values={len(data)}\b"
+            EmptyEstimationSampleError,
+            match=rf"the 2 models of this call\. .*infinite values={len(data)}\b",
         ),
     ):
         feols("Y ~ sw(X1, log(negative))", data=data)
