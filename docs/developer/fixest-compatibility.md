@@ -321,6 +321,24 @@ both. See [#1803](https://github.com/py-econometrics/pyfixest/issues/1803) and
 
 **Status:** Intentional; documented for 0.80.0
 
+### Interactions of two factors next to one of them
+
+**pyfixest:** When `k` enters on its own, as in `i(k) + i(k, C(h))` and
+`i(k, C(h)) | k`, the interactions leave out the first level of `h` for every
+level of `k`.
+
+**`fixest`:** `fixest` 0.14.0 drops the last collinear columns. In
+`i(k) + i(k, i.h)` and `i(k, i.h) | k`, the reference is the first level of `h`
+for the first level of `k`, and the last level of `h` for the others.
+
+**Rationale:** Same fitted model, and each coefficient has the same reference
+level. `ref2` sets the reference level of `h` and gives the same coefficients in
+both packages.
+
+**Tests:** Confirmed with R 4.5.3 and `fixest` 0.14.0 on 2026-12-31
+
+**Status:** Intentional; documented for 0.80.0
+
 ### Fixed-effect dtypes
 
 **pyfixest:** `object` columns that hold one type, such as text, are accepted; a

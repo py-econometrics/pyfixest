@@ -43,6 +43,14 @@ Some formulas now fit another model or report other coefficients:
   Two spellings have the same meaning in every version and in R `fixest`:
   `i(k, X2)` alone gives one slope per level, and `X2 + i(k, X2, ref=1)` gives
   differences from the level 1.
+- **Two interacted categoricals drop the first level of the second one**: in
+  `i(k) + i(k, C(h))` and `i(k, C(h)) | k`, the coefficients are now differences
+  from the first level of `h`, for every level of `k`. Before, and in R `fixest`,
+  the last collinear columns were dropped, so the reference level of `h` could
+  differ between the levels of `k`. The fitted values are the same. Set `ref2` to
+  choose the reference level of `h` in every version. Add `ref` only if `h` is in
+  the model on its own, too, as in `i(k, C(h), ref=1, ref2=2) | k + h`; otherwise it
+  removes a level of `k` from the interaction and fits another model.
 - **`ref2` and `bin2` turn a numeric second variable of `i()` into a factor**:
   `i(k, X2, ref2=1)` now equals `i(k, C(X2), ref2=1)`. In 0.70 it raised an error.
 - **Levels come from the rows of the estimation.** A level that occurs only in
