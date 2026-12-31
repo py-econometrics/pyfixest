@@ -156,7 +156,7 @@ fit_full = pf.feols(
 After fitting the **full model**, we can run the decomposition procedure by calling the `decompose()` method. The only required argument is to specify the focal variable `decomp_var`, which in this case is "gender". Inference is conducted via a non-parametric bootstrap and can optionally be turned off.
 
 ```{python}
-gb = fit_full.decompose(decomp_var="gender[T.male]", digits=5, seed=123)
+gb = fit_full.decompose(decomp_var="C(gender)[`male`]", digits=5, seed=123)
 ```
 
 As before, this produces a pretty big output table that reports
@@ -187,7 +187,7 @@ allows us to group individual contributions into a single number. In the `decomp
 
 ```{python}
 gb2 = fit_full.decompose(
-    decomp_var="gender[T.male]",
+    decomp_var="C(gender)[`male`]",
     combine_covariates={
         "education": ["education"],
         "experience": re.compile("experience"),
@@ -212,7 +212,7 @@ We can aggregate even more to "individual level" and "job" level variables:
 
 ```{python}
 gb3 = fit_full.decompose(
-    decomp_var="gender[T.male]",
+    decomp_var="C(gender)[`male`]",
     combine_covariates={
         "job": re.compile(r".*(occupation|industry).*"),
         "personal": re.compile(r".*(education|experience|ethnicity).*"),
