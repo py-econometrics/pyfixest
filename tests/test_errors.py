@@ -846,6 +846,19 @@ def test_predict_warns_about_unseen_fixed_effect_levels(n_unseen):
     assert np.isfinite(prediction[n_unseen:]).all()
 
 
+@pytest.mark.parametrize(
+    "formula, dtype",
+    [("Y ~ X1 + f1", "int64"), ("Y ~ X1 + C(f1)", "string"), ("Y ~ X1 | f1", "int64")],
+)
+def test_predict_requires_the_dtypes_of_the_fit(formula, dtype):
+    """`predict()` does not decide which values of two dtypes are equal."""
+    data = get_data().dropna()
+    fit = feols(formula, data=data)
+    newdata = data.iloc[0:10].astype({"f1": dtype})
+    with pytest.raises(FactorEvaluationError, match="`f1`: expected f64"):
+        fit.predict(newdata=newdata)
+
+
 def test_wildboottest_errors():
     data = get_data()
     fit = feols("Y ~ X1", data=data)

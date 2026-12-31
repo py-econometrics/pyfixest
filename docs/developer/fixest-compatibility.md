@@ -324,18 +324,19 @@ both. See [#1803](https://github.com/py-econometrics/pyfixest/issues/1803) and
 ### Fixed-effect dtypes
 
 **pyfixest:** `object` columns that hold one type, such as text, are accepted; a
-column that mixes numbers and text raises. Prediction converts the values to the
-fitted type: a numeric fixed effect accepts `1`, `1.0`, and `"1"`, and a text
-fixed effect accepts `1` and `"1"`, but not `1.0`, which it reads as `"1.0"`.
+column that mixes numbers and text raises. Prediction requires the fitted dtype
+of every column, regressors and fixed effects alike, including the categories of
+a categorical.
 
 **`fixest`:** `fixest` 0.14.0 matches prediction values against fitted level
-names. R has no columns of mixed types.
+names; an integer fixed effect accepts `1`, `1.0`, and `"1"`. R has no columns of
+mixed types.
 
-**Rationale:** Follows from reading every column with one type; a mixed column
-has no unambiguous text form.
+**Rationale:** `formulars` replays a fitted formula only on columns of the fitted
+dtypes. pyfixest does not decide which values of two dtypes are equal; users
+choose conversions. A mixed column has no unambiguous text form.
 
-**Tests:**
-`tests/test_formula_public_api.py::test_predictions_match_equal_levels_of_another_dtype`;
+**Tests:** `tests/test_errors.py::test_predict_requires_the_dtypes_of_the_fit`;
 `tests/test_errors.py::test_column_of_mixed_types_is_named`; R behavior recorded
 in [#1900](https://github.com/py-econometrics/pyfixest/pull/1900)
 

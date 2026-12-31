@@ -146,7 +146,7 @@ def test_predictions_on_new_data_match_the_fit(data: pd.DataFrame, fml: str) -> 
 
 
 def test_prediction_preserves_fitted_reference() -> None:
-    """Prediction retains the fitted reference despite new category metadata."""
+    """Prediction retains the fitted reference when new data lacks its rows."""
     train = pd.DataFrame(
         {
             "Y": [9.0, 11.0, 19.0, 21.0, 29.0, 31.0],
@@ -159,8 +159,8 @@ def test_prediction_preserves_fitted_reference() -> None:
     # Ignore unused a0 and fit with a1 as the reference.
     fit = pf.feols("Y ~ i(f)", data=train)
 
-    # Omit fitted reference a1 and reverse the remaining category order.
-    newdata = pd.DataFrame({"f": pd.Categorical(["a2", "a3"], categories=["a3", "a2"])})
+    # Omit the rows of the fitted reference a1.
+    newdata = pd.DataFrame({"f": pd.Categorical(["a2", "a3"], dtype=train["f"].dtype)})
     np.testing.assert_allclose(
         fit.predict(newdata=newdata),
         [20.0, 30.0],
@@ -181,64 +181,6 @@ def test_unseen_level_of_transformed_categorical_is_nan(data: pd.DataFrame) -> N
 
     assert np.isnan(pred[0])
     assert np.all(np.isfinite(pred[1:]))
-
-
-@pytest.mark.parametrize("formula", ["Y ~ X1 | f1", "Y ~ X1 | f1:f2", "Y ~ X1 + C(f1)"])
-@pytest.mark.parametrize(
-    "dtype, query_dtype",
-    [
-        ("int64", "float64"),
-        ("float64", "int64"),
-        ("int64", "string"),
-        ("int64", "category"),
-        ("float64", "category"),
-        ("int64", pd.CategoricalDtype([0.0, 1.0])),
-        ("bool", "int64"),
-        ("category", "int64"),
-        ("string", "category"),
-        (pd.CategoricalDtype([0, 1]), pd.CategoricalDtype([2, 1, 0], ordered=True)),
-    ],
-)
-def test_predictions_match_equal_levels_of_another_dtype(
-    data, formula, dtype, query_dtype
-):
-    frame = data.assign(f1=(data["f1"] % 2).astype(dtype))
-    fit = pf.feols(formula, data=frame)
-    newdata = frame.iloc[:10].copy()
-    newdata["f1"] = newdata["f1"].astype(query_dtype)
-    np.testing.assert_allclose(
-        fit.predict(newdata=newdata), fit.predict()[:10], rtol=0, atol=1e-8
-    )
-
-
-@pytest.mark.parametrize("formula", ["Y ~ X1 + k", "Y ~ X1 + C(k)", "Y ~ X1 | k"])
-@pytest.mark.parametrize(
-    "dtype, values",
-    [
-        ("float64", pd.Categorical(["0", "1", "unseen"])),
-        ("float64", ["0.0", "1.0", "unseen"]),
-        ("category", [0.0, 1.0, 1.5]),
-        (pd.CategoricalDtype([0.0, 1.0]), [0, 1, 2]),
-        ("bool", pd.Categorical([False, True, "unseen"])),
-    ],
-)
-def test_only_values_without_an_equal_level_predict_nan(data, formula, dtype, values):
-    """New data of another dtype keeps its levels, and no value fails the call."""
-    fit = pf.feols(formula, data=data.assign(k=(data["f1"] % 2).astype(dtype)))
-    known = pd.DataFrame({"X1": 0.0, "k": pd.Series([0, 1]).astype(dtype)})
-    with pytest.warns(UserWarning, match="1 of 3 predictions are NaN"):
-        predicted = fit.predict(newdata=pd.DataFrame({"X1": 0.0, "k": values}))
-    np.testing.assert_allclose(
-        predicted, [*fit.predict(newdata=known), np.nan], rtol=0, atol=1e-8
-    )
-
-
-def test_integer_regressors_predict_between_integers(data):
-    """A number that the fit read as a regressor need not be an integer again."""
-    fit = pf.feols("Y ~ f1", data=data)
-    assert fit.predict(newdata=pd.DataFrame({"f1": [1.5]})) == pytest.approx(
-        fit.predict(newdata=pd.DataFrame({"f1": [1, 2]})).mean()
-    )
 
 
 @pytest.mark.parametrize(
@@ -264,6 +206,12 @@ def test_booleans_are_zero_one_columns(data, formula):
     number = pf.feols(formula, data=frame.astype({"b": "int64"}))
     assert boolean.coef().index.equals(number.coef().index)
     np.testing.assert_allclose(boolean.coef(), number.coef())
+
+
+def test_booleans_in_new_data_are_zero_one_columns(data):
+    frame = data.assign(b=data["X2"] > 0)
+    fit = pf.feols("Y ~ b:X1 + C(b)", data=frame)
+    np.testing.assert_allclose(fit.predict(newdata=frame.iloc[:10]), fit.predict()[:10])
 
 
 def test_a_factor_of_one_model_does_not_change_another_model(data):

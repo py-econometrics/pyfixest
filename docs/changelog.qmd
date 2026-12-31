@@ -105,6 +105,14 @@ Other changes:
   `i(k, b, ref2=1)` now fits; in 0.70 it raised an error.
 - **Names of models** in a multiple estimation are those of `formulars`, too. Print
   `list(multi.all_fitted_models)` before you select a model by name.
+- **`predict()` requires the dtypes of the estimation data.** A column of
+  `newdata` with another dtype raises an error: integers for a regressor that was
+  a float, text for a categorical, or a categorical with other categories.
+  Before, only fixed effects had this rule. Convert `newdata` first, with
+  `newdata.astype(data.dtypes[newdata.columns])`. To predict at a value such as
+  1.5 for an integer regressor, convert the column to floats before the
+  estimation. The same holds for `marginaleffects`, whose slopes and data grids
+  give an integer regressor values between the integers.
 - **`iplot()` plots every categorical regressor**: the levels of all `i()` and
   `C()` terms and of text columns. Before, it plotted only `i()` terms. Use
   `keep` to select some of them: after
@@ -116,9 +124,8 @@ Other changes:
   infinite, as in `log(X1)` for a row where `X1` is zero. It warns when a
   prediction is `NaN` although no value of the row is missing, for example for
   an unseen fixed-effect level.
-- Fixed effects can be `object` columns, and `predict()` accepts their values in
-  another type, for example integers for a fixed effect that was fitted on
-  floats. A column that mixes numbers and text raises an error.
+- Fixed effects can be `object` columns. A column that mixes numbers and text
+  raises an error.
 - Fixed-effect columns can have any name. Quote names that are not Python
   identifiers with backticks, as in ``Y ~ X1 | `firm id` ``.
 - Rows where a transformation is undefined, such as `log(-1)`, count as
@@ -136,10 +143,6 @@ Other changes:
   returns one fitted model. Two IV models of one call that differ only in their
   instruments and in the order of their regressors both drop the reference
   levels of the first.
-- If a multiple estimation uses an integer column as a number in one model and
-  as levels in another, as in `Y ~ sw(k, C(k))`, `predict()` returns `NaN` with a
-  warning for a value between two integers, such as 1.5, in both models. Fit the
-  model with the numeric `k` on its own to predict such values.
 - Formula errors are always `pyfixest.errors.FormulaSyntaxError` or
   `pyfixest.errors.FactorEvaluationError`. Replace `except` clauses that name
   `formulaic.errors.FormulaSyntaxError`. `FixedEffectEvaluationError` is no longer

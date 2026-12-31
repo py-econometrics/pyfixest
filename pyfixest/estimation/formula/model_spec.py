@@ -72,7 +72,7 @@ class EvaluatedFormulas:
             names = set().union(*map(_inputs, formulas))
             if INTERCEPT in names:
                 raise ValueError(f"Rename the column `{INTERCEPT}` of `data`.")
-            self._data = _numbers_to_float(_to_polars(data, names), formulas)
+            self._data = _to_polars(data, names)
             self._built = self._parsed.fit(self._data)
         self._position_by_text = {str(f): i for i, f in enumerate(formulas)}
         self.is_valid = self._built.is_valid()
@@ -204,71 +204,10 @@ def _replay(
 ) -> formulars.BuiltFormula:
     with _as_evaluation_error():
         frame = _to_polars(data, design.dtypes)
-        frame = frame.select(
-            _as_dtype(column, design.dtypes[column.name]) for column in frame
-        )
         if not frame.width:
             # An intercept reads no column, but needs the number of rows.
             frame = pl.DataFrame(height=len(data))
         return fitted.transform(frame)
-
-
-def _as_dtype(column: pl.Series, dtype: pl.DataType) -> pl.Series:
-    """Convert a column to the dtype of the fit, which `formulars` requires.
-
-    A value without a counterpart, such as `1.5` for integers or a text that is no
-    number, becomes missing, as any other level that the fit did not see.
-    """
-    if isinstance(column.dtype, pl.Enum) and dtype.is_numeric():
-        # Polars converts only text to a number.
-        column = column.cast(pl.String).replace({"False": "0", "True": "1"})
-        if dtype.is_integer():
-            # A float level is written as "1.0".
-            column = column.str.strip_suffix(".0")
-    if column.dtype == dtype or dtype.is_float():
-        return column.cast(dtype, strict=False)
-    if isinstance(dtype, pl.Enum):
-        # Polars converts only text to an Enum.
-        text = column.cast(pl.String)
-        spellings = [text]
-        if column.dtype.is_float():
-            # The number 1.0 equals the level "1".
-            spellings.append(text.str.strip_suffix(".0"))
-        elif column.dtype.is_integer():
-            # The number 1 equals the level "1.0".
-            spellings.append(text + ".0")
-        levels = [spelling.cast(dtype, strict=False) for spelling in spellings]
-        return pl.select(pl.coalesce(levels)).to_series()
-    converted = column.cast(dtype, strict=False)
-    is_same = converted.cast(column.dtype, strict=False) == column
-    return pl.select(pl.when(is_same).then(converted).alias(column.name)).to_series()
-
-
-def _numbers_to_float(
-    frame: pl.DataFrame, formulas: list[formulars.Formula]
-) -> pl.DataFrame:
-    """Convert Booleans to 0/1, and integers that no formula reads as levels to floats.
-
-    `formulars` would treat a Boolean as categorical, and accept only integers in
-    new data for a column that was an integer in the fit.
-    """
-    categorical = input_columns(
-        factor
-        for formula in formulas
-        for role in (Role.Dependent, Role.Independent)
-        for term in formula.terms(role)
-        for factor in term.factors
-        if factor.call is not None and factor.call.name == "C"
-    )
-    grouping = input_columns(
-        factor
-        for formula in formulas
-        for effect in formula.fixed_effects
-        for factor in effect.group
-    )
-    return frame.with_columns(cs.boolean().cast(pl.Int64)).with_columns(
-        cs.integer().exclude(categorical | grouping).cast(pl.Float64)
-    )
 
 
 def _inputs(formula: formulars.Formula, *roles: Role) -> set[str]:
@@ -282,7 +221,7 @@ def _inputs(formula: formulars.Formula, *roles: Role) -> set[str]:
 
 
 def _to_polars(data: pd.DataFrame, names: Iterable[str]) -> pl.DataFrame:
-    """Convert the columns `names` to polars."""
+    """Convert the columns `names` to polars, and Booleans to 0/1."""
     if missing := sorted(set(names) - set(data.columns)):
         raise ValueError(
             f"The formula uses the columns {missing}, which are not in the data. "
@@ -309,7 +248,8 @@ def _to_polars(data: pd.DataFrame, names: Iterable[str]) -> pl.DataFrame:
                 f"{exc}. Convert it to one type, for example with "
                 "`.astype('string')`."
             ) from exc
-    return pl.DataFrame(columns)
+    # `formulars` would treat a Boolean as categorical.
+    return pl.DataFrame(columns).with_columns(cs.boolean().cast(pl.Int64))
 
 
 @contextmanager
