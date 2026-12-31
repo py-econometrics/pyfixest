@@ -83,8 +83,8 @@ def test_log_nullable_dtype(dtype):
 
 @pytest.mark.filterwarnings("ignore::RuntimeWarning")
 def test_log_drop_stages():
-    # log() is np.log: zero and inf rows drop as infinite, negative and NaN
-    # rows as missing, and predict() returns -inf/NaN like fixest (#1806).
+    # A row drops as missing only if an input is missing, and as infinite if
+    # `log()` is infinite or undefined. `predict()` returns NaN for all of them.
     data = get_data().dropna(subset=["Y", "X2"]).reset_index(drop=True)
     data["Xp"] = data["X2"].abs() + 1
     data.loc[[0, 1, 2], "Xp"] = 0.0
@@ -94,13 +94,13 @@ def test_log_drop_stages():
 
     fit = feols("Y ~ log(Xp)", data=data)
 
-    assert fit.sample_info.dropped_by_stage.missing == 3
-    assert fit.sample_info.dropped_by_stage.infinite == 4
+    assert fit.sample_info.dropped_by_stage.missing == 1
+    assert fit.sample_info.dropped_by_stage.infinite == 6
     assert fit.sample_info.n_obs == len(data) - 7
 
-    y_hat = fit.predict(newdata=data.head(7))
-    assert np.isinf(y_hat[[0, 1, 2, 6]]).all()
-    assert np.isnan(y_hat[[3, 4, 5]]).all()
+    with pytest.warns(UserWarning, match="6 of 7 predictions are NaN"):
+        y_hat = fit.predict(newdata=data.head(7))
+    assert np.isnan(y_hat).all()
 
 
 def test_coef_update():
@@ -383,7 +383,7 @@ def test_fixef_interacted_labels():
 
     newdata = df.iloc[:2].copy()
     newdata.iloc[0, newdata.columns.get_loc("g")] = "unseen"
-    with pytest.warns(UserWarning, match=r"fixed effect `g:h`"):
+    with pytest.warns(UserWarning, match="1 of 2 predictions are NaN"):
         prediction = fit.predict(newdata=newdata)
     assert np.isnan(prediction[0])
 
