@@ -1193,6 +1193,13 @@ def test_ritest_error(data):
     with pytest.raises(ValueError, match=r"resampvar='no\.col' is absent"):
         fit.ritest(resampvar="no.col", reps=1000)
 
+    fit_terms = pf.feols("Y ~ X2:Z2 + log(f1 + 1) + C(f2)", data=data)
+    for name in ["X2:Z2", "Intercept", fit_terms.coef().index[-1]]:
+        with pytest.raises(ValueError, match="is not a single column of the data"):
+            fit_terms.ritest(resampvar=name, reps=10)
+        with pytest.raises(ValueError, match="is not a single column of the data"):
+            fit_terms.ccv(treatment=name, cluster="f1")
+
     with pytest.raises(
         ValueError, match="cluster='CLUST' is absent from the model's estimation sample"
     ):

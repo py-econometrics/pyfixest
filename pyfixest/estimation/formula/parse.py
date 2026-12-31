@@ -35,13 +35,6 @@ def regressor_name(column: str) -> str:
     return str(formulars.parse(f"0 + {quoted}")[0].terms(Role.Independent)[0])
 
 
-def regressor_column(name: str) -> str:
-    """Return the data column that a user names with or without backticks."""
-    if len(name) > 2 and name.startswith("`") and name.endswith("`"):
-        return name[1:-1].replace("``", "`")
-    return name
-
-
 def _terms(formula: formulars.Formula, role: Role) -> list[str]:
     return [str(term) for term in formula.terms(role)]
 

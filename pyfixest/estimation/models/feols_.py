@@ -21,11 +21,11 @@ from pyfixest.errors import (
 )
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.model_spec import (
+    find_regressor,
     fixed_effect_levels,
     replay_design,
     replay_offset,
 )
-from pyfixest.estimation.formula.parse import regressor_column, regressor_name
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
 from pyfixest.estimation.internals.inference import (
     DegreesOfFreedomCounts,
@@ -955,16 +955,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 "The causal cluster variance estimator is currently not supported for models with weights."
             )
 
-        treatment_column = regressor_column(treatment)
-        if treatment not in self._coefnames:
-            requested_name = treatment
-            treatment = regressor_name(treatment_column)
-            if treatment not in self._coefnames:
-                raise ValueError(
-                    f"ccv() treatment={requested_name!r} is absent from the fitted "
-                    "coefficients. Choose a treatment coefficient from "
-                    "fit.coef().index."
-                )
+        treatment, treatment_column = self._regressor_in_data(
+            treatment, argument="ccv() treatment"
+        )
 
         if cluster is None:
             clustervar = self.variance_covariance.spec.clustervar
@@ -1763,6 +1756,27 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         else:
             return y_hat
 
+    def _regressor_in_data(self, name: str, *, argument: str) -> tuple[str, str]:
+        """Return the coefficient and the data column of a regressor, by either name.
+
+        `argument` names the argument that `name` comes from, for the errors.
+        """
+        model_spec = self.model.model_spec
+        assert model_spec is not None, "a fitted model has a design matrix"
+        regressor = find_regressor(model_spec, name)
+        if regressor is not None and regressor[0] in self._coefnames:
+            return regressor
+        if name in self._coefnames:
+            raise ValueError(
+                f"{argument}={name!r} is not a single column of the data. Choose a "
+                "regressor that is one, not an interaction, a transformation or a "
+                "level of a categorical variable."
+            )
+        raise ValueError(
+            f"{argument}={name!r} is absent from the fitted coefficients. Choose a "
+            "name from fit.coef().index."
+        )
+
     def ritest(
         self,
         resampvar: str,
@@ -1880,15 +1894,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             )
         resampvar_, h0_value, hypothesis, test_type = _decode_resampvar(resampvar)
 
-        resampvar_column = regressor_column(resampvar_)
-        if resampvar_ not in self._coefnames:
-            requested_name = resampvar_
-            resampvar_ = regressor_name(resampvar_column)
-            if resampvar_ not in self._coefnames:
-                raise ValueError(
-                    f"ritest() resampvar={requested_name!r} is absent from the fitted "
-                    "coefficients. Choose a name from fit.coef().index."
-                )
+        resampvar_, resampvar_column = self._regressor_in_data(
+            resampvar_, argument="ritest() resampvar"
+        )
 
         if self.options.has_weights:
             raise NotImplementedError(
@@ -1985,6 +1993,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             ri_stats = _get_ritest_stats_slow(
                 data=self._data,
                 resampvar=resampvar_,
+                column=resampvar_column,
                 clustervar_arr=clustervar_arr,
                 reps=reps,
                 type=type,
