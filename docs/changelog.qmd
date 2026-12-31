@@ -61,10 +61,11 @@ Some formulas now fit another model or report other coefficients:
   `i(f, bin={'low': ['a', 'b']})` now measures `c` against `low`. Before, and in
   R `fixest`, bins of a text column were sorted by their label, which measured
   `low` against `c`. Set `ref` to choose the reference yourself.
-- **`scale()`, `standardize()`, `center()` and `poly()` learn from the same rows**, so they ignore
-  rows that are dropped for a missing value in another variable. The coefficients
-  can be on another scale; with an intercept or fixed effects, the fitted values
-  are unchanged. Rows that are dropped later, such as singletons, still count.
+- **`scale()`, `standardize()`, `center()` and `poly()` learn from the same
+  rows**, so they ignore rows that are dropped for a missing value in another
+  variable. The coefficients can be on another scale; with an intercept or fixed
+  effects, the fitted values are unchanged. Rows that are dropped later, such as
+  singletons, still count.
 
 Some formulas now raise an error that says what to write instead:
 

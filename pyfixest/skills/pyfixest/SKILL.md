@@ -72,9 +72,10 @@ for fml in formulas:
     pf.feols(fml, data)
 ```
 
-Formulas know `log`, `log2`, `log10`, `log1p`, `exp`, `sqrt`, `abs`, `scale`, `standardize`, `center` and `poly`, but no numpy or
-other Python function and no comparison: add such a column to the data first.
-Look up coefficient names with `fit.coef().index` instead of guessing them.
+Formulas know `log`, `log2`, `log10`, `log1p`, `exp`, `sqrt`, `abs`, `scale`,
+`standardize`, `center` and `poly`, but no numpy or other Python function and no
+comparison: add such a column to the data first. Look up coefficient names with
+`fit.coef().index` instead of guessing them.
 
 IV allows one endogenous regressor and only `feols`. Multiple estimation:
 `sw(X2, Z1)` fits one model per term, `csw(X1, X2)` adds terms cumulatively,
