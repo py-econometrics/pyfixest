@@ -537,13 +537,16 @@ def test_instruments_after_the_first_part_raise(estimator, fml):
         ("Y + Y2 ~ X1", r"`sw\(y1, y2\) ~ x`"),
         ("Y ~ X1 | f1^f2", "`f1:f2` instead of"),
         ("Y ~ X1 | sw(f1, f1^f2)", "`f1:f2` instead of"),
+        ("Y ~ X1 | f1 ^ f2 + f3", "`f1:f2` instead of"),
         ("Y ~ X1 | f1*f2", r"`f1 \+ f2 \+ f1:f2` instead of"),
         ("Y ~ X1 | log(f1)", "add a transformed variable to the data"),
         ("Y ~ X1 | f1 | f2", r"as in `Y ~ X1 \| f1 \+ f2`"),
         ("Y ~ X1 | 0", r"Leave out `\| 0`"),
         ("Y ~ X1 | sw(0, f1)", r"write `sw0\(f1\)`"),
         ("Y ~ np.log(X2)", r"Write `log\(\.\.\.\)` without `np\.`"),
+        ("Y ~ X1 +\n    np.log(X2)", r"Write `log\(\.\.\.\)` without `np\.`"),
         ("Y ~ np.square(X2)", r"`np\.square\(\)` is not available"),
+        ("Y ~ np.linalg.norm(X2)", r"`np\.linalg\.norm\(\)` is not available"),
         ("Y ~ bs(X2)", r"`bs\(\)` is not available"),
         ("Y ~ standardize(X2)", r"Write `scale\(\.\.\.\)`"),
         ("Y ~ C(f1, contr.sum)", r"`i\(f1, ref=\.\.\.\)` to choose the reference"),
@@ -552,6 +555,7 @@ def test_instruments_after_the_first_part_raise(estimator, fml):
         ("Y ~ I(X1 > 0)", "Add the comparison to the data as a 0/1 column"),
         ("Y ~ X1 % 2", "This operator is not available"),
         ("Y ~ my.x", "column name with a dot in backticks: `` `my.x` ``"),
+        ("Y ~ my.old.x", "column name with a dot in backticks: `` `my.old.x` ``"),
         ("Y ~ log (X2)", r"Remove the space before `\(`"),
         ("Y ~ X2 * [X2 ~ Z1]", r"Add the instrument block with `\+`"),
         ("Y ~ X1 * X2 + [X2 ~ Z1]", r"writing `X2 \+ X1:X2` instead of `X1\*X2`"),
@@ -565,6 +569,12 @@ def test_instruments_after_the_first_part_raise(estimator, fml):
 def test_rejected_formulas_name_a_solution(fml, solution):
     with pytest.raises(FormulaSyntaxError, match=solution):
         feols(fml, data=get_data())
+
+
+def test_a_number_is_not_taken_for_a_column_with_a_dot():
+    with pytest.raises(FormulaSyntaxError) as error:
+        feols("Y ~ X1 + 1.5", data=get_data())
+    assert "backticks" not in str(error.value)
 
 
 def test_numeric_reference_of_a_categorical_names_a_solution():

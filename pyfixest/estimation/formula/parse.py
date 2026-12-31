@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from contextlib import suppress
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -301,11 +302,13 @@ def parse_offset(offset: str) -> str:
 
 
 def _parse(formula: str) -> formulars.Formulas:
+    with suppress(SyntaxError, ValueError):
+        return formulars.parse(formula)
     try:
-        parsed = formulars.parse(formula)
+        # The message shows one line, and `_solution` needs the whole formula.
+        return formulars.parse(" ".join(formula.splitlines()))
     except (SyntaxError, ValueError) as exc:
         raise FormulaSyntaxError(f"{exc}{_solution(str(exc))}") from exc
-    return parsed
 
 
 _NOT_AVAILABLE = "Add the transformed variable to the data as a column."
@@ -318,7 +321,7 @@ _SOLUTIONS = (
         "`Y ~ X1 + [X2 ~ Z1] | f1` instead of `Y ~ X1 | f1 | X2 ~ Z1`.",
     ),
     (r"§\s*\|", "Put all fixed effects in one part, as in `Y ~ X1 | f1 + f2`."),
-    (r"\|.*\^§", "Write interacted fixed effects as `f1:f2` instead of `f1^f2`."),
+    (r"\|.*\^\s*§", "Write interacted fixed effects as `f1:f2` instead of `f1^f2`."),
     (
         r"[|(,+]\s*[01]§(.|\n)*invalid fixed-effect",
         "Leave out `| 0` for a model without fixed effects, and write `sw0(f1)` "
@@ -342,10 +345,13 @@ _SOLUTIONS = (
     ),
     (r"\bnp§\.(log|exp|sqrt)\(", "Write `{0}(...)` without `np.`."),
     (
-        r"(\w+)§(\.\w+)\(",
+        r"\b([^\W\d]\w*)§((?:\.\w+)+)\(",
         "`{0}{1}()` is not available in formulas. " + _NOT_AVAILABLE,
     ),
-    (r"(\w+)§(\.\w+)", "Write a column name with a dot in backticks: `` `{0}{1}` ``."),
+    (
+        r"\b([^\W\d]\w*)§((?:\.\w+)+)",
+        "Write a column name with a dot in backticks: `` `{0}{1}` ``.",
+    ),
     (
         r"§\s*([<>]|[=!]=)",
         "Add the comparison to the data as a 0/1 column, for example "
