@@ -605,13 +605,16 @@ def evaluate_sample(
         ]
         for formula, first in zip(formulas, first_stages, strict=True)
     ]
-    evaluated = EvaluatedFormulas(list(chain(*sources_by_model)), data)
-    for column in _single_column(evaluated, weights_source, "weights").values():
+    if weights_source is not None:
+        # Alone, to see the weights of rows that another variable drops.
+        alone = EvaluatedFormulas([weights_source], data)
+        (column,) = _single_column(alone, weights_source, "weights").values()
         if n_negative := int((column < 0).sum()):
             raise ValueError(
                 f"weights={weights!r} must have only non-negative values. Found "
                 f"{n_negative} negative values. Check the weight calculation."
             )
+    evaluated = EvaluatedFormulas(list(chain(*sources_by_model)), data)
     _warn_dropped(
         evaluated.n_infinite,
         ("from all models of this call " if len(formulas) > 1 else "")

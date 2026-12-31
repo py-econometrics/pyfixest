@@ -2645,7 +2645,8 @@ def test_estimation_rejects_nan_tolerances_and_bool_iwls_maxiter():
 
 
 def test_invalid_weights_report_the_column_and_count():
-    data = pf.get_data(N=20).fillna(0).assign(weight=-1.0)
+    data = pf.get_data(N=20).assign(weight=-1.0)
+    data.loc[:9, "X1"] = np.nan
     with pytest.raises(ValueError, match=r"weights='weight'.*20 negative"):
         pf.feols("Y ~ X1", data, weights="weight")
 
