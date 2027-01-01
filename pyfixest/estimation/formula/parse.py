@@ -146,7 +146,7 @@ class Formula:
             raise FormulaSyntaxError(
                 f"`{endogenous[0]}` is endogenous in `{self.source}`, so it cannot "
                 "also be an exogenous regressor. Remove it from the regressors "
-                "outside the brackets, for example by writing `X2 + X1:X2` instead "
+                "outside the brackets, for example by writing `X1 + X1:X2` instead "
                 "of `X1*X2`."
             )
         instruments = {*_terms(block, Role.Independent)} - {"1"}
@@ -269,12 +269,6 @@ _SOLUTIONS = (
         "instead of `sw(0, f1)`.",
     ),
     (
-        r"invalid fixed-effect",
-        "Fixed effects are columns such as `f1`, interactions `f1:f2`, or varying "
-        "slopes `f1[x]`. Write `f1 + f2 + f1:f2` instead of `f1*f2`, and add a "
-        "transformed variable to the data as a column.",
-    ),
-    (
         r"transform `Treatment`|\bcontr§\.",
         "Write `C(f1, ref=...)` to choose the reference level; other contrasts are "
         "not available.",
@@ -305,6 +299,12 @@ _SOLUTIONS = (
         "Write a column name with a dot in backticks: `` `{0}{1}` ``.",
     ),
     (
+        r"invalid fixed-effect",
+        "Fixed effects are columns such as `f1`, interactions `f1:f2`, or varying "
+        "slopes `f1[x]`. Write `f1 + f2 + f1:f2` instead of `f1*f2`, and add a "
+        "transformed variable to the data as a column.",
+    ),
+    (
         r"§\s*([<>]|[=!]=)",
         "Add the comparison to the data as a column that keeps missing values, for "
         "example `data['d'] = (data['x'] > 0).where(data['x'].notna())`.",
@@ -319,6 +319,7 @@ _SOLUTIONS = (
         "Pass a number or a quoted text, as in `i(f1, X1, ref='a')`. Insert other "
         'Python values with an f-string, as in `f"Y ~ i(f1, bin={{bins}})"`.',
     ),
+    (r"^[^|§]*§%in%", "Write `C(f1)/X1` instead of `X1 %in% C(f1)`."),
     (r"§[^|\n]*%|/§/", "This operator is not available. " + _NOT_AVAILABLE),
     (r"\w +§\(", "Remove the space before `(`."),
 )
