@@ -158,7 +158,7 @@ def _rename_coefficients(values: dict[str, Any]) -> dict[str, Any]:
     for key, value in values.items():
         name, separator, label = key.partition("|")
         if name in ("coefnames", "_coefnames"):
-            value = sorted(map(common_coef_name, value))
+            value = list(map(common_coef_name, value))
         renamed[f"{name}{separator}{common_coef_name(label)}"] = value
     return renamed
 
@@ -218,7 +218,7 @@ class Baseline:
             err_msg=f"{message} ({reason})" if reason else message,
         )
 
-    def check_exact(self, name: str, value: Any) -> None:
+    def check_exact(self, name: str, value: Any, *, any_order: bool = False) -> None:
         """Compare a structural quantity that must match exactly."""
         entry = {name: _jsonable(value)}
         if self._recording:
@@ -226,6 +226,8 @@ class Baseline:
             return
         entry = _rename_coefficients(entry)
         expected = self._expect(name, [name])
+        if any_order:
+            entry, expected = ({name: sorted(x[name])} for x in (entry, expected))
         assert entry == expected, (
             f"{name} differs from pyfixest {RELEASE_VERSION}: "
             f"{entry[name]!r} != {expected[name]!r}"
