@@ -361,8 +361,8 @@ def _did2s_vcov(
     else:
         weights_array = np.sqrt(observation_weights)
 
-    # Replay fitted encodings on the full sample: raw FE expressions must never
-    # be evaluated as Python (in particular, `a^b` is not a bitwise XOR).
+    # Replay the fitted encodings on the full sample: parsing the formula again
+    # would learn the levels from it, not from the first-stage sample.
     model_spec = first_stage.model.model_spec
     assert model_spec is not None
     fe_codes = replay_fixed_effect_codes(model_spec, data)

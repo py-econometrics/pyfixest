@@ -37,27 +37,19 @@ def replay_design_matrix(
     Returns
     -------
     pd.DataFrame
-        The design matrix without the rows that have a missing value.
+        The design matrix without the rows that have a missing value or a
+        categorical level that the fit did not see.
     """
-    return _replay(model_spec[_ModelMatrixKey.main].rhs, data, hint=None)
-
-
-def replay_design_matrix_with_unseen_levels(
-    model_spec: _ModelSpecMapping, data: pd.DataFrame
-) -> tuple[pd.DataFrame, NDArray[np.bool_]]:
-    """Evaluate the fitted design matrix on `data` and flag unseen levels.
-
-    Returns
-    -------
-    tuple[pd.DataFrame, NDArray[np.bool_]]
-        The design matrix without the rows that have a missing value, and for
-        every row of `data` whether a categorical regressor has a level that
-        the fit did not see. Such a row is encoded as the reference level.
-    """
-    design_matrix, unseen = materialize_model_spec_with_unseen_mask(
-        model_spec[_ModelMatrixKey.main].rhs, data, FORMULAIC_TRANSFORMS
+    # Positions identify the rows, because labels can repeat.
+    model_matrix, unseen = materialize_model_spec_with_unseen_mask(
+        model_spec[_ModelMatrixKey.main].rhs,
+        data.reset_index(drop=True),
+        FORMULAIC_TRANSFORMS,
     )
-    return unwrap_model_matrix(design_matrix), unseen
+    design_matrix = unwrap_model_matrix(model_matrix)
+    # Formulaic encodes an unseen level as the reference level.
+    design_matrix = design_matrix[~unseen[design_matrix.index]]
+    return design_matrix.set_axis(data.index[design_matrix.index])
 
 
 def replay_fixed_effect_codes(
@@ -87,21 +79,22 @@ def replay_offset(
     data: pd.DataFrame,
     *,
     hint: str | None = None,
-) -> pd.DataFrame:
+) -> NDArray[np.float64]:
     """Evaluate the fitted offset on `data`.
 
     Returns
     -------
-    pd.DataFrame
-        The offset in one column, without the rows where it is missing.
+    NDArray[np.float64]
+        The offset of every row of `data`, `NaN` where it is missing.
     """
-    return _replay(
+    offset = _replay(
         model_spec[_ModelMatrixKey.offset],
         data,
         hint=hint,
-        na_action="drop",
+        na_action="ignore",
         output="pandas",
     )
+    return offset.iloc[:, 0].astype("Float64").to_numpy(np.float64, na_value=np.nan)
 
 
 def fixed_effect_encodings(
