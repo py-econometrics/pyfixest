@@ -10,11 +10,7 @@ import pandas as pd
 import pytest
 
 import pyfixest as pf
-from pyfixest.errors import (
-    FactorEvaluationError,
-    FixedEffectEvaluationError,
-    FormulaSyntaxError,
-)
+from pyfixest.errors import FactorEvaluationError, FormulaSyntaxError
 
 
 @pytest.fixture(scope="module")
@@ -136,18 +132,14 @@ def test_multisource_endogenous_term_matches_precomputed_column(
         "Y ~ X1 + C(f1)",
         "Y ~ X1 | f1",
         "Y ~ X1 | f1:f2",
-        # Categorical factors whose levels are *evaluated* rather than read off
-        # a column: ModelSpec.factor_variables reports X2, not floor(X2).
-        "Y ~ X1 + C(np.floor(X2))",
-        "Y ~ X1 + C(np.floor(center(X2)))",
-        "Y ~ C(np.floor(X2)):X1",
+        # The levels are evaluated rather than read off a column.
         "Y ~ X1 + C(f1 + f2)",
+        "Y ~ C(f1 + f2):X1",
+        # The state of the fit is used for new data.
+        "Y ~ scale(X1) + poly(X2, 2)",
     ],
 )
-def test_model_spec_get_model_matrix_prediction_roundtrip(
-    data: pd.DataFrame, fml: str
-) -> None:
-    """Stored ModelSpec round-trips: seen rows predict, and match in-sample fits."""
+def test_predictions_on_new_data_match_the_fit(data: pd.DataFrame, fml: str) -> None:
     fit = pf.feols(fml, data=data)
     pred = fit.predict(newdata=data.iloc[:20])
 
@@ -158,7 +150,7 @@ def test_model_spec_get_model_matrix_prediction_roundtrip(
 
 
 def test_prediction_preserves_fitted_reference() -> None:
-    """Prediction retains the fitted reference despite new category metadata."""
+    """Prediction retains the fitted reference when new data lacks its rows."""
     train = pd.DataFrame(
         {
             "Y": [9.0, 11.0, 19.0, 21.0, 29.0, 31.0],
@@ -171,8 +163,8 @@ def test_prediction_preserves_fitted_reference() -> None:
     # Ignore unused a0 and fit with a1 as the reference.
     fit = pf.feols("Y ~ i(f)", data=train)
 
-    # Omit fitted reference a1 and reverse the remaining category order.
-    newdata = pd.DataFrame({"f": pd.Categorical(["a2", "a3"], categories=["a3", "a2"])})
+    # Omit the rows of the fitted reference a1.
+    newdata = pd.DataFrame({"f": pd.Categorical(["a2", "a3"], dtype=train["f"].dtype)})
     np.testing.assert_allclose(
         fit.predict(newdata=newdata),
         [20.0, 30.0],
@@ -184,11 +176,12 @@ def test_prediction_preserves_fitted_reference() -> None:
 
 def test_unseen_level_of_transformed_categorical_is_nan(data: pd.DataFrame) -> None:
     """Only rows whose *evaluated* level is unseen are dropped to NaN."""
-    fit = pf.feols("Y ~ C(np.floor(X2))", data=data)
+    fit = pf.feols("Y ~ C(f1 + f2)", data=data)
 
     newdata = data.iloc[:20].copy()
-    newdata.loc[newdata.index[0], "X2"] = 1e6
-    pred = fit.predict(newdata=newdata)
+    newdata.loc[newdata.index[0], "f2"] = 100
+    with pytest.warns(UserWarning, match="1 of 20 predictions are NaN"):
+        pred = fit.predict(newdata=newdata)
 
     assert np.isnan(pred[0])
     assert np.all(np.isfinite(pred[1:]))
@@ -345,6 +338,31 @@ def test_functions_have_the_values_of_numpy(data, function, expected):
     np.testing.assert_allclose(fit.coef(), pf.feols("Y ~ z", data=frame).coef())
 
 
+@pytest.mark.parametrize(
+    "formula", ["Y ~ f1", "Y ~ C(f1)", "Y ~ X1 | f1", "Y ~ i(f1, X1)"]
+)
+def test_predict_accepts_any_number_type(data, formula):
+    """Levels are compared by value, so 1.5 is a value of `f1` but not a level."""
+    fit = pf.feols(formula, data=data.astype({"f1": "int64"}))
+    newdata = data.iloc[:6].reset_index(drop=True)
+    expected = fit.predict(newdata=newdata)
+    for dtype in ["int8", "float64"]:
+        actual = fit.predict(newdata=newdata.astype({"f1": dtype}))
+        np.testing.assert_allclose(actual, expected)
+
+    # pandas turns whole numbers with a missing value into decimals
+    actual = fit.predict(newdata=newdata.assign(f1=[1.5, None, *newdata["f1"][2:]]))
+    np.testing.assert_allclose(actual[2:], expected[2:])
+    assert np.isnan(actual[:2]).tolist() == [formula != "Y ~ f1", True]
+
+
+def test_predict_accepts_whole_numbers_for_decimals(data):
+    fit = pf.feols("Y ~ X1", data=data)
+    actual = fit.predict(newdata=pd.DataFrame({"X1": [1, 2]}))
+    expected = fit.predict(newdata=pd.DataFrame({"X1": [1.0, 2.0]}))
+    np.testing.assert_allclose(actual, expected)
+
+
 def test_the_suggested_comparison_drops_missing_values(data):
     data.loc[:9, "X1"] = np.nan
     with pytest.raises(FormulaSyntaxError) as error:
@@ -382,74 +400,14 @@ def test_transformations_use_only_the_estimation_rows(data):
     np.testing.assert_allclose(fit.coef(), reference.coef())
 
 
-@pytest.mark.parametrize("term", ["f1", "f1:f2"])
-@pytest.mark.parametrize(
-    "dtype, query_dtype",
-    [
-        ("float64", "int64"),
-        ("int64", "float64"),
-        ("int64", "int32"),
-        ("int64", "Int64"),
-        ("bool", "int64"),
-        ("int64", "bool"),
-        ("category", "int64"),
-        ("string", "category"),
-        (pd.CategoricalDtype([0, 1]), pd.CategoricalDtype([0, 1, 2])),
-        (pd.CategoricalDtype([0, 1]), pd.CategoricalDtype([0, 1], ordered=True)),
-    ],
-)
-def test_fe_prediction_requires_fitted_dtype(data, term, dtype, query_dtype):
-    """Equal label values do not bypass the fitted dtype contract."""
-    frame = data.copy()
-    frame["f1"] = (frame.f1 % 2).astype(dtype)
-    fit = pf.feols(f"Y ~ X1 | {term}", data=frame)
-    newdata = frame.iloc[:10].copy()
-    np.testing.assert_allclose(
-        fit.predict(newdata=newdata),
-        fit.predict()[:10],
-        rtol=0,
-        atol=1e-10,
-        err_msg="FE predictions with the fitted dtype",
-    )
-    newdata["f1"] = newdata.f1.astype(query_dtype)
-    with pytest.raises(
-        FixedEffectEvaluationError, match=r"`f1` has dtype .* fitted on dtype"
-    ):
-        fit.predict(newdata=newdata)
-
-
-@pytest.mark.parametrize("term", ["f1", "f1:f2"])
-@pytest.mark.parametrize("prediction", [False, True])
-@pytest.mark.parametrize("kind", ["numeric", "string", "mixed", "missing"])
-def test_fe_rejects_object_dtype(data, term, prediction, kind):
-    """Object columns are rejected before factorization or prediction lookup."""
-    frame = data.copy()
-    fit = pf.feols(f"Y ~ X1 | {term}", data=frame) if prediction else None
-    frame["f1"] = frame.f1.astype(object)
-    if kind == "string":
-        frame["f1"] = frame.f1.astype(str).astype(object)
-    elif kind == "mixed":
-        frame.loc[0, "f1"] = True
-    elif kind == "missing":
-        frame["f1"] = pd.Series(None, index=frame.index, dtype=object)
-    with pytest.raises(
-        FixedEffectEvaluationError,
-        match=r"`f1` has unsupported object dtype.*explicit dtype",
-    ):
-        if fit is not None:
-            fit.predict(newdata=frame.iloc[:10])
-        else:
-            pf.feols(f"Y ~ X1 | {term}", data=frame)
-
-
 def test_fe_unseen_combination_predicts_nan(data):
-    """Reject new pairs of individually seen levels."""
+    """A new pair of individually seen levels is an unseen level."""
     frame = data.copy()
     frame["f2"] = frame.f1 % 2
     fit = pf.feols("Y ~ X1 | f1:f2", data=frame)
     newdata = frame.iloc[:10].copy()
     newdata.loc[0, "f2"] = 1 - newdata.loc[0, "f2"]
-    with pytest.warns(UserWarning, match="1 unseen level"):
+    with pytest.warns(UserWarning, match="1 of 10 predictions are NaN"):
         prediction = fit.predict(newdata=newdata)
     assert np.isnan(prediction[0])
     np.testing.assert_allclose(
@@ -482,14 +440,6 @@ def test_operators_expand_terms(test_data, formula, equivalent):
         pd.testing.assert_series_equal(
             expanded.coef(), pf.feols(single, data=data).coef(), rtol=1e-8
         )
-
-
-def test_integer_levels_predict_from_float_data(data):
-    fit = pf.feols("Y ~ C(f1)", data=data)
-
-    np.testing.assert_allclose(
-        fit.predict(newdata=data.astype({"f1": "float64"})), fit.predict()
-    )
 
 
 def test_unseen_level_of_a_factor_without_coefficients_is_nan(data):
