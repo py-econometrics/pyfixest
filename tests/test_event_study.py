@@ -86,12 +86,7 @@ def test_event_study_did2s(data, xfml):
 
     for fit in (event_study_did2s, fit_did2s):
         if xfml is not None:
-            assert [
-                name for name in fit.coef().index if name.startswith("C(band)")
-            ] == [
-                "C(band)[T.1]",
-                "C(band)[T.2]",
-            ]
+            assert fit.coef().index.str.startswith("band::").sum() == 2
         covariance = fit.variance_covariance
         inference = fit.tidy().copy()
         for vcov in (
