@@ -136,8 +136,9 @@ def estimate_ols(
 
     # Estimation sample
     model_matrix = single_model_matrix(model_matrices, model_name=model_name)
-    dependent, design = model_matrix.dependent, model_matrix.independent
-    has_regressors = design.shape[1] > 0
+    dependent = model_matrix.dependent
+    design_names = model_matrix.coefficient_names("independent")
+    has_regressors = bool(design_names)
     model, capabilities = describe_linear_model(
         spec, model_matrix, vcov=vcov if has_regressors else None
     )
@@ -148,13 +149,9 @@ def estimate_ols(
     fixef_counts = _fixed_effect_counts(model_matrix)
 
     # Demeaned columns
-    names_of = model_matrix.names_in_batch
-    response_demeaned = look_up_demeaned_values(
-        dependent, names=names_of("dependent"), demeaned=demeaned
-    )
-    design_demeaned = look_up_demeaned_values(
-        design, names=names_of("independent"), demeaned=demeaned
-    )
+    demeaned_values_of = partial(look_up_demeaned_values, model_matrix, demeaned)
+    response_demeaned = demeaned_values_of("dependent")
+    design_demeaned = demeaned_values_of("independent")
 
     sandwich = None
     fitstat = FitStatistics()
@@ -162,7 +159,7 @@ def estimate_ols(
         # Rank check on the unweighted demeaned regressors
         design_demeaned, collinearity = drop_multicollinear_variables(
             design_demeaned,
-            design.columns.tolist(),
+            design_names,
             options.collin_tol,
         )
 
@@ -269,7 +266,7 @@ def demean_batch(
     weights = collect_observation_weights(model_matrix, options=options).values
 
     # Check `vcov` early, before demeaning.
-    if model_matrix.independent.shape[1] > 0:
+    if model_matrix.coefficient_names("independent"):
         describe_linear_model(spec, model_matrix, vcov=vcov)
 
     columns = batch.columns_to_demean()
@@ -299,16 +296,16 @@ def demean_batch(
 
 
 def look_up_demeaned_values(
-    columns: pd.DataFrame, *, names: list[str], demeaned: DemeanedColumns | None
+    model_matrix: ModelMatrix, demeaned: DemeanedColumns | None, role: str
 ) -> NDArray[np.float64]:
-    """Return the demeaned values of `columns`, which have these `names` in the batch.
+    """Return the demeaned values of the columns of one role, such as `"independent"`.
 
     Nothing is demeaned here: `demeaned` holds the values for the whole batch.
     Without fixed effects it is `None`, and the original values are returned.
     """
     if demeaned is None:
-        return columns.to_numpy(dtype=np.float64)
-    return demeaned.select(names)
+        return getattr(model_matrix, role).to_numpy(dtype=np.float64)
+    return demeaned.select(model_matrix.names_in_batch(role))
 
 
 def name_model(formula: Formula, *, sample_split: SampleSplit | None) -> str:
@@ -349,7 +346,7 @@ def describe_model(
         model_name=model_name,
         sample_split=spec.sample_split,
         inference_dist=inference_dist,
-        depvar=model_matrix.dependent.columns[0],
+        depvar=model_matrix.coefficient_names("dependent")[0],
         fixed_effects=_fixed_effect_names(model_matrix),
         interacted_covariates=model_matrix.model_spec.factor_columns,
         model_spec=model_matrix.model_spec,

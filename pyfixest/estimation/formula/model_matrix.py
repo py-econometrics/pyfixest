@@ -168,6 +168,10 @@ class ModelMatrix:
         """
         return list(self._names_by_role[role])
 
+    def coefficient_names(self, role: str) -> list[str]:
+        """Return the names of the columns of one role, without copying their values."""
+        return list(self._names_by_role[role].values())
+
     def _columns(self, role: str) -> pd.DataFrame:
         """Copy the columns of one role, under the names of their coefficients."""
         names = self._names_by_role[role]
