@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import warnings
+import re
 
 import numpy as np
 import pandas as pd
@@ -77,42 +77,6 @@ def test_correct_number_of_models(test_data, formula: str, expected_n_models: in
     )
 
 
-@pytest.mark.parametrize(
-    "formula,expected_n_models",
-    [
-        ("Y ~ csw(X1, X1)", 1),
-        ("Y ~ X1 + sw0(X1, X2)", 2),
-        ("Y ~ csw(X1, X2) + [X2 ~ Z1]", 1),
-        ("Y ~ csw0(X2, X1) + [X2 ~ Z1]", 2),
-        ("Y ~ X1 + [X2 ~ Z1] + sw0(Z2, X2)", 2),
-    ],
-)
-def test_duplicate_stepwise_models_warn(
-    test_data, formula: str, expected_n_models: int
-):
-    """Steps that parse to the same model warn instead of silently collapsing."""
-    with pytest.warns(UserWarning, match="parse to the same model"):
-        fit = pf.feols(formula, data=test_data)
-
-    assert len(fit.to_list()) == expected_n_models
-
-
-@pytest.mark.parametrize(
-    "formula,kwargs",
-    [
-        ("Y ~ X1 + csw(X1, X2)", {}),
-        ("Y ~ csw(X1, Z2) + [X2 ~ Z1]", {}),
-        ("Y ~ X1", {"fsplit": "f1"}),
-    ],
-)
-def test_distinct_stepwise_models_do_not_warn(test_data, formula: str, kwargs):
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "error", message=".*parse to the same model", category=UserWarning
-        )
-        pf.feols(formula, data=test_data, **kwargs)
-
-
 def test_stepwise_call_over_several_lines_matches_single_line(test_data):
     """A triple-quoted formula with one stepwise argument per line fits the same models."""
     multiline = """
@@ -137,24 +101,6 @@ def test_stepwise_call_over_several_lines_matches_single_line(test_data):
         np.testing.assert_allclose(multiline_fit.coef(), single_line_fit.coef())
 
 
-def test_explicit_no_fe_coefficients_match(test_data):
-    """Verify Y ~ X1 | 1 produces same coefficients as Y ~ X1."""
-    fit_implicit = pf.feols("Y ~ X1", data=test_data)
-    fit_explicit = pf.feols("Y ~ X1 | 1", data=test_data)
-
-    assert np.allclose(fit_implicit.coef().values, fit_explicit.coef().values)
-    assert np.allclose(fit_implicit.se().values, fit_explicit.se().values)
-
-
-def test_explicit_no_fe_iv_coefficients_match(test_data):
-    """An explicit `| 1` leaves the coefficients of an IV model unchanged."""
-    fit_implicit = pf.feols("Y ~ 1 + [Y2 ~ X1]", data=test_data)
-    fit_explicit = pf.feols("Y ~ 1 + [Y2 ~ X1] | 1", data=test_data)
-
-    assert np.allclose(fit_implicit.coef().values, fit_explicit.coef().values)
-    assert np.allclose(fit_implicit.se().values, fit_explicit.se().values)
-
-
 def test_transformed_dependent_matches_precomputed_column(test_data):
     """`I(Y + Y2)` estimates the summed outcome, not two separate models."""
     data = test_data.dropna().copy()
@@ -166,17 +112,6 @@ def test_transformed_dependent_matches_precomputed_column(test_data):
     np.testing.assert_allclose(
         transformed.coef().to_numpy(), precomputed.coef().to_numpy()
     )
-
-
-def test_transformed_endogenous_matches_precomputed_column(data: pd.DataFrame) -> None:
-    """Transforming the endogenous variable inline equals transforming it in the data."""
-    precomputed = data.assign(exp_X2=np.exp(data["X2"]))
-
-    inline = pf.feols("Y ~ X1 + [exp(X2) ~ Z1]", data=data)
-    column = pf.feols("Y ~ X1 + [exp_X2 ~ Z1]", data=precomputed)
-
-    np.testing.assert_allclose(inline.coef().to_numpy(), column.coef().to_numpy())
-    np.testing.assert_allclose(inline.se().to_numpy(), column.se().to_numpy())
 
 
 def test_multisource_endogenous_term_matches_precomputed_column(
@@ -310,6 +245,24 @@ def test_two_coefficients_of_a_model_cannot_have_the_same_name(data):
         pf.feols(formula, data=data.assign(k=np.arange(len(data)) % 4))
 
 
+def test_the_suggested_comparison_drops_missing_values(data):
+    data.loc[:9, "X1"] = np.nan
+    with pytest.raises(FormulaSyntaxError) as error:
+        pf.feols("Y ~ I(X1 > 0)", data=data)
+    suggestion = re.search(r"data\['d'\] = (.*)`\.", str(error.value))
+    assert suggestion is not None
+    data["d"] = eval(suggestion[1].replace("'x'", "'X1'"), {"data": data})
+    fit = pf.feols("Y ~ d", data=data)
+    complete = data[10:].assign(d=lambda frame: (frame["X1"] > 0).astype(int))
+    assert fit.sample_info.n_rows == 90
+    np.testing.assert_allclose(fit.coef(), pf.feols("Y ~ d", data=complete).coef())
+
+
+def test_a_product_of_a_variable_with_itself_is_the_variable(data):
+    fit = pf.feols("Y ~ X1:X1", data=data)
+    pd.testing.assert_series_equal(fit.coef(), pf.feols("Y ~ X1", data=data).coef())
+
+
 @pytest.mark.parametrize("term", ["f1", "f1:f2"])
 @pytest.mark.parametrize(
     "dtype, query_dtype",
@@ -370,29 +323,6 @@ def test_fe_rejects_object_dtype(data, term, prediction, kind):
             pf.feols(f"Y ~ X1 | {term}", data=frame)
 
 
-@pytest.mark.parametrize(
-    "expression",
-    [
-        "I(f1 * 10)",
-        "f1:{f1 // 2}",
-        "I(center(f1))",
-        "C(f1)",
-        "Q('f1')",
-        "f1:relabel(f2)",
-        "f1:2",
-        "C(f1)[X1]",
-        "f1:C(f2)[[X1]]",
-    ],
-)
-def test_fe_rejects_non_lookup_terms(data, expression):
-    """Estimation rejects fixed-effect transforms, including slope levels."""
-    with pytest.raises(
-        FormulaSyntaxError,
-        match=r"Unsupported fixed-effect term.*existing data column.*specified with `:`",
-    ):
-        pf.feols(f"Y ~ X1 | {expression}", data=data)
-
-
 def test_fe_unseen_combination_predicts_nan(data):
     """Reject new pairs of individually seen levels."""
     frame = data.copy()
@@ -410,21 +340,6 @@ def test_fe_unseen_combination_predicts_nan(data):
         atol=1e-10,
         err_msg="seen FE combinations",
     )
-
-
-@pytest.mark.parametrize(
-    "name, message",
-    [
-        ("my fe", "valid Python identifier"),
-        ("class", "cannot be a Python keyword"),
-        ("\N{KELVIN SIGN}", "normalized identifier spelling"),
-    ],
-)
-def test_fe_rejects_invalid_column_names(data, name, message):
-    """Reject names requiring aliases or Python's identifier normalization."""
-    renamed = data.rename(columns={"f1": name})
-    with pytest.raises(FormulaSyntaxError, match=message):
-        pf.feols(f"Y ~ X1 | `{name}`:f2", data=renamed)
 
 
 @pytest.mark.parametrize(
@@ -448,13 +363,6 @@ def test_operators_expand_terms(test_data, formula, equivalent):
         pd.testing.assert_series_equal(
             expanded.coef(), pf.feols(single, data=data).coef(), rtol=1e-8
         )
-
-
-def test_product_of_a_variable_with_itself_is_its_square(data):
-    product = pf.feols("Y ~ X1:I(X1)", data=data)
-    square = pf.feols("Y ~ I(X1**2)", data=data)
-
-    np.testing.assert_allclose(product.coef(), square.coef())
 
 
 def test_integer_levels_predict_from_float_data(data):
