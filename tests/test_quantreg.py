@@ -332,3 +332,23 @@ def test_quantreg_vs_statsmodels(data, fml, vcov, quantile, method):
         )
         sm_se = fit_sm_robust.bse.to_numpy()
         np.testing.assert_allclose(py_se, sm_se, rtol=0.03, atol=1e-03)
+
+
+def test_vcov_hetero_qreg_differs_from_iid_under_heteroskedasticity():
+    from pyfixest.estimation.internals.vcov_quantile_ import (
+        vcov_hetero_qreg,
+        vcov_iid_qreg,
+    )
+
+    rng = np.random.default_rng(0)
+    n_obs = 5000
+    x = rng.normal(size=n_obs)
+    X = np.column_stack([np.ones(n_obs), x])
+    u = rng.normal(size=n_obs) * (1.0 + 4.0 * np.abs(x))
+    Y = 1.0 + 2.0 * x + u
+
+    v_iid = vcov_iid_qreg(X=X, Y=Y, u_hat=u, q=0.5, N=n_obs)
+    v_het = vcov_hetero_qreg(X=X, Y=Y, u_hat=u, q=0.5, N=n_obs)
+
+    slope_se_ratio = np.sqrt(v_het[1, 1] / v_iid[1, 1])
+    assert slope_se_ratio > 1.8

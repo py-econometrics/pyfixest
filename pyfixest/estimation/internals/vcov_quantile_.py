@@ -95,10 +95,10 @@ def vcov_hetero_qreg(
     sigma = np.std(Y)
     hk = np.minimum(sigma, rq / 1.34) * (norm.ppf(q + h) - norm.ppf(q - h))
 
-    f = 1 / (2 * N * hk) * np.sum(np.abs(u_hat) < hk)
-
     D = X.T @ X
-    C = f * D
+    in_window = np.abs(u_hat) < hk
+    X_window = X[in_window]
+    C = (X_window.T @ X_window) / (2 * hk)
     Cinv = _invert_covariance_component(C, component="heteroskedasticity-robust")
 
     return _require_finite(q * (1 - q) * Cinv @ D @ Cinv)
