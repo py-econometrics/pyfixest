@@ -77,6 +77,7 @@ class LPDID(DID):
             raise TypeError(f"xfml must be a string or None; got {xfml!r}.")
 
         data = data.sort_values([idname, tname])
+        data, is_filler = _fill_period_gaps(data, idname=idname, tname=tname)
         data[f"{yname}_lag"] = data.groupby(idname)[yname].shift(1)
 
         data["treat"] = np.where(data[gname] <= data[tname], 1, 0)
@@ -86,6 +87,9 @@ class LPDID(DID):
         data["rel_year"] = np.where(
             data[gname] == never_treated, np.inf, data["rel_year"]
         )
+        # Filler rows only keep shifts on the calendar; they are not observations.
+        if is_filler.any():
+            data["treat"] = data["treat"].where(~is_filler)
 
         data["treat_diff"] = data["treat"] - data.groupby(idname)["treat"].shift(1)
         data["treat_diff"] = np.where(data["treat_diff"] < 0, 0, data["treat_diff"])
@@ -342,6 +346,54 @@ def _lpdid_estimate(
         res.index = res.index.map(lambda x: f"time_to_treatment::{x}")
 
     return res
+
+
+def _fill_period_gaps(
+    data: pd.DataFrame, idname: str, tname: str
+) -> tuple[pd.DataFrame, np.ndarray]:
+    """
+    Insert an empty row for every period a unit skips.
+
+    `groupby().shift(k)` moves by rows. With a row for every period between a
+    unit's first and last observation, it moves by periods. Periods are the
+    distinct values of `tname` in the panel, so `201212` precedes `201301`.
+
+    Parameters
+    ----------
+    data : pandas.DataFrame
+        Panel sorted by `idname` and `tname`.
+    idname : str
+        Name of the panel unit column.
+    tname : str
+        Name of the calendar period column.
+
+    Returns
+    -------
+    tuple[pandas.DataFrame, numpy.ndarray]
+        The sorted panel and a mask of the inserted rows. All columns other than
+        `idname` and `tname` are missing there. A panel without gaps is returned
+        unchanged.
+    """
+    periods = np.sort(data[tname].dropna().unique())
+    position = pd.Series(np.searchsorted(periods, data[tname]), index=data.index)
+    steps = position.groupby(data[idname]).shift(-1) - position
+    n_skipped = (steps - 1).clip(lower=0).fillna(0).to_numpy().astype(int)
+    if not n_skipped.any():
+        return data, np.zeros(len(data), dtype=bool)
+
+    offset = np.arange(n_skipped.sum()) - np.repeat(
+        np.cumsum(n_skipped) - n_skipped, n_skipped
+    )
+    filler = pd.DataFrame(
+        {
+            idname: data[idname].repeat(n_skipped).to_numpy(),
+            tname: periods[np.repeat(position.to_numpy(), n_skipped) + 1 + offset],
+        }
+    )
+    is_filler = np.repeat([False, True], [len(data), len(filler)])
+    filled = pd.concat([data, filler], ignore_index=True)
+    order = filled.sort_values([idname, tname]).index
+    return filled.loc[order].reset_index(drop=True), is_filler[order]
 
 
 def _pooled_adjustment(
