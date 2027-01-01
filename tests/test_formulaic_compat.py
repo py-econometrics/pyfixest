@@ -299,10 +299,6 @@ def test_fe_index_codes_preserve_groupby_order(data, arity, kind):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Pending fixed-effect encoding and labels; regression from PR stack #1862",
-)
 @pytest.mark.parametrize("output", ["numpy", "sparse"])
 @pytest.mark.parametrize("interaction", [False, True])
 def test_fe_dummy_names_decode_levels(data, output, interaction):
@@ -316,7 +312,8 @@ def test_fe_dummy_names_decode_levels(data, output, interaction):
         if interaction
         else sorted(data.firm.unique())
     )
-    assert list(names[2:]) == [f"{term}[T.{level}]" for level in levels[1:]]
+    labels = [f"{firm},{f2}" for firm, f2 in levels] if interaction else levels
+    assert list(names[2:]) == [f"C({term})[T.{label}]" for label in labels[1:]]
     for position, level in enumerate(levels[1:], start=2):
         expected = (
             (data.firm == level[0]) & (data.f2 == level[1])

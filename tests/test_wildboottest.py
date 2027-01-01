@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import pyfixest as pf
@@ -20,11 +21,15 @@ def data():
     data = get_data(N=2_000, seed=9)
     # collinear with the f1 fixed effects; the fit drops it
     data["Xc"] = data.groupby("f1")["X2"].transform("mean")
+    data["f1_group"] = data["f1"] // 5
+    data["unused_category"] = pd.Categorical(
+        data["f1"], categories=[-1, *sorted(data["f1"].dropna().unique())]
+    )
     return data
 
 
 # note - tests currently fail because of ssc adjustments
-@pytest.mark.parametrize("fml", ["Y~X1", "Y~X1|f1", "Y~X1|f1+f2"])
+@pytest.mark.parametrize("fml", ["Y~X1", "Y~X1|f1", "Y~X1|f1+f2", "Y~X1|f1:f2"])
 def test_hc_equivalence(data, fml):
     ssc = pf.ssc(k_adj=False, G_adj=False)
     # note: cannot turn of ssc for wildboottest HC
@@ -38,7 +43,22 @@ def test_hc_equivalence(data, fml):
     np.testing.assert_allclose(tstat / boot_tstat, np.sqrt(ssc))
 
 
-@pytest.mark.parametrize("fml", ["Y~X1", "Y~X1|f1", "Y~X1|f1+f2", "Y~X1+Xc|f1"])
+@pytest.mark.parametrize(
+    "fml",
+    [
+        "Y~X1",
+        "Y~X1|f1",
+        "Y~X1|f1+f2",
+        "Y~X1+Xc|f1",
+        "Y~X1|f1:f2",
+        "Y~X1|f1:f2+f3",
+        "Y~X1+C(f1)|f1",
+        "Y~X1|unused_category",
+        "Y~X1|f1+f1_group",
+        "Y~X1|f1+f1:f2",
+        "Y~X1*X2|f1:f2+f1:f3",
+    ],
+)
 def test_crv1_equivalence(data, fml):
     fixest = pf.feols(
         fml, data=data, vcov={"CRV1": "group_id"}, ssc=ssc(k_adj=False, G_adj=False)
