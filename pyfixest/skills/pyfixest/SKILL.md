@@ -49,7 +49,7 @@ The sample size is `fit.sample_info.n_obs`, and
 
 Each returns one fitted model, or a `FixestMulti` when the formula, `split`,
 `fsplit` or a list `quantile=[0.25, 0.5]` asks for several models.
-`weights="w"` names a column (`weights_type="fweights"` for frequency
+`weights="w"` names a column or an expression such as `"log(w)"` (`weights_type="fweights"` for frequency
 weights). The demeaner is `demeaner=pf.LsmrDemeaner()` (default; tolerances
 `fixef_atol`, `fixef_btol`) or `pf.MapDemeaner(fixef_tol=1e-8)`.
 
@@ -63,14 +63,19 @@ formulas = [
     "Y ~ X1 | f1[X2]",  # f1 fixed effects plus one X2 slope per f1 level
     "Y ~ X1 + [X2 ~ Z1 + Z2] | f1",  # IV: X2 is endogenous, Z1 and Z2 instrument it
     "Y ~ X1 + C(f3)",  # dummies for a categorical variable
-    "Y ~ i(f1, ref=0)",  # dummies with reference level 0, named "f1::1.0", ...
+    "Y ~ i(f1, ref=0)",  # dummies with reference level 0
     "Y ~ i(f1, X1)",  # one X1 slope per f1 level (X1 is numeric)
     "Y ~ i(f1, C(f2), ref2=1)",  # f1-by-f2 dummies; C() makes f2 a factor
-    "Y ~ X1 * X2 + I(X2**2) + np.exp(X2)",  # X1 + X2 + X1:X2; ** for powers; numpy as np
+    "Y ~ X1 * X2 + I(X2**2) + exp(X2)",  # X1 + X2 + X1:X2; powers inside I()
 ]
 for fml in formulas:
     pf.feols(fml, data)
 ```
+
+Formulas know `log`, `log2`, `log10`, `log1p`, `exp`, `sqrt`, `abs`, `scale`,
+`standardize`, `center` and `poly`, but no numpy or other Python function and no
+comparison: add such a column to the data first. Look up coefficient names with
+`fit.coef().index` instead of guessing them.
 
 IV allows one endogenous regressor and only `feols`. Multiple estimation:
 `sw(X2, Z1)` fits one model per term, `csw(X1, X2)` adds terms cumulatively,
@@ -78,7 +83,9 @@ IV allows one endogenous regressor and only `feols`. Multiple estimation:
 subset. All five work among the regressors (`Y ~ csw(X1, X2)`) and in the
 fixed-effects part (`Y ~ X1 | csw0(f1, f2)`); on the left-hand side use only
 `sw` (`sw(Y, Y2) ~ X1`). `split="f1"` fits one model per value of `f1`;
-`fsplit="f1"` adds the full sample first.
+`fsplit="f1"` adds the full sample first. All models of one call share the rows
+without missing values in any of them (a warning says so); fit them separately
+to use all rows of each.
 
 ## Inference
 
@@ -139,7 +146,8 @@ varying-slope fits have no `predict()` or `fixef()`; `wildboottest()` and
 `decompose()` need a `feols` fit without IV or varying slopes. Randomization
 inference, `ccv()` and multiple-testing corrections: `references/inference.md`.
 
-Also available: `pf.coefplot([fit])`, `pf.iplot(fit)` for `i()` terms, and
+Also available: `pf.coefplot([fit])`, `pf.iplot(fit)` for the levels of all
+categorical regressors (`keep="year"` selects one variable), and
 `pf.event_study(..., estimator="twfe")` (or `"did2s"`, `"saturated"`),
 `pf.did2s`, `pf.lpdid` for difference-in-differences. Their signatures are
 `pf.event_study(data, yname, idname, tname, gname, estimator="twfe")` and
@@ -197,7 +205,7 @@ Document. `file_name=` saves `"gt"`, `"tex"`, `"typst"` and `"docx"` tables.
 The full R lookup table is `references/coming-from-fixest.md`; old pyfixest
 spellings are in `references/migrating-to-0.70.md`. The most common slips:
 
-- `^` is not a power: write `I(X1**2)`, not `X1^2` or `I(X1^2)`.
+- `^` outside `I()` is not a power: write `I(X1**2)`, not `X1^2`.
 - `factor(x)`, Stata `i.x`: write `C(x)` or `i(x)`. `i(f, k)` with a numeric
   `k` gives one `k` slope per `f` level; `i(f, C(k))` gives f-by-k dummies.
 - `| f1^f2`, `Y ~ X1 | f1 | X2 ~ Z1` and `Y1 + Y2 ~ X1` raise:
