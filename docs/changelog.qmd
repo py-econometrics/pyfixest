@@ -94,10 +94,8 @@ Some formulas now raise an error that says what to write instead:
   with `ref=3`. Add the level to the bin, `bin={'2': [0, 1, 2]}`, or rename the bin.
 - Python code in an argument, as in `i(k, bin={'low': list(range(3))})`. Insert the
   value with an f-string: `f"Y ~ i(k, bin={bins})"`.
-- `offset=` and `weights=` must be a single numeric expression. Write
-  `` weights="`my w`" `` for a column whose name has spaces or other special
-  characters, as in `` weights="`log(w)`" ``. Numbers stored as text raise an
-  error; convert them first.
+- `offset=` and `weights=` must be a single numeric expression or column. Numbers
+  stored as text raise an error; convert them first.
 
 Other changes:
 
@@ -171,7 +169,8 @@ Other changes:
 
 ### New Features
 
-- `weights=` accepts an expression, such as `weights="log(w)"`, like `offset=`.
+- `weights=` accepts an expression, such as `weights="log(w)"`, like `offset=`. A
+  column with exactly this name comes first.
 - IV, GLM, and quantile regression fits store the joint Wald test that every
   coefficient is zero in `fit.wald`, as OLS fits do, and `fit.vcov()`
   recomputes it. It equals `fit.wald_test()` with default arguments.

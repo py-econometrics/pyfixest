@@ -2654,14 +2654,6 @@ def test_invalid_weights_report_the_column_and_count():
         pf.feols("Y ~ X1", data, weights="weight")
 
 
-def test_weights_named_like_an_expression_need_backticks():
-    data = pf.get_data(N=50).dropna().assign(**{"exp(X1)": 1.0})
-    with pytest.raises(ValueError, match="Put the name in backticks"):
-        pf.feols("Y ~ X1", data, weights="exp(X1)")
-    fit = pf.feols("Y ~ X1", data, weights="`exp(X1)`")
-    np.testing.assert_allclose(fit.coef(), pf.feols("Y ~ X1", data).coef())
-
-
 def test_invalid_solver_reports_available_choices():
     with pytest.raises(
         ValueError, match=r"solver must be one of .*np.linalg.solve.*got 'missing'"

@@ -91,7 +91,7 @@ def feols(
         assumed to be one unit apart.
 
     weights : str | None, optional
-        Observation weights: a column of `data`, or an expression such as
+        Observation weights: a column of `data`, or else an expression such as
         `"log(w)"` that evaluates to one numeric column. Defaults to `None`
         (equal weights).
 

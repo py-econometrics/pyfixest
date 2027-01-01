@@ -21,7 +21,7 @@ from pyfixest.estimation.formula.model_spec import (
     coefficient_names,
     role_columns,
 )
-from pyfixest.estimation.formula.parse import Formula, parse_term
+from pyfixest.estimation.formula.parse import Formula, column_term, parse_term
 from pyfixest.estimation.internals.literals import DropStageOptions
 from pyfixest.estimation.internals.model_state import DroppedRowCounts
 from pyfixest.utils.dev_utils import _find_stack_level
@@ -613,18 +613,16 @@ def evaluate_sample(
         else None
         for formula in formulas
     ]
-    weights_term, offset_term = (
-        None if text is None else parse_term(text, argument=argument)
-        for argument, text in (("weights", weights), ("offset", offset))
-    )
-    if weights_term and weights in data and weights_term.input_names != {weights}:
-        raise ValueError(
-            f"weights={weights!r} is a column of the data, but is read as an expression. "
-            "Put the name in backticks to use the column."
+    weights_source = offset_source = None
+    if weights is not None:
+        # A column comes first, also one with a name such as `my w` or `log(w)`.
+        weights_source = (
+            column_term(weights)
+            if weights in data
+            else parse_term(weights, argument="weights")
         )
-    weights_source, offset_source = (
-        None if term is None else str(term) for term in (weights_term, offset_term)
-    )
+    if offset is not None:
+        offset_source = parse_term(offset, argument="offset")
     sources_by_model = [
         [
             source

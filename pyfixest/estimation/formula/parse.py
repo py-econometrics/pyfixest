@@ -223,10 +223,16 @@ class Formula:
         return formulas
 
 
-def parse_term(text: str, *, argument: str) -> formulars.Formula:
+def column_term(name: str) -> str:
+    """Return the formula that has the column `name` of the data as its column."""
+    escaped = name.replace("`", "``")
+    return str(formulars.parse_term(f"`{escaped}`"))
+
+
+def parse_term(text: str, *, argument: str) -> str:
     """Return the formula that has the value of `offset` or `weights` as its column."""
     try:
-        return formulars.parse_term(text)
+        return str(formulars.parse_term(text))
     except SyntaxError as exc:
         raise FormulaSyntaxError(
             f"{argument}={text!r} must be one numeric expression. Pass a column or a "

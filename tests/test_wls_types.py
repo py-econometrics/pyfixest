@@ -7,7 +7,6 @@ import pandas as pd
 import pytest
 
 import pyfixest as pf
-from pyfixest.errors import FormulaSyntaxError
 
 # Frequency weights are tested in this module only. Every estimator is fit on
 # aggregate rows carrying counts and on the literal expansion of those rows, and
@@ -258,20 +257,17 @@ def test_fweights_glm_sample_sizes_after_separation():
     )
 
 
-@pytest.mark.parametrize("weights_name", ["my w", "w-x", "w+1"])
-def test_weights_columns_with_special_names_need_backticks(weights_name):
+@pytest.mark.parametrize("weights_name", ["my w", "w-x", "w+1", "a`b", "exp(X1)"])
+def test_weights_column_names_are_literal(weights_name):
     data = pf.get_data()
     data[weights_name] = data["weights"]
 
     reference = pf.feols("Y ~ X1", data=data, weights="weights")
-    fit = pf.feols("Y ~ X1", data=data, weights=f"`{weights_name}`")
+    fit = pf.feols("Y ~ X1", data=data, weights=weights_name)
 
     # Renaming the same weight values must leave results exactly unchanged.
     pd.testing.assert_series_equal(fit.coef(), reference.coef(), check_exact=True)
     pd.testing.assert_series_equal(fit.se(), reference.se(), check_exact=True)
-
-    with pytest.raises(FormulaSyntaxError, match="in backticks"):
-        pf.feols("Y ~ X1", data=data, weights=weights_name)
 
 
 @pytest.mark.parametrize(
