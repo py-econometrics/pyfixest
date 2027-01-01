@@ -246,6 +246,13 @@ def test_two_coefficients_of_a_model_cannot_have_the_same_name(data):
         pf.feols(formula, data=data.assign(k=np.arange(len(data)) % 4))
 
 
+def test_a_number_names_the_level_of_a_categorical(data):
+    frame = data.assign(k=pd.Categorical(data["f2"]))
+    fit = pf.feols("Y ~ i(k, ref=1)", data=frame)
+    quoted = pf.feols("Y ~ i(k, ref='1')", data=frame)
+    np.testing.assert_allclose(fit.coef(), quoted.coef())
+
+
 def test_multiple_estimation_warns_about_the_shared_sample(data):
     """Every model uses the rows that all models can use."""
     data.loc[:9, "X2"] = np.nan

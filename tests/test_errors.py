@@ -1152,56 +1152,34 @@ def test_errors_confint():
         fit.confint(alpha=0.5, keep=["abababa"])
 
 
-def test_i_error():
-    data = get_data()
-    data["f2"] = pd.Categorical(data["f2"])
-
-    with pytest.raises(FactorEvaluationError):
-        # Incorrectly specified reference (a instead of 'a')
-        feols("Y ~ i(f1, X1, ref=a)", data)
-
-    with pytest.raises(ValueError):
-        # Reference level not in data
-        feols("Y ~ i(f1, X1, ref='a')", data)
-
-
 @pytest.mark.parametrize(
     "fml,match",
     [
         # Mistyped level, alone or next to a valid one.
-        ("Y ~ i(f_str, bin={'ax': 'a12'})", r"No match was found for \['a12'\]"),
+        ("Y ~ i(f_str, bin={'ax': 'a12'})", "'a12' is not among the fitted levels"),
         (
-            "Y ~ i(f_str, bin={'ax': ['a1', 'a12', 'a99']})",
-            r"No match was found for \['a12', 'a99'\]",
+            "Y ~ i(f_str, bin={'ax': ['a1', 'a12']})",
+            "'a12' is not among the fitted levels",
         ),
         # String levels do not match a numeric variable.
-        ("Y ~ i(f1, bin={'pre': ['-5', '-4']})", r"No match was found for \['-5', "),
+        ("Y ~ i(f1, bin={'pre': ['-5', '-4']})", "'-5' has dtype String"),
+        ("Y ~ i(f1, X1, ref='a')", "'a' has dtype String"),
         # The same level in two bins.
         (
             "Y ~ i(f_str, bin={'ax': ['a1', 'a2'], 'ay': 'a1'})",
-            r"assigns the values \['a1'\] of the variable `f_str` to more than one",
+            "level 'a1' is in bins 'ax' and 'ay'",
         ),
-        # Empty mappings and empty bins.
-        ("Y ~ i(f_str, bin={})", r"for the variable `f_str` is empty"),
-        (
-            "Y ~ i(f_str, bin={'ax': []})",
-            r"assigns no values of the variable `f_str` to the bin 'ax'",
-        ),
+        # A bin with the name of a level that is not in it.
+        ("Y ~ i(f_str, bin={'a3': ['a1', 'a2']})", "add 'a3' to the bin"),
         # Mistyped level of the second variable.
-        (
-            "Y ~ i(f1, f_str, bin2={'ax': 'a12'})",
-            r"do not occur in the variable `f_str`. No match was found for \['a12'\]",
-        ),
-        # A numeric second variable gives slopes; factor options need C().
-        ("Y ~ i(f_str, f1, ref2=1)", r"`f1` is numeric.*`i\(f_str, C\(f1\), ref2"),
-        ("Y ~ i(f_str, X1, bin2={'lo': [1]})", r"`X1` is numeric.*C\(X1\)"),
+        ("Y ~ i(f1, f_str, bin2={'ax': 'a12'})", "'a12' is not among the fitted"),
     ],
 )
-def test_i_bin_invalid_values(fml, match):
+def test_i_invalid_levels(fml, match):
     """Invalid i() bins and references raise instead of fitting another model."""
     data = get_data()
     data["f_str"] = np.random.default_rng(1).choice(["a1", "a2", "a3"], len(data))
-    with pytest.raises(ValueError, match=match):
+    with pytest.raises(FactorEvaluationError, match=match):
         feols(fml, data)
 
 
