@@ -46,6 +46,16 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Breaking Changes
 
+- pyfixest now requires `within-py>=0.5,<0.6`. Results of the default demeaner
+  can differ within its tolerance, and many fits with two or more fixed effects
+  are faster. `fit.preconditioner` covers fewer coefficients (`nrows`,
+  `apply()`) and, after an adaptive escalation, its `config` still reads
+  `Adaptive`. Preconditioners pickled with `within-py` 0.4 no longer load, and
+  `within.config.ReductionStrategy` was removed. On the `within` backend,
+  `LsmrDemeaner` now stops at `1e-9` (was `1e-8`), as `within-py` 0.5 does by
+  default; `torch` keeps `1e-8`. `fixef_atol` and `fixef_btol` default to
+  `None` for the backend's tolerance, which `fixef_tol` reports
+  ([#2325](https://github.com/py-econometrics/pyfixest/pull/2325)).
 - `feols()`, `fepois()`, `feglm()` and `quantreg()` no longer support
   `context=`, and raise a `FeatureDeprecationError` when it is passed. A formula
   can read the columns of `data` and call the built-in transformations. Add the

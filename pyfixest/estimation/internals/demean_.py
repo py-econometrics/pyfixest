@@ -73,7 +73,10 @@ def demean_or_raise(
         if isinstance(demeaner, MapDemeaner):
             tolerances = f"fixef_tol={demeaner.fixef_tol:g}"
         else:
-            tolerances = f"fixef_atol={demeaner.fixef_atol:g}, fixef_btol={demeaner.fixef_btol:g}"
+            tolerances = (
+                f"fixef_atol={demeaner.fixef_atol}, fixef_btol={demeaner.fixef_btol} "
+                f"(stopping tolerance {demeaner.fixef_tol:g})"
+            )
         raise DemeaningNonConvergenceError(
             f"Demeaning with {type(demeaner).__name__}(backend={demeaner.backend!r}) "
             f"failed to converge with {tolerances} and "
@@ -106,17 +109,15 @@ class PreconditionerCache:
     ) -> None:
         """Store the preconditioner to reuse for ``na_index``.
 
-        The first preconditioner observed is kept, unless a later solve
-        escalates an adaptive preconditioner. Retain that additive Schwarz
-        replacement for subsequent IWLS iterations and sibling models.
+        The first additive or diagonal preconditioner observed is kept. An
+        adaptive one is replaced by the latest, which holds additive Schwarz
+        once a solve has escalated: `within` reports the adaptive
+        configuration before and after, so the two cannot be told apart.
         """
         if used_preconditioner is None:
             return
         cached = self.lookup_preconditioner.get(na_index)
-        if cached is None or (
-            within_preconditioner_name(cached) == "adaptive"
-            and within_preconditioner_name(used_preconditioner) == "additive"
-        ):
+        if cached is None or within_preconditioner_name(cached) == "adaptive":
             self.lookup_preconditioner[na_index] = used_preconditioner
 
     def demean_array(

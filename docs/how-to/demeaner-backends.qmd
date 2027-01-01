@@ -92,7 +92,8 @@ convergence. `LsmrDemeaner` uses `fixef_atol` and `fixef_btol`. For the
 `max(fixef_atol, fixef_btol)` (the solver takes a single tolerance);
 `torch` uses both independently (SciPy LSMR convention).
 
-Both LSMR tolerances default to `1e-8`, matching `within`'s default.
+Both LSMR tolerances default to `None`: `1e-9` on `within`, matching its own
+default, and `1e-8` on `torch`.
 They control solver convergence, not the error in each demeaned value or
 derived statistic. Small demeaning errors can be amplified in quantities
 such as large t-statistics. Lower both tolerances if you need a tighter solve.

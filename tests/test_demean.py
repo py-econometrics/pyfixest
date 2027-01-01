@@ -386,7 +386,7 @@ def test_demean_within_rejects_mismatched_preconditioner(demean_data):
     )
     assert small_pre is not None
 
-    with pytest.raises(ValueError, match="DOF"):
+    with pytest.raises(ValueError, match="preconditioner shape"):
         demean_within(
             x=x,
             flist=flist.astype(np.uint32, copy=False),
@@ -630,10 +630,12 @@ def test_iwls_cache_keeps_later_adaptive_escalation(demean_data, monkeypatch):
         expected = pyhdfe.create(flist).residualize(x, current_weights[:, None])
         np.testing.assert_allclose(result, expected, rtol=1e-6, atol=1e-8)
 
+    # `config` stays adaptive after escalation; only the repr names the map.
     additive = calls[1][1]
-    assert within_preconditioner_name(additive) == "additive"
-    assert cache.lookup_preconditioner[sample] is additive
+    assert repr(additive).startswith("Preconditioner(Additive")
     assert calls[2][0] is additive
+    assert cache.lookup_preconditioner[sample] is calls[2][1]
+    assert repr(calls[2][1]) == repr(additive)
     assert calls[2][1].build_duration_seconds == additive.build_duration_seconds
 
 
@@ -883,7 +885,7 @@ def test_failed_demeaning_of_a_batch_does_not_blame_one_model():
 def test_demeaning_error_of_every_model_has_no_batch_note():
     """Fitting the models separately finds nothing if all of them fail alike."""
     data = pf.get_data(N=600, seed=3).dropna()
-    other_fixed_effects = pf.feols("Y ~ X1 | f1 + f3", data).preconditioner
+    other_fixed_effects = pf.feols("Y ~ X1 | f2 + f3", data).preconditioner
     demeaner = LsmrDemeaner(preconditioner=other_fixed_effects)
 
     with pytest.raises(ValueError, match="preconditioner shape") as error:

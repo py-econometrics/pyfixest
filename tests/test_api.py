@@ -254,7 +254,12 @@ def test_fixest_multi_shares_preconditioners_by_na_index(estimator):
     assert extra_na_index in third.sample_info.dropped_row_index
 
     assert isinstance(first.preconditioner, pf.Preconditioner)
-    assert first.preconditioner is second.preconditioner
+    # A GLM solve returns a new handle for the factorization it was given.
+    assert repr(first.preconditioner) == repr(second.preconditioner)
+    assert (
+        first.preconditioner.build_duration_seconds
+        == second.preconditioner.build_duration_seconds
+    )
     assert isinstance(third.preconditioner, pf.Preconditioner)
     assert third.preconditioner is not first.preconditioner
 

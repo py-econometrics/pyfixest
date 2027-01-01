@@ -30,6 +30,9 @@ _PRECONDITIONER_SUPPORT: dict[LsmrBackend, tuple[set[str], str]] = {
     "torch": ({"diagonal"}, "diagonal"),
 }
 
+# `within` LSMR stops close to its tolerance and defaults to 1e-9.
+_DEFAULT_LSMR_TOL: dict[LsmrBackend, float] = {"within": 1e-9, "torch": 1e-8}
+
 
 def _resolve_preconditioner(backend: LsmrBackend, requested: LsmrPreconditioner) -> str:
     """Resolve `preconditioner` against the supported set of Preconditioners for the
@@ -274,12 +277,12 @@ class LsmrDemeaner(BaseDemeaner):
         Device for `"torch"` (default `"auto"`, preferring CUDA, then MPS when
         `precision="float32"`, otherwise CPU). Ignored by `"within"`, which
         runs on CPU.
-    fixef_atol : float, optional
-        Absolute tolerance, strictly between 0 and 1 (default `1e-8`). See
-        Notes.
-    fixef_btol : float, optional
-        Relative tolerance, strictly between 0 and 1 (default `1e-8`). See
-        Notes.
+    fixef_atol : float or None, optional
+        Absolute tolerance, strictly between 0 and 1. `None` (default) uses
+        `1e-9` for `"within"` and `1e-8` for `"torch"`. See Notes.
+    fixef_btol : float or None, optional
+        Relative tolerance, strictly between 0 and 1. `None` (default) uses
+        `1e-9` for `"within"` and `1e-8` for `"torch"`. See Notes.
     warn_on_cpu_fallback : bool, optional
         Validated and stored for backwards compatibility, but currently
         ignored by the `"torch"` demeaner backend: setting this to `False` does
@@ -296,8 +299,8 @@ class LsmrDemeaner(BaseDemeaner):
 
     Notes
     -----
-    Both demeaner backends receive `max(fixef_atol, fixef_btol)` as a single
-    stopping tolerance. It controls solver convergence rather than the error in
+    Both demeaner backends receive `max(fixef_atol, fixef_btol)`, available as
+    `fixef_tol`, as a single stopping tolerance. It controls solver convergence rather than the error in
     each demeaned value or derived statistic.
 
     Preconditioner choices:
@@ -346,8 +349,8 @@ class LsmrDemeaner(BaseDemeaner):
     backend: LsmrBackend = "within"
     precision: LsmrPrecision = "float64"
     device: TorchDevice = "auto"
-    fixef_atol: float = 1e-8
-    fixef_btol: float = 1e-8
+    fixef_atol: float | None = None
+    fixef_btol: float | None = None
     warn_on_cpu_fallback: bool = True
     preconditioner: LsmrPreconditioner | Preconditioner = "auto"
     local_size: int | None = None
@@ -381,8 +384,10 @@ class LsmrDemeaner(BaseDemeaner):
             raise ValueError(
                 f"`device` must be one of {get_args(TorchDevice)}; got {self.device!r}."
             )
-        _validate_unit_interval_float(self.fixef_atol, "fixef_atol")
-        _validate_unit_interval_float(self.fixef_btol, "fixef_btol")
+        if self.fixef_atol is not None:
+            _validate_unit_interval_float(self.fixef_atol, "fixef_atol")
+        if self.fixef_btol is not None:
+            _validate_unit_interval_float(self.fixef_btol, "fixef_btol")
 
         if not isinstance(self.warn_on_cpu_fallback, bool):
             raise TypeError(
@@ -414,6 +419,15 @@ class LsmrDemeaner(BaseDemeaner):
         ):
             raise ValueError("The MPS torch backend requires `precision='float32'`.")
 
+    @property
+    def fixef_tol(self) -> float:
+        """The stopping tolerance the backend receives, `max(fixef_atol, fixef_btol)`."""
+        default = _DEFAULT_LSMR_TOL[self.backend]
+        return max(
+            default if self.fixef_atol is None else self.fixef_atol,
+            default if self.fixef_btol is None else self.fixef_btol,
+        )
+
     def with_tol(self, tol: float | None) -> LsmrDemeaner:
         """Overwrite LSMR tolerances (used for IWLS acceleration)."""
         if tol is None or (tol == self.fixef_atol and tol == self.fixef_btol):
@@ -443,8 +457,8 @@ class LsmrDemeaner(BaseDemeaner):
             internal "reuse this if it still matches" handle. The cache is
             used when the current request is a string preconditioner
             built with the same configuration (``"additive"`` or
-            ``"diagonal"``); an ``"adaptive"`` request also reuses an
-            escalated additive Schwarz preconditioner. If the
+            ``"diagonal"``), including an ``"adaptive"`` one that has
+            escalated to additive Schwarz. If the
             user explicitly supplied a ``Preconditioner`` on the demeaner,
             that object is passed through and the model cache is ignored.
 
@@ -489,14 +503,12 @@ class LsmrDemeaner(BaseDemeaner):
                 _resolve_preconditioner("within", self.preconditioner),
             )
 
-        if cached_preconditioner is not None and isinstance(preconditioner, str):
-            cached_name = within_preconditioner_name(cached_preconditioner)
-            same_kind = cached_name == preconditioner
-            already_escalated = (
-                preconditioner == "adaptive" and cached_name == "additive"
-            )
-            if same_kind or already_escalated:
-                preconditioner = cached_preconditioner
+        if (
+            cached_preconditioner is not None
+            and isinstance(preconditioner, str)
+            and within_preconditioner_name(cached_preconditioner) == preconditioner
+        ):
+            preconditioner = cached_preconditioner
 
         return demean_within(
             x=x,
@@ -504,7 +516,7 @@ class LsmrDemeaner(BaseDemeaner):
             if isinstance(flist, np.ndarray)
             else flist,
             weights=weights,
-            tol=max(self.fixef_atol, self.fixef_btol),
+            tol=self.fixef_tol,
             maxiter=self.fixef_maxiter,
             local_size=self.local_size,
             preconditioner=preconditioner,
@@ -533,7 +545,7 @@ class LsmrDemeaner(BaseDemeaner):
             weights = np.ones(x.shape[0], dtype=np.float64)
 
         dtype = torch.float32 if self.precision == "float32" else torch.float64
-        tol = max(self.fixef_atol, self.fixef_btol)
+        tol = self.fixef_tol
         flist_uint64 = flist.astype(np.uint64, copy=False)
 
         if self.device == "auto":
