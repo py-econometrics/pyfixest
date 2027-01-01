@@ -111,11 +111,14 @@ def estimate_iv(
     fixef_counts = _fixed_effect_counts(model_matrix)
 
     # Demeaned columns
-    demeaned_values_of = partial(look_up_demeaned_values, model_matrix, demeaned)
-    response_demeaned = demeaned_values_of("dependent")
-    design_demeaned = demeaned_values_of("independent")
-    endogenous_demeaned = demeaned_values_of("endogenous")
-    instruments_demeaned = demeaned_values_of("instruments")
+    names_of = model_matrix.names_in_batch
+    demeaned_values_of = partial(look_up_demeaned_values, demeaned=demeaned)
+    response_demeaned = demeaned_values_of(dependent, names=names_of("dependent"))
+    design_demeaned = demeaned_values_of(design, names=names_of("independent"))
+    endogenous_demeaned = demeaned_values_of(endogenous, names=names_of("endogenous"))
+    instruments_demeaned = demeaned_values_of(
+        instruments, names=names_of("instruments")
+    )
 
     # Projection of the regressors onto the instruments
     instruments_demeaned, collinearity_instruments = drop_multicollinear_variables(

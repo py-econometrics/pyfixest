@@ -148,9 +148,13 @@ def estimate_ols(
     fixef_counts = _fixed_effect_counts(model_matrix)
 
     # Demeaned columns
-    demeaned_values_of = partial(look_up_demeaned_values, model_matrix, demeaned)
-    response_demeaned = demeaned_values_of("dependent")
-    design_demeaned = demeaned_values_of("independent")
+    names_of = model_matrix.names_in_batch
+    response_demeaned = look_up_demeaned_values(
+        dependent, names=names_of("dependent"), demeaned=demeaned
+    )
+    design_demeaned = look_up_demeaned_values(
+        design, names=names_of("independent"), demeaned=demeaned
+    )
 
     sandwich = None
     fitstat = FitStatistics()
@@ -297,16 +301,16 @@ def demean_batch(
 
 
 def look_up_demeaned_values(
-    model_matrix: ModelMatrix, demeaned: DemeanedColumns | None, role: str
+    columns: pd.DataFrame, *, names: list[str], demeaned: DemeanedColumns | None
 ) -> NDArray[np.float64]:
-    """Return the demeaned values of the columns of one role, such as `"independent"`.
+    """Return the demeaned values of `columns`, which have these `names` in the batch.
 
     Nothing is demeaned here: `demeaned` holds the values for the whole batch.
     Without fixed effects it is `None`, and the original values are returned.
     """
     if demeaned is None:
-        return getattr(model_matrix, role).to_numpy(dtype=np.float64)
-    return demeaned.select(model_matrix.names_in_batch(role))
+        return columns.to_numpy(dtype=np.float64)
+    return demeaned.select(names)
 
 
 def name_model(formula: Formula, *, sample_split: SampleSplit | None) -> str:
