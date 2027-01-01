@@ -1,10 +1,10 @@
 # Replay fitted formula encodings on new data
 
-`predict` and the DID2S covariance evaluate data through the Formulaic model
-specification saved when the model was fitted. They never parse the formula
-again. Parsing again learns the categorical levels and reference levels from
-the new data, forgets which rows the fit dropped, and evaluates a fixed-effect
-interaction such as `a^b` as Python's XOR.
+`predict` and the DID2S covariance evaluate data through the formula that
+`formulars` fitted on the estimation data. They never fit the formula again.
+Fitting again learns the categorical levels, reference levels, and
+transformations such as `scale(x)` from the new data, and forgets which rows the
+fit dropped.
 
 ## Consequences
 
