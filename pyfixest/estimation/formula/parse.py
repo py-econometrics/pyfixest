@@ -285,6 +285,10 @@ _SOLUTIONS = (
         "levels, make the column a pandas `Categorical`.",
     ),
     (
+        r"must contain an arithmetic operation",
+        "Write `X1` instead of `I(X1)`, or `I(X1**2)` for its square.",
+    ),
+    (
         r"unknown transform `(\w+)`",
         "`{0}()` is not available in formulas. " + _NOT_AVAILABLE,
     ),
