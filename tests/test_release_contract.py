@@ -80,6 +80,10 @@ OTHER_COEFFICIENTS = {
     ),
 }
 
+# The slopes of `i()` are an interaction since then, so they come after regressors of
+# one variable (changelog: New Formula Engine).
+OTHER_ORDER = {"Y ~ X1 + i(f1,X2, ref =1) + i(f2)"}
+
 # The IRLS rewrite moves fepois' converged point slightly; the measured drift
 # across this matrix stays below 2e-6.
 FEPOIS_TOLERANCE = {"rtol": 1e-5, "reason": FEPOIS_IRLS_ACCELERATION}
@@ -170,10 +174,15 @@ def _covariance_field(mod, name: str):
 
 
 def _check_structure(
-    baseline: Baseline, mod, *, other_coefficients: str | None = None
+    baseline: Baseline,
+    mod,
+    *,
+    other_coefficients: str | None = None,
+    any_order: bool = False,
 ) -> None:
     if other_coefficients is None:
-        baseline.check_exact("coefnames", list(mod._coefnames))
+        names = list(mod._coefnames)
+        baseline.check_exact("coefnames", names, any_order=any_order)
     else:
         baseline.skip("coefnames", reason=other_coefficients)
     # The pinned release predates `EstimationSample`; `_N` was its `n_obs`.
@@ -190,9 +199,11 @@ def _fit_statistic(mod, name: str, legacy: str) -> float:
     return getattr(mod, legacy)
 
 
-def _check_fit(baseline: Baseline, mod, *, confint: bool = True) -> None:
+def _check_fit(
+    baseline: Baseline, mod, *, confint: bool = True, any_order: bool = False
+) -> None:
     """Check the full estimate and inference vectors."""
-    _check_structure(baseline, mod)
+    _check_structure(baseline, mod, any_order=any_order)
     baseline.check("coef", mod.coef())
     baseline.check("se", mod.se())
     baseline.check("tstat", mod.tstat())
@@ -206,7 +217,12 @@ def _check_fit(baseline: Baseline, mod, *, confint: bool = True) -> None:
 
 
 def _check_fit_at_x1(
-    baseline: Baseline, mod, *, other_coefficients: str | None = None, **tolerance
+    baseline: Baseline,
+    mod,
+    *,
+    other_coefficients: str | None = None,
+    any_order: bool = False,
+    **tolerance,
 ) -> None:
     """Check the IRLS estimators at `X1`, as test_vs_fixest.py does.
 
@@ -216,7 +232,9 @@ def _check_fit_at_x1(
     The structural check still covers every coefficient name, unless
     `other_coefficients` says why they differ from the release.
     """
-    _check_structure(baseline, mod, other_coefficients=other_coefficients)
+    _check_structure(
+        baseline, mod, other_coefficients=other_coefficients, any_order=any_order
+    )
     baseline.check("coef", mod.coef().xs("X1"), **tolerance)
     baseline.check("se", mod.se().xs("X1"), **tolerance)
     baseline.check("tstat", mod.tstat().xs("X1"), **tolerance)
@@ -356,7 +374,7 @@ def test_single_fit_feols(
     )
 
     if (reason := OTHER_COEFFICIENTS.get(fml)) is None:
-        _check_fit(baseline, mod)
+        _check_fit(baseline, mod, any_order=fml in OTHER_ORDER)
     else:
         _check_fit_at_x1(baseline, mod, other_coefficients=reason)
     baseline.check("resid", mod.resid()[0:5])
@@ -402,6 +420,7 @@ def test_single_fit_fepois(data_fepois, inference, fml, weights, offset, baselin
         baseline,
         mod,
         other_coefficients=OTHER_COEFFICIENTS.get(fml),
+        any_order=fml in OTHER_ORDER,
         **FEPOIS_TOLERANCE,
     )
     baseline.check("deviance", _fit_statistic(mod, "deviance", "deviance"))
@@ -626,7 +645,7 @@ LEGACY_ALIAS_CASES = {
     ),
     "feols_i_twoway": (
         "Feols",
-        lambda d: pf.feols("Y ~ i(f3, X1) + X2 | f1 + f2", d, vcov={"CRV1": "f1+f2"}),
+        lambda d: pf.feols("Y ~ X2 + i(f3, X1) | f1 + f2", d, vcov={"CRV1": "f1+f2"}),
     ),
     "feols_weighted": (
         "Feols",

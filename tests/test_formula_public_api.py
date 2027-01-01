@@ -392,6 +392,18 @@ def test_standardize_divides_by_the_number_of_rows(data):
 
 
 @pytest.mark.parametrize(
+    "formula, expected",
+    [
+        ("X1*X2 + Z1", ["X1", "X2", "Z1", "X1:X2"]),
+        ("X1:X2 + X2 + X1", ["X2", "X1", "X1:X2"]),
+    ],
+)
+def test_interactions_come_after_regressors_of_one_variable(data, formula, expected):
+    fit = pf.feols(f"Y ~ {formula}", data=data)
+    assert [*fit.coef().index] == ["Intercept", *expected]
+
+
+@pytest.mark.parametrize(
     "product, formula", [("X1:X1", "X1"), ("i(f1, X2):X2", "i(f1, X2)")]
 )
 def test_a_product_keeps_each_variable_once(data, product, formula):
