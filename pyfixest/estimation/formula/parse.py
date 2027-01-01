@@ -229,16 +229,16 @@ def column_term(name: str) -> str:
     return str(formulars.parse_term(f"`{escaped}`"))
 
 
-def parse_term(text: str, *, argument: str) -> str:
-    """Return the formula that has the value of `offset` or `weights` as its column."""
+def parse_offset(offset: str) -> str:
+    """Return the formula that has the value of `offset` as its column."""
     try:
-        return str(formulars.parse_term(text))
+        return str(formulars.parse_term(offset))
     except SyntaxError as exc:
         raise FormulaSyntaxError(
-            f"{argument}={text!r} must be one numeric expression. Pass a column or a "
+            f"offset={offset!r} must be one numeric expression. Pass a column or a "
             "transformation such as `log(x)`, write a sum as `I(x1 + x2)`, and put a "
             "name with spaces or other special characters in backticks."
-            f"\n{exc.msg}{_solution(text, exc)}"
+            f"\n{exc.msg}{_solution(offset, exc)}"
         ) from exc
 
 

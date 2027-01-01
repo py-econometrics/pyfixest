@@ -21,7 +21,7 @@ from pyfixest.estimation.formula.model_spec import (
     coefficient_names,
     role_columns,
 )
-from pyfixest.estimation.formula.parse import Formula, column_term, parse_term
+from pyfixest.estimation.formula.parse import Formula, column_term, parse_offset
 from pyfixest.estimation.internals.literals import DropStageOptions
 from pyfixest.estimation.internals.model_state import DroppedRowCounts
 from pyfixest.estimation.internals.named_columns import NamedColumns
@@ -624,14 +624,9 @@ def evaluate_sample(
     ]
     weights_source = offset_source = None
     if weights is not None:
-        # A column comes first, also one with a name such as `my w` or `log(w)`.
-        weights_source = (
-            column_term(weights)
-            if weights in data
-            else parse_term(weights, argument="weights")
-        )
+        weights_source = column_term(weights)
     if offset is not None:
-        offset_source = parse_term(offset, argument="offset")
+        offset_source = parse_offset(offset)
     sources_by_model = [
         [
             source
@@ -646,8 +641,8 @@ def evaluate_sample(
         (column,) = _single_column(alone, weights_source, "weights").values()
         if n_negative := int((column < 0).sum()):
             raise ValueError(
-                f"weights={weights!r} must have only non-negative values. Found "
-                f"{n_negative} negative values. Check the weight calculation."
+                f"The weights column {weights!r} must have only non-negative values. "
+                f"Found {n_negative} negative values. Check the weight calculation."
             )
     evaluated = EvaluatedFormulas(list(chain(*sources_by_model)), data)
     _warn_dropped(

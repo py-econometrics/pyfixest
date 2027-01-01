@@ -91,9 +91,8 @@ def feols(
         assumed to be one unit apart.
 
     weights : str | None, optional
-        Observation weights: a column of `data`, or else an expression such as
-        `"log(w)"` that evaluates to one numeric column. Defaults to `None`
-        (equal weights).
+        Name of the column in `data` containing observation weights. Defaults
+        to `None` (equal weights).
 
     ssc : Ssc | Mapping[str, Any] | None, optional
         Small-sample correction for inference, created with
