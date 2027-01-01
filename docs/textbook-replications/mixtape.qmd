@@ -106,6 +106,7 @@ abortion_bf15.head()
 ```
 
 ```{python}
+#| fig-alt: "Event study coefficients by year with 95% confidence intervals, relative to the reference year 1985."
 # we use the i() operator pyfixest provides, as it allows us to easily set the
 # reference year, and works smoothly with the iplot() method
 

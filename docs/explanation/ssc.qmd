@@ -8,6 +8,7 @@ format:
   html:
     html-table-processing: none
 toc: true
+toc-depth: 4
 toc-title: "On this page"
 ---
 
@@ -48,9 +49,9 @@ Outside of this formula, we have **`df_t`**, which is the degrees of freedom use
 
 ---
 
-# Small-sample corrections {#small-sample-adjustments}
+## Small-sample corrections {#small-sample-adjustments}
 
-## `k_adj = True`
+### `k_adj = True`
 
 If `k_adj = True`, the adjustment factor is:
 
@@ -62,7 +63,7 @@ Note that for `k_adj = True` and heteroskedastic errors, the applied correction 
 
 ---
 
-## `k_fixef`
+### `k_fixef`
 
 The `k_fixef` argument controls how fixed effects contribute to `df_k`, and thus to `k_adj_val`. It supports three options:
 
@@ -70,7 +71,7 @@ The `k_fixef` argument controls how fixed effects contribute to `df_k`, and thus
 - **`"full"`**
 - **`"nonnested"`**
 
-### `k_fixef = "none"`
+#### `k_fixef = "none"`
 
 Fixed effects are ignored when counting parameters:
 
@@ -78,7 +79,7 @@ Fixed effects are ignored when counting parameters:
   - `Y ~ X1 | f1` → `k = 1`
   - `Y ~ X1 + X2 | f1` → `k = 2`
 
-### `k_fixef = "full"`
+#### `k_fixef = "full"`
 
 Fixed effects are fully counted. For `n_fe` total fixed effects and each fixed effect `f_i`, we set `df_k = k + k_fe`,
 
@@ -89,7 +90,7 @@ Fixed effects are fully counted. For `n_fe` total fixed effects and each fixed e
 - If there is **only one** fixed effect:
   `k_fe = sum_{i=1}^{n_fe} levels(f_i) = levels(f_1)`
 
-### `k_fixef = "nonnested"`
+#### `k_fixef = "nonnested"`
 
 Fixed effects may be **nested** within cluster variables (e.g., district fixed effects nested in state clusters). If `k_fixef = "nonnested"`, nested fixed effects do not count toward `k_fe`:
 
@@ -101,7 +102,7 @@ where `k_fe_nested` is the count of nested fixed effects. For cluster fixed effe
 
 ---
 
-## `G_adj`
+### `G_adj`
 
 This argument only has an effect for clustered and HAC errors.
 
@@ -116,7 +117,7 @@ Where `G` is the number of clusters for clustered errors, or the number of time 
 
 ---
 
-## `G_df`
+### `G_df`
 
 Relevant only for **multi-way clustering**. Two-way clustering, for example, can be written as:
 
@@ -129,7 +130,7 @@ where `A` and `B` are clustering dimensions, with `G_AB > G_A > G_B`.
 
 ---
 
-# More on Inference
+## More on Inference
 
 For computing critical values:
 

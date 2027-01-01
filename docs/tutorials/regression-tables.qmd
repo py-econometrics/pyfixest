@@ -1,5 +1,5 @@
 ---
-title: "Regression Tables"
+title: "Regression Tables in Python"
 aliases:
   - /table-layout.html
 description: "Publication-ready tables with Great Tables or LaTeX booktabs — customize labels, significance stars, and output formats."
@@ -8,6 +8,7 @@ format:
   html:
     html-table-processing: none
 toc: true
+toc-depth: 4
 toc-title: "On this page"
 ---
 ## Table Layout with PyFixest
@@ -42,9 +43,9 @@ fit5 = pf.feols("Y2 ~ X1 + X2 | f1 + f2", data=data)
 fit6 = pf.feols("Y2 ~ X1 *X2 | f1 + f2", data=data)
 ```
 
-# Regression Tables via `pf.etable()`
+## Regression Tables via `pf.etable()`
 
-## Basic Usage
+### Basic Usage
 
 We can compare all regression models via the pyfixest-internal `pf.etable()` function:
 
@@ -59,7 +60,7 @@ You can also estimate and display multiple regressions with one line of code usi
 pf.etable(pf.feols("sw(Y, Y2) ~ csw(X1, X2, X1:X2)", data=data))
 ```
 
-## Keep and drop variables
+### Keep and drop variables
 `etable` allows us to do a few things out of the box. For example, we can only keep the variables that we'd like, which keeps all variables that fit the provided regex match.
 
 
@@ -79,7 +80,7 @@ We can also easily **drop** variables via the `drop` argument:
 pf.etable([fit1, fit2, fit3, fit4, fit5, fit6], drop=["X1"])
 ```
 
-## Display p-values or confidence intervals
+### Display p-values or confidence intervals
 By default, `pf.etable()` reports **standard errors**. But we can also ask to output p-values or confidence intervals via the `coef_fmt` function argument.
 
 
@@ -87,7 +88,7 @@ By default, `pf.etable()` reports **standard errors**. But we can also ask to ou
 pf.etable([fit1, fit2, fit3, fit4, fit5, fit6], coef_fmt="b \n (se) \n [p]")
 ```
 
-## Significance levels and rounding
+### Significance levels and rounding
 Additionally, we can also overwrite the defaults for the reported significance levels and control the rounding of results via the `signif_code` and `digits` function arguments:
 
 
@@ -96,7 +97,7 @@ pf.etable([fit1, fit2, fit3, fit4, fit5, fit6], signif_code=[0.01, 0.05, 0.1], d
 ```
 
 
-## Other output formats
+### Other output formats
 By default, `pf.etable()` returns a GT object (see [the Great Tables package](https://posit-dev.github.io/great-tables/user-guide/introduction.html)), but you can also opt to DataFrame, Markdown, LaTeX, Typst, or Word output via the `type` argument.
 
 
@@ -165,7 +166,7 @@ display(FileLink("latexdocs/SampleTableDoc.pdf"))
 ```
 
 
-### Word output
+#### Word output
 
 Use `type="docx"` to create an editable Word table, including multi-level
 headers, coefficients and standard errors, fixed effects, statistics, and notes.
@@ -201,7 +202,7 @@ Call `save()` to write the Word file when it is ready.
 document.save("regression_results.docx")
 ```
 
-## Rename variables
+### Rename variables
 You can also rename variables if you want to have a more readable output. Just pass a dictionary to the `labels` argument. Note that interaction terms will also be relabeled using the specified labels for the interacted variables (if you want to manually relabel an interaction term differently, add it to the dictionary).
 
 
@@ -229,7 +230,7 @@ pf.etable(
 )
 ```
 
-## Rename categorical variables
+### Rename categorical variables
 
 By default, categorical variables are returned using the formulaic "C(variable)[T.value]" notation. Via the `cat_template` argument,
 you can rename categorical variables via a specified template *{variable}={value}*. This works when either the variable is categorical in the DataFrame, or the C() or i() operators are used in the regression formula.
@@ -255,7 +256,7 @@ fit8 = pf.feols("Y ~ X1 + X2 + job*X2", data = data)
 
 pf.etable([fit7, fit8], labels=labels, cat_template="{value}")
 ```
-## Change the reference level {#change-reference-category}
+### Change the reference level {#change-reference-category}
 Use the `ref` argument of `i()` to choose the reference level of a categorical regressor. This example fits the model with "Managerial" as the reference level instead of "Admin":
 
 ```{python}
@@ -270,7 +271,7 @@ Notice that this process will change the coefficient names. In this example, the
 fit9.coef().index.tolist()
 ```
 
-## Custom model headlines
+### Custom model headlines
 You can also add custom headers for each model by passing a list of strings to the `model_heads` argument.
 
 
@@ -306,7 +307,7 @@ pf.etable(
 )
 ```
 
-## Further custom model information
+### Further custom model information
 You can add further custom model statistics/information to the bottom of the table by using the `custom_model_stats` argument to which you pass a dictionary with the name of the row and lists of values. The length of the lists must be equal to the number of models.
 
 
@@ -322,7 +323,7 @@ pf.etable(
 ```
 
 
-## Custom table notes
+### Custom table notes
 You can replace the default table notes with your own notes using the `notes` argument.
 
 ```{python}
@@ -337,7 +338,7 @@ pf.etable(
 ```
 
 
-## Publication-ready LaTeX tables
+### Publication-ready LaTeX tables
 With few lines of code you thus obtain a publication-ready latex table:
 
 
@@ -364,7 +365,7 @@ display(FileLink("latexdocs/SampleTableDoc2.pdf"))
 ```
 
 
-# Rendering Tables in Quarto
+## Rendering Tables in Quarto
 When you use quarto you can include latex tables generated by pyfixest when rendering the qmd file as pdf. Just specify `output: asis` in the code block options of the respective chunk and print the LaTeX string returned by etable. Don't forget to include the `\usepackage` commands for necessary latex packages in the YAML block. Here you find a sample [qmd file](https://github.com/py-econometrics/pyfixest/blob/master/docs/quarto_example/QuartoExample.qmd).
 
 When you render either a jupyter notebook or qmd file to html it is advisable to turn html-table-processing off in quarto as otherwise quarto adds further formatting which alters how your tables look like. You can do this in a raw cell at the top of your document.
@@ -375,11 +376,11 @@ format:
     html-table-processing: none
 ---</code></pre>
 
-# Descriptive Statistics via `DTable()`
+## Descriptive Statistics via `DTable()`
 
 The function `DTable()` allows to display descriptive statistics for a set of variables in the same layout.
 
-## Basic Usage of DTable
+### Basic Usage of DTable
 Specify the variables you want to display the descriptive statistics for. You can also use a dictionary to rename the variables and add a caption.
 
 
@@ -409,7 +410,7 @@ DTable(
 ```
 
 
-## Summarize by characteristics in columns and rows
+### Summarize by characteristics in columns and rows
 You can summarize by characteristics using the `bycol` argument when groups are to be displayed in columns. When the number of observations is the same for all variables in a group, you can also opt to display the number of observations only once for each group byin a separate line at the bottom of the table with `counts_row_below=True`.
 
 
@@ -492,10 +493,10 @@ display(FileLink("latexdocs/SampleTableDoc3.pdf"))
 ```
 
 
-# Custom Styling with Great Tables
+## Custom Styling with Great Tables
 You can use the rich set of methods offered by [Great Tables](https://posit-dev.github.io/great-tables/user-guide/introduction.html) to further customize the table display when the type is "gt".
 
-## Example Styling
+### Example Styling
 
 ```{python}
 (
@@ -511,7 +512,7 @@ You can use the rich set of methods offered by [Great Tables](https://posit-dev.
 )
 ```
 
-## Defining Table Styles: Some Examples
+### Defining Table Styles: Some Examples
 
 You can easily define table styles that you can apply to all tables in your project. Just define a dictionary with the respective values for the tab options (see the [Great Tables documentation](https://posit-dev.github.io/great-tables/reference/GT.tab_options.html#great_tables.GT.tab_options)) and use the style with `.tab_options(**style_dict)`.
 

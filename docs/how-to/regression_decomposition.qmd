@@ -242,6 +242,7 @@ gb3.etable(
 We can visualise the Gelbach decomposition using the `coefplot` method.
 
 ```{python}
+#| fig-alt: "Waterfall chart of the Gelbach decomposition: bars for the initial difference, the part explained by each group of covariates, and the final difference."
 gb3.coefplot()
 ```
 
