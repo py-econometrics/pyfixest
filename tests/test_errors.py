@@ -865,6 +865,16 @@ def test_predict_rejects_text_and_booleans_for_numbers(formula, dtype):
         fit.predict(newdata=newdata)
 
 
+@pytest.mark.parametrize("formula", ["Y ~ X1 + f1", "Y ~ X1 | f1"])
+def test_predict_rejects_numbers_for_categories_and_categories_for_numbers(formula):
+    numbers = get_data().dropna()
+    categories = numbers.astype({"f1": "category"})
+    for data, newdata in [(numbers, categories), (categories, numbers)]:
+        fit = feols(formula, data=data)
+        with pytest.raises(FactorEvaluationError, match="`f1`: expected"):
+            fit.predict(newdata=newdata)
+
+
 def test_wildboottest_errors():
     data = get_data()
     fit = feols("Y ~ X1", data=data)

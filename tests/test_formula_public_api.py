@@ -356,6 +356,25 @@ def test_predict_accepts_any_number_type(data, formula):
     assert np.isnan(actual[:2]).tolist() == [formula != "Y ~ f1", True]
 
 
+@pytest.mark.parametrize("formula", ["Y ~ X1 + g", "Y ~ X1 | g"])
+@pytest.mark.parametrize("dtype", ["str", "category"])
+def test_predict_compares_text_and_categories_by_their_text(data, formula, dtype):
+    text = data["f1"].map(dict(enumerate("abcde")))
+    fit = pf.feols(formula, data=data.assign(g=text.astype(dtype)))
+    expected = fit.predict()[:10]
+    newdata, text = data[:10], text[:10]
+    some_levels = text.astype("category")
+    another_order = pd.Categorical(text, categories=[*"edcba"])
+    for values in [text, some_levels, another_order]:
+        actual = fit.predict(newdata=newdata.assign(g=values))
+        np.testing.assert_allclose(actual, expected)
+
+    with pytest.warns(UserWarning, match="1 of 10 predictions are NaN"):
+        actual = fit.predict(newdata=newdata.assign(g=["unknown", *text[1:]]))
+    assert np.isnan(actual[0])
+    np.testing.assert_allclose(actual[1:], expected[1:])
+
+
 def test_predict_accepts_whole_numbers_for_decimals(data):
     fit = pf.feols("Y ~ X1", data=data)
     actual = fit.predict(newdata=pd.DataFrame({"X1": [1, 2]}))
