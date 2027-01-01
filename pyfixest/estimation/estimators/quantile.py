@@ -374,7 +374,7 @@ def state_problem(
 ) -> QuantileProblem:
     """Build the arrays to solve on, with the same rank check as OLS."""
     design, collinearity = drop_multicollinear_variables(
-        model_matrix.independent.to_numpy(dtype=np.float64),
+        model_matrix.values("independent"),
         model_matrix.coefficient_names("independent"),
         options.collin_tol,
     )
@@ -384,7 +384,7 @@ def state_problem(
         model=model,
         model_matrix=model_matrix,
         within_data=WithinLinearData(
-            response=model_matrix.dependent.to_numpy(dtype=np.float64), design=design
+            response=model_matrix.values("dependent"), design=design
         ),
         collinearity=collinearity,
     )

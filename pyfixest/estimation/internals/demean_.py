@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 import numpy as np
-from numpy.typing import NDArray
 from within import Effect
 
 from pyfixest.core.demean import (
@@ -12,39 +10,17 @@ from pyfixest.core.demean import (
     within_preconditioner_name,
 )
 from pyfixest.demeaners import AnyDemeaner, LsmrDemeaner, MapDemeaner
+from pyfixest.estimation.internals.named_columns import NamedColumns
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class DemeanedColumns:
+@dataclass(frozen=True, kw_only=True)
+class DemeanedColumns(NamedColumns):
     """The demeaned columns of the OLS or IV models of one batch.
 
-    Attributes
-    ----------
-    values : NDArray[np.float64]
-        Demeaned columns, read-only because the models share them.
-    names : tuple[str, ...]
-        The name that each column of `values` has in the batch.
-    preconditioner : Preconditioner or None
-        The one the columns were demeaned with, `None` without one.
+    `preconditioner` is the one the columns were demeaned with, `None` without one.
     """
 
-    values: NDArray[np.float64]
-    names: tuple[str, ...]
     preconditioner: Preconditioner | None
-
-    def select(self, names: Sequence[str]) -> NDArray[np.float64]:
-        """Return the columns with these names, in that order and read-only."""
-        index_by_name = {name: i for i, name in enumerate(self.names)}
-        column_indices = [index_by_name[name] for name in names]
-        first_index = column_indices[0] if column_indices else 0
-        end_index = first_index + len(column_indices)
-        if column_indices == list(range(first_index, end_index)):
-            # Neighbouring columns need no copy. The models of a batch then share
-            # memory, but one of them keeps the columns of the whole batch alive.
-            return self.values[:, first_index:end_index]
-        selected = self.values[:, column_indices]
-        selected.setflags(write=False)
-        return selected
 
 
 class DemeaningNonConvergenceError(ValueError):
