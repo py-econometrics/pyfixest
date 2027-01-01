@@ -335,6 +335,16 @@ def test_shared_sample_warning_leaves_out_undefined_values(data):
     assert [fit._N for fit in multi.to_list()] == [85, 85]
 
 
+@pytest.mark.parametrize(
+    ("function", "expected"),
+    [("abs", np.abs), ("log2", np.log2), ("log10", np.log10), ("log1p", np.log1p)],
+)
+def test_functions_have_the_values_of_numpy(data, function, expected):
+    frame = data.assign(x=data["X1"].abs() + 0.1, z=lambda d: expected(d["x"]))
+    fit = pf.feols(f"Y ~ {function}(x)", data=frame)
+    np.testing.assert_allclose(fit.coef(), pf.feols("Y ~ z", data=frame).coef())
+
+
 def test_the_suggested_comparison_drops_missing_values(data):
     data.loc[:9, "X1"] = np.nan
     with pytest.raises(FormulaSyntaxError) as error:
@@ -351,6 +361,16 @@ def test_the_suggested_comparison_drops_missing_values(data):
 def test_a_product_of_a_variable_with_itself_is_the_variable(data):
     fit = pf.feols("Y ~ X1:X1", data=data)
     pd.testing.assert_series_equal(fit.coef(), pf.feols("Y ~ X1", data=data).coef())
+
+
+def test_standardize_divides_by_the_number_of_rows(data):
+    """`standardize()` divides by n, `scale()` by n - 1, as in formulaic."""
+    frame = data.assign(z=lambda d: (d["X1"] - d["X1"].mean()) / d["X1"].std(ddof=0))
+    fit = pf.feols("Y ~ standardize(X1)", data=frame)
+    np.testing.assert_allclose(fit.coef(), pf.feols("Y ~ z", data=frame).coef())
+    scaled = pf.feols("Y ~ scale(X1)", data=frame)
+    ratio = fit.coef().iloc[1] / scaled.coef().iloc[1]
+    np.testing.assert_allclose(ratio, np.sqrt(99 / 100))
 
 
 def test_transformations_use_only_the_estimation_rows(data):
