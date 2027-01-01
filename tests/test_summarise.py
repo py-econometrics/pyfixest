@@ -249,3 +249,17 @@ def test_summary_inference_type_regular(capsys):
 
     assert regular_out
     assert regular_out == default_out
+
+
+@pytest.mark.parametrize(
+    "cat_template, expected",
+    [
+        (None, ["f1=1", "f1=2", "f2=0 × X2", "f2=1 × X2", "f2=2 × X2"]),
+        ("{value}", ["1", "2", "0 × X2", "1 × X2", "2 × X2"]),
+    ],
+)
+def test_etable_names_the_levels_of_categoricals(cat_template, expected):
+    data = pf.get_data().dropna().astype({"f1": int, "f2": int})
+    fit = pf.feols("Y ~ C(f1) + i(f2, X2)", data[(data.f1 < 3) & (data.f2 < 3)])
+    table = pf.etable(fit, type="df", cat_template=cat_template)
+    assert [name for _, name in table.index][:5] == expected
