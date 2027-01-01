@@ -294,6 +294,15 @@ def test_a_product_of_a_variable_with_itself_is_the_variable(data):
     pd.testing.assert_series_equal(fit.coef(), pf.feols("Y ~ X1", data=data).coef())
 
 
+def test_transformations_use_only_the_estimation_rows(data):
+    """A row without an outcome does not move the mean that `scale()` subtracts."""
+    data.loc[:9, "Y"] = np.nan
+    complete = data.dropna()
+    fit = pf.feols("Y ~ scale(X1) + poly(X2, 2)", data=data)
+    reference = pf.feols("Y ~ scale(X1) + poly(X2, 2)", data=complete)
+    np.testing.assert_allclose(fit.coef(), reference.coef())
+
+
 @pytest.mark.parametrize("term", ["f1", "f1:f2"])
 @pytest.mark.parametrize(
     "dtype, query_dtype",
