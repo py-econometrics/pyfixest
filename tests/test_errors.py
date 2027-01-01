@@ -1600,6 +1600,33 @@ def test_split_fsplit_errors(data, split, fsplit, expected_exception, error_mess
         pf.feols("Y~X1", data=data, split=split, fsplit=fsplit)
 
 
+def test_models_without_common_complete_rows_raise():
+    data = get_data().dropna().reset_index(drop=True)
+    is_even = data.index % 2 == 0
+    data["even"] = data["X1"].where(is_even)
+    data["odd"] = data["X1"].where(~is_even)
+    with (
+        pytest.warns(UserWarning, match="at least one of the 2 models"),
+        pytest.raises(
+            EmptyEstimationSampleError,
+            match=rf"the 2 models of this call\. .*missing values={len(data)}\b",
+        ),
+    ):
+        feols("Y ~ sw(even, odd)", data=data)
+
+
+def test_models_without_common_defined_rows_raise():
+    data = get_data().dropna().assign(negative=-1.0)
+    with (
+        pytest.warns(UserWarning, match="infinite or undefined"),
+        pytest.raises(
+            EmptyEstimationSampleError,
+            match=rf"the 2 models of this call\. .*infinite values={len(data)}\b",
+        ),
+    ):
+        feols("Y ~ sw(X1, log(negative))", data=data)
+
+
 @pytest.mark.parametrize(
     "split_arg, dropped, sample_label",
     [("split", 2, "'east'"), ("fsplit", 3, "all nonmissing rows")],

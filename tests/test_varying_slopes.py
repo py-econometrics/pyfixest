@@ -35,7 +35,7 @@ def multiple_estimation_data(request):
         )
         fit_model = pf.fepois
         kwargs = {"iwls_tol": 1e-10, "iwls_maxiter": 100}
-    return data, fit_model, kwargs
+    return data.dropna(), fit_model, kwargs
 
 
 @pytest.mark.parametrize(
@@ -164,7 +164,6 @@ def test_varying_slopes_multiple_estimation_matches_single_fits(
 ):
     """Multiple fits match single fits, including slopes sharing group levels."""
     data, fit_model, kwargs = multiple_estimation_data
-    data = data.dropna()
     multi = fit_model(fml, data=data, **kwargs)
     singles = [fit_model(single, data=data, **kwargs) for single in single_fmls]
 

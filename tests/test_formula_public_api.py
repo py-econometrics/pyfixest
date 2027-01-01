@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import warnings
 
 import numpy as np
 import pandas as pd
@@ -243,6 +244,36 @@ def test_two_coefficients_of_a_model_cannot_have_the_same_name(data):
     formula = "Y ~ " + " + ".join(f"i(k, X1, {bin_})" for bin_ in bins)
     with pytest.raises(ValueError, match="both have the coefficient name `k::low:X1`"):
         pf.feols(formula, data=data.assign(k=np.arange(len(data)) % 4))
+
+
+def test_multiple_estimation_warns_about_the_shared_sample(data):
+    """Every model uses the rows that all models can use."""
+    data.loc[:9, "X2"] = np.nan
+    with pytest.warns(UserWarning, match="Dropped 10 rows .* 3 models of this call"):
+        multi = pf.feols("Y ~ csw0(X1, X2)", data=data)
+    complete = data.dropna()
+    for fit, formula in zip(
+        multi.to_list(), ["Y ~ 1", "Y ~ X1", "Y ~ X1 + X2"], strict=True
+    ):
+        np.testing.assert_allclose(fit.coef(), pf.feols(formula, complete).coef())
+
+
+def test_models_that_read_the_same_incomplete_columns_do_not_warn(data):
+    """Each model alone would lose the same rows, those without an outcome."""
+    data.loc[:9, "Y"] = np.nan
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        multi = pf.feols("Y ~ csw(X1, X2)", data=data)
+    assert [fit._N for fit in multi.to_list()] == [90, 90]
+
+
+def test_shared_sample_warning_leaves_out_undefined_values(data):
+    data = data.assign(X1=1.0 + data.X1.abs())
+    data.loc[:9, "X1"] = -1.0
+    data.loc[10:14, "X2"] = np.nan
+    with pytest.warns(UserWarning, match="Dropped 5 rows with a missing value"):
+        multi = pf.feols("Y ~ sw(log(X1), X2)", data=data)
+    assert [fit._N for fit in multi.to_list()] == [85, 85]
 
 
 def test_the_suggested_comparison_drops_missing_values(data):
