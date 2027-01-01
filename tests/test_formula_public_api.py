@@ -11,6 +11,7 @@ import pytest
 
 import pyfixest as pf
 from pyfixest.errors import (
+    FactorEvaluationError,
     FixedEffectEvaluationError,
     FormulaSyntaxError,
 )
@@ -193,6 +194,31 @@ def test_unseen_level_of_transformed_categorical_is_nan(data: pd.DataFrame) -> N
     assert np.all(np.isfinite(pred[1:]))
 
 
+@pytest.mark.parametrize(
+    "formula",
+    [
+        "b ~ X1",
+        "Y ~ b",
+        "Y ~ b*X1",
+        "Y ~ b:f1 | f2",
+        "Y ~ i(f1, b)",
+        "Y ~ I(b*X1) + scale(b)",
+        "Y ~ 1 + [X1 ~ b]",
+        "Y ~ C(b)",
+        "Y ~ i(b, X1, ref=True)",
+        # One use as a factor does not make the others categorical.
+        "Y ~ b:X1 + C(b)",
+        "Y ~ X1 + b:X1 | b",
+    ],
+)
+def test_booleans_are_zero_one_columns(data, formula):
+    """A Boolean fits the same model as the integers 0 and 1."""
+    frame = data.assign(b=data["X2"] > 0)
+    boolean = pf.feols(formula, data=frame)
+    number = pf.feols(formula.replace("True", "1"), data=frame.astype({"b": "int64"}))
+    np.testing.assert_allclose(boolean.coef(), number.coef())
+
+
 def test_fixed_effects_do_not_depend_on_the_order_of_the_rows(data):
     """The first level in sorted order is the reference, not the first row's."""
     frame = data.assign(g=data["f2"].map({0: "b", 1: "c", 2: "a"}))
@@ -246,11 +272,37 @@ def test_two_coefficients_of_a_model_cannot_have_the_same_name(data):
         pf.feols(formula, data=data.assign(k=np.arange(len(data)) % 4))
 
 
+def test_booleans_keep_their_levels(data):
+    """The levels of a Boolean are `False` and `True`, also of a fixed effect."""
+    frame = data.assign(b=data["X2"] > 0)
+    assert pf.feols("Y ~ C(b)", data=frame).coef().index[1] == "b::True"
+    fit = pf.feols("Y ~ i(b, ref=True)", data=frame)
+    assert fit.coef().index[1] == "b::False"
+    fixed_effects = pf.feols("Y ~ X1 | b", data=frame).fixef()
+    assert fixed_effects["level"].tolist() == ["False", "True"]
+
+
 def test_a_number_names_the_level_of_a_categorical(data):
     frame = data.assign(k=pd.Categorical(data["f2"]))
     fit = pf.feols("Y ~ i(k, ref=1)", data=frame)
     quoted = pf.feols("Y ~ i(k, ref='1')", data=frame)
     np.testing.assert_allclose(fit.coef(), quoted.coef())
+
+
+def test_booleans_in_new_data_are_zero_one_columns(data):
+    frame = data.assign(b=data["X2"] > 0)
+    fit = pf.feols("Y ~ b:X1 + C(b)", data=frame)
+    np.testing.assert_allclose(fit.predict(newdata=frame.iloc[:10]), fit.predict()[:10])
+    with pytest.raises(FactorEvaluationError, match="expected bool, received i64"):
+        fit.predict(newdata=frame.iloc[:10].astype({"b": "int64"}))
+
+
+def test_a_factor_of_one_model_does_not_change_another_model(data):
+    """`C(b)` in the second model leaves `b` a number in the first."""
+    frame = data.assign(b=data["X2"] > 0)
+    first, _ = pf.feols("Y ~ sw(b:X1, C(b))", data=frame).to_list()
+    alone = pf.feols("Y ~ b:X1", data=frame)
+    pd.testing.assert_series_equal(first.coef(), alone.coef())
 
 
 def test_multiple_estimation_warns_about_the_shared_sample(data):
