@@ -264,6 +264,20 @@ def test_quantile_process_children_get_distinct_quantiles_shared_options():
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("fml", ["Y ~ 0 + X1", "Y ~ 1 | f1"])
+def test_changing_the_data_does_not_change_a_fitted_model(fml):
+    """The model matrix is a copy of the data, also if it has a single column."""
+    response = np.arange(12.0)
+    data = pd.DataFrame(
+        {"Y": response, "X1": response**2, "f1": np.repeat([0, 1, 2], 4)}, copy=False
+    )
+    fit = pf.feols(fml, data=data)
+    expected = fit.model_matrix.dependent
+    response[:] = -1.0
+    data["Y"] = -1.0
+    pd.testing.assert_frame_equal(fit.model_matrix.dependent, expected)
+
+
 @pytest.mark.parametrize("fixed_effects", ["", " | f1"])
 def test_models_of_a_batch_share_read_only_columns(fixed_effects):
     """A change to the tables of one model reaches neither the model nor another."""

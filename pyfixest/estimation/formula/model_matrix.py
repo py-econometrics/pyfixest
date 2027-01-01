@@ -832,12 +832,13 @@ def _estimation_sample(
         codes = {name: code[is_kept] for name, code in codes.items()}
     table = pl.DataFrame({name: columns[name] for name in columns if name not in codes})
     if len(rows) < len(is_valid):
-        table = table[rows]
+        is_used = np.zeros(len(is_valid), dtype=np.bool_)
+        is_used[rows] = True
+        table = table.filter(is_used)
+    # Polars writes dummies and numbers into one matrix, with no table in between.
+    values = np.asfortranarray(table.to_numpy(order="fortran"), dtype=np.float64)
     return (
-        NamedColumns(
-            values=table.cast(pl.Float64).to_numpy(order="fortran"),
-            names=tuple(table.columns),
-        ),
+        NamedColumns(values=values, names=tuple(table.columns)),
         codes,
         pd.Index(rows),
         DroppedRowCounts(
