@@ -7,7 +7,6 @@ freeze: auto
 ```{python}
 #| include: false
 import pyfixest as pf
-from pyfixest.report.utils import rename_categoricals
 
 df = pf.get_data()
 
