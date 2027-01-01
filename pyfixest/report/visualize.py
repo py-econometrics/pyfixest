@@ -607,7 +607,7 @@ def _coefplot_lets_plot(
 
     labels_dict = {} if labels is None else labels
 
-    if not labels_dict or cat_template is not None:
+    if labels_dict or cat_template is not None:
         interactionSymbol = ":"
         df["Coefficient"] = df["Coefficient"].apply(
             lambda x: _relabel_expvar(
@@ -702,7 +702,7 @@ def _coefplot_matplotlib(
 
     labels_dict = {} if labels is None else labels
 
-    if not labels_dict or cat_template is not None:
+    if labels_dict or cat_template is not None:
         interactionSymbol = ":"
         df["Coefficient"] = df["Coefficient"].apply(
             lambda x: _relabel_expvar(

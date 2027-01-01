@@ -190,6 +190,21 @@ def test_iplot_cat_template_i_syntax():
     assert labels[:3] == ["1.0", "2.0", "3.0"]
 
 
+@pytest.mark.parametrize("plot", ["coefplot", "iplot"])
+def test_labels_without_cat_template(plot):
+    fit = pf.feols("Y ~ i(f1) + X2 | f2", pf.get_data(seed=1234))
+    name = "f1::1.0" if plot == "iplot" else "X2"
+
+    ax = getattr(fit, plot)(
+        labels={name: "My label"},
+        plot_backend="matplotlib",
+    ).axes[0]
+
+    ticks = [tick.get_text() for tick in ax.get_yticklabels()]
+    assert "My label" in ticks
+    assert name not in ticks
+
+
 @pytest.mark.parametrize(
     argnames="plot_backend",
     argvalues=["lets_plot", "matplotlib"],
