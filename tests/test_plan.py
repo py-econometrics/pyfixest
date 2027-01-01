@@ -10,6 +10,7 @@ import re
 from functools import partial
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import pyfixest as pf
@@ -261,6 +262,25 @@ def test_quantile_process_children_get_distinct_quantiles_shared_options():
 # ---------------------------------------------------------------------------
 # End-to-end smoke: planner output matches the public API
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("fixed_effects", ["", " | f1"])
+def test_models_of_a_batch_share_read_only_columns(fixed_effects):
+    """A change to the tables of one model reaches neither the model nor another."""
+    data = pf.get_data(N=100, seed=17).dropna()
+    first, second = pf.feols(f"Y ~ csw(X1, X2){fixed_effects}", data=data).to_list()
+    shared = first.model_matrix._stored["X1"]
+    assert shared is second.model_matrix._stored["X1"]
+    assert not shared.flags.writeable
+    # The first model does not keep the other columns of the batch alive.
+    assert "X2" not in first.model_matrix._stored
+
+    expected = second.model_matrix.independent
+    table = first.model_matrix.independent
+    table["X1"] = 0.0
+    table.iloc[0, 0] = 1.0
+    pd.testing.assert_frame_equal(second.model_matrix.independent, expected)
+    assert not first.model_matrix.independent["X1"].eq(table["X1"]).all()
 
 
 @pytest.mark.parametrize(

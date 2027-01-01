@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 import polars as pl
 from formulars import Role
+from numpy.typing import NDArray
 from within import Effect
 
 from pyfixest.core.detect_singletons import detect_singletons
@@ -69,17 +70,20 @@ class ModelMatrix:
 
     Parameters
     ----------
-    data : pd.DataFrame
-        The columns on the estimation sample. It can hold columns of other models.
+    columns : Mapping[str, NDArray]
+        The columns on the estimation sample by name. They are read-only, because
+        other models can share them.
+    index : pd.Index
+        Positions of the rows of `columns` in the frame that they were built from.
     names_by_role : Mapping[str, Mapping[str, str]]
-        The columns of this model by role, without the fixed effects. Each column of
-        `data` has the name that its coefficient has in the results.
+        The columns of this model by role, without the fixed effects. Each name in
+        `columns` has the name that its coefficient has in the results.
     fixed_effect_specifications : tuple[FixedEffectSpecification, ...]
         The fixed effects and their columns.
     model_spec : FittedDesign
         The fitted formula.
     dropped_row_index : frozenset[int]
-        Positions of the rows that are not in `data`.
+        Positions of the rows that are not in `index`.
     dropped_by_stage : DroppedRowCounts
         Dropped rows counted by the filtering stage that removed them.
 
@@ -132,12 +136,11 @@ class ModelMatrix:
     [Data retention](/reference-guide/model-retention.qmd) : Understand which state is retained.
     """
 
-    _data: pd.DataFrame
-
     def __init__(
         self,
-        data: pd.DataFrame,
+        columns: Mapping[str, NDArray],
         *,
+        index: pd.Index,
         names_by_role: Mapping[str, Mapping[str, str]],
         fixed_effect_specifications: tuple[FixedEffectSpecification, ...],
         model_spec: FittedDesign,
@@ -146,23 +149,17 @@ class ModelMatrix:
     ) -> None:
         for role in ("independent", "instruments"):
             _reject_equal_names(names_by_role.get(role, {}))
-        self._data = data
+        self._index = index
         self._names_by_role = names_by_role
         self._fixed_effect_specifications = fixed_effect_specifications
         self._model_spec = model_spec
         self._dropped_row_index = dropped_row_index
         self._dropped_by_stage = dropped_by_stage
-
-    def _with_own_columns(self) -> ModelMatrix:
-        """Return a copy that holds the columns of this model only."""
-        names = {name for names in self._names_by_role.values() for name in names}
-        for effect in self._fixed_effect_specifications:
+        # Keep only the columns of this model, so that it keeps no others alive.
+        names = {name for names in names_by_role.values() for name in names}
+        for effect in fixed_effect_specifications:
             names |= {effect.codes, *effect.slopes}
-        model_matrix = copy.copy(self)
-        model_matrix._data = self._data.loc[
-            :, [name in names for name in self._data.columns]
-        ].copy()
-        return model_matrix
+        self._stored = {name: columns[name] for name in columns if name in names}
 
     def names_in_batch(self, role: str) -> list[str]:
         """Return the names that the columns of one role have in the whole batch.
@@ -171,11 +168,16 @@ class ModelMatrix:
         """
         return list(self._names_by_role[role])
 
+    def coefficient_names(self, role: str) -> list[str]:
+        """Return the names of the columns of one role, without copying their values."""
+        return list(self._names_by_role[role].values())
+
     def _columns(self, role: str) -> pd.DataFrame:
-        """Return the columns of one role under the names of their coefficients."""
-        columns = self._data.loc[:, self.names_in_batch(role)]
-        columns.columns = pd.Index(self._names_by_role[role].values())
-        return columns
+        """Copy the columns of one role, under the names of their coefficients."""
+        names = self._names_by_role[role]
+        return _table(
+            {names[name]: self._stored[name] for name in names}, index=self._index
+        )
 
     def _optional_columns(self, role: str) -> pd.DataFrame | None:
         """Return the columns of one role, `None` if the model lacks it."""
@@ -184,7 +186,7 @@ class ModelMatrix:
     def without_rows(self, rows: list[int], *, stage: DropStageOptions) -> ModelMatrix:
         """Return a shallow copy without ``rows``, counted under ``stage``.
 
-        The copied object receives a new filtered data frame and dropped-row
+        The copied object receives new filtered columns and dropped-row
         bookkeeping that counts ``rows`` under ``stage``; its unchanged formula
         metadata remains shared with the original object. An empty ``rows``
         sequence returns this instance unchanged.
@@ -192,9 +194,13 @@ class ModelMatrix:
         if not rows:
             return self
         filtered = copy.copy(self)
-        filtered._data = self._data.drop(index=rows)
+        is_kept = ~self._index.isin(rows)
+        filtered._index = self._index[is_kept]
+        filtered._stored = {
+            name: column[is_kept] for name, column in self._stored.items()
+        }
         filtered._dropped_row_index = self._dropped_row_index.union(rows)
-        n_dropped = len(self._data) - len(filtered._data)
+        n_dropped = self.n_rows - filtered.n_rows
         counts = self._dropped_by_stage
         filtered._dropped_by_stage = replace(
             counts, **{stage: getattr(counts, stage) + n_dropped}
@@ -239,10 +245,12 @@ class ModelMatrix:
             `DataFrame` containing the fixed-effect levels encoded as integers,
             or `None` if no fixed effects are specified in the model.
         """
-        name_by_codes = {fe.codes: fe.name for fe in self._fixed_effect_specifications}
-        if not name_by_codes:
+        if not self._fixed_effect_specifications:
             return None
-        return self._data.loc[:, list(name_by_codes)].rename(columns=name_by_codes)
+        codes = {
+            fe.name: self._stored[fe.codes] for fe in self._fixed_effect_specifications
+        }
+        return _table(codes, index=self._index)
 
     @property
     def fixed_effect_specifications(self) -> tuple[FixedEffectSpecification, ...]:
@@ -275,10 +283,10 @@ class ModelMatrix:
             return None
         return [
             Effect(
-                levels=np.ascontiguousarray(self._data[fe.codes], dtype=np.uint32),
+                levels=np.ascontiguousarray(self._stored[fe.codes], dtype=np.uint32),
                 intercept=fe.intercept,
                 slopes=[
-                    np.ascontiguousarray(self._data[slope], dtype=np.float64)
+                    np.ascontiguousarray(self._stored[slope], dtype=np.float64)
                     for slope in fe.slopes
                 ],
             )
@@ -347,7 +355,7 @@ class ModelMatrix:
     @property
     def n_rows(self) -> int:
         """Number of rows kept after every filtering stage, including ``without_rows``."""
-        return len(self._data)
+        return len(self._index)
 
     @property
     def dropped_row_index(self) -> frozenset[int]:
@@ -451,8 +459,8 @@ class ModelMatrixBatch:
     ----------
     model_matrix_by_position : Mapping[int, ModelMatrix]
         The model matrices by the positions of their models in the call. They
-        share one frame, which stores a column of several models once: columns
-        with equal names have equal values.
+        share the columns that several models use: columns with equal names have
+        equal values.
     """
 
     def __init__(self, model_matrix_by_position: Mapping[int, ModelMatrix]) -> None:
@@ -470,25 +478,22 @@ class ModelMatrixBatch:
         instruments. A column that several models use occurs once.
         """
         model_matrices = list(self._model_matrix_by_position.values())
-        names = dict.fromkeys(
-            name
+        columns = {
+            name: model_matrix._stored[name]
             for model_matrix in model_matrices
             for role in ("dependent", "independent", "endogenous", "instruments")
             for name in model_matrix._names_by_role.get(role, ())
-        )
-        return model_matrices[0]._data.loc[:, list(names)]
+        }
+        return _table(columns, index=model_matrices[0]._index)
 
     def model_matrix(self, model_position: int) -> ModelMatrix:
         """Hand out the model matrix of one model of the batch.
 
-        No two fitted models share arrays: each model of a batch gets a copy of
-        its columns. The only model of a batch gets the stored arrays, so a
-        single fit makes no copy.
+        The models of a batch share the columns that several of them use. This is
+        safe because the columns are read-only, and every table made from them is a
+        copy.
         """
-        model_matrix = self._model_matrix_by_position[model_position]
-        if len(self._model_matrix_by_position) == 1:
-            return model_matrix
-        return model_matrix._with_own_columns()
+        return self._model_matrix_by_position[model_position]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -566,7 +571,7 @@ class EvaluatedSample:
                 for role, names in columns.items()
             }
 
-        frame, dropped_by_stage = _estimation_sample(
+        sample, index, dropped_by_stage = _estimation_sample(
             shared,
             evaluated,
             weights=list(weights),
@@ -574,12 +579,13 @@ class EvaluatedSample:
             drop_singletons=drop_singletons,
         )
         is_dropped = np.ones(len(evaluated.is_valid), dtype=np.bool_)
-        is_dropped[frame.index] = False
+        is_dropped[index] = False
         dropped_row_index = frozenset(np.flatnonzero(is_dropped).tolist())
         return ModelMatrixBatch(
             {
                 position: ModelMatrix(
-                    frame,
+                    sample,
+                    index=index,
                     names_by_role=names_by_role,
                     fixed_effect_specifications=fixed_effects,
                     model_spec=evaluated.fitted_design(
@@ -781,8 +787,8 @@ def _estimation_sample(
     weights: list[str],
     fixed_effects: Sequence[FixedEffectSpecification],
     drop_singletons: bool,
-) -> tuple[pd.DataFrame, DroppedRowCounts]:
-    """Copy the rows of the estimation sample, labeled by their positions."""
+) -> tuple[dict[str, NDArray], pd.Index, DroppedRowCounts]:
+    """Copy the rows of the estimation sample, and return their positions."""
     codes = {effect.codes for effect in fixed_effects}
     values = {
         name: column.filter(evaluated.is_valid)
@@ -816,8 +822,11 @@ def _estimation_sample(
     if n_zero_weight or n_singletons:
         rows = rows[is_kept]
         values = {name: column[is_kept] for name, column in values.items()}
+    for column in values.values():
+        column.setflags(write=False)
     return (
-        pd.DataFrame(values, index=rows, copy=False),
+        values,
+        pd.Index(rows),
         DroppedRowCounts(
             missing=evaluated.n_missing,
             infinite=evaluated.n_infinite,
@@ -825,6 +834,14 @@ def _estimation_sample(
             singleton=n_singletons,
         ),
     )
+
+
+def _table(columns: Mapping[str, NDArray], *, index: pd.Index) -> pd.DataFrame:
+    """Copy columns of one dtype into a table that numpy reads without a copy."""
+    if not columns:
+        return pd.DataFrame(np.empty((len(index), 0)), index=index)
+    values = np.vstack(list(columns.values())).T
+    return pd.DataFrame(values, index=index, columns=list(columns), copy=False)
 
 
 def _warn_dropped(n_dropped: int, reason: str) -> None:
