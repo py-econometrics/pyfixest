@@ -89,19 +89,31 @@ def vcov_iid_qreg(
 def vcov_hetero_qreg(
     X: np.ndarray, Y: np.ndarray, u_hat: np.ndarray, q: float, N: int
 ) -> np.ndarray:
-    "Implement the kernel-based sandwich estimator from Powell (1991) for heteroskedasticity robust inference."
+    """
+    Implement R quantreg's heteroskedasticity-robust kernel sandwich.
+
+    For a valid Hall-Sheather bandwidth, use the Gaussian density estimate for
+    each residual from ``summary.rq(se="ker")`` in the Powell (1991) sandwich.
+    R halves the bandwidth until ``q ± h`` fits inside [0, 1]. PyFixest requires
+    the original bandwidth to satisfy this condition for every estimator.
+    """
     h = _vcov_bandwidth(q=q, N=N)
-    rq = np.quantile(np.abs(u_hat), 0.75) - np.quantile(np.abs(u_hat), 0.25)
-    sigma = np.std(Y)
-    hk = np.minimum(sigma, rq / 1.34) * (norm.ppf(q + h) - norm.ppf(q - h))
 
-    f = 1 / (2 * N * hk) * np.sum(np.abs(u_hat) < hk)
+    residual_iqr = np.quantile(u_hat, 0.75) - np.quantile(u_hat, 0.25)
+    residual_scale = min(np.std(u_hat, ddof=1), residual_iqr / 1.34)
+    residual_bandwidth = residual_scale * (norm.ppf(q + h) - norm.ppf(q - h))
+    if not np.isfinite(residual_bandwidth) or residual_bandwidth <= 0:
+        raise ValueError(
+            "The kernel residual bandwidth must be finite and strictly positive. "
+            "Check whether the residuals near the fitted quantile have no spread."
+        )
 
-    D = X.T @ X
-    C = f * D
-    Cinv = _invert_covariance_component(C, component="heteroskedasticity-robust")
+    density = norm.pdf(u_hat / residual_bandwidth) / residual_bandwidth
+    hessian = X.T @ (density[:, np.newaxis] * X)
+    bread = _invert_covariance_component(hessian, component="heteroskedasticity-robust")
+    meat = q * (1 - q) * X.T @ X
 
-    return _require_finite(q * (1 - q) * Cinv @ D @ Cinv)
+    return _require_finite(bread @ meat @ bread)
 
 
 def vcov_nid_qreg(

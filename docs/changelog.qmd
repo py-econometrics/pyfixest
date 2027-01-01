@@ -140,6 +140,12 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
   or minus its Hall-Sheather bandwidth leaves [0, 1], for every variance
   estimator. Before, only `"nid"` did; `"iid"`, `"hetero"` and `"CRV1"`
   returned NaN standard errors.
+- `quantreg(vcov="hetero")` now uses observation-level Gaussian kernel weights
+  in the heteroskedasticity-robust sandwich covariance, matching R
+  `quantreg::summary.rq(se="ker")` for valid Hall-Sheather bandwidths when the
+  small-sample correction is off. The old formula reduced to the `"iid"`
+  covariance before small-sample corrections
+  ([#1744](https://github.com/py-econometrics/pyfixest/issues/1744)).
 - `vcov="HC2"` and `"HC3"` now raise a `ValueError` when an observation has
   leverage one, for example with a dummy variable that is one for a single row,
   as R `fixest` does. Both estimators are undefined there. Before, `feols()`
