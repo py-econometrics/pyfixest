@@ -41,7 +41,7 @@ def fit4(data):
 
 @pytest.fixture
 def fit_multi(data):
-    return feols(fml="Y + Y2 ~ i(f2, X1)", data=data)
+    return feols(fml="sw(Y, Y2) ~ i(f2, X1)", data=data)
 
 
 @pytest.mark.extended
@@ -172,9 +172,22 @@ def test_iplot_error(data, preceding_model):
 def test_iplot_rejects_double_colon_column_without_i(data):
     """A '::' in a column name must not be mistaken for i() syntax."""
     renamed = data.rename(columns={"X1": "a::b"})
-    fit = feols(fml="Y ~ Q('a::b') + X2", data=renamed, vcov="iid")
+    fit = feols(fml="Y ~ `a::b` + X2", data=renamed, vcov="iid")
     with pytest.raises(ValueError, match="does not use the `i` syntax"):
         fit.iplot()
+
+
+def test_iplot_cat_template_i_syntax():
+    fit = pf.feols("Y ~ i(f1) + X2 | f2", pf.get_data(seed=1234))
+
+    ax = fit.iplot(
+        cat_template="{value}",
+        plot_backend="matplotlib",
+    ).axes[0]
+
+    labels = [tick.get_text() for tick in ax.get_yticklabels()]
+
+    assert labels[:3] == ["1.0", "2.0", "3.0"]
 
 
 @pytest.mark.parametrize(

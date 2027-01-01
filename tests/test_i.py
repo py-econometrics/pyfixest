@@ -254,18 +254,22 @@ def test_with_intercept_drop_level(df_test, fml):
     "r_fml,py_fml",
     [
         (
-            "Y ~ i(f_str, bin=list(fruit=c('apple','banana')))",
-            "Y ~ i(f_str, bin={'fruit': ['apple','banana']})",
+            "Y ~ i(f_str, bin=list(apples=c('apple','banana')))",
+            "Y ~ i(f_str, bin={'apples': ['apple','banana']})",
         ),
         # A scalar old level bins that level instead of its characters.
         (
-            "Y ~ i(f_str, bin=list(fruit='apple'))",
-            "Y ~ i(f_str, bin={'fruit': 'apple'})",
+            "Y ~ i(f_str, bin=list(apples='apple'))",
+            "Y ~ i(f_str, bin={'apples': 'apple'})",
         ),
     ],
 )
 def test_binning_simple(df_test, r_fml, py_fml):
-    """Test i() with bin parameter."""
+    """Test i() with bin parameter.
+
+    The label `apples` sorts before `cherry`, as `apple` does, so R and every
+    engine pick the same reference level. With `fruit` they would not.
+    """
     py_names, py_values, r_names, r_values = compare_with_r(r_fml, df_test, py_fml)
     assert_models_match(py_names, py_values, r_names, r_values)
 
@@ -273,8 +277,8 @@ def test_binning_simple(df_test, r_fml, py_fml):
 @pytest.mark.against_r_core
 def test_binning_with_ref(df_test):
     """Test i() with bin and ref parameters."""
-    r_fml = "Y ~ i(f_str, bin=list(fruit=c('apple','banana')), ref='fruit')"
-    py_fml = "Y ~ i(f_str, bin={'fruit': ['apple','banana']}, ref='fruit')"
+    r_fml = "Y ~ i(f_str, bin=list(apples=c('apple','banana')), ref='apples')"
+    py_fml = "Y ~ i(f_str, bin={'apples': ['apple','banana']}, ref='apples')"
     py_names, py_values, r_names, r_values = compare_with_r(r_fml, df_test, py_fml)
     assert_models_match(py_names, py_values, r_names, r_values)
 
@@ -282,8 +286,8 @@ def test_binning_with_ref(df_test):
 @pytest.mark.against_r_core
 def test_binning_with_continuous(df_test):
     """Test i() with bin parameter and continuous interaction."""
-    r_fml = "Y ~ i(f_str, X1, bin=list(fruit=c('apple','banana')))"
-    py_fml = "Y ~ i(f_str, X1, bin={'fruit': ['apple','banana']})"
+    r_fml = "Y ~ i(f_str, X1, bin=list(apples=c('apple','banana')))"
+    py_fml = "Y ~ i(f_str, X1, bin={'apples': ['apple','banana']})"
     py_names, py_values, r_names, r_values = compare_with_r(r_fml, df_test, py_fml)
     assert_models_match(py_names, py_values, r_names, r_values)
 
@@ -637,7 +641,7 @@ def test_split_reference_validity(df_split_levels, split_arg):
     "fml",
     [
         "Y ~ i(f_str, X1) + i(f_str, var2=X1)",
-        "Y ~ i(f_str, X1) + i(f_str, np.power(X1, 2))",
+        "Y ~ i(f_str, X1) + i(f_str, I(X1 ** 2))",
     ],
 )
 def test_duplicate_column_names_raise(df_test, fml):

@@ -1,5 +1,10 @@
 ---
-pagetitle: "PyFixest"
+pagetitle: "PyFixest: Fast Fixed Effects Regression in Python"
+title-prefix: ""
+description: "Fast high-dimensional fixed effects regression in Python (OLS, IV, Poisson, GLMs, DiD, and quantile regression), mirroring R's fixest syntax."
+aliases:
+  - /pyfixest.html
+canonical-url: "https://pyfixest.org/"
 body-classes: docs-home
 toc: false
 ---
@@ -14,13 +19,9 @@ toc: false
 [![Coverage](https://codecov.io/gh/py-econometrics/pyfixest/branch/master/graph/badge.svg)](https://codecov.io/gh/py-econometrics/pyfixest)
 [![Downloads](https://img.shields.io/pepy/dt/pyfixest)](https://pepy.tech/project/pyfixest)
 [![Downloads](https://img.shields.io/pypi/dm/pyfixest)](https://pepy.tech/project/pyfixest)
+[![Discord](https://img.shields.io/discord/1259933360726216754.svg?label=&logo=discord&logoColor=ffffff&color=7389D8&labelColor=6A7EC2&style=flat-square)](https://discord.gg/gBAydeDMVK)
 
-[![Project Chat][chat-badge]][chat-url]
-
-[chat-badge]: https://img.shields.io/discord/1259933360726216754.svg?label=&logo=discord&logoColor=ffffff&color=7389D8&labelColor=6A7EC2&style=flat-square
-[chat-url]: https://discord.gg/gBAydeDMVK
-
-[Docs](https://pyfixest.org/pyfixest.html) · [Quickstart](https://pyfixest.org/getting-started.html) · [Function & API Reference](https://pyfixest.org/reference/) · [DeepWiki](https://deepwiki.com/py-econometrics/pyfixest) · [Benchmarks](https://github.com/py-econometrics/pyfixest/tree/master/benchmarks) · [Contributing](https://pyfixest.org/contributing.html) · [Changelog](https://pyfixest.org/changelog.html)
+[Docs](https://pyfixest.org/) · [Quickstart](https://pyfixest.org/getting-started.html) · [Function & API Reference](https://pyfixest.org/reference/) · [DeepWiki](https://deepwiki.com/py-econometrics/pyfixest) · [Benchmarks](https://github.com/py-econometrics/pyfixest/tree/master/benchmarks) · [Contributing](https://pyfixest.org/contributing.html) · [Changelog](https://pyfixest.org/changelog.html)
 
 `PyFixest` is a Python package for fast high-dimensional fixed effects regression.
 
@@ -139,7 +140,7 @@ fit = pf.feols("sw(Y, Y2) ~ X1 | csw0(f1, f2)", data=data, vcov={"CRV1": "group_
 fit.etable()
 ```
 
-For more examples, see the [quickstart](https://pyfixest.org/getting-started.html) and the [formula syntax tutorial](https://pyfixest.org/tutorials/formula-syntax.html).
+For more examples, see the [Getting Started quickstart](https://pyfixest.org/getting-started.html), the [fixed effects regression tutorial](https://pyfixest.org/tutorials/ols-fixed-effects.html), and the [formula syntax tutorial](https://pyfixest.org/tutorials/formula-syntax.html).
 
 ## Benchmarks
 
@@ -158,6 +159,8 @@ For the full benchmark suite, see the [`benchmarks/`](https://github.com/py-econ
 ## Learn More
 
 - [Quickstart](https://pyfixest.org/getting-started.html)
+- [Fixed Effects Regression Tutorial](https://pyfixest.org/tutorials/ols-fixed-effects.html)
+- [Formula Syntax Tutorial](https://pyfixest.org/tutorials/formula-syntax.html)
 - [Function & API Reference](https://pyfixest.org/reference/)
 - [Difference-in-Differences](https://pyfixest.org/tutorials/difference-in-differences.html)
 - [Quantile Regression](https://pyfixest.org/tutorials/quantile-regression.html)
@@ -299,6 +302,10 @@ Thanks goes to these wonderful people:
       <td align="center" valign="top" width="12.5%"><a href="http://johannes-schmieder.com"><img src="https://avatars.githubusercontent.com/u/47986688?v=4&size=40" width="40px" height="40px" alt="Johannes Schmieder"/><br /><sub><b>Johannes Schmieder</b></sub></a><br /><a href="https://github.com/py-econometrics/pyfixest/issues?q=author%3Ajohannes-schmieder" title="Bug reports">🐛</a></td>
       <td align="center" valign="top" width="12.5%"><a href="https://www.markstudios.com"><img src="https://avatars.githubusercontent.com/u/24554186?v=4&size=40" width="40px" height="40px" alt="Mark Santos"/><br /><sub><b>Mark Santos</b></sub></a><br /><a href="https://github.com/py-econometrics/pyfixest/commits?author=markksantos" title="Documentation">📖</a></td>
       <td align="center" valign="top" width="12.5%"><a href="https://github.com/mamoun123121314"><img src="https://avatars.githubusercontent.com/u/208660173?v=4&size=40" width="40px" height="40px" alt="Alima"/><br /><sub><b>Alima</b></sub></a><br /><a href="https://github.com/py-econometrics/pyfixest/commits?author=mamoun123121314" title="Documentation">📖</a></td>
+      <td align="center" valign="top" width="12.5%"><a href="https://github.com/openagents-bot"><img src="https://avatars.githubusercontent.com/u/362862393?v=4&size=40" width="40px" height="40px" alt="openagents-bot"/><br /><sub><b>openagents-bot</b></sub></a><br /><a href="https://github.com/py-econometrics/pyfixest/commits?author=openagents-bot" title="Code">💻</a></td>
+      <td align="center" valign="top" width="12.5%"><a href="https://github.com/Fireguy1"><img src="https://avatars.githubusercontent.com/u/189514027?v=4&size=40" width="40px" height="40px" alt="Rehan "/><br /><sub><b>Rehan </b></sub></a><br /><a href="https://github.com/py-econometrics/pyfixest/commits?author=Fireguy1" title="Code">💻</a></td>
+      <td align="center" valign="top" width="12.5%"><a href="https://github.com/Jefferyjia"><img src="https://avatars.githubusercontent.com/u/90028666?v=4&size=40" width="40px" height="40px" alt="Jefferyjia"/><br /><sub><b>Jefferyjia</b></sub></a><br /><a href="https://github.com/py-econometrics/pyfixest/commits?author=Jefferyjia" title="Code">💻</a></td>
+      <td align="center" valign="top" width="12.5%"><a href="https://github.com/MohamedO6"><img src="https://avatars.githubusercontent.com/u/144170765?v=4&size=40" width="40px" height="40px" alt="Mohamed Tamer"/><br /><sub><b>Mohamed Tamer</b></sub></a><br /><a href="https://github.com/py-econometrics/pyfixest/commits?author=MohamedO6" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>

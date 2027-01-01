@@ -24,11 +24,6 @@ from pyfixest.estimation.post_estimation.ritest import _get_ritest_stats_slow
 from pyfixest.estimation.refit import refit
 from pyfixest.utils.utils import get_data, ssc
 
-
-def _log1p_abs(x):
-    return np.log1p(np.abs(x))
-
-
 # One fit per estimator with non-default values for as many estimation
 # arguments as possible. `ssc` disables the small-sample corrections so the
 # CRV3 covariance is the plain sum of the leave-one-cluster-out deviations.
@@ -38,7 +33,6 @@ _COMMON_OPTIONS = {
     "collin_tol": 1e-7,
     "solver": "np.linalg.solve",
     "demeaner": MapDemeaner(fixef_tol=1e-9),
-    "context": {"log1p_abs": _log1p_abs},
 }
 CASES = {
     "feols-weights": (feols, {**_COMMON_OPTIONS, "weights": "weights"}),
@@ -54,7 +48,7 @@ CASES = {
         },
     ),
 }
-FML = "Y ~ log1p_abs(X1) + X2 | f3"
+FML = "Y ~ exp(X1) + X2 | f3"
 CLUSTER = "f1"
 IID = VcovSpec(vcov_type="iid", vcov_type_detail="iid")
 
@@ -80,9 +74,7 @@ def case(request):
     return CASES[request.param]
 
 
-@pytest.mark.parametrize(
-    "fml", [FML, "Y ~ log1p_abs(X1) + X2 - 1", "Y ~ {X1 * X2} + X2"]
-)
+@pytest.mark.parametrize("fml", [FML, "Y ~ exp(X1) + X2 - 1", "Y ~ {X1 * X2} + X2"])
 def test_refit_replays_options(data, case, fml, monkeypatch):
     "A refit on a subsample equals a public fit with the same options on it."
     estimator, options = case
@@ -138,7 +130,7 @@ def test_refit_on_the_fit_sample_keeps_every_row(data, case):
         refit(fit, data=fit._data.iloc[1:], vcov=IID, same_sample=True)
 
 
-@pytest.mark.parametrize("fml", [FML, "Y ~ log1p_abs(X1) + X2 - 1"])
+@pytest.mark.parametrize("fml", [FML, "Y ~ exp(X1) + X2 - 1"])
 def test_crv3_is_the_leave_one_cluster_out_jackknife(data, case, fml):
     "CRV3 sums the outer products of the leave-one-cluster-out deviations."
     estimator, options = case
@@ -188,7 +180,7 @@ def test_ccv_refits_replay_options(data, drop_intercept):
     # ccv rejects fixed effects and weights; without an intercept, split
     # coefficients that ignored `drop_intercept` would not match the design
     options = {**_COMMON_OPTIONS, "drop_intercept": drop_intercept}
-    fml = "Y ~ D + log1p_abs(X1) + X2"
+    fml = "Y ~ D + exp(X1) + X2"
     if not drop_intercept:
         fml += " - 1"
     rng = np.random.default_rng(41)
@@ -291,6 +283,8 @@ _ARGUMENTS_OUTSIDE_OPTIONS = {
     "vcov_kwargs",
     "split",
     "fsplit",
+    # no longer supported
+    "context",
 }
 _OPTION_OF_ARGUMENT = {
     "fixef_rm": "drop_singletons",

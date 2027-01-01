@@ -2,9 +2,7 @@ from __future__ import annotations
 
 import duckdb
 import numpy as np
-import pandas as pd
 import pytest
-from formulaic.errors import FactorEvaluationError
 
 import pyfixest as pf
 from pyfixest.estimation.internals.retention import RetentionPolicy
@@ -19,7 +17,7 @@ def test_api():
     fit2 = pf.estimation.fepois(
         "Y ~ X1 + X2 + f2 | f1", data=df2, vcov={"CRV1": "f1+f2"}
     )
-    fit_multi = pf.feols("Y + Y2 ~ X1", data=df2)
+    fit_multi = pf.feols("sw(Y, Y2) ~ X1", data=df2)
 
     pf.summary(fit1)
     pf.report.summary(fit2)
@@ -114,19 +112,6 @@ def test_fepois_args():
     fit5 = pf.feols(fml="Y ~ X1 | f1 + f2", data=df, solver="np.linalg.lstsq")
 
     np.testing.assert_allclose(fit4.coef(), fit5.coef(), rtol=1e-12)
-
-
-def _run_with_deprecated_kwargs(estimator_name, **kwargs):
-    if estimator_name == "feols":
-        return pf.feols("Y ~ X1 | f1", data=pf.get_data(), **kwargs)
-    if estimator_name == "fepois":
-        return pf.fepois("Y ~ X1 | f1", data=pf.get_data(model="Fepois"), **kwargs)
-    if estimator_name == "feglm":
-        return pf.feglm("Y ~ X1 | f1", data=pf.get_data(), family="gaussian", **kwargs)
-    raise ValueError(estimator_name)
-
-
-_DEPRECATION_ESTIMATORS = ["feols", "fepois", "feglm"]
 
 
 @pytest.mark.parametrize("removed_backend", ["cupy", "scipy"])
@@ -262,7 +247,6 @@ def test_fixest_multi_shares_preconditioners_by_na_index(estimator):
     models = list(fit.all_fitted_models.values())
 
     assert len(models) == 3
-    assert len({id(model._demean_cache.lookup_preconditioner) for model in models}) == 1
 
     first, second, third = models
     assert first.sample_info.dropped_row_index == second.sample_info.dropped_row_index
@@ -273,10 +257,6 @@ def test_fixest_multi_shares_preconditioners_by_na_index(estimator):
     assert first.preconditioner is second.preconditioner
     assert isinstance(third.preconditioner, pf.Preconditioner)
     assert third.preconditioner is not first.preconditioner
-    assert set(first._demean_cache.lookup_preconditioner) == {
-        first.sample_info.dropped_row_index,
-        third.sample_info.dropped_row_index,
-    }
 
 
 @pytest.mark.parametrize(("data_fn", "fit_fn"), _REUSE_ESTIMATORS)
@@ -284,7 +264,6 @@ def test_within_preconditioner_off_yields_no_cached_preconditioner(data_fn, fit_
     """``preconditioner='off'`` disables Schwarz, so ``fit.preconditioner`` is None."""
     fit = fit_fn(data_fn(), pf.LsmrDemeaner(backend="within", preconditioner="off"))
     assert fit.preconditioner is None
-    assert not fit._demean_cache.lookup_preconditioner
 
 
 @pytest.mark.parametrize("backend", ["torch"])
@@ -299,28 +278,6 @@ def test_preconditioner_rejected_on_non_within_backend(backend):
     assert pre is not None
     with pytest.raises(ValueError, match="Preconditioner"):
         pf.LsmrDemeaner(backend=backend, preconditioner=pre)
-
-
-def test_feiv_first_stage_reuses_within_preconditioner():
-    data = pf.get_data()
-    fit = pf.feols(
-        "Y ~ 1 | f1 + f2 | X1 ~ Z1",
-        data=data,
-        demeaner=pf.LsmrDemeaner(backend="within"),
-    )
-
-    preconditioner = fit.preconditioner
-    assert isinstance(preconditioner, pf.Preconditioner)
-    assert isinstance(fit.first_stage.model.options.demeaner, pf.LsmrDemeaner)
-    # The 1st-stage demeaner's config stores the 2nd-stage's preconditioner
-    # verbatim (identity preserved on assignment).
-    assert fit.first_stage.model.options.demeaner.preconditioner is preconditioner
-    # The 1st-stage model's preconditioner is what came back from the solve;
-    # a fresh pyo3 wrapper around the same factorization (identity differs;
-    # value semantics match upstream — compare structurally).
-    assert isinstance(fit.first_stage.model.preconditioner, pf.Preconditioner)
-    assert fit.first_stage.model.preconditioner.config == preconditioner.config
-    assert fit.first_stage.model.preconditioner.nrows == preconditioner.nrows
 
 
 @pytest.mark.parametrize(
@@ -374,141 +331,3 @@ def test_duckdb_input():
     assert type(fit_pandas) is type(fit_duckdb)
     np.testing.assert_allclose(fit_pandas.coef(), fit_duckdb.coef(), rtol=1e-12)
     np.testing.assert_allclose(fit_pandas.se(), fit_duckdb.se(), rtol=1e-12)
-
-
-def _lspline(series: pd.Series, knots: list[float]) -> np.array:
-    """Generate a linear spline design matrix for the input series based on knots."""
-    vector = series.values
-    columns = []
-
-    for i, knot in enumerate(knots):
-        column = np.minimum(vector, knot if i == 0 else knot - knots[i - 1])
-        columns.append(column)
-        vector = vector - column
-
-    # Add the remainder as the last column
-    columns.append(vector)
-
-    # Combine columns into a design matrix
-    return np.column_stack(columns)
-
-
-@pytest.fixture
-def spline_data():
-    """Fixture to prepare data with spline splits."""
-    data = pf.get_data()
-    data["Y"] = np.where(data["Y"] > data["Y"].median(), 1, 0)
-    spline_split = _lspline(data["X2"], [0, 1])
-    data["X2_0"], data["0_X2_1"], data["1_X2"] = spline_split.T
-    return data
-
-
-@pytest.mark.parametrize(
-    "method,family,fixed_effects,separation_check",
-    [
-        *[
-            (method, family, fixed_effects, None)
-            for method, family in [
-                ("feols", None),
-                ("feglm", "logit"),
-                ("feglm", "probit"),
-                ("feglm", "gaussian"),
-                ("fepois", None),
-            ]
-            for fixed_effects in ["", " | f1 + f2"]
-        ],
-        # quantreg rejects fixed effects
-        ("quantreg", None, "", None),
-        pytest.param("fepois", None, " | f1 + f2", ["ir"], id="fepois-ir"),
-        pytest.param("feglm", "poisson", " | f1 + f2", ["ir"], id="feglm-poisson-ir"),
-    ],
-)
-def test_context_capture(spline_data, method, family, fixed_effects, separation_check):
-    method_kwargs = {"data": spline_data}
-    if family:
-        method_kwargs["family"] = family
-    if separation_check is not None:
-        method_kwargs["separation_check"] = separation_check
-
-    explicit_fit = getattr(pf, method)(
-        f"Y ~ X2_0 + 0_X2_1 + 1_X2{fixed_effects}", **method_kwargs
-    )
-    context_captured_fit = getattr(pf, method)(
-        f"Y ~ _lspline(X2,[0,1]){fixed_effects}", context=0, **method_kwargs
-    )
-    context_captured_fit_map = getattr(pf, method)(
-        f"Y ~ _lspline(X2,[0,1]){fixed_effects}",
-        context={"_lspline": _lspline},
-        **method_kwargs,
-    )
-
-    for context_fit in [context_captured_fit, context_captured_fit_map]:
-        np.testing.assert_allclose(context_fit.coef(), explicit_fit.coef(), rtol=1e-12)
-        np.testing.assert_allclose(context_fit.se(), explicit_fit.se(), rtol=1e-12)
-        assert context_fit.sample_info.n_obs == explicit_fit.sample_info.n_obs
-        np.testing.assert_array_equal(
-            context_fit.sample_info.dropped_row_index,
-            explicit_fit.sample_info.dropped_row_index,
-        )
-
-    # FactorEvaluationError for `feols` when context is not set
-    if method == "feols":
-        with pytest.raises(
-            FactorEvaluationError, match="Unable to evaluate factor `_lspline"
-        ):
-            pf.feols("Y ~ _lspline(X2,[0,1]) | f1 + f2", data=spline_data)
-
-
-def test_fepois_context_excludes_wrapper_scope(spline_data):
-    # `fepois` delegates to `feglm`; `context=0` must capture the caller's
-    # scope, not `fepois`'s own arguments.
-    with pytest.raises(FactorEvaluationError, match="name 'iwls_tol' is not defined"):
-        pf.fepois("Y ~ I(X1 * iwls_tol)", data=spline_data, context=0)
-
-
-def test_fepois_context_matches_feglm_poisson(spline_data):
-    # A transform local to the caller resolves through `fepois` as through
-    # `feglm(family="poisson")`, for `context=0` and for a positive offset.
-    def _local_double(x):
-        return 2 * x
-
-    def _fit_one_frame_down(estimator, **kwargs):
-        return estimator(
-            "Y ~ _local_double(X1) | f1", data=spline_data, context=1, **kwargs
-        )
-
-    reference = pf.feglm(
-        "Y ~ _local_double(X1) | f1", data=spline_data, family="poisson", context=0
-    )
-    fits = [
-        pf.fepois("Y ~ _local_double(X1) | f1", data=spline_data, context=0),
-        _fit_one_frame_down(pf.fepois),
-        _fit_one_frame_down(pf.feglm, family="poisson"),
-    ]
-    for fit in fits:
-        np.testing.assert_allclose(fit.coef(), reference.coef(), rtol=1e-12)
-        np.testing.assert_allclose(fit.se(), reference.se(), rtol=1e-12)
-
-
-@pytest.mark.parametrize("context", [0, {"_lspline": _lspline}])
-def test_context_capture_iv_first_stage(spline_data, context):
-    # The first stage is refitted from its own formula, so it needs the
-    # captured context to evaluate a user transform of the instruments.
-    # The bracketed IV syntax needs identifier column names.
-    data = spline_data.rename(columns={"0_X2_1": "X2_1", "1_X2": "X2_2"})
-    explicit_fit = pf.feols("Y ~ 1 + [X1 ~ X2_0 + X2_1 + X2_2] | f1", data=data)
-    context_fit = pf.feols(
-        "Y ~ 1 + [X1 ~ _lspline(X2,[0,1])] | f1", data=data, context=context
-    )
-
-    np.testing.assert_allclose(context_fit.coef(), explicit_fit.coef(), rtol=1e-12)
-    np.testing.assert_allclose(
-        context_fit.first_stage.model.coef(),
-        explicit_fit.first_stage.model.coef(),
-        rtol=1e-12,
-    )
-    np.testing.assert_allclose(
-        context_fit.first_stage.diagnostics.f_stat,
-        explicit_fit.first_stage.diagnostics.f_stat,
-        rtol=1e-12,
-    )

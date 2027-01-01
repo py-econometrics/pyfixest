@@ -10,7 +10,7 @@ its columns and data-generating process.
 
 | Setting | Generator | Key variables and next step |
 | --- | --- | --- |
-| OLS, fixed effects, IV, and Poisson | [`pf.get_data()`](/reference/utils.utils.get_data.qmd) | `Y`, regressors `X1` and `X2`, fixed effects `f1` and `f2`, instruments, and observation weights; `model="Fepois"` generates a count dependent variable. Start with [OLS with fixed effects](/tutorials/ols-fixed-effects.qmd). |
+| OLS, fixed effects, IV, and Poisson | [`pf.get_data()`](/reference/utils.utils.get_data.qmd) | `Y`, regressors `X1` and `X2`, fixed effects `f1` and `f2`, instruments, and observation weights; `model="Fepois"` generates a count dependent variable. Start with [fixed effects regression](/tutorials/ols-fixed-effects.qmd). |
 | IVF instrument and motherhood penalty | [`pf.get_ivf_data()`](/reference/utils.dgps.get_ivf_data.qmd) | `earnings`, endogenous `num_children`, and instrument `ivf_success`; see the [IV tutorial](/tutorials/instrumental-variables.qmd). |
 | Bartik / shift-share IV | [`pf.get_bartik_data()`](/reference/utils.dgps.get_bartik_data.qmd) | Stylized shift-share instrument, local outcomes, and regressors for IV examples. |
 | Encouragement design and take-up | [`pf.get_encouragement_data()`](/reference/utils.dgps.get_encouragement_data.qmd) | Treatment assignment, received treatment, outcome, and regressors. |

@@ -143,11 +143,10 @@ def test_iv_Fstat_ivDiag(has_weight, adj_vcov, r_results):
         vcov_detail = "hetero"
     """
     fit_iv = feols(
-        "y ~ 1 + c1 + c2 | d ~ z", data=data, vcov=adj_vcov, weights=weight_detail_py
+        "y ~ 1 + c1 + c2 + [d ~ z]", data=data, vcov=adj_vcov, weights=weight_detail_py
     )
     F_stat_pf = fit_iv.first_stage.diagnostics.f_stat
-    fit_iv.IV_Diag()
-    F_stat_eff_pf = fit_iv.first_stage.diagnostics.eff_f
+    F_stat_eff_pf = fit_iv.eff_F()
 
     F_naive = result[0]
     F_hetero = result[1]
@@ -214,27 +213,15 @@ def test_iv_Fstat_ivDiag(has_weight, adj_vcov, r_results):
         # fixest has no `drop_intercept`; `-1` removes the intercept from both
         # stages.
         ("Y ~ X2 + [X1 ~ Z1 + Z2]", "Y ~ -1 + X2 | X1 ~ Z1 + Z2", True),
-        ("Y ~ -1 + X2 | X1 ~ Z1 + Z2", "Y ~ -1 + X2 | X1 ~ Z1 + Z2", False),
-        ("Y ~ 0 + X2 | X1 ~ Z1 + Z2", "Y ~ 0 + X2 | X1 ~ Z1 + Z2", False),
-        ("Y ~ X2 - 1 | X1 ~ Z1 + Z2", "Y ~ X2 - 1 | X1 ~ Z1 + Z2", False),
-        ("Y ~ 0 | X1 ~ Z1 + Z2", "Y ~ 0 | X1 ~ Z1 + Z2", False),
         ("Y ~ -1 + X2 + [X1 ~ Z1 + Z2]", "Y ~ -1 + X2 | X1 ~ Z1 + Z2", False),
         ("Y ~ 0 + X2 + [X1 ~ Z1 + Z2]", "Y ~ 0 + X2 | X1 ~ Z1 + Z2", False),
         ("Y ~ X2 - 1 + [X1 ~ Z1 + Z2]", "Y ~ X2 - 1 | X1 ~ Z1 + Z2", False),
         ("Y ~ 0 + [X1 ~ Z1 + Z2]", "Y ~ 0 | X1 ~ Z1 + Z2", False),
-        ("Y ~ X2 | X1 ~ Z1 + Z2", "Y ~ X2 | X1 ~ Z1 + Z2", False),
         ("Y ~ X2 + [X1 ~ Z1 + Z2]", "Y ~ X2 | X1 ~ Z1 + Z2", False),
-        ("Y ~ 0 + X2 | X1 ~ 0 + Z1 + Z2", "Y ~ 0 + X2 | X1 ~ Z1 + Z2", False),
         ("Y ~ 0 + X2 + [X1 ~ 0 + Z1 + Z2]", "Y ~ 0 + X2 | X1 ~ Z1 + Z2", False),
-        ("Y ~ 0 + X2 | f1 | X1 ~ Z1 + Z2", "Y ~ 0 + X2 | f1 | X1 ~ Z1 + Z2", False),
         (
             "Y ~ 0 + X2 + [X1 ~ Z1 + Z2] | f1",
             "Y ~ 0 + X2 | f1 | X1 ~ Z1 + Z2",
-            False,
-        ),
-        (
-            "Y ~ 0 + i(category) | X1 ~ Z1 + Z2",
-            "Y ~ 0 + i(category) | X1 ~ Z1 + Z2",
             False,
         ),
         (
@@ -243,11 +230,6 @@ def test_iv_Fstat_ivDiag(has_weight, adj_vcov, r_results):
             False,
         ),
         # Explicit references align categorical instrument coding with fixest.
-        (
-            "Y ~ 0 + X2 | X1 ~ Z1 + i(category, ref='a')",
-            "Y ~ 0 + X2 | X1 ~ Z1 + i(category, ref='a')",
-            False,
-        ),
         (
             "Y ~ 0 + X2 + [X1 ~ Z1 + i(category, ref='a')]",
             "Y ~ 0 + X2 | X1 ~ Z1 + i(category, ref='a')",
@@ -323,19 +305,14 @@ def _iv_intercept_data():
 
 
 @pytest.mark.against_r_core
-@pytest.mark.parametrize("syntax", ["bracket", "pipe"])
 @pytest.mark.parametrize("fixed_effects", IV_FIXED_EFFECTS, ids=IV_FIXED_EFFECT_IDS)
 @pytest.mark.parametrize("block", IV_BLOCK_INTERCEPTS)
 @pytest.mark.parametrize("main", IV_MAIN_INTERCEPTS)
-def test_iv_intercept_spellings_vs_fixest(main, block, fixed_effects, syntax):
+def test_iv_intercept_spellings_vs_fixest(main, block, fixed_effects):
     """The main formula sets the intercept of both stages, whatever the block says."""
     instruments = block.format("Z1 + Z2")
     fml_r = f"Y ~ {main}{fixed_effects} | X1 ~ {instruments}"
-    fml = (
-        fml_r
-        if syntax == "pipe"
-        else f"Y ~ {main} + [X1 ~ {instruments}]{fixed_effects}"
-    )
+    fml = f"Y ~ {main} + [X1 ~ {instruments}]{fixed_effects}"
     data = _iv_intercept_data()
     fit = feols(fml, data=data, vcov="iid", fixef_rm="none")
     # fixest's inference is wrong for slope-only effects with an intercept; see
@@ -449,7 +426,7 @@ IV_INTERCEPT_FORM_CASES = [
     ],
     # Later terms of the main formula override earlier ones.
     *[
-        (fml, f"Y ~ {main} | {IV_PLAIN}")
+        (f"Y ~ {main} + [{IV_PLAIN}]", f"Y ~ {main} | {IV_PLAIN}")
         for main in [
             "0 + 1 + X2",
             "1 + 0 + X2",
@@ -466,7 +443,6 @@ IV_INTERCEPT_FORM_CASES = [
             "1 + 1 + X2",
             "X2 - 1 - 1",
         ]
-        for fml in [f"Y ~ {main} + [{IV_PLAIN}]", f"Y ~ {main} | {IV_PLAIN}"]
     ],
     # Neither compound nor parenthesized block intercepts have an effect.
     *[
@@ -546,8 +522,8 @@ def test_iv_drop_intercept_overrides_every_spelling(main, block):
             "Y ~ X2 - 1 + sw(Z2, f2) + [X1 ~ 0 + Z1]",
             "Y ~ X2 - 1 + sw(Z2, f2) | X1 ~ 0 + Z1",
         ),
-        ("Y + Y2 ~ 0 + X2 + [X1 ~ 1 + Z1]", "c(Y, Y2) ~ 0 + X2 | X1 ~ 1 + Z1"),
-        ("Y + Y2 ~ X2 + [X1 ~ 0 + Z1]", "c(Y, Y2) ~ X2 | X1 ~ 0 + Z1"),
+        ("sw(Y, Y2) ~ 0 + X2 + [X1 ~ 1 + Z1]", "c(Y, Y2) ~ 0 + X2 | X1 ~ 1 + Z1"),
+        ("sw(Y, Y2) ~ X2 + [X1 ~ 0 + Z1]", "c(Y, Y2) ~ X2 | X1 ~ 0 + Z1"),
         (
             "Y ~ 0 + X2 + [X1 ~ 1 + Z1] | sw(f1, f2)",
             "Y ~ 0 + X2 | sw(f1, f2) | X1 ~ 1 + Z1",
@@ -556,7 +532,7 @@ def test_iv_drop_intercept_overrides_every_spelling(main, block):
 )
 def test_iv_intercept_in_multiple_estimation_vs_fixest(fml, fml_r):
     """Multiple estimation yields fixest's models, in fixest's order."""
-    data = get_data()
+    data = get_data().dropna()
     fits = feols(fml, data=data, vcov="iid", fixef_rm="none").to_list()
     multi_r = _feols_r_iid(fml_r, pandas2ri.py2rpy(data))
     models_r = [
@@ -745,12 +721,6 @@ IV_CATEGORICAL_DIFFERENCE_CASES = [
         id="no-intercept-i-instrument",
     ),
     pytest.param(
-        "Y ~ 0 + X2 | X1 ~ i(f)",
-        "Y ~ 0 + X2 | X1 ~ i(f)",
-        "Y ~ 0 + X2 | X1 ~ i(f, keep = c('a', 'b', 'c'))",
-        id="no-intercept-i-instrument-legacy",
-    ),
-    pytest.param(
         "Y ~ 0 + [X1 ~ C(f)]",
         "Y ~ 0 | X1 ~ factor(f)",
         "Y ~ 0 | X1 ~ 0 + factor(f)",
@@ -785,15 +755,10 @@ def test_iv_categorical_coding_differences_from_fixest(
 
 @pytest.mark.against_r_core
 @pytest.mark.parametrize("vcov", ["iid", "hetero"])
-@pytest.mark.parametrize(
-    "fml",
-    ["Y ~ 0 + X2 | X1 ~ Z1 + Z2", "Y ~ 0 + X2 + [X1 ~ Z1 + Z2]"],
-    ids=["pipe", "bracket"],
-)
-def test_weighted_no_intercept_iv_vs_fixest(fml, vcov):
+def test_weighted_no_intercept_iv_vs_fixest(vcov):
     """Analytic weights preserve the absent intercept in both IV stages."""
     data = get_data()
-    fit = feols(fml, data=data, weights="weights", vcov=vcov)
+    fit = feols("Y ~ 0 + X2 + [X1 ~ Z1 + Z2]", data=data, weights="weights", vcov=vcov)
     fit_r = fixest.feols(
         ro.Formula("Y ~ 0 + X2 | X1 ~ Z1 + Z2"),
         data=pandas2ri.py2rpy(data),
@@ -890,7 +855,7 @@ def _assert_iv_stages_match_fixest(fit, fit_r, same_basis=True):
 @pytest.mark.parametrize(
     "formula, reference_formula, weights",
     [
-        ("Y ~ X1 + X2_hat | X2 ~ Z1", "Y ~ X1 + X2_hat | X2 ~ Z1", None),
+        ("Y ~ X1 + X2_hat + [X2 ~ Z1]", "Y ~ X1 + X2_hat | X2 ~ Z1", None),
         ("Y ~ X1 + X2_hat + X2 + [X2 ~ Z1]", "Y ~ X1 + X2_hat | X2 ~ Z1", None),
         ("Y ~ [X2 ~ Z1] + X1 + X2_hat + X2", "Y ~ X1 + X2_hat | X2 ~ Z1", None),
         ("Y ~ X1 + X2_hat + [X2:Z2 ~ Z1]", "Y ~ X1 + X2_hat | X2:Z2 ~ Z1", None),
@@ -906,7 +871,7 @@ def _assert_iv_stages_match_fixest(fit, fit_r, same_basis=True):
         ),
     ],
     ids=[
-        "pipe",
+        "plain",
         "covariate-before-block",
         "covariate-after-block",
         "interacted-endogenous",
@@ -1031,14 +996,33 @@ def test_iv_redundant_instruments_match_omitted_terms(fml, reference_fml):
         rtol=1e-12,
         err_msg="first-stage F statistic",
     )
-    fit.eff_F()
-    reference.eff_F()
     np.testing.assert_allclose(
-        fit.first_stage.diagnostics.eff_f,
-        reference.first_stage.diagnostics.eff_f,
+        fit.eff_F(),
+        reference.eff_F(),
         rtol=1e-12,
         err_msg="effective F statistic",
     )
+
+
+@pytest.mark.parametrize("fixed_effect, scale", [("g", 6), ("h", 5)])
+def test_first_stage_keeps_the_instruments_of_the_second_stage(fixed_effect, scale):
+    """The stages agree on a nearly redundant instrument on a hard panel.
+
+    Demeaned, `w` equals `z` up to the tolerance of the demeaner. The default
+    demeaner builds an additive preconditioner for these fixed effects.
+    """
+    row = np.arange(25_000)
+    data = pd.DataFrame(
+        np.random.default_rng(42).normal(size=(len(row), 4)),
+        columns=["v", "x", "u", "a"],
+    ).assign(f=row // 10, g=row % 10, h=row % 109)
+    data["y"] = data["x"] + data["v"]
+    data["z"] = scale * (data["x"] + data["u"])
+    data["w"] = data["z"] + scale * np.sin(data[fixed_effect])
+
+    first_stage = feols("y ~ a + [x ~ z + w] | f + g + h", data).first_stage
+
+    assert [*first_stage.model.coef().index] == ["a", *first_stage.instruments]
 
 
 @pytest.mark.parametrize(
@@ -1114,7 +1098,7 @@ def test_1st_stage_iv(seed, sd, has_weight, adj_vcov):
         vcov_detail = None
 
     fit_iv = feols(
-        "Y ~ 1 | f1 | X1 ~ Z1 ", vcov=vcov_detail, data=data, weights=weight_detail
+        "Y ~ 1 + [X1 ~ Z1] | f1", vcov=vcov_detail, data=data, weights=weight_detail
     )
     fit_ols = feols("X1 ~  Z1 | f1", vcov=vcov_detail, data=data, weights=weight_detail)
 
@@ -1204,24 +1188,24 @@ def test_iv_diag_does_not_relabel_vcov_type(weights_type, k_adj):
     reference_first_stage = copy.deepcopy(first_stage_model)
     reference_first_stage.vcov("hetero")
 
-    fit_iid.IV_Diag()
+    eff_f_iid = fit_iid.eff_F()
 
     assert vcov_type_detail_before == "iid"
     assert fit_iid.variance_covariance.spec.vcov_type_detail == "iid", (
-        "IV_Diag() relabelled the main model's covariance type"
+        "eff_F() relabelled the main model's covariance type"
     )
     np.testing.assert_allclose(
         fit_iid.se(),
         se_before,
         rtol=1e-12,
         atol=1e-12,
-        err_msg="IV_Diag() changed the main model's standard errors",
+        err_msg="eff_F() changed the main model's standard errors",
     )
     assert fit_iid.first_stage.model.variance_covariance is first_stage_vcov_before
     np.testing.assert_allclose(first_stage_model.se(), first_stage_se_before)
     assert fit_iid.first_stage.diagnostics.f_stat == first_stage_f_before
     assert fit_iid.first_stage.diagnostics.p_value == first_stage_p_value_before
-    assert np.isfinite(fit_iid.first_stage.diagnostics.eff_f)
+    assert np.isfinite(eff_f_iid)
 
     instruments = list(fit_iid.first_stage.instruments)
     iv_positions = [
@@ -1240,7 +1224,7 @@ def test_iv_diag_does_not_relabel_vcov_type(weights_type, k_adj):
         np.ix_(iv_positions, iv_positions)
     ]
     expected_eff_f = (pi_hat.T @ Q_zz @ pi_hat) / np.sum(np.diag(Sigma @ Q_zz))
-    np.testing.assert_allclose(fit_iid.first_stage.diagnostics.eff_f, expected_eff_f)
+    np.testing.assert_allclose(eff_f_iid, expected_eff_f)
 
     # The effective F is computed from the heteroskedasticity-robust first
     # stage, so it does not depend on the outer model's covariance type.
@@ -1252,11 +1236,9 @@ def test_iv_diag_does_not_relabel_vcov_type(weights_type, k_adj):
         vcov="hetero",
         ssc=ssc(k_adj=k_adj),
     )
-    fit_hetero.IV_Diag()
-
     np.testing.assert_allclose(
-        fit_iid.first_stage.diagnostics.eff_f,
-        fit_hetero.first_stage.diagnostics.eff_f,
+        eff_f_iid,
+        fit_hetero.eff_F(),
         rtol=1e-10,
         atol=1e-10,
         err_msg="Effective F differs between iid and hetero specifications",
@@ -1268,5 +1250,14 @@ def test_eff_f_does_not_require_stored_data():
     # it does not need the raw data retained for an iid-vcov fit.
     data = get_data()
     fit_iid = feols("Y ~ X2 + [X1 ~ Z1 + Z2]", data=data, vcov="iid", store_data=False)
-    fit_iid.IV_Diag()
-    assert np.isfinite(fit_iid.first_stage.diagnostics.eff_f)
+    assert np.isfinite(fit_iid.eff_F())
+
+
+def test_effective_f_is_returned_and_never_stored():
+    fit = feols("Y ~ X1 + [X2 ~ Z1]", data=get_data(), vcov="hetero")
+    first_stage = fit.first_stage
+
+    assert np.isfinite(fit.eff_F())
+    assert fit.first_stage is first_stage
+    with pytest.raises(AttributeError, match=r"use `fit\.eff_F\(\)`"):
+        _ = first_stage.diagnostics.eff_f

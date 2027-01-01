@@ -5,13 +5,12 @@ from typing import Any
 
 from pyfixest.demeaners import AnyDemeaner
 from pyfixest.estimation.api.utils import (
-    _estimation_input_checks,
+    _resolve_drop_singletons,
     _resolve_ssc,
-    _resolve_vcov,
+    estimation_config,
 )
-from pyfixest.estimation.config import EstimationConfig
 from pyfixest.estimation.FixestMulti_ import FixestMulti
-from pyfixest.estimation.formula.parse import Formula
+from pyfixest.estimation.formula.utils import reject_context
 from pyfixest.estimation.internals.demeaner_options import (
     _resolve_demeaner,
     _warn_if_experimental_torch_demeaner,
@@ -24,10 +23,9 @@ from pyfixest.estimation.internals.literals import (
 )
 from pyfixest.estimation.internals.model_state import EstimationOptions
 from pyfixest.estimation.models.feols_ import Feols
-from pyfixest.estimation.plan_ import plan_formulas
 from pyfixest.estimation.runner import run_estimation
 from pyfixest.utils.dev_utils import DataFrameType
-from pyfixest.utils.utils import Ssc, capture_context
+from pyfixest.utils.utils import Ssc
 
 
 def feols(
@@ -46,7 +44,7 @@ def feols(
     weights_type: WeightsTypeOptions = "aweights",
     solver: SolverOptions = "scipy.linalg.solve",
     demeaner: AnyDemeaner | None = None,
-    context: int | Mapping[str, Any] | None = None,
+    context: None = None,
     split: str | None = None,
     fsplit: str | None = None,
 ) -> Feols | FixestMulti:
@@ -80,11 +78,11 @@ def feols(
         `"DK"` (Driscoll-Kraay HAC), or a dict for cluster-robust inference,
         e.g. `{"CRV1": "f1"}` or `{"CRV3": "f1"}`. For multiway clustering,
         join cluster variables with `+`, e.g. `{"CRV1": "f1 + f2"}`.
-        `"HC2"` and `"HC3"` require no fixed effects and no instruments;
-        `"CRV3"` is unavailable for IV fits and varying slopes; `"NW"` and
-        `"DK"` reject `weights_type="fweights"` and require `vcov_kwargs`
-        (`"time_id"`, plus `"panel_id"` for panel HAC). `"nid"` is supported
-        only by `quantreg()`.
+        `"HC2"` and `"HC3"` require no fixed effects, no instruments, and no
+        observation with leverage one; `"CRV3"` is unavailable for IV fits and
+        varying slopes; `"NW"` and `"DK"` reject `weights_type="fweights"` and
+        require `vcov_kwargs` (`"time_id"`, plus `"panel_id"` for panel HAC).
+        `"nid"` is supported only by `quantreg()`.
 
     vcov_kwargs : dict[str, str | int] | None, optional
         Additional keyword arguments for HAC variance estimators (`"NW"` and
@@ -150,14 +148,10 @@ def feols(
         See [choosing a demeaner backend](/how-to/demeaner-backends.qmd) for
         the optional Numba and PyTorch demeaner backends.
 
-    context : int | Mapping[str, Any] | None, optional
-        Additional context variables to be used by formulaic during the
-        creation of the model matrix. This can include custom factorization
-        functions, transformations, or any other variables that need to be
-        available in the formula environment. An int is a frame offset
-        relative to the caller (`0` = the frame that calls `feols()`, so
-        all names visible there are available); a mapping supplies the names
-        directly.
+    context : None, optional
+        No longer supported; any other value raises `FeatureDeprecationError`.
+        Formulas can use the columns of `data` and the built-in transformations.
+        Add the result of any other function to `data` as a column.
 
     split : str | None, optional
         Column name for a sample split, e.g. `split="var"`: fits one model per
@@ -235,30 +229,15 @@ def feols(
     prediction, and post-estimation workflows.
     """
     ssc = _resolve_ssc(ssc)
-    vcov_spec = _resolve_vcov(vcov, vcov_kwargs)
-    context = {} if context is None else capture_context(context)
+    reject_context(context)
     demeaner = _resolve_demeaner(demeaner)
     _warn_if_experimental_torch_demeaner(demeaner)
 
-    _estimation_input_checks(
-        fml=fml,
-        data=data,
-        vcov=vcov_spec,
-        weights=weights,
-        ssc=ssc,
-        fixef_rm=fixef_rm,
-        collin_tol=collin_tol,
-        copy_data=copy_data,
-        store_data=store_data,
-        lean=lean,
-        weights_type=weights_type,
-        split=split,
-        fsplit=fsplit,
-    )
+    drop_singletons = _resolve_drop_singletons(fixef_rm)
 
     options = EstimationOptions(
         ssc=ssc,
-        drop_singletons=fixef_rm == "singleton",
+        drop_singletons=drop_singletons,
         drop_intercept=drop_intercept,
         weights=weights,
         weights_type=weights_type,
@@ -269,17 +248,16 @@ def feols(
         store_data=store_data,
         copy_data=copy_data,
         lean=lean,
-        context=context,
     )
-    config = EstimationConfig(
+    config = estimation_config(
         method="feols",
+        fml=fml,
         data=data,
-        formulas=tuple(Formula.parse(fml)),
+        vcov=vcov,
+        vcov_kwargs=vcov_kwargs,
         options=options,
-        vcov=vcov_spec,
         split=split,
         fsplit=fsplit,
     )
 
-    plan = plan_formulas(config)
-    return run_estimation(config, plan, apply_retention=True)
+    return run_estimation(config)
