@@ -202,8 +202,8 @@ that level:
 All of them fit the same model, except that `i(f1) * X1` also adds the levels of `f1`.
 :::
 
-`X1:X1` is `X1`. A product that repeats a variable in another form, such as `X1:I(X1)`, raises an error. Write
-a square as `I(X1**2)`.
+A product keeps each variable once: `X1:X1` is `X1`, and `i(f1, X1):X1` is `i(f1, X1)`. Write a square as
+`I(X1**2)`. `I()` must contain arithmetic, so `I(X1)` raises an error.
 
 [`iplot()`](/reference/report.iplot.qmd) plots the levels of all categorical regressors of a model, not
 only those in `i()`. Select some of them with `keep`:

@@ -391,6 +391,16 @@ def test_standardize_divides_by_the_number_of_rows(data):
     np.testing.assert_allclose(ratio, np.sqrt(99 / 100))
 
 
+@pytest.mark.parametrize(
+    "product, formula", [("X1:X1", "X1"), ("i(f1, X2):X2", "i(f1, X2)")]
+)
+def test_a_product_keeps_each_variable_once(data, product, formula):
+    """`i(f1, X2):X2` has slopes of `X2`, not of its square as in `fixest`."""
+    fit = pf.feols(f"Y ~ {product}", data=data)
+    expected = pf.feols(f"Y ~ {formula}", data=data)
+    pd.testing.assert_series_equal(fit.coef(), expected.coef())
+
+
 def test_transformations_use_only_the_estimation_rows(data):
     """A row without an outcome does not move the mean that `scale()` subtracts."""
     data.loc[:9, "Y"] = np.nan
