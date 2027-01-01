@@ -109,8 +109,9 @@ def feglm(
         assumed to be one unit apart.
 
     weights : str | None, optional
-        Name of the column in `data` containing observation weights. Defaults
-        to `None` (equal weights). When supplied, IWLS minimizes the weighted
+        Observation weights: a column of `data`, or else an expression such as
+        `"log(w)"` that evaluates to one numeric column. Defaults to `None`
+        (equal weights). When supplied, IWLS minimizes the weighted
         deviance.
 
     weights_type : WeightsTypeOptions, optional

@@ -158,11 +158,8 @@ def estimation_config(
     weights = options.weights
     if not (isinstance(weights, str) or weights is None):
         raise ValueError(f"weights must be a string or None; got weights={weights!r}.")
-    if weights is not None and weights not in columns:
-        raise ValueError(
-            f"weights must be a column in data; got weights={weights!r}."
-            + _bare_column_hint(weights)
-        )
+    if weights is not None and (hint := _bare_column_hint(weights)):
+        raise ValueError(f"weights must be an expression; got {weights!r}.{hint}")
 
     for name, value in (
         ("copy_data", options.copy_data),
