@@ -162,6 +162,7 @@ def test_ritest_refits_replay_options(data, case):
 
     expected = _get_ritest_stats_slow(
         **ritest_kwargs,
+        column=ritest_kwargs["resampvar"],
         data=fit._data,
         fit_fn=partial(estimator, fml=FML, vcov="iid", **options),
         rng=np.random.default_rng(3),

@@ -21,6 +21,7 @@ from pyfixest.errors import (
 )
 from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.model_spec import (
+    find_regressor,
     fixed_effect_level_names,
     fixed_effect_levels,
     replay_design,
@@ -955,11 +956,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 "The causal cluster variance estimator is currently not supported for models with weights."
             )
 
-        if treatment not in self._coefnames:
-            raise ValueError(
-                f"ccv() treatment={treatment!r} is absent from the fitted coefficients. "
-                "Choose a treatment coefficient from fit.coef().index."
-            )
+        treatment, treatment_column = self._regressor_in_data(
+            treatment, argument="ccv() treatment"
+        )
 
         if cluster is None:
             clustervar = self.variance_covariance.spec.clustervar
@@ -997,11 +996,12 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         data = self._data
         Y = self.within_data.response.flatten()
-        W = data[treatment].to_numpy()
+        W = data[treatment_column].to_numpy()
         if not np.all(np.isin(W, [0, 1])):
             raise ValueError(
-                f"Treatment variable '{treatment}' must be binary with values 0 and 1. "
-                f"Observed values include {np.unique(W)[:5].tolist()!r}. Check the coding."
+                f"Treatment variable '{treatment_column}' must be binary with values "
+                f"0 and 1. Observed values include {np.unique(W)[:5].tolist()!r}. "
+                "Check the coding."
             )
         X = self.within_data.design
         cluster_vec = data[cluster].to_numpy()
@@ -1760,6 +1760,27 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         else:
             return y_hat
 
+    def _regressor_in_data(self, name: str, *, argument: str) -> tuple[str, str]:
+        """Return the coefficient and the data column of a regressor, by either name.
+
+        `argument` names the argument that `name` comes from, for the errors.
+        """
+        model_spec = self.model.model_spec
+        assert model_spec is not None, "a fitted model has a design matrix"
+        regressor = find_regressor(model_spec, name)
+        if regressor is not None and regressor[0] in self._coefnames:
+            return regressor
+        if name in self._coefnames:
+            raise ValueError(
+                f"{argument}={name!r} is not a single column of the data. Choose a "
+                "regressor that is one, not an interaction, a transformation or a "
+                "level of a categorical variable."
+            )
+        raise ValueError(
+            f"{argument}={name!r} is absent from the fitted coefficients. Choose a "
+            "name from fit.coef().index."
+        )
+
     def ritest(
         self,
         resampvar: str,
@@ -1868,21 +1889,18 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             _get_ritest_stats_slow,
         )
 
+        self._require_capability(capability="randomization_inference", method="ritest")
+
         if not isinstance(resampvar, str):
             raise TypeError(
                 f"ritest() needs a coefficient name or hypothesis in resampvar; "
                 f"got {resampvar.__class__.__name__}. Use a string such as 'x=0'."
             )
-        resampvar = resampvar.replace(" ", "")
         resampvar_, h0_value, hypothesis, test_type = _decode_resampvar(resampvar)
 
-        self._require_capability(capability="randomization_inference", method="ritest")
-
-        if resampvar_ not in self._coefnames:
-            raise ValueError(
-                f"ritest() resampvar={resampvar_!r} is absent from the fitted "
-                "coefficients. Choose a name from fit.coef().index."
-            )
+        resampvar_, resampvar_column = self._regressor_in_data(
+            resampvar_, argument="ritest() resampvar"
+        )
 
         if self.options.has_weights:
             raise NotImplementedError(
@@ -1911,10 +1929,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         if (
             cluster is not None
-            and self._data.groupby(cluster)[resampvar_].nunique().gt(1).any()
+            and self._data.groupby(cluster)[resampvar_column].nunique().gt(1).any()
         ):
             raise ValueError(
-                f"`{resampvar_}` varies within clusters of `{cluster}`. Cluster "
+                f"`{resampvar_column}` varies within clusters of `{cluster}`. Cluster "
                 "random assignment requires a treatment that is constant within "
                 "each cluster."
             )
@@ -1959,7 +1977,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         # The fast solver replaces only the bare treatment column. Formula
         # refits must rebuild interactions, transforms, and a response that
         # depends on the assignment.
-        if self.model.parsed_formula.needs_variable_beyond_its_own_term(resampvar_):
+        if self.model.parsed_formula.needs_variable_beyond_its_own_term(
+            resampvar_column
+        ):
             choose_algorithm = "slow"
 
         if choose_algorithm == "slow" or not self._closed_form_ols:
@@ -1977,6 +1997,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             ri_stats = _get_ritest_stats_slow(
                 data=self._data,
                 resampvar=resampvar_,
+                column=resampvar_column,
                 clustervar_arr=clustervar_arr,
                 reps=reps,
                 type=type,
@@ -1998,7 +2019,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             )
             # encoded fixed effects also cover interactions and expressions
             fval_df = self.model_matrix.fixed_effects
-            D = self._data[resampvar_].to_numpy()
+            D = self._data[resampvar_column].to_numpy()
 
             ri_stats = _get_ritest_stats_fast(
                 Y=self.within_data.response,
