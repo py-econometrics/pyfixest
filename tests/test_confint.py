@@ -149,3 +149,39 @@ def test_against_doubleml():
     pyfixest_res = m.confint(keep="X_.$", reps=10_000, inference_type="simult")
 
     assert np.all(np.abs(dml_res.values - pyfixest_res.values) < 1e-2)
+
+
+@pytest.mark.parametrize(
+    ("vcov", "ci_low", "ci_high"),
+    [
+        ("hetero", [-3.2249750251, -4.5681804434], [5.0025333229, 3.6544977352]),
+        (
+            {"CRV1": "group_id"},
+            [-3.5156148775, -4.8581745625],
+            [5.2931731753, 3.9444918543],
+        ),
+        (
+            {"CRV1": "group_id+f2"},
+            [-3.5283301286, -4.8732780118],
+            [5.3058884264, 3.9595953037],
+        ),
+    ],
+)
+def test_prediction_interval_uses_df_t(vcov, ci_low, ci_high):
+    """Prediction intervals use the degrees of freedom of the variance estimator.
+
+    Reference values are from R fixest 0.14.2:
+    predict(feols(Y ~ X1 + X2, data, vcov), newdata, interval = "prediction")
+    """
+    fit = feols("Y ~ X1 + X2", data=get_data(), vcov=vcov)
+    newdata = pd.DataFrame({"X1": [0.0, 1.0], "X2": [0.0, 2.0]})
+    prediction = fit.predict(newdata=newdata, interval="prediction")
+
+    np.testing.assert_allclose(prediction["ci_low"], ci_low, rtol=1e-7)
+    np.testing.assert_allclose(prediction["ci_high"], ci_high, rtol=1e-7)
+
+
+def test_prediction_interval_without_coefficients():
+    """A fit without coefficients has no df_t but keeps finite intervals."""
+    fit = feols("Y ~ 0", data=get_data(), vcov={"CRV1": "group_id"})
+    assert np.isfinite(fit.predict(interval="prediction")).all(axis=None)
