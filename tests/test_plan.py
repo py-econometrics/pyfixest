@@ -264,6 +264,37 @@ def test_quantile_process_children_get_distinct_quantiles_shared_options():
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("fml", ["Y ~ 0 + X1", "Y ~ 1 | f1"])
+def test_changing_the_data_does_not_change_a_fitted_model(fml):
+    """The model matrix is a copy of the data, also if it has a single column."""
+    response = np.arange(12.0)
+    data = pd.DataFrame(
+        {"Y": response, "X1": response**2, "f1": np.repeat([0, 1, 2], 4)}, copy=False
+    )
+    fit = pf.feols(fml, data=data)
+    expected = fit.model_matrix.dependent
+    response[:] = -1.0
+    data["Y"] = -1.0
+    pd.testing.assert_frame_equal(fit.model_matrix.dependent, expected)
+
+
+@pytest.mark.parametrize("fixed_effects", ["", " | f1"])
+def test_models_of_a_batch_share_read_only_columns(fixed_effects):
+    """A change to the tables of one model reaches neither the model nor another."""
+    data = pf.get_data(N=100, seed=17).dropna()
+    first, second = pf.feols(f"Y ~ csw(X1, X2){fixed_effects}", data=data).to_list()
+    values = [fit.model_matrix.values("independent") for fit in (first, second)]
+    assert np.shares_memory(*values)
+    assert not any(array.flags.writeable for array in values)
+
+    expected = second.model_matrix.independent
+    table = first.model_matrix.independent
+    table["X1"] = 0.0
+    table.iloc[0, 0] = 1.0
+    pd.testing.assert_frame_equal(second.model_matrix.independent, expected)
+    assert not first.model_matrix.independent["X1"].eq(table["X1"]).all()
+
+
 def test_multiple_estimation_keeps_formula_order_across_batches():
     """Return models in formula order when a batch's models are not adjacent.
 

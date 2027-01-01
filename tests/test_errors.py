@@ -9,11 +9,11 @@ from functools import partial
 import numpy as np
 import pandas as pd
 import pytest
-from formulaic.errors import FactorEvaluationError
 
 import pyfixest as pf
 from pyfixest.errors import (
     EmptyEstimationSampleError,
+    FactorEvaluationError,
     FeatureDeprecationError,
     FixedEffectEvaluationError,
     FormulaSyntaxError,

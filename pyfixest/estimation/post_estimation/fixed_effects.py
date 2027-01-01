@@ -1,17 +1,13 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 import pandas as pd
 from numpy._typing import NDArray
-from scipy.sparse import csc_matrix
-
-from pyfixest.estimation.formula.transforms.fixed_effects_encoding import (
-    FixedEffectEncoding,
-)
+from scipy.sparse import csc_matrix, hstack
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -19,7 +15,7 @@ class FixedEffect:
     """Columnar coefficient data belonging to one fixed effect.
 
     Populated by `fit.fixef()` and stored in `fit.fixef_estimates.fixed_effects`,
-    keyed by column name.
+    keyed by name.
 
     Attributes
     ----------
@@ -72,7 +68,7 @@ class FixedEffectEstimates:
     Parameters
     ----------
     fixed_effects : Mapping[str, FixedEffect]
-        Coefficient records keyed by column name. `fixef()` returns
+        Coefficient records keyed by name. `fixef()` returns
         their tidy frame with the original factor labels.
     alpha : NDArray[np.float64]
         Solution of the least-squares problem in the dummy-coded fixed
@@ -140,7 +136,7 @@ class FixedEffectDummies:
         Sparse one-hot encoded fixed-effect matrix used to estimate coefficients.
     coefficient_positions : Mapping[str, FixedEffectCoefficientPositions]
         Observed and retained codes with their positions in the complete
-        coefficient vector, keyed by column name.
+        coefficient vector, keyed by name.
     """
 
     matrix: csc_matrix
@@ -150,20 +146,26 @@ class FixedEffectDummies:
 def build_fixed_effects(
     alpha: np.ndarray,
     dummies: FixedEffectDummies,
-    encodings: Mapping[str, FixedEffectEncoding],
+    levels_by_name: Mapping[str, pd.DataFrame],
 ) -> dict[str, FixedEffect]:
-    """Build fixed-effect coefficient records keyed by column name."""
+    """Build fixed-effect coefficient records keyed by name.
+
+    `levels_by_name` holds the levels of each fixed effect, one row per code.
+    """
     fixed_effects: dict[str, FixedEffect] = {}
-    for column, positions in dummies.coefficient_positions.items():
-        encoding = encodings[column]
-        coefficients = np.full(len(encoding.code_index), np.nan, dtype=np.float64)
+    for name, positions in dummies.coefficient_positions.items():
+        levels = levels_by_name[name]
+        coefficients = np.full(len(levels), np.nan, dtype=np.float64)
         # Observed reference levels are zero; removed levels remain NaN.
         coefficients[positions.observed_codes] = 0.0
         coefficients[positions.coefficient_codes] = alpha[positions.coefficient_indices]
-        fixed_effects[column] = FixedEffect(
-            name=encoding.name,
+        observed_levels = levels.iloc[positions.observed_codes]
+        fixed_effects[name] = FixedEffect(
+            name=name,
             observed_codes=positions.observed_codes,
-            level_values=encoding.decode(codes=positions.observed_codes),
+            level_values=tuple(
+                observed_levels[variable].to_numpy() for variable in observed_levels
+            ),
             coefficients=coefficients,
         )
     return fixed_effects
@@ -203,11 +205,7 @@ def sum_fixed_effects(
     return contributions
 
 
-def build_fixed_effect_dummies(
-    *,
-    codes: pd.DataFrame,
-    encodings: Mapping[str, FixedEffectEncoding],
-) -> FixedEffectDummies:
+def build_fixed_effect_dummies(codes: pd.DataFrame) -> FixedEffectDummies:
     """Build sparse dummies directly from retained estimation-sample codes.
 
     Keep every observed level of the first FE. Omit the smallest observed code
@@ -249,10 +247,8 @@ def build_fixed_effect_dummies(
     rows = []
     columns = []
     offset = 0
-    for position, (column, code_column) in enumerate(
-        zip(encodings, codes.columns, strict=True)
-    ):
-        row_codes = codes[code_column].to_numpy(dtype=np.int64)
+    for position, name in enumerate(codes.columns):
+        row_codes = codes[name].to_numpy(dtype=np.int64)
         observed_codes, observed_positions = index_observed_codes(row_codes)
         coefficient_codes, dummy_rows, first_coefficient_position = (
             select_coefficient_levels(
@@ -265,7 +261,7 @@ def build_fixed_effect_dummies(
         columns.append(
             observed_positions[dummy_rows] - first_coefficient_position + offset
         )
-        coefficient_positions[column] = FixedEffectCoefficientPositions(
+        coefficient_positions[name] = FixedEffectCoefficientPositions(
             observed_codes=observed_codes,
             coefficient_codes=coefficient_codes,
             coefficient_indices=np.arange(offset, offset + len(coefficient_codes)),
@@ -281,3 +277,45 @@ def build_fixed_effect_dummies(
     return FixedEffectDummies(
         matrix=matrix, coefficient_positions=coefficient_positions
     )
+
+
+def build_dummy_design(
+    regressors: pd.DataFrame,
+    *,
+    codes: pd.DataFrame,
+    levels_by_name: Mapping[str, pd.DataFrame],
+    level_names_by_name: Mapping[str, Sequence[str]],
+) -> tuple[csc_matrix, list[str]]:
+    """Build a design matrix with an intercept and the fixed effects as dummies.
+
+    Each fixed effect omits its first observed level. `level_names_by_name` names the
+    dummies of each fixed effect, one per code.
+
+    Returns
+    -------
+    tuple[csc_matrix, list[str]]
+        The design matrix and its column names.
+    """
+    variables = [name for levels in levels_by_name.values() for name in levels]
+    if len(set(variables)) < len(variables):
+        raise NotImplementedError(
+            f"The fixed effects {list(levels_by_name)} share a variable, so their "
+            "dummies are collinear and not identified. If one fixed effect is nested "
+            "in another, as `f1` in `f1 + f1:f2`, refit without the nested one; the "
+            "regression is the same."
+        )
+    dummies = build_fixed_effect_dummies(codes)
+    names = ["Intercept", *regressors.columns]
+    for name, positions in dummies.coefficient_positions.items():
+        level_names = level_names_by_name[name]
+        names += [level_names[code] for code in positions.observed_codes[1:]]
+    design = hstack(
+        [
+            np.ones((len(regressors), 1)),
+            regressors.to_numpy(),
+            # The intercept replaces the first level of the first fixed effect.
+            dummies.matrix[:, 1:],
+        ],
+        format="csc",
+    )
+    return csc_matrix(design), names
