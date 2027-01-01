@@ -272,7 +272,7 @@ def demean_batch(
     columns = batch.columns_to_demean()
     try:
         values, preconditioner = demean_or_raise(
-            columns.to_numpy(dtype=np.float64),
+            columns.values,
             flist=fixed_effects,
             weights=weights,
             demeaner=options.demeaner,
@@ -287,10 +287,9 @@ def demean_batch(
                 "to find the one that fails."
             )
         raise
-    values.setflags(write=False)
     return DemeanedColumns(
         values=values,
-        names=tuple(columns.columns),
+        names=columns.names,
         preconditioner=preconditioner,
     )
 
@@ -304,7 +303,7 @@ def look_up_demeaned_values(
     Without fixed effects it is `None`, and the original values are returned.
     """
     if demeaned is None:
-        return getattr(model_matrix, role).to_numpy(dtype=np.float64)
+        return model_matrix.values(role)
     return demeaned.select(model_matrix.names_in_batch(role))
 
 

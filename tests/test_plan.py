@@ -269,11 +269,9 @@ def test_models_of_a_batch_share_read_only_columns(fixed_effects):
     """A change to the tables of one model reaches neither the model nor another."""
     data = pf.get_data(N=100, seed=17).dropna()
     first, second = pf.feols(f"Y ~ csw(X1, X2){fixed_effects}", data=data).to_list()
-    shared = first.model_matrix._stored["X1"]
-    assert shared is second.model_matrix._stored["X1"]
-    assert not shared.flags.writeable
-    # The first model does not keep the other columns of the batch alive.
-    assert "X2" not in first.model_matrix._stored
+    values = [fit.model_matrix.values("independent") for fit in (first, second)]
+    assert np.shares_memory(*values)
+    assert not any(array.flags.writeable for array in values)
 
     expected = second.model_matrix.independent
     table = first.model_matrix.independent
