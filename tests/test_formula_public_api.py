@@ -268,6 +268,48 @@ def test_fixed_effects_do_not_depend_on_the_order_of_the_rows(data):
     assert reference["coefficient"].tolist() == [0.0]
 
 
+@pytest.mark.parametrize(
+    "formula, names",
+    [
+        ("Y ~ C(k)", ["Intercept", "k::1", "k::2"]),
+        ("Y ~ i(k, X1, ref=1)", ["Intercept", "k::0:X1", "k::2:X1"]),
+        (
+            "Y ~ i(k, C(b), ref=1, ref2=False)",
+            ["Intercept", "b::True:k::0", "b::True:k::2"],
+        ),
+        ("Y ~ g", ["Intercept", "g::`b:c`", "g::d"]),
+        ("Y ~ X1 + [X2 ~ C(k)]", ["Intercept", "X1", "X2"]),
+    ],
+)
+def test_coefficients_have_short_names(data, formula, names):
+    k = np.arange(len(data)) % 3
+    frame = data.assign(k=k, b=data["X2"] > 0, g=np.array(["a", "b:c", "d"])[k])
+    fit = pf.feols(formula, data=frame)
+    assert fit.coef().index.tolist() == names
+    assert fit.model_matrix.independent.columns.tolist() == names
+    if not formula.endswith("]"):
+        np.testing.assert_allclose(fit.predict(newdata=frame), fit.predict())
+
+
+@pytest.mark.parametrize("fixed_effects", ["", " | f1"])
+def test_models_of_one_call_can_share_coefficient_names(data, fixed_effects):
+    """`k::2` is another column in each model."""
+    frame = data.assign(k=np.arange(len(data)) % 4)
+    terms = ["i(k, X1, ref=1)", "i(k, X1, bin={'2': [2, 3]})"]
+    multi = pf.feols(f"Y ~ sw({', '.join(terms)}){fixed_effects}", data=frame)
+    for fit, term in zip(multi.to_list(), terms, strict=True):
+        alone = pf.feols(f"Y ~ {term}{fixed_effects}", data=frame)
+        assert "k::2:X1" in fit.coef().index
+        pd.testing.assert_series_equal(fit.coef(), alone.coef())
+
+
+def test_two_coefficients_of_a_model_cannot_have_the_same_name(data):
+    bins = ["bin={'low': [0, 1]}", "bin={'low': [1, 2]}"]
+    formula = "Y ~ " + " + ".join(f"i(k, X1, {bin_})" for bin_ in bins)
+    with pytest.raises(ValueError, match="both have the coefficient name `k::low:X1`"):
+        pf.feols(formula, data=data.assign(k=np.arange(len(data)) % 4))
+
+
 @pytest.mark.parametrize("term", ["f1", "f1:f2"])
 @pytest.mark.parametrize(
     "dtype, query_dtype",
