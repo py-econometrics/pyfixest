@@ -2,7 +2,7 @@ import itertools
 import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import pandas as pd
@@ -13,6 +13,9 @@ from tqdm import tqdm
 
 from pyfixest.estimation.internals.solvers import solve_lsqr
 from pyfixest.utils.dev_utils import _find_stack_level
+
+if TYPE_CHECKING:
+    from great_tables import GT
 
 _GELBACH_TASK = "The Gelbach decomposition"
 
@@ -863,7 +866,7 @@ class GelbachDecomposition:
         rgroup_sep: str | None = None,
         add_notes: str | None = None,
         **kwargs,
-    ) -> pd.DataFrame | str | None:
+    ) -> "pd.DataFrame | GT | str | None":
         """Create a formatted decomposition table with optional share panels.
 
         Parameters
