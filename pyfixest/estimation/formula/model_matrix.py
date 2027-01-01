@@ -728,12 +728,13 @@ def _regression_columns(
         # The name of the intercept; a column `1` of the data has backticks.
         columns["independent"].pop("1", None)
         columns.get("instruments", {}).pop("1", None)
+    # The intercept has no factors. Fixed effects replace it, so it does not count.
     omitted = {
         str(term): None
         for source in (second_stage, first_stage)
         if source is not None
         for term in evaluated[source].fitted.terms(Role.Independent)
-        if not term.columns
+        if term.factors and not term.columns
     }
     if omitted and not columns["independent"] and evaluated.is_valid.any():
         reason = (
