@@ -24,7 +24,6 @@ from importlib import resources
 import pandas as pd
 
 import pyfixest as pf
-from pyfixest.report.utils import rename_event_study_coefs
 from pyfixest.utils.dgps import get_sharkfin
 ```
 
@@ -185,10 +184,10 @@ fit_dynamic_twfe.iplot(
     figsize=[1200, 400],
     yintercept=0,
     xintercept=13.5,
-    labels=rename_event_study_coefs(list(fit_dynamic_twfe.coef().index)),
 )
 ```
 
+`iplot()` plots the levels of every categorical regressor. If the model also has other categorical controls, select the event-study coefficients with `keep`, for example with `iplot(keep="year")`.
 
 Event study plots like this are very informative, as they allow us to visually inspect the parallel trends assumption and also the dynamic effects of the treatment.
 
@@ -217,7 +216,6 @@ fit_dynamic_twfe.iplot(
     yintercept=0,
     xintercept=13.5,
     joint="both",
-    labels=rename_event_study_coefs(list(fit_dynamic_twfe.coef().index)),
 )
 ```
 
@@ -347,7 +345,6 @@ fit_twfe.iplot(
     figsize=figsize,
     xintercept=18.5,
     yintercept=0,
-    labels=rename_event_study_coefs(list(fit_twfe.coef().index)),  # rename coefficients
 ).show()
 ```
 
