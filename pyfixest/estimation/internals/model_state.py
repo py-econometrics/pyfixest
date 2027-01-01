@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, get_args
+from typing import TYPE_CHECKING, NoReturn, get_args
 
 import numpy as np
 from numpy.typing import NDArray
@@ -66,7 +66,7 @@ class EstimationOptions:
     weights : str or None
         Name of the observation-weight column, or ``None`` for an unweighted
         fit.
-    weights_type : str or None
+    weights_type : str
         Configured weight interpretation: ``"aweights"`` (analytic) or
         ``"fweights"`` (frequency). An unweighted fit can still retain
         ``"aweights"`` here; check ``weights`` or ``has_weights`` to determine
@@ -86,9 +86,6 @@ class EstimationOptions:
         estimation to modify the caller's data.
     lean : bool
         Whether the large fit products were dropped after estimation.
-    context : Mapping[str, Any]
-        Variables available to Formulaic when materializing the model
-        matrix, resolved from the public ``context`` argument.
 
     Examples
     --------
@@ -104,7 +101,7 @@ class EstimationOptions:
     drop_singletons: bool
     drop_intercept: bool
     weights: str | None
-    weights_type: WeightsTypeOptions | None
+    weights_type: WeightsTypeOptions
     offset: str | None
     collin_tol: float
     solver: SolverOptions
@@ -112,7 +109,6 @@ class EstimationOptions:
     store_data: bool
     copy_data: bool
     lean: bool
-    context: Mapping[str, Any]
 
     @property
     def has_weights(self) -> bool:
@@ -133,7 +129,7 @@ class EstimationOptions:
 
     @property
     def retention(self) -> RetentionPolicy:
-        """Retention policy applied when cleaning up the fitted model."""
+        """Retention policy that decides which state the fitted model keeps."""
         return RetentionPolicy(store_data=self.store_data, lean=self.lean)
 
 
@@ -964,6 +960,8 @@ class VarianceCovariance:
     """Variance-covariance estimate of the coefficients and its building blocks.
 
     Access as ``fit.variance_covariance``. Published by estimation and ``vcov()``.
+    A fit without coefficients, such as ``Y ~ 1 | f1``, has a 0 x 0 matrix and
+    NaN degrees of freedom; only `spec` says which estimator was requested.
 
     Parameters
     ----------
@@ -1031,12 +1029,10 @@ class FirstStageDiagnostics:
         whenever the second stage is.
     p_value : float
         P-value of `f_stat`.
-    eff_f : float or None
-        Effective F statistic of
-        [Olea and Pflueger (2013)](https://doi.org/10.1080/00401706.2013.806694),
-        computed with a heteroskedasticity-robust variance-covariance matrix
-        for an `"iid"` fit and with the current first-stage variance-covariance
-        matrix otherwise. `None` until `IV_Diag()` or `eff_F()` computes it.
+
+    Notes
+    -----
+    The effective F statistic is not stored; `fit.eff_F()` returns it.
 
     Examples
     --------
@@ -1049,12 +1045,19 @@ class FirstStageDiagnostics:
 
     See Also
     --------
-    [IV_Diag()](/reference/estimation.models.feiv_.Feiv.IV_Diag.qmd).
+    [eff_F()](/reference/estimation.models.feiv_.Feiv.eff_F.qmd).
     """
 
     f_stat: float
     p_value: float
-    eff_f: float | None
+
+    @property
+    def eff_f(self) -> NoReturn:
+        """Reject the field that held the effective F statistic in 0.70."""
+        raise AttributeError(
+            "The effective F statistic is no longer stored in "
+            "`fit.first_stage.diagnostics`; use `fit.eff_F()` instead."
+        )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1110,7 +1113,8 @@ class FirstStage:
 class WaldTest:
     """Wald test of a linear hypothesis `R @ beta = q`.
 
-    Access as ``fit.wald``. Created by ``wald_test()``; automatic only for non-IV OLS fits with coefficients.
+    Returned by ``wald_test()``. ``fit.wald`` holds the joint test that every
+    coefficient is zero.
 
     Mirrors the return value of R `fixest`'s `wald()`: `stat` is the statistic
     of the reference distribution actually used, `df1` and `df2` are its
@@ -1151,8 +1155,9 @@ class WaldTest:
     fit.wald
     ```
 
-    Non-IV `feols()` fits with coefficients run the joint test automatically;
-    IV fits and other estimators publish `fit.wald` after `wald_test()`.
+    Every fit with coefficients runs the joint test automatically, and
+    `fit.vcov()` recomputes it under the new variance estimator.
+    `wald_test()` returns a test without storing it:
 
     ```{python}
     import numpy as np
@@ -1305,8 +1310,9 @@ class RitestStatistics:
 class CoefficientTable:
     """Coefficient estimates with their standard errors, statistics, and bounds.
 
-    Stored as `fit.coeftable` and updated during estimation, by `vcov()`, and
-    by `tidy()` from the current `fit.variance_covariance`.
+    Stored as `fit.coeftable` at the significance level 0.05: built during
+    estimation and replaced by `vcov()`. `tidy()` and `confint()` compute
+    other significance levels without changing it.
 
     Parameters
     ----------

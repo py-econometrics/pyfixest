@@ -202,7 +202,7 @@ def _validate_savi_model(*, model: Feols, method: str) -> None:
         raise NotImplementedError(
             "SAVI inference does not currently support feols models with fixed effects."
         )
-    if not hasattr(model, "variance_covariance"):
+    if model._X_is_empty:
         raise EmptyVcovError()
     vcov_type = model.variance_covariance.spec.vcov_type
     if vcov_type not in _SAVI_SUPPORTED_VCOV_TYPES:

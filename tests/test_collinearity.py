@@ -1,15 +1,10 @@
 import numpy as np
-import pytest
 from numpy.testing import assert_array_equal
 
 from pyfixest.core import find_collinear_variables
-from pyfixest.estimation.numba.find_collinear_variables_nb import (
-    _find_collinear_variables_nb,
-)
 
 
-@pytest.mark.parametrize("fn", [find_collinear_variables, _find_collinear_variables_nb])
-def test_find_collinear_variables(benchmark, fn):
+def test_find_collinear_variables(benchmark):
     """Test the find_collinear_variables function with various test cases."""
     # =========================================================================
     # Test Case 1: Simple collinearity
@@ -21,7 +16,9 @@ def test_find_collinear_variables(benchmark, fn):
     X1 = np.concat([X1, X1[:, [1]] + X1[:, [2]]], axis=1)
     X1 = X1.T @ X1
     # Test with default tolerance
-    collinear_flags, n_collinear, all_collinear = benchmark(fn, X1)
+    collinear_flags, n_collinear, all_collinear = benchmark(
+        find_collinear_variables, X1
+    )
 
     # Third column should be flagged as collinear
     expected_flags = np.array(N * [False] + [True])

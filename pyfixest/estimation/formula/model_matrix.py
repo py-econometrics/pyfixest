@@ -3,10 +3,10 @@ from __future__ import annotations
 import copy
 import warnings
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Hashable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from types import MappingProxyType
-from typing import Any, Final, Literal, TypeAlias, cast
+from typing import Final, Literal, TypeAlias, cast
 
 import formulaic
 import numpy as np
@@ -15,6 +15,7 @@ from formulaic.model_matrix import ModelMatrices
 from formulaic.parser import DefaultFormulaParser
 from formulaic.parser.types import Factor, Term
 from numpy.typing import NDArray
+from scipy.sparse import csc_matrix
 from within import Effect
 
 from pyfixest.core.detect_singletons import detect_singletons
@@ -23,6 +24,7 @@ from pyfixest.estimation.formula import FORMULAIC_FEATURE_FLAG, FORMULAIC_TRANSF
 from pyfixest.estimation.formula.formulaic_compat import (
     flatten_model_matrix,
     get_fixed_effect_encoding,
+    unwrap_model_matrix,
 )
 from pyfixest.estimation.formula.parse import (
     FixedEffectSpecification,
@@ -32,7 +34,6 @@ from pyfixest.estimation.formula.parse import (
 from pyfixest.estimation.formula.utils import _get_weights
 from pyfixest.estimation.internals.literals import DropStageOptions
 from pyfixest.estimation.internals.model_state import DroppedRowCounts
-from pyfixest.utils.utils import capture_context
 
 _ModelSpecMapping: TypeAlias = Mapping[str, formulaic.ModelSpec]
 _ModelMatrixRole: TypeAlias = Literal[
@@ -177,6 +178,10 @@ class ModelMatrix:
         self._dropped_row_index = drop_rows
         self._dropped_by_stage = DroppedRowCounts(missing=len(drop_rows))
         self._process(drop_singletons=drop_singletons)
+        # A batch replaces these by the ids of its own stored columns.
+        self._column_id_by_name: Mapping[Hashable, int] = {
+            name: column_id for column_id, name in enumerate(self._data.columns)
+        }
 
     @staticmethod
     def _get_columns(mm: ModelMatrices, *, role: _ModelMatrixRole) -> list[str] | None:
@@ -409,6 +414,20 @@ class ModelMatrix:
         )
         return filtered
 
+    def _with_data(
+        self, data: pd.DataFrame, *, column_id_by_name: Mapping[Hashable, int]
+    ) -> ModelMatrix:
+        """Return a shallow copy that stores `data` in place of its own columns.
+
+        The formula metadata and the dropped-row bookkeeping stay shared with
+        this object. `data` holds columns of this model matrix on its rows, and
+        `column_id_by_name` holds the ids of these columns in a batch.
+        """
+        model_matrix = copy.copy(self)
+        model_matrix._data = data
+        model_matrix._column_id_by_name = column_id_by_name
+        return model_matrix
+
     @property
     def dependent(self) -> pd.DataFrame:
         """
@@ -543,8 +562,8 @@ class ModelMatrix:
         """Key the columns of one frame by their rendered term and name.
 
         Distinct terms can encode columns with equal names, e.g. ``i(f3, X2)``
-        and ``i(f3, np.exp(X2 / 5))``, so names alone cannot share cached
-        demeaned columns across models.
+        and ``i(f3, np.exp(X2 / 5))``. Columns with equal keys can still hold
+        other values in another model, see `_column_ids`.
         """
         columns = {
             "dependent": self._dependent_column_names,
@@ -560,6 +579,14 @@ class ModelMatrix:
             for column in encoded_columns:
                 term_by_column[column] = render_term(term)
         return tuple((term_by_column[column], column) for column in columns)
+
+    def _column_ids(self, names: Iterable[Hashable]) -> tuple[int, ...]:
+        """Return the ids of the named columns in the batch.
+
+        Two models of a batch have a column with the same id only if its values
+        are equal, so results computed from it can be shared.
+        """
+        return tuple(self._column_id_by_name[name] for name in names)
 
     @property
     def weights(self) -> pd.DataFrame | None:
@@ -632,7 +659,6 @@ def create_model_matrix(
     drop_singletons: bool = False,
     drop_intercept: bool = False,
     ensure_full_rank: bool = True,
-    context: int | Mapping[str, Any] = 0,
 ) -> ModelMatrix:
     r"""
     Create a `ModelMatrix` from a formula and data.
@@ -673,10 +699,6 @@ def create_model_matrix(
         intercept. It does not check empirical numerical rank: duplicate numeric
         regressors or regressors absorbed by fixed effects can remain collinear.
         Estimators perform their own numerical collinearity checks later.
-    context : int or Mapping[str, Any], default=0
-        Additional context variables for formulaic during model matrix creation.
-        Can be an integer (stack frame depth) or a dictionary of variables to
-        make available in the formula environment (e.g., custom transformations).
 
     Returns
     -------
@@ -706,18 +728,19 @@ def create_model_matrix(
     [ModelMatrix](/reference/estimation.state.ModelMatrix.qmd) : Inspect frames, offsets, and dropped rows.
     [Formula syntax](/tutorials/formula-syntax.qmd) : Public formula interface.
     """
-    data = data.reset_index(drop=True)
+    # reset_index would copy the values under pandas 2.
+    data = data.copy(deep=False)
+    data.index = pd.RangeIndex(len(data))
     n_observations: Final[int] = data.shape[0]
     formula_formulaic = _get_formulaic_formula(
         formula=formula, data=data, weights=weights, offset=offset
     )
-    evaluation_context = FORMULAIC_TRANSFORMS | {**capture_context(context)}
     model_matrix = formula_formulaic.get_model_matrix(
         data=data,
         ensure_full_rank=ensure_full_rank,
         na_action="drop",
         output="pandas",
-        context=evaluation_context,
+        context=FORMULAIC_TRANSFORMS,
     )
     drop_rows = _dropped_rows(
         kept=model_matrix[_ModelMatrixKey.main]["lhs"].index,
@@ -730,6 +753,39 @@ def create_model_matrix(
         drop_intercept=drop_intercept,
         fixed_effect_specifications=formula.fixed_effect_specifications,
     )
+
+
+def create_design_with_fixed_effects_as_regressors(
+    formula: str,
+    data: pd.DataFrame,
+    *,
+    output: Literal["numpy", "sparse"],
+) -> tuple[np.ndarray, np.ndarray | csc_matrix, tuple[str, ...]]:
+    """Build a design matrix with the fixed effects of `formula` as `C()` terms.
+
+    Parameters
+    ----------
+    formula : str
+        A formula with fixed effects, as in `"Y ~ X1 | f1 + f2"`.
+    data : pd.DataFrame
+        The estimation sample.
+    output : {"numpy", "sparse"}
+        Whether the design matrix is a NumPy array or a sparse matrix.
+
+    Returns
+    -------
+    tuple[np.ndarray, np.ndarray | csc_matrix, tuple[str, ...]]
+        The dependent variable, the design matrix and its column names.
+    """
+    regressors, fixed_effects = formula.split("|")
+    categorical = "+".join(f"C({term})" for term in fixed_effects.split("+"))
+    dependent, design_matrix = formulaic.Formula(
+        f"{regressors} + {categorical}"
+    ).get_model_matrix(data, output=output, context=FORMULAIC_TRANSFORMS)
+    column_names = design_matrix.model_spec.column_names
+    if output == "sparse":
+        return dependent.toarray().flatten(), csc_matrix(design_matrix), column_names
+    return dependent.flatten(), unwrap_model_matrix(design_matrix), column_names
 
 
 def _dropped_rows(kept: pd.Index, n_observations: int) -> frozenset[int]:

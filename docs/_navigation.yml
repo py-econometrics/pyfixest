@@ -8,7 +8,7 @@ website:
     contents:
     - text: All Tutorials
       file: tutorials/index.qmd
-    - text: OLS with Fixed Effects
+    - text: Fixed Effects Regression
       file: tutorials/ols-fixed-effects.qmd
     - text: Formula Syntax
       file: tutorials/formula-syntax.qmd

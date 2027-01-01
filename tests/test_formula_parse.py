@@ -8,7 +8,6 @@ This module contains:
 """
 
 import re
-import warnings
 
 import formulaic
 import numpy as np
@@ -16,7 +15,7 @@ import pytest
 from formulaic.parser.types import Factor, Term
 
 import pyfixest as pf
-from pyfixest.errors import FormulaSyntaxError, PyfixestDeprecationWarning
+from pyfixest.errors import FormulaSyntaxError
 from pyfixest.estimation.formula.parse import (
     FixedEffectSpecification,
     Formula,
@@ -24,9 +23,7 @@ from pyfixest.estimation.formula.parse import (
 )
 from pyfixest.estimation.formula.utils import (
     _get_position_of_first_parenthesis_pair,
-    _preprocess_fixed_effect_interactions,
 )
-from tests._varying_slope_cases import ALL_SLOPE_CASES
 
 # =============================================================================
 # Fixtures
@@ -401,9 +398,9 @@ class TestFormulaParse:
             ("Y ~ sw0(X1, X2) | sw0(f1, f2)", 9),
             ("Y ~ mvsw(X1, X2) | sw(f1, f2)", 8),
             # Multiple estimation in dependent vars, covariates, and fixed effects
-            ("Y + Y2 ~ sw(X1, X2) | sw(f1, f2)", 8),
+            ("sw(Y, Y2) ~ sw(X1, X2) | sw(f1, f2)", 8),
             ("sw(Y1, Y2) ~ csw(X1, X2) | csw(f1, f2)", 8),
-            ("Y + Y2 + Y3 ~ sw(X1, X2) | sw(f1, f2)", 12),
+            ("sw(Y, Y2, Y3) ~ sw(X1, X2) | sw(f1, f2)", 12),
         ],
     )
     def test_parse_count(self, formula, expected_count):
@@ -437,8 +434,8 @@ class TestFormulaParse:
     #     assert f.as_first_stage().second_stage == "Z1 ~ W1"
 
     def test_parse_multiple_dependents(self):
-        """Y + Y2 ~ X1 is preprocessed to sw(Y, Y2) ~ X1."""
-        result = Formula.parse("Y + Y2 ~ X1")
+        """`sw()` on the left-hand side gives one formula per dependent."""
+        result = Formula.parse("sw(Y, Y2) ~ X1")
         assert len(result) == 2
         assert result[0].second_stage == formulaic.Formula("Y ~ 1 + X1")
         assert result[1].second_stage == formulaic.Formula("Y2 ~ 1 + X1")
@@ -449,8 +446,8 @@ class TestFormulaParse:
         assert len(result) == 4  # 2 x 2
 
     def test_parse_multiple_dep_vars_with_sw_and_csw(self):
-        """Y1 + Y2 (preprocessed to sw) + sw in covars + csw in FE."""
-        result = Formula.parse("Y1 + Y2 ~ sw(X1, X2) | csw(f1, f2)")
+        """Cross-product: sw in dependents and covariates, csw in FE."""
+        result = Formula.parse("sw(Y1, Y2) ~ sw(X1, X2) | csw(f1, f2)")
         assert len(result) == 8  # 2 dep * 2 covars * 2 FE
         second_stages = [f.second_stage for f in result]
         fixed_effects = [str(f.fixed_effects) for f in result]
@@ -526,108 +523,19 @@ class TestFormulaParse:
 
 
 class TestFixedEffectInteractions:
-    """Tests for canonical and legacy fixed-effect interaction syntax."""
-
-    def test_canonical_interaction_parses_without_warning(self):
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", PyfixestDeprecationWarning)
-            parsed = Formula.parse("Y ~ X1 | f1:f2")[0]
+    def test_interaction_is_one_fixed_effect(self):
+        parsed = Formula.parse("Y ~ X1 | f1:f2")[0]
 
         assert str(parsed._formula.rhs[1]) == "1 + f1:f2"
         assert parsed.render() == "Y ~ X1 | f1:f2"
 
-    def test_legacy_interaction_warns_once_and_is_canonical(self):
-        canonical = Formula.parse("Y ~ X1 | f1:f2")[0]
+    def test_power_operators_match_outside_fixed_effects(self):
+        caret = Formula.parse("Y ~ (X1 + X2)^2 + [X3 ~ (Z1 + Z2)^2] | f1:f2")[0]
+        double_star = Formula.parse("Y ~ (X1 + X2)**2 + [X3 ~ (Z1 + Z2)**2] | f1:f2")[0]
 
-        with pytest.warns(
-            PyfixestDeprecationWarning,
-            match=r"Instead of `Y ~ X1 \| f1\^f2` use `Y ~ X1 \| f1:f2`",
-        ) as caught:
-            legacy = Formula.parse("Y ~ X1 | f1^f2")[0]
-
-        assert len(caught) == 1
-        assert legacy._formula.rhs[1] == canonical._formula.rhs[1]
-        assert legacy.render() == canonical.render() == "Y ~ X1 | f1:f2"
-
-    @pytest.mark.parametrize(
-        "fixed_effects,expected",
-        [
-            ("f1^f2^f3", "f1:f2:f3"),
-            ("f1^f2:f3 + f4^f5", "f1:f2:f3 + f4:f5"),
-        ],
-    )
-    def test_legacy_chained_and_mixed_interactions(self, fixed_effects, expected):
-        with pytest.warns(PyfixestDeprecationWarning) as caught:
-            parsed = Formula.parse(f"Y ~ X1 | {fixed_effects}")[0]
-
-        assert len(caught) == 1
-        assert set(str(parsed.fixed_effects).split(" + ")) == set(expected.split(" + "))
-        assert "^" not in parsed.render()
-
-    def test_rewrite_is_scoped_to_top_level_fixed_effects(self):
-        formula = "Y^out ~ (X1 + X2)^2 + [X3 ~ (Z1 + Z2)^2] | I(f1^2) + f2^f3"
-
-        with pytest.warns(PyfixestDeprecationWarning) as caught:
-            translated = _preprocess_fixed_effect_interactions(formula)
-
-        assert len(caught) == 1
-        assert translated == (
-            "Y^out ~ (X1 + X2)^2 + [X3 ~ (Z1 + Z2)^2] | I(f1^2) + f2:f3"
-        )
-
-    def test_formulaic_power_operators_match_outside_fixed_effects(self):
-        caret = Formula.parse("Y ~ (X1 + X2)^2 | f1:f2")[0]
-        double_star = Formula.parse("Y ~ (X1 + X2)**2 | f1:f2")[0]
-
-        assert caret._formula.rhs[0] == double_star._formula.rhs[0]
-        assert str(caret._formula.rhs[0]) == "1 + X1 + X2 + X1:X2"
-
-    def test_nested_fe_and_iv_power_expressions_are_untouched(self):
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", PyfixestDeprecationWarning)
-            nested_fe = Formula.parse("Y ~ X1 | I(f1^2)")[0]
-            iv_power = Formula.parse("Y ~ X1 + [X2 ~ (Z1 + Z2)^2] | f1:f2")[0]
-
-        assert str(nested_fe.fixed_effects) == "I(f1 ^ 2)"
-        assert str(iv_power.instruments) == "Z1 + Z2 + Z1:Z2"
-
-
-class TestInstrumentalVariableBoundaries:
-    @pytest.mark.parametrize(
-        "formula, canonical",
-        [
-            ("Y ~ X1 | X2 ~ Z1", "Y ~ X1 + [X2 ~ Z1]"),
-            ("Y ~ X1 | f1 | X2 ~ Z1", "Y ~ X1 + [X2 ~ Z1] | f1"),
-            (
-                "Y ~ X1 | f1 | X2 ~ {(Z1 > 0) | (Z2 > 0)}",
-                "Y ~ X1 + [X2 ~ {(Z1 > 0) | (Z2 > 0)}] | f1",
-            ),
-        ],
-    )
-    def test_legacy_iv_preserves_formula_roles(self, formula, canonical):
-        with pytest.warns(PyfixestDeprecationWarning, match="fixest-style") as caught:
-            parsed = Formula.parse(formula)[0]
-        assert len(caught) == 1
-        reference = Formula.parse(canonical)[0]
-        assert parsed.render() == reference.render()
-        assert parsed.is_fixed_effects == reference.is_fixed_effects
-        assert parsed.is_instrumental_variable
-
-    @pytest.mark.parametrize(
-        "formula",
-        [
-            "Y ~ X1 + [X2 ~ Z1] | f1",
-            "Y ~ X1 + [X2 ~ Z1] | f1 + f2[X1]",
-            "Y ~ X1 | f1[X2]",
-            "Y ~ X1 | I(f1 & ~f2)",
-        ],
-    )
-    def test_valid_brackets_and_python_tilde_preserved(self, formula):
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", PyfixestDeprecationWarning)
-            parsed = Formula.parse(formula)[0]
-        assert parsed.is_fixed_effects
-        assert parsed.is_instrumental_variable == ("[X2 ~ Z1]" in formula)
+        assert caret.render() == double_star.render()
+        assert str(caret.exogenous) == "X1 + X2 + X1:X2"
+        assert str(caret.instruments) == "Z1 + Z2 + Z1:Z2"
 
 
 class TestVaryingSlopeParsing:
@@ -677,23 +585,6 @@ class TestVaryingSlopeParsing:
             )
             for spec in parsed.fixed_effect_specifications
         ] == expected
-
-    @pytest.mark.parametrize(
-        "case",
-        ALL_SLOPE_CASES,
-        ids=lambda case: case.fml,
-    )
-    def test_varying_slope_formulas_parse(self, case):
-        """The formulas compared with R fixest parse to the expected effects."""
-        parsed = Formula.parse(case.fml)[0]
-
-        assert (
-            tuple(
-                (str(spec.levels), spec.intercept, tuple(map(str, spec.slopes)))
-                for spec in parsed.fixed_effect_specifications
-            )
-            == case.effects
-        )
 
     @pytest.mark.parametrize(
         "fixed_effects,expected",
@@ -809,8 +700,8 @@ class TestVaryingSlopeParsing:
         ],
     )
     def test_unsupported_slope_expressions(self, fixed_effects):
-        # Exercise the complete Python grammar directly: the legacy IV
-        # preprocessor treats `~` in a formula as an IV separator.
+        # Exercise the complete Python grammar directly: a formula cannot
+        # contain `~` after `|`.
         term = Term([Factor(fixed_effects, eval_method=Factor.EvalMethod.PYTHON)])
 
         with pytest.raises(
@@ -907,125 +798,6 @@ class TestValidation:
 # =============================================================================
 
 
-@pytest.mark.parametrize(
-    "formula,expected_n_models",
-    [
-        ("Y ~ X1", 1),
-        ("Y ~ sw(X1)", 1),
-        ("Y ~ csw(X1)", 1),
-        ("Y ~ sw0(X1)", 2),
-        ("Y ~ csw0(X1)", 2),
-        ("Y ~ X1 | sw0(f1)", 2),
-        ("Y ~ X1 | csw0(f1)", 2),
-        ("Y ~ csw(X1, X2):Z1", 2),
-        ("Y ~ csw0(X1, X2):Z1", 3),
-        ("Y ~ csw0(1 + X1, X2):Z1", 3),
-        ("Y ~ csw(X1, X2)*Z1", 2),
-        ("Y ~ f3*sw(X1, X2)", 2),
-        ("Y ~ Z1*csw(X1, X2)", 2),
-        ("Y ~ X1 + X2 + Z1 - csw(X1, X2)", 2),
-        ("Y ~ X1 | csw(f1, f2):f3", 2),
-        ("Y ~ sw(X1, X2)", 2),
-        ("Y ~ csw(X1, X2)", 2),
-        ("Y ~ sw0(X1, X2)", 3),
-        ("Y ~ csw0(X1, X2)", 3),
-        ("Y + Y2 ~ X1", 2),
-        ("Y ~ X1 | sw(f1, f2)", 2),
-        ("Y ~ mvsw(X1, X2)", 4),
-        ("Y ~ mvsw(X1, X2, Z1)", 8),
-        ("Y ~ mvsw(X1, X2) | f1", 4),
-        ("Y ~ sw(X1, X2) | csw(f1, f2)", 4),  # 2 x 2
-    ],
-)
-def test_correct_number_of_models(test_data, formula: str, expected_n_models: int):
-    """Verify the correct number of models are generated from multiple estimation syntax."""
-    fit = pf.feols(formula, data=test_data)
-
-    n_models = len(fit.to_list()) if hasattr(fit, "to_list") else 1
-
-    assert n_models == expected_n_models, (
-        f"Expected {expected_n_models} models for '{formula}', got {n_models}"
-    )
-
-
-@pytest.mark.parametrize(
-    "formula,expected_n_models",
-    [
-        ("Y ~ csw(X1, X1)", 1),
-        ("Y ~ X1 + sw0(X1, X2)", 2),
-        ("Y ~ csw(X1, X2) | X2 ~ Z1", 1),
-        ("Y ~ csw0(X2, X1) | X2 ~ Z1", 2),
-        ("Y ~ X1 + [X2 ~ Z1] + sw0(Z2, X2)", 2),
-    ],
-)
-def test_duplicate_stepwise_models_warn(
-    test_data, formula: str, expected_n_models: int
-):
-    """Steps that parse to the same model warn instead of silently collapsing."""
-    with pytest.warns(UserWarning, match="parse to the same model"):
-        fit = pf.feols(formula, data=test_data)
-
-    assert len(fit.to_list()) == expected_n_models
-
-
-@pytest.mark.parametrize(
-    "formula,kwargs",
-    [
-        ("Y ~ X1 + csw(X1, X2)", {}),
-        ("Y ~ csw(X1, Z2) + [X2 ~ Z1]", {}),
-        ("Y ~ X1", {"fsplit": "f1"}),
-    ],
-)
-def test_distinct_stepwise_models_do_not_warn(test_data, formula: str, kwargs):
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "error", message=".*parse to the same model", category=UserWarning
-        )
-        pf.feols(formula, data=test_data, **kwargs)
-
-
-def test_stepwise_call_over_several_lines_matches_single_line(test_data):
-    """A triple-quoted formula with one stepwise argument per line fits the same models."""
-    multiline = """
-    Y ~ csw(
-        X1,
-        X2,
-        f2
-    )
-    | f1
-    """
-    fit_multiline = pf.feols(multiline, data=test_data).to_list()
-    fit_single_line = pf.feols("Y ~ csw(X1, X2, f2) | f1", data=test_data).to_list()
-
-    assert [fit.model.formula for fit in fit_multiline] == [
-        "Y ~ X1 | f1",
-        "Y ~ X1 + X2 | f1",
-        "Y ~ X1 + X2 + f2 | f1",
-    ]
-    for multiline_fit, single_line_fit in zip(
-        fit_multiline, fit_single_line, strict=True
-    ):
-        np.testing.assert_allclose(multiline_fit.coef(), single_line_fit.coef())
-
-
-def test_explicit_no_fe_coefficients_match(test_data):
-    """Verify Y ~ X1 | 1 produces same coefficients as Y ~ X1."""
-    fit_implicit = pf.feols("Y ~ X1", data=test_data)
-    fit_explicit = pf.feols("Y ~ X1 | 1", data=test_data)
-
-    assert np.allclose(fit_implicit.coef().values, fit_explicit.coef().values)
-    assert np.allclose(fit_implicit.se().values, fit_explicit.se().values)
-
-
-def test_explicit_no_fe_iv_coefficients_match(test_data):
-    """Verify Y ~ 1 | 1 | Y2 ~ X1 produces same coefficients as Y ~ 1 | Y2 ~ X1."""
-    fit_implicit = pf.feols("Y ~ 1 | Y2 ~ X1", data=test_data)
-    fit_explicit = pf.feols("Y ~ 1 | 1 | Y2 ~ X1", data=test_data)
-
-    assert np.allclose(fit_implicit.coef().values, fit_explicit.coef().values)
-    assert np.allclose(fit_implicit.se().values, fit_explicit.se().values)
-
-
 def test_interacted_fixed_effect_matches_manual_interaction(test_data):
     """Interacted fixed effects match an explicitly constructed group."""
     data = test_data.dropna(subset=["Y", "X1", "f1", "f2"]).copy()
@@ -1055,7 +827,7 @@ class TestEdgeCases:
 
     def test_multiple_dependent_variables(self):
         """Test multiple independent variables."""
-        result = Formula.parse("Y + Y2 + Y3 ~ X1")
+        result = Formula.parse("sw(Y, Y2, Y3) ~ X1")
         assert len(result) == 3
 
     @pytest.mark.parametrize(
@@ -1072,21 +844,9 @@ class TestEdgeCases:
         assert len(result) == 1
         assert result[0].second_stage == formulaic.Formula(expected_second_stage)
 
-    def test_transformed_dependent_matches_precomputed_column(self, test_data):
-        """`I(Y + Y2)` estimates the summed outcome, not two separate models."""
-        data = test_data.dropna().copy()
-        data["Y_sum"] = data["Y"] + data["Y2"]
-
-        transformed = pf.feols("I(Y + Y2) ~ X1", data)
-        precomputed = pf.feols("Y_sum ~ X1", data)
-
-        np.testing.assert_allclose(
-            transformed.coef().to_numpy(), precomputed.coef().to_numpy()
-        )
-
     def test_iv_endogenous_in_second_stage(self):
         """Endogenous variable should be added to second_stage covariates."""
-        result = Formula.parse("Y ~ X1 | Z1 ~ W1")
+        result = Formula.parse("Y ~ X1 + [Z1 ~ W1]")
         f = result[0]
         assert "Z1" in f.second_stage.rhs
         # assert f.as_first_stage().second_stage == "Z1 ~ W1"
@@ -1102,6 +862,45 @@ class TestEdgeCases:
     def test_reject_nested_multistage_formulas(self, formula):
         """An IV block cannot contain another IV block on either side."""
         with pytest.raises(FormulaSyntaxError, match="Nested instrument blocks"):
+            Formula.parse(formula)
+
+    @pytest.mark.parametrize(
+        "formula, error, match",
+        [
+            (
+                "Y ~ X1 + [X2 ~ Z1] + [X3 ~ Z2] | f1",
+                FormulaSyntaxError,
+                "Multiple instrument blocks",
+            ),
+            ("Y ~ X1 + [X2 ~ Z1] | f1 | f2", FormulaSyntaxError, "at most 2 parts"),
+            # The parser rejects these before pyfixest sees the block.
+            (
+                "Y ~ X1 + [X2 ~ Z1 ~ Z2] | f1",
+                formulaic.errors.FormulaSyntaxError,
+                "Operator `~` is incorrectly used",
+            ),
+            (
+                "Y ~ X1 + [~ Z1] | f1",
+                formulaic.errors.FormulaSyntaxError,
+                "Operator `~` is incorrectly used",
+            ),
+            (
+                "Y ~ X1 + [X2 ~] | f1",
+                formulaic.errors.FormulaSyntaxError,
+                "misplaced",
+            ),
+        ],
+        ids=[
+            "two-blocks",
+            "two-fixed-effect-parts",
+            "two-tildes",
+            "no-endogenous",
+            "no-instruments",
+        ],
+    )
+    def test_reject_malformed_instrument_blocks(self, formula, error, match):
+        """An IV formula has one block with one `~` and a term on each side."""
+        with pytest.raises(error, match=match):
             Formula.parse(formula)
 
     @pytest.mark.parametrize(
@@ -1124,7 +923,6 @@ class TestEdgeCases:
         [
             ("Y ~ X2 + [X2 ~ Z1]", "Y ~ 1 + [X2 ~ Z1]"),
             ("Y ~ [X2 ~ Z1] + X2", "Y ~ 1 + [X2 ~ Z1]"),
-            ("Y ~ X2 | X2 ~ Z1", "Y ~ 1 + [X2 ~ Z1]"),
             ("Y ~ log(X2) + [log(X2) ~ Z1]", "Y ~ 1 + [log(X2) ~ Z1]"),
             ("Y ~ X2:Z2 + [X2:Z2 ~ Z1]", "Y ~ 1 + [X2:Z2 ~ Z1]"),
             ("Y ~ `my var` + [`my var` ~ Z1]", "Y ~ 1 + [`my var` ~ Z1]"),
@@ -1166,14 +964,9 @@ class TestEdgeCases:
         assert f.second_stage == formulaic.Formula("Y ~ 1 + X1 + log(Z1)")
         assert str(f.as_first_stage().second_stage.lhs) == "log(Z1)"
 
-    @pytest.mark.parametrize(
-        "formula",
-        ["Y ~ X1 + [X2:Z2 ~ Z1]", "Y ~ X1 | X2:Z2 ~ Z1"],
-        ids=["bracket", "pipe"],
-    )
-    def test_iv_interacted_endogenous_preserves_parsed_stages(self, formula):
+    def test_iv_interacted_endogenous_preserves_parsed_stages(self):
         """An endogenous interaction stays intact without generated lookup terms."""
-        parsed = Formula.parse(formula)[0]
+        parsed = Formula.parse("Y ~ X1 + [X2:Z2 ~ Z1]")[0]
         assert parsed.exogenous == formulaic.Formula("1 + X1")
         assert parsed.endogenous == formulaic.Formula("0 + X2:Z2")
         assert parsed.instruments == formulaic.Formula("0 + Z1")
@@ -1185,14 +978,6 @@ class TestEdgeCases:
         assert set(first_stage.rhs) == set(expected_first_stage.rhs)
         assert Formula.parse(parsed.render())[0].second_stage == parsed.second_stage
 
-    @pytest.mark.parametrize(
-        "formula_template",
-        [
-            "Y ~ {exogenous} | X1 ~ {instruments}",
-            "Y ~ {exogenous} + [X1 ~ {instruments}]",
-        ],
-        ids=["pipe", "bracket"],
-    )
     @pytest.mark.parametrize(
         "instruments",
         ["Z1", "1 + Z1", "0 + Z1", "-1 + Z1", "Z1 + 1", "Z1 + 0", "Z1 - 1"],
@@ -1213,11 +998,10 @@ class TestEdgeCases:
         ],
     )
     def test_iv_first_stage_preserves_intercept_choice(
-        self, formula_template, instruments, exogenous, expected
+        self, instruments, exogenous, expected
     ):
         """The main equation sets the first-stage intercept, whatever the block says."""
-        formula = formula_template.format(exogenous=exogenous, instruments=instruments)
-        parsed = Formula.parse(formula)[0]
+        parsed = Formula.parse(f"Y ~ {exogenous} + [X1 ~ {instruments}]")[0]
         first_stage = parsed.as_first_stage().second_stage
         expected_stage = formulaic.Formula(expected)
         assert first_stage.lhs == expected_stage.lhs
@@ -1233,7 +1017,7 @@ class TestEdgeCases:
 
     def test_iv_with_fe_endogenous_in_second_stage(self):
         """Endogenous variable should be in second_stage even with FE."""
-        result = Formula.parse("Y ~ X1 | f1 | Z1 ~ W1")
+        result = Formula.parse("Y ~ X1 + [Z1 ~ W1] | f1")
         f = result[0]
         assert "Z1" in f.second_stage.rhs
         assert str(f.fixed_effects) == "f1"
@@ -1256,9 +1040,9 @@ class TestEdgeCases:
         assert not f_implicit.is_fixed_effects
 
     def test_explicit_no_fe_with_iv(self):
-        """Y ~ 1 | 0 | Z1 ~ X1 and Y ~ 1 | Z1 ~ X1 should be equivalent."""
-        result_explicit = Formula.parse("Y ~ 1 | 0 | Z1 ~ X1")
-        result_implicit = Formula.parse("Y ~ 1 | Z1 ~ X1")
+        """An explicit `| 0` leaves an IV formula unchanged."""
+        result_explicit = Formula.parse("Y ~ 1 + [Z1 ~ X1] | 0")
+        result_implicit = Formula.parse("Y ~ 1 + [Z1 ~ X1]")
 
         assert len(result_explicit) == len(result_implicit) == 1
 

@@ -27,7 +27,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tests._feols_test_cases import fixed_effect_interactions_to_legacy
+from tests._feols_test_cases import (
+    fixed_effect_interactions_to_legacy,
+    instrument_block_to_fixest,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE_MANIFEST = ROOT / "tests" / "snapshots" / "release" / "pixi.toml"
@@ -170,7 +173,9 @@ class Baseline:
 
     def fml(self, fml: str) -> str:
         """Spell a formula the way the pyfixest doing the fitting understands it."""
-        return fixed_effect_interactions_to_legacy(fml) if self._recording else fml
+        if not self._recording:
+            return fml
+        return fixed_effect_interactions_to_legacy(instrument_block_to_fixest(fml))
 
     def check(
         self,

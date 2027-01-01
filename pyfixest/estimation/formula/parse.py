@@ -21,6 +21,7 @@ from pyfixest.estimation.formula import FORMULAIC_FEATURE_FLAG
 from pyfixest.estimation.formula.formulaic_compat import (
     PyfixestOperatorResolver,
     count_multistage_blocks,
+    formula_required_variables,
     get_first_multistage_lhs,
     get_first_multistage_rhs,
     is_python_expression,
@@ -34,8 +35,8 @@ from pyfixest.estimation.formula.utils import (
     _MULTIPLE_ESTIMATION_PATTERN,
     _get_position_of_first_parenthesis_pair,
     _MultipleEstimationType,
-    _preprocess,
     _str_split_by_sep,
+    _validate,
 )
 
 _PARSER: Final[FormulaParser] = DefaultFormulaParser(
@@ -471,7 +472,7 @@ class Formula:
 
     @property
     def fixed_effects_key(self) -> str | None:
-        """Rendered fixed effects, grouping models that share demeaning caches."""
+        """Rendered fixed effects, grouping models that can share a batch."""
         if not self.is_fixed_effects:
             return None
         return _render_formula_part(self.fixed_effects)
@@ -531,6 +532,30 @@ class Formula:
     def dependent(self) -> formulaic.formula.SimpleFormula:
         """The dependent variable."""
         return self._left_hand_side
+
+    @property
+    def n_dependent_terms(self) -> int:
+        """Number of terms on the left-hand side; `0 ~ x` has none."""
+        return len(self.dependent)
+
+    @property
+    def has_intercept(self) -> bool:
+        """Whether the exogenous regressors include the intercept term."""
+        return any(term == "1" for term in self.exogenous)
+
+    def needs_variable_beyond_its_own_term(self, variable: str) -> bool:
+        """Whether `variable` enters other than as the regressor `variable`.
+
+        True when the dependent variable or another exogenous term, such as an
+        interaction or a transform, is evaluated from `variable`.
+        """
+        other_terms = formulaic.formula.SimpleFormula(
+            [term for term in self.exogenous if term != variable]
+        )
+        return variable in (
+            formula_required_variables(other_terms)
+            | formula_required_variables(self.dependent)
+        )
 
     @property
     def exogenous(self) -> formulaic.formula.SimpleFormula:
@@ -712,7 +737,7 @@ class Formula:
         [Formula](/reference/estimation.formula.parse.Formula.qmd) : Inspect formula stages and fixed-effect terms.
         [Formula syntax](/tutorials/formula-syntax.qmd) : Write formulas for public estimation functions.
         """
-        formula = _preprocess(formula)
+        _validate(formula)
         formulas = [
             Formula(_formula=formulaic.Formula(formulaic_compliant, _parser=_PARSER))
             for formulaic_compliant in _expand_all_multiple_estimation(formula)

@@ -12,7 +12,8 @@ import pandas as pd
 from formulaic.parser.types import Factor, Term
 from formulaic.utils.stateful_transforms import stateful_transform
 
-from pyfixest.errors import FixedEffectEvaluationError, FormulaSyntaxError
+from pyfixest.errors import FormulaSyntaxError
+from pyfixest.estimation.formula.errors import FixedEffectEvaluationError
 from pyfixest.utils.dev_utils import _find_stack_level
 
 FIXED_EFFECT_ENCODING_STATE_KEY: Final[str] = "__fixed_effect_encoding__"
@@ -151,7 +152,8 @@ def encode_fixed_effect(*_columns, _state=None, _metadata=None, _context: Any = 
     """Look up data columns and code their observed level combinations.
 
     The column arguments expose dependencies to Formulaic. Read the columns
-    from its data layer to reject observation vectors captured in context.
+    from its data layer, because the name of a missing column can resolve to
+    something else, such as `id` to the Python builtin.
     Only fitted level mappings are retained for prediction; observation values
     always come from data/newdata.
     """

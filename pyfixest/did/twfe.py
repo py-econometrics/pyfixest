@@ -36,8 +36,6 @@ class TWFE(DID):
             cluster=cluster,
         )
 
-        self._estimator = "twfe"
-
         if self._xfml is not None:
             self._fml = f"{yname} ~ is_treated + {xfml} | {idname} + {tname}"
         else:
