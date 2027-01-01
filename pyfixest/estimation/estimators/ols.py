@@ -272,8 +272,6 @@ def demean_batch(
     if model_matrix.independent.shape[1] > 0:
         describe_linear_model(spec, model_matrix, vcov=vcov)
 
-    # In a batch of several models, this is a copy that the demeaning can do without.
-    del model_matrix
     columns = batch.columns_to_demean()
     try:
         values, preconditioner = demean_or_raise(
