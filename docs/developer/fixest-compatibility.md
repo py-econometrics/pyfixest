@@ -423,19 +423,22 @@ all of its rows.
 
 ### Products that repeat a variable
 
-**pyfixest:** A product that repeats a variable in another form, such as
-`X1:I(X1)` or `i(k, X2):X2`, raises a `FormulaSyntaxError` that names `I(X1**2)`.
-Repeating the same form is harmless: `X1:X1` is `X1`.
+**pyfixest:** A product keeps each variable once: `X1:X1` is `X1`, and
+`i(k, X2):X2` is `i(k, X2)`. Write `i(k, I(X2**2))` for slopes on the square.
+`I(...)` and `{...}` must contain arithmetic, so `X1:I(X1)` raises a
+`FormulaSyntaxError` that names `I(X1**2)`.
 
 **`fixest`:** `fixest` 0.14.0 fits the square of `X1` for `X1:I(X1)`, and slopes
 on the square of `X2` for `i(k, X2):X2`.
 
-**Rationale:** The formula engine reads `I(X1)` as `X1` and keeps each variable of
-a product once, so it would silently fit a model without the square. See
-[formulars#353](https://github.com/py-econometrics/formulars/issues/353).
+**Rationale:** `:` has the same meaning in every product, also next to `i()`. The
+names of the coefficients, such as `k::1:X2`, show that they are slopes on `X2`.
+See [formulars#389](https://github.com/py-econometrics/formulars/pull/389).
 
-**Tests:** `tests/test_errors.py::test_rejected_formulas_name_a_solution`; R 4.5.3
-and `fixest` 0.14.0 on 2026-12-31
+**Tests:**
+`tests/test_formula_public_api.py::test_a_product_keeps_each_variable_once`;
+`tests/test_errors.py::test_rejected_formulas_name_a_solution`; R 4.5.3 and
+`fixest` 0.14.0 on 2026-12-31
 
 **Status:** Intentional; documented for 0.80.0
 

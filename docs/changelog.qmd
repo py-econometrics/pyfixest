@@ -51,6 +51,9 @@ Some formulas now fit another model or report other coefficients:
   choose the reference level of `h` in every version. Add `ref` only if `h` is in
   the model on its own, too, as in `i(k, C(h), ref=1, ref2=2) | k + h`; otherwise it
   removes a level of `k` from the interaction and fits another model.
+- **A product keeps each variable once, also next to `i()`**: `i(k, X2):X2` is now
+  the same as `i(k, X2)`, as `X2:X2` is `X2`. Before, and in R `fixest`, it gave
+  slopes of the square of `X2`. Write `i(k, I(X2**2))` for these.
 - **`ref2` and `bin2` turn a numeric second variable of `i()` into a factor**:
   `i(k, X2, ref2=1)` now equals `i(k, C(X2), ref2=1)`. In 0.70 it raised an error.
 - **Levels come from the rows of the estimation.** A level that occurs only in
@@ -80,8 +83,8 @@ Some formulas now raise an error that says what to write instead:
 - `C(k, levels=[3, 2, 1])` is not available. Write `C(k, ref=3)` to choose the
   reference level. To set the order of all levels, make the column a pandas
   `Categorical`.
-- Products that repeat a variable, such as `X1:I(X1)` and `i(k, X2):X2`. Before,
-  they contained a square. Write `I(X1**2)` for a square. `X1:X1` is still `X1`.
+- `I(...)` and `{...}` without arithmetic, such as `I(X1)` and `I(log(X1))`. Write
+  `X1` and `log(X1)`. Before, `X1:I(X1)` was the square of `X1`; write `I(X1**2)`.
 - `Y ~ X1 | 0` and `Y ~ X1 | 1`: leave out the bar. Write `sw0(f1)` for
   `sw(0, f1)` among the fixed effects.
 - A regressor that is also endogenous, as in `Y ~ X1 + [X1 ~ Z1]`, raises, as in
@@ -111,7 +114,7 @@ Other changes:
   | `g`, a text column | `g[T.b]` | `g::b` |
   | `I(X1**2)` | `I(X1 ** 2)` | `pow(X1, 2)` |
   | `I(X1 * X2)` | `I(X1 * X2)` | `mul(X1, X2)` |
-  | `poly(X1, 2)` | `poly(X1, 2)[1]` | `poly(X1, degree=2, raw=false)[1]` |
+  | `poly(X1, 2)` | `poly(X1, 2)[1]` | `poly(X1, degree=2, raw=False)[1]` |
   | `X2:X1` | `X2:X1` | `X1:X2` |
   | `i(k, C(h))` | `k::1:h::2` | `h::2:k::1` |
   | `i(g)`, a level with a colon | `g::a:b` | ``g::`a:b` `` |

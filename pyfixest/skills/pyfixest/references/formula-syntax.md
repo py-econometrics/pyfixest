@@ -33,7 +33,8 @@ for fml in formulas:
 ```
 
 - Powers: write `I(X1**2)`. Outside `I()`, `X1^2` and `X1**2` are just `X1`, and
-  so is `X1:I(X1)`: a product keeps each variable once.
+  `i(f1, X1):X1` is `i(f1, X1)`: a product keeps each variable once. `I(X1)`
+  without arithmetic raises.
 - `log()` of zero or a negative number is infinite or undefined; such rows are
   dropped with a warning and counted in
   `fit.sample_info.dropped_by_stage.infinite`.
