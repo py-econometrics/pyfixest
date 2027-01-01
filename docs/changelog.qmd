@@ -22,6 +22,8 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 [`formulars`](https://github.com/py-econometrics/formulars), a formula library
 written in Rust, now reads the formulas and builds the design matrices.
 Formulaic is no longer a dependency; `formulars`, `polars` and `pyarrow` are.
+`maketables` 0.2.0 or newer is required, because older versions cannot split the new
+coefficient names in `etable()`.
 A new installation gets `polars` 2, which `marginaleffects` 0.2.2 does not support:
 upgrade `marginaleffects`, for example to 0.6.2.
 Estimates of formulas that both engines accept are the same, except for the
@@ -51,6 +53,19 @@ Some formulas now fit another model or report other coefficients:
   choose the reference level of `h` in every version. Add `ref` only if `h` is in
   the model on its own, too, as in `i(k, C(h), ref=1, ref2=2) | k + h`; otherwise it
   removes a level of `k` from the interaction and fits another model.
+- **The slopes of `i()` come after regressors of one variable**, because they count as
+  an interaction: `i(k, X2) + X1` starts with `X1`. Before, and in R `fixest`, the
+  slopes came first. In an IV model, the endogenous regressor now comes last, also
+  after products of the controls. This matters for `wald_test(R=...)`, which reads
+  coefficients by position.
+- **`C(k):C(h)` without `k` and `h` on their own compares with one combination**: every
+  coefficient is the difference from the first level of both. Before, some
+  coefficients were differences within a level of `h`. The same holds for two text
+  columns, as in `g:h`. The fitted values are the same.
+- **Numbers in an `object` column are numbers**: `Y ~ o` fits one slope. Before, it
+  fitted one coefficient per value. Write `C(o)` for that.
+- **The first model of `sw0(x, u):z` is `Y ~ 1`.** Before, it was `Y ~ z`. Write
+  `sw(z, x:z, u:z)` for the old models.
 - **A product keeps each variable once, also next to `i()`**: `i(k, X2):X2` is now
   the same as `i(k, X2)`, as `X2:X2` is `X2`. Before, and in R `fixest`, it gave
   slopes of the square of `X2`. Write `i(k, I(X2**2))` for these.
@@ -67,14 +82,17 @@ Some formulas now fit another model or report other coefficients:
 - **`scale()`, `standardize()`, `center()` and `poly()` learn from the same
   rows**, so they ignore rows that are dropped for a missing value in another
   variable. The coefficients can be on another scale; with an intercept or fixed
-  effects, the fitted values are unchanged. Rows that are dropped later, such as
-  singletons, still count.
+  effects, the fitted values are unchanged. They do change if the function is part of
+  an interaction and the other variable is not in the model on its own, as in
+  `Y ~ scale(x):u`. Rows that are dropped later, such as singletons, still count.
 
 Some formulas now raise an error that says what to write instead:
 
 - Formulas know `abs`, `exp`, `log`, `log1p`, `log2`, `log10`, `sqrt`, `scale`,
   `standardize`, `center`, `poly`, `C` and `i`. Write `log(X1)` for `np.log(X1)`.
   For any other function, add the result to the data as a column.
+- Functions accept fewer arguments: for `scale(X1, center=False)`, add the result to
+  the data as a column.
 - Comparisons such as `I(X1 > 0)`: add the result to the data, as in
   `data["d"] = (data["X1"] > 0).where(data["X1"].notna())`. Before, `I(X1 > 0)`
   counted missing values of `X1` as 0; R `fixest` drops these rows, as `d` does.
@@ -85,6 +103,9 @@ Some formulas now raise an error that says what to write instead:
   `Categorical`.
 - `I(...)` and `{...}` without arithmetic, such as `I(X1)` and `I(log(X1))`. Write
   `X1` and `log(X1)`. Before, `X1:I(X1)` was the square of `X1`; write `I(X1**2)`.
+- `X1 %in% C(f1)`: write `C(f1)/X1`.
+- Products and powers of fixed effects, as in `Y ~ X1 | f1*f2` and
+  `Y ~ X1 | (f1 + f2)**2`: write `Y ~ X1 | f1 + f2 + f1:f2`.
 - `Y ~ X1 | 0` and `Y ~ X1 | 1`: leave out the bar. Write `sw0(f1)` for
   `sw(0, f1)` among the fixed effects.
 - A regressor that is also endogenous, as in `Y ~ X1 + [X1 ~ Z1]`, raises, as in
@@ -97,8 +118,9 @@ Some formulas now raise an error that says what to write instead:
   with `ref=3`. Add the level to the bin, `bin={'2': [0, 1, 2]}`, or rename the bin.
 - Python code in an argument, as in `i(k, bin={'low': list(range(3))})`. Insert the
   value with an f-string: `f"Y ~ i(k, bin={bins})"`.
-- `offset=` and `weights=` must be a single numeric expression or column. Numbers
-  stored as text raise an error; convert them first.
+- `offset=` must be one numeric column or expression that reads a column, so
+  `offset="1"` raises. `weights=` must be a numeric column. Numbers stored as text
+  raise an error in both; convert them first.
 
 Other changes:
 
@@ -114,24 +136,31 @@ Other changes:
   | `g`, a text column | `g[T.b]` | `g::b` |
   | `I(X1**2)` | `I(X1 ** 2)` | `pow(X1, 2)` |
   | `I(X1 * X2)` | `I(X1 * X2)` | `mul(X1, X2)` |
+  | `I(X1 + X2)` | `I(X1 + X2)` | `add(X1, X2)` |
   | `poly(X1, 2)` | `poly(X1, 2)[1]` | `poly(X1, degree=2, raw=False)[1]` |
+  | `poly(X1, 2, raw=True)` | `poly(X1, 2, raw=True)[0]` | `poly(X1, degree=2, raw=True)[1]` |
   | `X2:X1` | `X2:X1` | `X1:X2` |
   | `i(k, C(h))` | `k::1:h::2` | `h::2:k::1` |
   | `i(g)`, a level with a colon | `g::a:b` | ``g::`a:b` `` |
+- **Plots write levels as `k=2`** by default, as `etable()` does. Before, they wrote
+  `k::2`. Set `cat_template="{variable}::{value}"` for the old labels.
 - **Booleans are 0/1 columns with the levels `False` and `True`.** For a Boolean
   `b`, the coefficient of `C(b)` and `i(b)` is `b::True`. Set the reference with
   `ref=True`, not `ref=1`. `i(k, b, ref2=True)` now fits; in 0.70 it raised an error.
-- **The reference of a pandas categorical** must have the type of its categories,
-  or the formula raises an error. Write `i(k, ref=1.0)` for the categories 1.0 and
-  2.0, and `i(k, ref=1)` for 1 and 2. For a column of numbers, both work.
+- **The reference of a pandas categorical** is found by its text. For the categories 1
+  and 2, write `i(k, ref=1)` or `i(k, ref='1')`. For 1.0 and 2.0, write
+  `i(k, ref=1.0)` or `i(k, ref='1.0')`; `ref=1` raises an error. For a column of
+  numbers, `ref=1` and `ref=1.0` both work.
 - **Names of models** in a multiple estimation are those of `formulars`, too. Print
   `list(multi.all_fitted_models)` before you select a model by name.
-- **`predict()` compares numbers by value.** A column of `newdata` can have another
-  number type than in the estimation, also for fixed effects, which raised an error
-  before. A value that is not a level, such as 1.5 for a categorical with whole
-  numbers, gives `NaN`. Text or Booleans in place of numbers raise an error, as
-  does a categorical with other categories. After a fit on a Boolean column, 0 and
-  1 raise an error, too: convert them with `astype(bool)`.
+- **`predict()` compares values instead of types**, also for fixed effects, which
+  raised an error before. Numbers in `newdata` can have another number type than in
+  the estimation. Text and pandas categoricals can stand for each other, and a
+  categorical can have other categories or another order. A value that is not a level
+  gives `NaN` with a warning, such as 1.5 for whole numbers. The categories 1 and 1.0
+  are different, because their text is. Numbers in place of text or of a
+  categorical raise an error, and so does the reverse. After a fit on a Boolean
+  column, 0 and 1 raise an error, too: convert them with `astype(bool)`.
 - **`iplot()` plots every categorical regressor**: the levels of all `i()` and
   `C()` terms and of text columns. Before, it plotted only `i()` terms. Use
   `keep` to select some of them: after
@@ -145,7 +174,8 @@ Other changes:
   an unseen fixed-effect level.
 - Fixed effects can be `object` columns. A column that mixes numbers and text
   raises an error.
-- Fixed-effect columns can have any name. Quote names that are not Python
+- Fixed-effect columns can have any name except `Intercept`, which a formula cannot
+  read as a column anywhere. Quote names that are not Python
   identifiers with backticks, as in ``Y ~ X1 | `firm id` ``.
 - Rows where a transformation is undefined, such as `log(-1)`, count as
   `infinite` instead of `missing` in `fit.sample_info.dropped_by_stage`.
@@ -162,8 +192,10 @@ Other changes:
   returns one fitted model. Two IV models of one call that differ only in their
   instruments and in the order of their regressors both drop the reference
   levels of the first.
-- Formula errors are always `pyfixest.errors.FormulaSyntaxError` or
-  `pyfixest.errors.FactorEvaluationError`. Replace `except` clauses that name
+- Errors while reading a formula are `pyfixest.errors.FormulaSyntaxError`, and errors
+  while evaluating it `pyfixest.errors.FactorEvaluationError`. An outcome, offset or
+  weights that are not numeric still raise a `TypeError`, and IV formulas without a
+  usable instrument an error of their own. Replace `except` clauses that name
   `formulaic.errors.FormulaSyntaxError`. `FixedEffectEvaluationError` is no longer
   raised.
 - Removed `rename_categoricals()` and `rename_event_study_coefs()` from
@@ -172,8 +204,6 @@ Other changes:
 
 ### New Features
 
-- `weights=` accepts an expression, such as `weights="log(w)"`, like `offset=`. A
-  column with exactly this name comes first.
 - IV, GLM, and quantile regression fits store the joint Wald test that every
   coefficient is zero in `fit.wald`, as OLS fits do, and `fit.vcov()`
   recomputes it. It equals `fit.wald_test()` with default arguments.
@@ -217,7 +247,7 @@ Other changes:
     `Y ~ X1 + [X2 ~ Z1]` without fixed effects.
   - `Y ~ X1 | f1^f2`: write `Y ~ X1 | f1:f2`. Every other `^` after `|` raises
     as well, also where it worked without a warning, as in
-    `Y ~ X1 | ((f1 + f2)^2)`: write `Y ~ X1 | (f1 + f2)**2`.
+    `Y ~ X1 | ((f1 + f2)^2)`: write `Y ~ X1 | f1 + f2 + f1:f2`.
   - `Y + Y2 ~ X1`: write `sw(Y, Y2) ~ X1`.
 - Removed the `use_compression`, `reps`, and `seed` arguments of `feols()`.
   `use_compression=True` has raised a `NotImplementedError` since 0.60.0, and
@@ -289,8 +319,8 @@ Other changes:
   ([#2373](https://github.com/py-econometrics/pyfixest/pull/2373)).
 - Models of one multiple estimation are no longer demeaned with the fixed
   effects or weights of another model when these have equal names and other
-  values, as with a data column named `np.exp(X1)` next to the expression
-  `np.exp(X1)`. Before, the later model could report other estimates than its
+  values, as with a data column named `log(X1)` next to the expression
+  `log(X1)`. Before, the later model could report other estimates than its
   single fit.
 - `quantreg()` now raises a `ValueError` when the residuals have no spread to
   estimate a density from, as with a constant outcome. Before, the `"iid"`,

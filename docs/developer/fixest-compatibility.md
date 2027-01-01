@@ -177,6 +177,20 @@ expanded models are fitted.
 
 **Status:** Intentional extension for 0.70.0
 
+### `sw0()` inside of a product
+
+**pyfixest:** The empty first step of `sw0()` removes the whole product, so the first
+model of `Y ~ sw0(X1, X2):Z1` is `Y ~ 1`. Write `sw(Z1, X1:Z1, X2:Z1)` to start with
+`Z1`.
+
+**`fixest`:** `fixest` 0.14.0 rejects stepwise calls combined with other operators.
+
+**Rationale:** An interaction with an empty set of terms is empty.
+
+**Tests:** `tests/test_formula_public_api.py::test_sw0_in_a_product_starts_without_it`
+
+**Status:** Intentional; documented for 0.80.0
+
 ### Gaussian GLM inference
 
 **pyfixest:** `feglm(family="gaussian")` matches `feols()`, base R `lm`, base R
@@ -279,7 +293,7 @@ explicit reference validity for string and categorical columns with live
 `fixest` 0.14.0; `::test_levels_come_from_the_estimation_rows` covers a level
 without an outcome.
 
-**Status:** Intentional; documented for 0.70.0
+**Status:** Intentional; documented for 0.70.0, updated for 0.80.0
 
 ### Mixed-case string levels
 
@@ -321,6 +335,24 @@ both. See [#1803](https://github.com/py-econometrics/pyfixest/issues/1803) and
 
 **Status:** Intentional; documented for 0.80.0
 
+### Order of coefficients with slopes of `i()`
+
+**pyfixest:** Terms of one variable come before interactions, and the slopes of
+`i(k, X2)` are an interaction. `i(k, X2) + X1` starts with `X1`.
+
+**`fixest`:** `fixest` 0.14.0 also puts interactions last, but counts `i(k, X2)` as one
+variable. `i(k, X2) + X1` starts with the slopes.
+
+**Rationale:** `i(k, X2)` is the same as `C(k):X2`, as in the two entries on
+interactions here. The order matters only for code that reads coefficients by
+position, such as `wald_test(R=...)`.
+
+**Tests:** `OTHER_ORDER` in `tests/test_release_contract.py`, and
+`tests/test_formula_public_api.py::test_interactions_come_after_regressors_of_one_variable`;
+confirmed with R 4.5.3 and `fixest` 0.14.0 on 2027-01-01
+
+**Status:** Intentional; documented for 0.80.0
+
 ### Interactions of two factors next to one of them
 
 **pyfixest:** When `k` enters on its own, as in `i(k) + i(k, C(h))` and
@@ -343,24 +375,29 @@ both packages.
 
 **pyfixest:** `object` columns that hold one type, such as text, are accepted; a
 column that mixes numbers and text raises. Prediction accepts any number type for
-a column of numbers and compares levels by value: `1.0` is the level `1`. Other
-columns need the fitted dtype, including the categories of a categorical, so
-the text `"1"` is not the number 1.
+a column of numbers and compares levels by value: `1.0` is the level `1`. Text and
+categoricals are compared by their text, whatever the categories and their order, so
+the category `1` is not `1.0`. Numbers do not match text or categories: the text `"1"`
+is not the number 1.
 
 **`fixest`:** `fixest` 0.14.0 matches prediction values against fitted level
 names; an integer fixed effect accepts `1`, `1.0`, and `"1"`. R has no columns of
 mixed types.
 
 **Rationale:** The value of a number does not depend on its type, and pandas
-turns whole numbers into decimals when one is missing. Whether a text stands for a
-number is up to the user. A mixed column has no unambiguous text form.
+turns whole numbers into decimals when one is missing. New data is often read as
+text, or has only some of the categories. Whether a text stands for a number is up to
+the user. A mixed column has no unambiguous text form.
 
-**Tests:** `tests/test_formula_public_api.py::test_predict_accepts_any_number_type`;
-`tests/test_errors.py::test_predict_rejects_text_and_booleans_for_numbers`;
+**Tests:** `tests/test_formula_public_api.py::test_predict_accepts_any_number_type`
+and `::test_predict_compares_text_and_categories_by_their_text`;
+`tests/test_errors.py::test_predict_rejects_text_and_booleans_for_numbers` and
+`::test_predict_rejects_numbers_for_categories_and_categories_for_numbers`;
 `tests/test_errors.py::test_column_of_mixed_types_is_named`; R behavior recorded
 in [#1900](https://github.com/py-econometrics/pyfixest/pull/1900)
 
-**Status:** Intentional; pending maintainer review
+**Status:** Intentional; documented for 0.80.0. The comparison of text and categories
+needs [formulars#398](https://github.com/py-econometrics/formulars/pull/398).
 
 ### Boolean varying slopes
 
