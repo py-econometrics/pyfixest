@@ -422,6 +422,27 @@ def test_interactions_come_after_regressors_of_one_variable(data, formula, expec
     assert [*fit.coef().index] == ["Intercept", *expected]
 
 
+def test_sw0_in_a_product_starts_without_it(data):
+    fits = pf.feols("Y ~ sw0(X1, X2):Z1", data=data).to_list()
+    names = [[*fit.coef().index][1:] for fit in fits]
+    assert names == [[], ["X1:Z1"], ["X2:Z1"]]
+
+
+def test_numbers_in_an_object_column_are_one_slope(data):
+    data["o"] = data["f1"].astype(object)
+    fit = pf.feols("Y ~ o", data=data)
+    np.testing.assert_allclose(fit.coef(), pf.feols("Y ~ f1", data=data).coef())
+    assert len(pf.feols("Y ~ C(o)", data=data).coef()) == data["f1"].nunique()
+
+
+@pytest.mark.parametrize("ref", ["1", "'1'"])
+def test_reference_of_a_categorical_is_found_by_its_text(data, ref):
+    frame = data.astype({"f1": "category"})
+    fit = pf.feols(f"Y ~ i(f1, ref={ref})", data=frame)
+    expected = pf.feols("Y ~ i(f1, ref=1)", data=data)
+    pd.testing.assert_series_equal(fit.coef(), expected.coef())
+
+
 @pytest.mark.parametrize(
     "product, formula", [("X1:X1", "X1"), ("i(f1, X2):X2", "i(f1, X2)")]
 )
