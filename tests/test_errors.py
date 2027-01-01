@@ -216,6 +216,15 @@ def test_vcov_rejects_data():
         fit.vcov({"CRV1": "f1"}, data=data)
 
 
+def test_vcov_type_not_supported_is_not_implemented_error():
+    """An unsupported inference combination raises `NotImplementedError`."""
+    data = get_data().dropna()
+    assert issubclass(VcovTypeNotSupportedError, NotImplementedError)
+
+    with pytest.raises(NotImplementedError, match=r"HC2 and HC3 variance"):
+        feols(fml="Y ~ X1 | f2", data=data).vcov("HC2")
+
+
 def test_error_hc23_fe():
     """
     Test if HC2 & HC3 inference with fixed effects regressions raises an error.

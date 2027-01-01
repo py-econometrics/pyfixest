@@ -106,6 +106,10 @@ fit3 = pf.feols("Y ~ X1 + X2 | f1", data = df)
 
 ### Bug Fixes
 
+- `VcovTypeNotSupportedError` now subclasses `NotImplementedError`, as the
+  coding standards and ADR 0003 state for unsupported inference combinations.
+  `except VcovTypeNotSupportedError` keeps working
+  ([#2217](https://github.com/py-econometrics/pyfixest/issues/2217)).
 - `fit.objective_value` of `quantreg()` now returns the check loss that the fit
   minimizes, as `rho` in R `quantreg`. Before, it used the absolute residuals,
   understated the loss, and could be negative

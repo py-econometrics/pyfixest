@@ -99,7 +99,7 @@ class UnsupportedMultipleEstimationSyntax(Exception):
     pass
 
 
-class VcovTypeNotSupportedError(Exception):
+class VcovTypeNotSupportedError(NotImplementedError):
     r"""
     The requested variance estimator is not supported for this model.
 
