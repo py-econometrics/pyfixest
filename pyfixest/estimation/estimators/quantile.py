@@ -216,6 +216,8 @@ def estimate_quantile_process(
         *((index, index - 1) for index in range(central_index + 1, n_quantiles)),
     ]
     if process.multi_method == "cfm1":
+        # A failed warm start draws random rows, also from the seed.
+        rng = np.random.default_rng(options.seed)
         for index, neighbour_index in neighbour_pairs:
             quantile = sorted_quantiles[index]
             solution = fit_qreg_pfn(
@@ -224,6 +226,7 @@ def estimate_quantile_process(
                 q=quantile,
                 beta_init=coefficients_by_quantile[sorted_quantiles[neighbour_index]],
                 eta=0.5,
+                rng=rng,
                 reported_quantile=quantile,
             )
             solution_by_quantile[quantile] = solution

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import cast
 
 import numpy as np
@@ -63,6 +63,39 @@ class QuantregSolution:
     z: NDArray[np.float64]
     w: NDArray[np.float64]
     y: NDArray[np.float64]
+
+
+def crossover_to_vertex(
+    X: np.ndarray, Y: np.ndarray, q: float, solution: QuantregSolution
+) -> QuantregSolution:
+    """Move a converged interior point solution to the vertex it approaches.
+
+    The interior point iterates stop within ``tol`` of the duality gap, so the
+    residuals of the observations a vertex interpolates are small but nonzero
+    and their signs depend on the solver path. Solving for the vertex spanned by
+    the ``k`` smallest absolute residuals makes them exactly zero. The vertex is
+    accepted only if its check loss is no larger than that of the interior point
+    solution, which is kept when those observations do not span an optimal
+    vertex or their design is singular.
+    """
+    y = Y.ravel()
+    k = X.shape[1]
+    if k == 0 or k > y.shape[0]:
+        return solution
+    # Sorted, so that the same vertex gives the same bits whichever path found it.
+    basis = np.sort(np.argpartition(np.abs(y - X @ solution.beta), k - 1)[:k])
+    try:
+        beta = np.linalg.solve(X[basis], y[basis])
+    except np.linalg.LinAlgError:
+        return solution
+
+    def check_loss(b: np.ndarray) -> float:
+        r = y - X @ b
+        return float(np.sum(r * (q - (r < 0))))
+
+    if not check_loss(beta) <= check_loss(solution.beta):
+        return solution
+    return replace(solution, beta=beta, y=-beta)
 
 
 def _duality_gap(x, z, s, w):
@@ -168,23 +201,11 @@ def frisch_newton_solver(
     dw_aff = np.empty_like(w)
     dy_aff = np.empty_like(b)
 
-    x_pred = np.empty_like(x)
-    s_pred = np.empty_like(s)
-    z_pred = np.empty_like(z)
-    w_pred = np.empty_like(w)
-    y_pred = np.empty_like(b)
-
     dx_cor = np.empty_like(x)
     ds_cor = np.empty_like(s)
     dz_cor = np.empty_like(z)
     dw_cor = np.empty_like(w)
     dy_cor = np.empty_like(b)
-
-    x_pred = np.empty_like(x)
-    s_pred = np.empty_like(s)
-    z_pred = np.empty_like(z)
-    w_pred = np.empty_like(w)
-    y_pred = np.empty_like(y)
 
     for name, initial in (("x", x), ("z", z), ("s", s), ("w", w)):
         if np.any(initial < 0):
@@ -222,43 +243,47 @@ def frisch_newton_solver(
         alpha_p_aff = _step_length(a=(x, dx_aff), b=(s, ds_aff), backoff=backoff)
         alpha_d_aff = _step_length(a=(z, dz_aff), b=(w, dw_aff), backoff=backoff)
 
-        # 6) Compute mu_new  and centering sigma  (eq (10))
-        x_pred[:] = x + alpha_p_aff * dx_aff
-        s_pred[:] = s + alpha_p_aff * ds_aff
-        y_pred[:] = y + alpha_d_aff * dy_aff
-        z_pred[:] = z + alpha_d_aff * dz_aff
-        w_pred[:] = w + alpha_d_aff * dw_aff
+        # Mehrotra corrector (eqs. (10)-(12)), as in Koenker and Ng's rqfnb:
+        # skipped when the affine step is already a full step, otherwise added
+        # to the affine direction and taken from the current point with fresh
+        # step lengths. The centering target divides by 2n, the number of
+        # complementarity pairs (x z and s w).
+        alpha_p, alpha_d = alpha_p_aff, alpha_d_aff
+        dx, ds, dy, dz, dw = dx_aff, ds_aff, dy_aff, dz_aff, dw_aff
+        if min(alpha_p_aff, alpha_d_aff) < 1.0:
+            mu_aff = _duality_gap(
+                x=x + alpha_p_aff * dx_aff,
+                z=z + alpha_d_aff * dz_aff,
+                s=s + alpha_p_aff * ds_aff,
+                w=w + alpha_d_aff * dw_aff,
+            )
+            mu_targ = mu_curr * (mu_aff / mu_curr) ** 3 / (2 * n)
 
-        mu_aff = _duality_gap(x=x_pred, z=z_pred, s=s_pred, w=w_pred)
+            r1_hat = (
+                mu_targ * (1 / s - 1 / x)
+                + (dx_aff * dz_aff) / x
+                - (ds_aff * dw_aff) / s
+            )
+            work_m[:] = A @ (Qinv * r1_hat)
+            dy_cor[:] = np.linalg.solve(M, work_m)
+            dx_cor[:] = Qinv * (A.T @ dy_cor - r1_hat)
+            ds_cor[:] = -dx_cor
+            dz_cor[:] = -(z / x) * dx_cor + (mu_targ - dx_aff * dz_aff) / x
+            dw_cor[:] = -(w / s) * ds_cor + (mu_targ - ds_aff * dw_aff) / s
 
-        ratio = mu_aff / mu_curr
-        sigma = ratio**2
-        mu_targ = sigma * mu_curr / n
+            dx = dx_aff + dx_cor
+            ds = ds_aff + ds_cor
+            dy = dy_aff + dy_cor
+            dz = dz_aff + dz_cor
+            dw = dw_aff + dw_cor
+            alpha_p = _step_length(a=(x, dx), b=(s, ds), backoff=backoff)
+            alpha_d = _step_length(a=(z, dz), b=(w, dw), backoff=backoff)
 
-        r1_hat = (
-            mu_targ * (1 / s - 1 / x) + (dx_aff * dz_aff) / x - (ds_aff * dw_aff) / s
-        )
-
-        work_m[:] = A @ (Qinv * r1_hat)
-        dy_cor[:] = np.linalg.solve(M, work_m)
-        dx_cor[:] = Qinv * (A.T @ dy_cor - r1_hat)
-        ds_cor[:] = -dx_cor
-        dz_cor[:] = -(z / x) * dx_cor + (mu_targ - dx_aff * dz_aff) / x
-        dw_cor[:] = -(w / s) * ds_cor + (mu_targ - ds_aff * dw_aff) / s
-
-        # Final step lengths (corrector) — eq (12)
-        alpha_p_cor = _step_length(
-            a=(x_pred, dx_cor), b=(s_pred, ds_cor), backoff=backoff
-        )
-        alpha_d_cor = _step_length(
-            a=(z_pred, dz_cor), b=(w_pred, dw_cor), backoff=backoff
-        )
-
-        x[:] = x_pred + alpha_p_cor * dx_cor
-        s[:] = s_pred + alpha_p_cor * ds_cor
-        y[:] = y_pred + alpha_d_cor * dy_cor
-        z[:] = z_pred + alpha_d_cor * dz_cor
-        w[:] = w_pred + alpha_d_cor * dw_cor
+        x += alpha_p * dx
+        s += alpha_p * ds
+        y += alpha_d * dy
+        z += alpha_d * dz
+        w += alpha_d * dw
 
         mu_curr = _duality_gap(x=x, z=z, s=s, w=w)
 
@@ -312,6 +337,7 @@ def fit_qreg_fn(
         chol=cast(np.ndarray, _chol),
         P=cast(np.ndarray, _P),
     )
+    solution = crossover_to_vertex(X=X, Y=Y, q=q, solution=solution)
 
     if not solution.has_converged:
         warnings.warn(
@@ -349,8 +375,6 @@ def fit_qreg_pfn(
         maxiter = N
     if rng is None:
         rng = np.random.default_rng()
-    if beta_init is None:
-        beta_init = np.zeros(k)
     if m is None:
         m = 0.8
     if eta is None:
@@ -360,13 +384,31 @@ def fit_qreg_pfn(
     n_bad_fixups = 0
 
     has_converged = False
+    # Without a warm start, the band is centred on a fit to a random
+    # subsample, as in Portnoy and Koenker (1997) and R's rq.fit.pfn.
     compute_beta_init = beta_init is None
 
-    m = 0.8
     n_init = int(np.ceil((k * N) ** (eta)))
-    M = int(np.maximum(N, np.ceil(m * n_init)))
+    # A retry draws a fresh subsample at least as large as a cold start's,
+    # since a warm start (eta < 2/3) is what may have failed.
+    n_cold = int(np.ceil((k * N) ** (2 / 3)))
+    if n_init >= N:
+        return fit_qreg_fn(
+            X=X,
+            Y=Y,
+            q=q,
+            tol=tol,
+            maxiter=maxiter,
+            reported_quantile=reported_quantile,
+        )
+    # The band keeps about M observations around the quantile.
+    M = int(np.ceil(m * n_init))
+    chol, _ = cho_factor(X.T @ X, lower=True, check_finite=False)
+    leverage_scale = np.linalg.norm(
+        solve_triangular(chol, X.T, lower=True, check_finite=False), axis=0
+    )
 
-    while not has_converged:
+    while not has_converged and n_bad_fixups < max_bad_fixups:
         if compute_beta_init:
             idx_init = rng.choice(N, size=n_init, replace=False)
             beta_hat_init = fit_qreg_fn(
@@ -382,9 +424,10 @@ def fit_qreg_pfn(
             beta_hat_init = beta_init
 
         r_init = Y.flatten() - X @ beta_hat_init
-        # conservative estimate of sigma^2
-        z = np.sqrt(np.dot(r_init, r_init) / (N - k))
-        rz = r_init / z
+        # Scale each residual by the standard deviation of its fitted value,
+        # up to a constant, as rq.fit.pfn does, so that the band is wider
+        # where the initial fit is less certain.
+        rz = r_init / np.maximum(leverage_scale, np.finfo(float).eps)
 
         ql = max(0, q - M / (2 * N))
         qu = min(1, q + M / (2 * N))
@@ -423,14 +466,17 @@ def fit_qreg_pfn(
                 has_converged = True
                 break
             elif n_bad > 0.1 * M:
-                warnings.warn(
-                    f"Quantile {reported_quantile:g} preprocessing "
-                    f"misclassified {n_bad} observations. "
-                    "Retrying with a larger initialization sample.",
-                    RuntimeWarning,
-                    stacklevel=_find_stack_level(),
-                )
-                n_init = min(N, 2 * n_init)
+                # A warm start from a neighbouring quantile is expected to
+                # miss sometimes; only a failed subsample fit is reported.
+                if compute_beta_init:
+                    warnings.warn(
+                        f"Quantile {reported_quantile:g} preprocessing "
+                        f"misclassified {n_bad} observations. "
+                        "Retrying with a larger initialization sample.",
+                        RuntimeWarning,
+                        stacklevel=_find_stack_level(),
+                    )
+                n_init = min(N, max(2 * n_init, n_cold))
                 M = int(np.ceil(m * n_init))
                 n_bad_fixups += 1
                 compute_beta_init = True
@@ -443,12 +489,19 @@ def fit_qreg_pfn(
     if not has_converged:
         warnings.warn(
             f"Quantile {reported_quantile:g} preprocessing failed after "
-            f"{n_bad_fixups} retries. "
-            "The returned coefficients did not pass the preprocessing checks. "
-            "Check regressor scales or use method='fn' to fit without preprocessing. "
+            f"{n_bad_fixups} retries; fitting all observations without "
+            "preprocessing instead. Check regressor scales, or use method='fn'. "
             "See https://pyfixest.org/tutorials/quantile-regression.html#solvers",
             RuntimeWarning,
             stacklevel=_find_stack_level(),
+        )
+        solution = fit_qreg_fn(
+            X=X,
+            Y=Y,
+            q=q,
+            tol=tol,
+            maxiter=maxiter,
+            reported_quantile=reported_quantile,
         )
 
     return solution
