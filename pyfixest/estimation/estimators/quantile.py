@@ -115,7 +115,7 @@ def estimate_quantile(
         model_matrices, model_name=name_quantile_model(spec, options=options)
     )
     model = describe_quantile_model(spec, model_matrix, options=options)
-    if model_matrix.independent.shape[1] > 0:
+    if model_matrix.coefficient_names("independent"):
         check_quantile_vcov_support(vcov, model=model, options=options)
     problem = state_problem(
         model_matrix, model=model, options=options, solver_by_method=solver_by_method
@@ -374,8 +374,8 @@ def state_problem(
 ) -> QuantileProblem:
     """Build the arrays to solve on, with the same rank check as OLS."""
     design, collinearity = drop_multicollinear_variables(
-        model_matrix.independent.to_numpy(dtype=np.float64),
-        model_matrix.independent.columns.tolist(),
+        model_matrix.values("independent"),
+        model_matrix.coefficient_names("independent"),
         options.collin_tol,
     )
     return QuantileProblem(
@@ -384,7 +384,7 @@ def state_problem(
         model=model,
         model_matrix=model_matrix,
         within_data=WithinLinearData(
-            response=model_matrix.dependent.to_numpy(dtype=np.float64), design=design
+            response=model_matrix.values("dependent"), design=design
         ),
         collinearity=collinearity,
     )

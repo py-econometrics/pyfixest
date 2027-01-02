@@ -5,6 +5,7 @@ import pytest
 import pyfixest as pf
 from pyfixest.did.estimation import did2s, event_study
 from pyfixest.errors import VcovTypeNotSupportedError
+from tests._coef_names import common_coef_name
 
 
 @pytest.fixture
@@ -86,12 +87,7 @@ def test_event_study_did2s(data, xfml):
 
     for fit in (event_study_did2s, fit_did2s):
         if xfml is not None:
-            assert [
-                name for name in fit.coef().index if name.startswith("C(band)")
-            ] == [
-                "C(band)[T.1]",
-                "C(band)[T.2]",
-            ]
+            assert fit.coef().index.str.startswith("band::").sum() == 2
         covariance = fit.variance_covariance
         inference = fit.tidy().copy()
         for vcov in (
@@ -121,7 +117,7 @@ def test_did2s_quoted_reference(data):
         treatment="treat",
         cluster="state",
     )
-    assert fit.coef().index.tolist() == [
+    assert [common_coef_name(name) for name in fit.coef().index] == [
         "treat",
         "group::Group 1",
         "group::Group 2",

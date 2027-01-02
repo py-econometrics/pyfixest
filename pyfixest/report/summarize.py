@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 from numbers import Real
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import maketables
 import numpy as np
@@ -14,6 +14,7 @@ from pyfixest.estimation.models.feiv_ import Feiv
 from pyfixest.estimation.models.feols_ import Feols
 from pyfixest.estimation.models.fepois_ import Fepois
 from pyfixest.report.utils import _post_processing_input_checks
+from pyfixest.utils.dev_utils import _select_order_coefs
 
 if TYPE_CHECKING:
     from docx.document import Document
@@ -131,8 +132,8 @@ def etable(
         The command is applied after the `keep` and `drop` commands.
     cat_template: str, optional
         Template to relabel categorical variables. `None` by default, which uses
-        the maketables default "{variable}={value}" (e.g. `job[T.Admin]` is
-        shown as `job=Admin`). Other options include combinations of
+        the maketables default "{variable}={value}" (e.g. the level
+        `Admin` of `job` is shown as `job=Admin`). Other options include combinations of
         `{variable}` and `{value}`, e.g. `{variable}::{value}`,
         `{variable}--{value}`, `{variable}{value}` or just `{value}`.
     show_fe: bool, optional
@@ -292,6 +293,12 @@ def etable(
                     f"{n_models} fitted models. Pass one value per fitted model."
                 )
 
+    if keep:
+        # maketables selects the coefficients; this only warns about patterns
+        # that match none.
+        coefnames = [name for model in models_list for name in model.coef().index]
+        _select_order_coefs(coefnames, keep, drop, exact_match)
+
     # maketables adds strings to the coefficient column, which stays numeric when a
     # model has no coefficients. Only the str dtype of pandas 3 rejects that.
     has_empty_model = any(model._X_is_empty for model in models_list)
@@ -328,7 +335,7 @@ def etable(
         print(result)
         return None
     elif type == "tex":
-        result = table.make(type="tex")
+        result = cast("str", table.make(type="tex"))
         if file_name is not None:
             with open(file_name, "w") as f:
                 f.write(result)
@@ -336,18 +343,18 @@ def etable(
     elif type == "html":
         return table.make(type="html")
     elif type == "gt":
-        result = table.make(type="gt")
+        gt = cast("GT", table.make(type="gt"))
         if file_name is not None:
             with open(file_name, "w") as f:
-                f.write(result.as_raw_html())
-        return result
+                f.write(gt.as_raw_html())
+        return gt
     elif type == "docx":
-        document = table.make(type="docx", docx_style=docx_style)
+        document = cast("Document", table.make(type="docx", docx_style=docx_style))
         if file_name is not None:
             document.save(file_name)
         return document
     elif type == "typst":
-        result = table.make(type="typst")
+        result = cast("str", table.make(type="typst"))
         if file_name is not None:
             with open(file_name, "w") as f:
                 f.write(result)

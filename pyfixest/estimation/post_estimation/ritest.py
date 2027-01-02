@@ -37,6 +37,7 @@ _NUMBA_RITEST_ERROR = (
 def _get_ritest_stats_slow(
     data: pd.DataFrame,
     resampvar: str,
+    column: str,
     type: str,
     reps: int,
     fit_fn: Callable[..., Any],
@@ -51,7 +52,9 @@ def _get_ritest_stats_slow(
     data : pd.DataFrame
         The input data set.
     resampvar : str
-        The name of the treatment variable.
+        The name of the coefficient of the treatment variable.
+    column : str
+        The column of `data` with the treatment variable.
     type : str
         The type of the test statistic. Must be one of 'randomization-c'
         or 'randomization-t'. If 'randomization-c', the statistic
@@ -81,14 +84,14 @@ def _get_ritest_stats_slow(
     data_resampled = data.copy(deep=False)
 
     assignment, unit_codes = _assignment_units(
-        resampvar_arr=data_resampled[resampvar].to_numpy(),
+        resampvar_arr=data_resampled[column].to_numpy(),
         clustervar_arr=clustervar_arr,
     )
 
     ri_stats = np.zeros(reps)
 
     for i in tqdm(range(reps)):
-        data_resampled[resampvar] = rng.permutation(assignment)[unit_codes]
+        data_resampled[column] = rng.permutation(assignment)[unit_codes]
 
         fixest_fit = fit_fn(data=data_resampled)
         if type == "randomization-c":
@@ -410,20 +413,25 @@ def _decode_resampvar(resampvar: str) -> tuple[str, float, str, str]:
     if "=" in resampvar:
         resampvar_, h0_value_str = resampvar.split("=", 1)
         test_type = "two-sided"
-        hypothesis = f"{resampvar_}={h0_value_str}"
+        operator = "="
     elif ">" in resampvar:
         resampvar_, h0_value_str = resampvar.split(">", 1)
         test_type = "greater"
-        hypothesis = f"{resampvar_}>{h0_value_str}"
+        operator = ">"
     elif "<" in resampvar:
         resampvar_, h0_value_str = resampvar.split("<", 1)
         test_type = "lower"
-        hypothesis = f"{resampvar_}<{h0_value_str}"
+        operator = "<"
     else:
         resampvar_ = resampvar
         test_type = "two-sided"
-        hypothesis = f"{resampvar_}=0"
+        operator = "="
         h0_value_str = "0"
+
+    # Spaces inside the name belong to the column.
+    resampvar_ = resampvar_.strip(" ")
+    h0_value_str = h0_value_str.replace(" ", "")
+    hypothesis = f"{resampvar_}{operator}{h0_value_str}"
 
     try:
         h0_value_float = float(h0_value_str)

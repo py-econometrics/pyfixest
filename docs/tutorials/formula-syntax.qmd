@@ -18,7 +18,7 @@ data = pf.get_data()
 data.head()
 ```
 
-`PyFixest` specifies different regression models by Wilkinson Formulas via the `formulaic` package. Wilkinson formulas should be familiar to you if you have used R's `lm()` or `statsmodels` formula API. Many additional ideas implemented in `PyFixest`  have been developed in the `fixest` package (most notably multiple estimation, the i-operator, sample splitting). With one exception, all formula options presented here are supported by all models available via the `pf.feols()`, `pf.feglm()`, and `pf.fepois()` APIs: the instrument block for IV estimation is only available in `pf.feols()`.
+`PyFixest` specifies different regression models by Wilkinson Formulas via the [`formulars`](https://github.com/py-econometrics/formulars) package. Wilkinson formulas should be familiar to you if you have used R's `lm()` or `statsmodels` formula API. Many additional ideas implemented in `PyFixest`  have been developed in the `fixest` package (most notably multiple estimation, the i-operator, sample splitting). With one exception, all formula options presented here are supported by all models available via the `pf.feols()`, `pf.feglm()`, and `pf.fepois()` APIs: the instrument block for IV estimation is only available in `pf.feols()`.
 
 ## Basic Syntax
 
@@ -29,9 +29,7 @@ fit1 = pf.feols("Y ~ X1 + X2", data=data)
 fit1.summary()
 ```
 
-On the right-hand side of the main equation, transformations supported by `formulaic`
-are also supported by `PyFixest`. To name just a few important ones,
-you can create categorical variables via the `C()` operator:
+You can create categorical variables via the `C()` operator:
 
 ```{python}
 fit2 = pf.feols("Y ~ X1 + X2 + C(f1)", data=data)
@@ -45,19 +43,26 @@ fit4 = pf.feols("Y ~ X1*X2", data=data)
 pf.etable([fit3, fit4])
 ```
 
-To create logarithms of a function, just use
+Formulas can transform a variable with `log()`, `exp()`, `sqrt()`, `scale()`, `center()` and
+`poly()`. Inside `I()`, operators are arithmetic, so `I(X1**2)` is a square:
 
 ```{python}
-fit5 = pf.feols("Y ~ log(X1)", data=data)
+fit5 = pf.feols("Y ~ X1 + I(X1**2) + exp(X2)", data=data)
 ```
 
-or use any `numpy` transforms, e.g.
+Rows where a transformation is infinite or undefined, such as `log(0)`, are dropped with a warning.
+`scale()`, `center()` and `poly()` learn the mean, scale and polynomials from the rows without missing
+values in any variable of the model.
+
+Any other function, including those of `numpy`, and every comparison raises an error. Add the result to
+the data as a column instead:
 
 ```{python}
-fit5 = pf.feols("Y ~ X1  + np.power(X1,2)", data=data)
+data["X2_capped"] = np.clip(data["X2"], -2, 2)
+fit5 = pf.feols("Y ~ X1 + X2_capped", data=data)
 ```
 
-Note - for the logarithm, we suggest to not rely on `np.log` but use the internal `log` operator.
+For `predict(newdata=...)`, add the same column to `newdata`.
 
 ## Fixed Effects Syntax
 
@@ -77,14 +82,11 @@ fit7 = pf.feols("Y ~ X1 + X2 | f1:f2", data=data)
 
 For details on fixed effects regression, take a look at the [fixed effects regression](ols-fixed-effects.qmd) tutorial.
 
-Fixed effects must be data columns or interactions of data columns. Their names
-must be valid Python identifiers, cannot be Python keywords, and must use
-Python's normalized identifier spelling. Rename fixed-effect columns containing spaces
-or punctuation before estimation. Fixed-effect transforms such as `I(f1 + f2)` and `C(f1)`
-are unsupported; create the transformed column in `data` first.
+Fixed effects must be data columns or interactions of data columns. Fixed-effect transforms
+such as `I(f1 + f2)` and `C(f1)` are unsupported; create the transformed column in `data` first.
 
-Dependent-variable, regressor, and instrument names can still be quoted with backticks,
-for example ``"Y ~ `my regressor` | firm"``.
+Quote names with spaces or punctuation with backticks, for example
+``"Y ~ `my regressor` | `firm id`"``.
 
 ### Varying slopes
 
@@ -116,7 +118,7 @@ pf.feols("Y ~ X1 | f1[[X2]]", data=data).coef()
 
 ## Instrumental Variables (IV) Syntax
 
-For IV estimation, `PyFixest` 0.70 uses Formulaic's bracketed multistage syntax.
+For IV estimation, `PyFixest` uses a bracketed multistage syntax.
 The endogenous regressor and its instruments go
 in a square-bracket block on the right-hand side. Fixed effects stay behind the
 `|`, exactly as in a model without instruments:
@@ -170,8 +172,9 @@ fit_i2 = pf.feols("Y ~ i(f1, f2)", data=data)
 ```
 
 A numeric second variable such as `f2` by default enters as a continuous slope.
-To enforce that it is treated as a categorical, you can Wrap it in `C()`, and set reference
-levels for both via the `ref` and `ref2` arguments.
+To enforce that it is treated as a categorical, you can wrap it in `C()`, and set reference
+levels for both via the `ref` and `ref2` arguments. Setting `ref2` or `bin2` has the same effect
+as `C()`.
 
 ```{python}
 # set 1 and 2 as reference levels
@@ -180,13 +183,46 @@ fit_i3 = pf.feols("Y ~ i(f1, C(f2), ref = 1, ref2 = 2)", data=data)
 
 This is in particular useful for difference-in-differences models.
 
-Last, you can bin levels of a variable via the `bin` argument. This groups multiple levels into a single category.
+The reference level is the first level in the estimation rows, unless you set `ref`. A `ref` that
+does not occur in these rows raises an error.
+
+::: {.callout-note}
+## Slopes: write `i(f1, X1)` or set `ref`
+
+`i(f1, X1)` alone gives one slope of `X1` per level of `f1`. When `X1` also enters on its own, `X1`
+is the slope of one level, and the other coefficients are *differences* from it. Set `ref` to choose
+that level:
+
+| Formula | Coefficient of `X1` | Coefficients of the interaction |
+|---|---|---|
+| `Y ~ i(f1, X1)` | none | one slope per level |
+| `Y ~ X1 + i(f1, X1, ref=1)` | slope of level 1 | differences from level 1 |
+| `Y ~ X1 + i(f1, X1)`, `Y ~ i(f1) * X1` | slope of the first level | differences from the first level |
+
+All of them fit the same model, except that `i(f1) * X1` also adds the levels of `f1`.
+:::
+
+A product keeps each variable once: `X1:X1` is `X1`, and `i(f1, X1):X1` is `i(f1, X1)`. Write a square as
+`I(X1**2)`. `I()` must contain arithmetic, so `I(X1)` raises an error.
+
+[`iplot()`](/reference/report.iplot.qmd) plots the levels of all categorical regressors of a model, not
+only those in `i()`. Select some of them with `keep`:
 
 ```{python}
-fit_bin = pf.feols(
-    "Y ~ i(f1, bin={'low': list(range(0, 10)), 'mid': list(range(10, 20)), 'high': list(range(20, 30))}, ref='low')",
-    data=data,
-)
+fit_two_factors = pf.feols("Y ~ i(f1, ref=1) + C(f2)", data=data)
+pf.iplot(fit_two_factors, keep="f1")
+```
+
+Last, you can bin levels of a variable via the `bin` argument. This groups multiple levels into a single category.
+A formula cannot run Python code such as `list(range(0, 10))`, but an f-string can insert the result:
+
+```{python}
+bins = {
+    "low": list(range(0, 10)),
+    "mid": list(range(10, 20)),
+    "high": list(range(20, 30)),
+}
+fit_bin = pf.feols(f"Y ~ i(f1, bin={bins}, ref='low')", data=data)
 fit_bin.summary()
 ```
 
@@ -195,6 +231,10 @@ fit_bin.summary()
 Last, `PyFixest` provides syntactic sugar to fit several models in one call. This not only economizes on lines-of-code, but also allows for performance optimizations via caching. When several models are fit on the same estimation sample and share the same fixed-effect structure, `PyFixest` can reuse already-demeaned columns across models. For the LSMR demeaner with the `within` backend, it can also reuse the fixed-effect preconditioner across models with the same structure. If you fit many regression models on a fixed set of fixed effects and many overlapping regressors or dependent variables, and performance is poor, we highly recommend you to try multiple estimation.
 
 For multiple estimation, we provide 5 stepwise operators: `sw`, `csw`, `sw0`, `csw0` and `mvsw`. Use `sw()` on the left-hand side for multiple dependent variables.
+
+All models of one call use the same rows: those without a missing value in the variables of any of the
+models. A warning tells you when a variable with missing values is in some of the models but not in all.
+Fit the models in separate calls to use all rows of each.
 
 ### Multiple dependent variables
 
@@ -317,8 +357,9 @@ repo_root = next(
     for path in [Path.cwd(), *Path.cwd().parents]
     if (path / "benchmarks/modular/dgp_functions.py").exists()
 )
-sys.path.insert(0, str(repo_root))
-from benchmarks.modular.dgp_functions import base_dgp
+# The wheel of `marginaleffects` has a package `benchmarks` that would hide ours.
+sys.path.insert(0, str(repo_root / "benchmarks/modular"))
+from dgp_functions import base_dgp
 
 
 model_k = 16

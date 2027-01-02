@@ -40,7 +40,7 @@ def _compute_CCV(
     data : pd.DataFrame
         Dataframe with the data.
     treatment : str
-        Name of the treatment variable.
+        Name of the coefficient of the treatment variable.
     cluster_vec : np.array
         Array with unique cluster identifiers.
     pk : float between 0 and 1.
@@ -67,10 +67,8 @@ def _compute_CCV(
         N += Nm
         ind_m_and_split = ind_m & Z
 
-        treatment_nested_in_cluster = data.loc[ind_m, treatment].nunique() == 1
-        treatment_nested_in_cluster_split = (
-            data.loc[ind_m_and_split, treatment].nunique() == 1
-        )
+        treatment_nested_in_cluster = len(np.unique(W[ind_m])) == 1
+        treatment_nested_in_cluster_split = len(np.unique(W[ind_m_and_split])) == 1
 
         if treatment_nested_in_cluster:
             aux_tau_full = tau_full

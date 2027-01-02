@@ -13,10 +13,8 @@ This guide compares estimation results from `fixest` with `pyfixest` via the `rp
 
 ### Powers on the right-hand side {#covariate-powers}
 
-On the right-hand side of the main equation, PyFixest prioritizes
-[Formulaic's formula conventions](https://matthew.wardrop.casa/formulaic/latest/guides/grammar/)
-over `fixest`'s arithmetic-power convention. Outside a Python expression such
-as `I(...)`, both `^` and `**` expand interactions up to the specified order:
+On the right-hand side of the main equation, PyFixest prioritizes the conventions of Wilkinson formulas
+over `fixest`'s arithmetic-power convention. Outside `I(...)`, both `^` and `**` expand interactions up to the specified order:
 
 | Formula | PyFixest interpretation |
 |---|---|
@@ -43,9 +41,25 @@ fit_squared = pf.feols("Y ~ X1 + I(X1**2)", data=data)
 fit_squared_fe = pf.feols("Y ~ X1 + I(X1**2) | f1", data=data)
 ```
 
-Inside `I(...)`, expressions follow Python arithmetic: `**`
-means exponentiation, while `^` means bitwise XOR. Use `I(X1**2)` when
-translating R's `I(X1^2)`.
+Inside `I(...)`, operators are arithmetic, and `I(X1**2)` and `I(X1^2)` are both
+squares.
+
+### Slopes next to an interaction with a factor {#slopes-next-to-an-interaction}
+
+When a variable enters next to its interaction with a factor, as in
+`X1 + i(f1, X1)` or `i(f1) * X1`, PyFixest reports the slope of the first level of
+`f1` as `X1`, and the other coefficients are differences from it. `fixest` drops
+the last collinear column instead, so its coefficients refer to another level.
+The fitted values are the same. `i(f1, X1)` alone gives one slope per level in
+both packages, and `X1 + i(f1, X1, ref=1)` gives differences from the level 1 in
+both.
+
+### Rows of a multiple estimation {#rows-of-a-multiple-estimation}
+
+All models of one PyFixest call use the rows that have no missing value in the
+variables of any of them, and a warning tells you when a model would have more
+rows on its own. `fixest` uses all rows of each model. Fit the models in separate
+calls to do the same in PyFixest.
 
 ## Setup
 

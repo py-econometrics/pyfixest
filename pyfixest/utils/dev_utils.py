@@ -1,6 +1,7 @@
 import inspect
 import os
 import re
+import warnings
 
 import narwhals.stable.v1 as nw
 import numpy as np
@@ -124,6 +125,7 @@ def _select_order_coefs(
         drop = [drop]
 
     coefs = list(coefs)
+    _warn_unmatched_patterns(coefs, keep, exact_match=bool(exact_match))
     res = [] if keep else coefs[:]
     for pattern in keep:
         _coefs = []
@@ -148,6 +150,27 @@ def _select_order_coefs(
         res = _coefs
 
     return res
+
+
+def _warn_unmatched_patterns(
+    coefs: list[str], patterns: list[str], *, exact_match: bool
+) -> None:
+    """Warn about `keep` patterns that match no coefficient."""
+    unmatched = [
+        pattern
+        for pattern in patterns
+        if not any(
+            pattern == coef if exact_match else re.search(pattern, coef)
+            for coef in coefs
+        )
+    ]
+    if unmatched:
+        warnings.warn(
+            f"The `keep` patterns {unmatched} match no coefficient. The "
+            f"coefficients are {list(dict.fromkeys(coefs))}.",
+            UserWarning,
+            stacklevel=_find_stack_level(),
+        )
 
 
 def _select_coefnames_and_indices(

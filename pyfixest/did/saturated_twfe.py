@@ -1,14 +1,14 @@
-import re
 import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
 from pyfixest.estimation import feols
+from pyfixest.estimation.formula.model_spec import factor_levels
 from pyfixest.estimation.internals.inference import wald_test_from_covariance
 from pyfixest.estimation.internals.model_state import WaldTest
 from pyfixest.estimation.models.feols_ import Feols
@@ -334,7 +334,7 @@ class SaturatedEventStudy(DID):
 
         coefs = model._beta_hat
         se = model.coeftable.se
-        coefnames = model._coefnames
+        levels = _cohorts_and_times(model)
 
         if weighting == "shares":
             weights_df = compute_period_weights(
@@ -354,12 +354,9 @@ class SaturatedEventStudy(DID):
         for period in treated_periods:
             R = np.zeros(len(coefs))
             for cohort in cohort_list:
-                cohort_pattern = rf"^(?:.+)::{period}:(?:.+)::{cohort}$"
-                match_idx = [
-                    i
-                    for i, name in enumerate(coefnames)
-                    if re.search(cohort_pattern, name)
-                ]
+                match_idx = np.flatnonzero(
+                    (levels["cohort"] == cohort) & (levels["time"] == period)
+                )
                 cohort_int = int(cohort.replace("cohort_dummy_", ""))
                 R[match_idx] = (
                     weights_df.xs((cohort_int, period)).values[0]
@@ -474,20 +471,31 @@ def _saturated_event_study(
 ):
     covariates = f" + {xfml}" if xfml is not None else ""
     ff = f"{outcome} ~ i(rel_time, C(first_treated_period), ref = -1, ref2=0){covariates} | {unit_id} + {time_id}"
-    m = feols(fml=ff, data=df, vcov={"CRV1": cluster})  # type: ignore
-    res = m.tidy().reset_index()
-    res = res.join(
-        res["Coefficient"].str.extract(
-            r".+::(?P<time>.+):.+::(?P<cohort>.+)", expand=True
-        )
-    )
-    res["time"] = res["time"].astype(float)
+    m = cast(Feols, feols(fml=ff, data=df, vcov={"CRV1": cluster}))  # type: ignore
+    res = m.tidy().reset_index().join(_cohorts_and_times(m))
     res_cohort_eventtime_dict: dict[str, dict[str, pd.DataFrame | np.ndarray]] = {}
     for cohort, res_cohort in res.groupby("cohort"):
         event_time = res_cohort["time"].to_numpy()
         res_cohort_eventtime_dict[str(cohort)] = {"est": res_cohort, "time": event_time}
 
     return m, res_cohort_eventtime_dict
+
+
+def _cohorts_and_times(model: Feols) -> pd.DataFrame:
+    """Return the cohort and event time of each coefficient, by its position.
+
+    Both are missing for the coefficients of other covariates.
+    """
+    model_spec = model.model.model_spec
+    assert model_spec is not None, "an event study has a design matrix"
+    levels_by_name = factor_levels(model_spec)
+    cohorts, times = [], []
+    for name in model._coefnames:
+        levels = levels_by_name.get(name, {})
+        is_effect = levels.keys() == {"first_treated_period", "rel_time"}
+        cohorts.append(str(levels["first_treated_period"]) if is_effect else None)
+        times.append(str(levels["rel_time"]) if is_effect else None)
+    return pd.DataFrame({"cohort": cohorts, "time": times}).astype({"time": float})
 
 
 def _test_treatment_heterogeneity(
@@ -511,17 +519,8 @@ def _test_treatment_heterogeneity(
     WaldTest
         The chi2 statistic of the joint test and its p-value.
     """
-    mmres = model.tidy().reset_index()
-    P = mmres.shape[0]
-    mmres[["time", "cohort"]] = mmres["Coefficient"].str.extract(
-        r".+::(?P<time>.+):.+::(?P<cohort>.+)", expand=True
-    )
-    mmres["time"] = mmres["time"].astype(float)
-    event_study_coefs = mmres.loc[~(mmres.cohort.isna()) & (mmres.time > 0)].index
-    K = len(event_study_coefs)
-    R2 = np.zeros((K, P))
-    for i, idx in enumerate(event_study_coefs):
-        R2[i, idx] = 1
+    is_post_treatment = _cohorts_and_times(model)["time"].to_numpy() > 0
+    R2 = np.eye(len(is_post_treatment))[is_post_treatment]
 
     return wald_test_from_covariance(
         coefficients=model._beta_hat,

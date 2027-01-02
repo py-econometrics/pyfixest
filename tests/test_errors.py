@@ -9,13 +9,12 @@ from functools import partial
 import numpy as np
 import pandas as pd
 import pytest
-from formulaic.errors import FactorEvaluationError
 
 import pyfixest as pf
 from pyfixest.errors import (
     EmptyEstimationSampleError,
+    FactorEvaluationError,
     FeatureDeprecationError,
-    FixedEffectEvaluationError,
     FormulaSyntaxError,
     IVIdentificationError,
     MissingModelDataError,
@@ -243,12 +242,12 @@ def test_error_hc23_fe():
 def test_missing_fixed_effect_column_is_named(fixed_effects):
     """Name a missing column, also when Python has a builtin of its name."""
     data = get_data()
-    message = r"Column `id`.*is missing"
-    with pytest.raises(FixedEffectEvaluationError, match=message):
+    message = r"uses the columns \['id'\], which are not in the data"
+    with pytest.raises(FactorEvaluationError, match=message):
         feols(f"Y ~ X1 | {fixed_effects}", data=data)
 
     fit = feols(f"Y ~ X1 | {fixed_effects}", data=data.assign(id=data["f2"]))
-    with pytest.raises(FixedEffectEvaluationError, match=message):
+    with pytest.raises(FactorEvaluationError, match=message):
         fit.predict(newdata=data)
 
 
@@ -268,17 +267,17 @@ def test_depvar_numeric():
         (
             "poly(Y, 2) ~ X1",
             False,
-            "exactly one dependent variable",
+            "dependent variable must be one numeric column",
         ),
         (
             "Y ~ X1 + [X2 ~ Z1]",
             True,
-            "endogenous regressor must be numeric",
+            "endogenous regressor must be one numeric column",
         ),
         (
             "Y ~ X1 + [poly(X1, 2) ~ Z1]",
             False,
-            "exactly one endogenous regressor",
+            "endogenous regressor must be one numeric column",
         ),
     ],
 )
@@ -340,16 +339,13 @@ def test_iv_requires_instrument_before_materialization(fml):
         "X1 : [X2 ~ Z1]",
         "(X1 + [X2 ~ Z1]) : X3 + X2",
         "[X2 ~ Z1] / X1",
-        "X1 %in% [X2 ~ Z1]",
         "(X1 + [X2 ~ Z1])^2",
         "(X1 + [X2 ~ Z1])**2",
     ],
 )
 def test_iv_rejects_implicit_endogenous_interactions(rhs):
     """IV-block algebra must not silently make an endogenous interaction exogenous."""
-    with pytest.raises(
-        FormulaSyntaxError, match="Interactions around an instrumental-variable block"
-    ):
+    with pytest.raises(FormulaSyntaxError, match=r"Add the instrument block with `\+`"):
         feols(fml=f"Y ~ {rhs}", data=pd.DataFrame({"unused": [1.0, 2.0]}))
 
 
@@ -358,14 +354,14 @@ def test_iv_rejects_implicit_endogenous_interactions(rhs):
 def test_iv_block_of_intercepts_has_no_instrument(main, block):
     with pytest.raises(
         UnderDeterminedIVError,
-        match="Supply at least one instrument per endogenous regressor",
+        match="Supply at least one instrument for the endogenous regressor",
     ):
         feols(f"Y ~ {main} + [X1 ~ {block}]", data=get_data())
 
 
 @pytest.mark.parametrize("endogenous", ["1 + X1", "X1 + 1"])
 def test_iv_endogenous_side_rejects_intercept(endogenous):
-    with pytest.raises(FormulaSyntaxError, match="Multiple endogenous regressors"):
+    with pytest.raises(FormulaSyntaxError, match="with one endogenous regressor"):
         feols(f"Y ~ X2 + [{endogenous} ~ Z1]", data=get_data())
 
 
@@ -536,17 +532,78 @@ def test_instruments_after_the_first_part_raise(estimator, fml):
 
 
 @pytest.mark.parametrize(
-    "fml, replacement",
+    "fml, solution",
     [
+        ("Y + Y2 ~ X1", r"`sw\(y1, y2\) ~ x`"),
         ("Y ~ X1 | f1^f2", "`f1:f2` instead of"),
         ("Y ~ X1 | sw(f1, f1^f2)", "`f1:f2` instead of"),
-        ("Y ~ X1 | ((f1 + f2)^2)", r"as in `\(f1 \+ f2\)\*\*2`"),
-        ("Y + Y2 ~ X1", r"use sw\(y1, y2\)"),
+        ("Y ~ X1 | f1 ^ f2 + f3", "`f1:f2` instead of"),
+        ("Y ~ X1 | f1*f2", r"`f1 \+ f2 \+ f1:f2` instead of"),
+        ("Y ~ X1 | log(f1)", "add a transformed variable to the data"),
+        ("Y ~ sw (X1, X2)", r"Remove the space before `\("),
+        ("Y ~ X1 | f1 | f2", r"as in `Y ~ X1 \| f1 \+ f2`"),
+        ("Y ~ X1 | 0", r"Leave out `\| 0`"),
+        ("Y ~ X1 | sw(0, f1)", r"write `sw0\(f1\)`"),
+        ("Y ~ np.log(X2)", r"Write `log\(\.\.\.\)` without `np\.`"),
+        ("Y ~ X1 +\n    np.log(X2)", r"Write `log\(\.\.\.\)` without `np\.`"),
+        ("Y\n~ X1\n| f1\n| X2\n~ Z1", "Write instruments in brackets"),
+        ("Y ~ X1 | f1[np.log(X2)]", r"Write `log\(\.\.\.\)` without `np\.`"),
+        ("Y ~ X1 | f1[my.x]", "column name with a dot in backticks: `` `my.x` ``"),
+        ("Y ~ np.log10(X2)", r"Write `log10\(\.\.\.\)` without `np\.`"),
+        ("Y ~ np.square(X2)", r"`np\.square\(\)` is not available"),
+        ("Y ~ np.linalg.norm(X2)", r"`np\.linalg\.norm\(\)` is not available"),
+        ("Y ~ bs(X2)", r"`bs\(\)` is not available"),
+        ("Y ~ I(X1)", r"Write `X1` instead of `I\(X1\)`"),
+        ("Y ~ X1:I(X1)", r"or `I\(X1\*\*2\)` for its square"),
+        ("Y ~ C(f1, contr.sum)", r"`C\(f1, ref=\.\.\.\)` to choose the reference"),
+        ("Y ~ C(f1, Treatment(1))", r"`C\(f1, ref=\.\.\.\)` to choose the reference"),
+        ("Y ~ C(f1, levels=[3, 2, 1])", "make the column a pandas `Categorical`"),
+        ("Y ~ i(f1, X1, ref=a)", r"quoted text, as in `i\(f1, X1, ref='a'\)`"),
+        ("Y ~ I(X1 > 0)", "a column that keeps missing values"),
+        ("Y ~ X1 % 2", "This operator is not available"),
+        ("Y ~ X1 %in% C(f1)", r"Write `C\(f1\)/X1` instead of"),
+        ("Y ~ my.x", "column name with a dot in backticks: `` `my.x` ``"),
+        ("Y ~ my.old.x", "column name with a dot in backticks: `` `my.old.x` ``"),
+        ("Y ~ log (X2)", r"Remove the space before `\(`"),
+        ("Y ~ X2 * [X2 ~ Z1]", r"Add the instrument block with `\+`"),
+        ("Y ~ X1 * X2 + [X2 ~ Z1]", r"writing `X1 \+ X1:X2` instead of `X1\*X2`"),
+        ("Y ~ X1 + [X2 ~ Z1] + [X1 ~ Z2]", "must have a single block"),
+        ("Y ~ X1 + [X2 ~ Z1 | f1]", r"as in `Y ~ X1 \+ \[X2 ~ Z1\] \| f1`"),
+        ("Y ~ X1 + [X2 ~ Z1 | f1] | f2", "Write fixed effects after the regressors"),
+        ("Y ~ X1 + [X2 ~ Z1 + [Y2 ~ Z2]]", "do not nest blocks"),
+        ("Y ~ [X2 + [nope ~ nada] ~ Z1]", "do not nest blocks"),
+        ("Y + [nope ~ nada] ~ [X2 ~ Z1]", "Write it among the regressors"),
+        ("Y + [X2 ~ Z1] ~ X2 + Z1", "Write it among the regressors"),
+        ("Y ~ X1 + sw([X2 ~ Z1], Z2)", "Fit the IV and non-IV models in separate"),
     ],
 )
-def test_removed_fixest_spellings_name_their_replacement(fml, replacement):
-    with pytest.raises(FormulaSyntaxError, match=replacement):
+def test_rejected_formulas_name_a_solution(fml, solution):
+    with pytest.raises(FormulaSyntaxError, match=solution):
         feols(fml, data=get_data())
+
+
+@pytest.mark.parametrize("formula", ["Y ~ X1:I(X1) | f1", "Y ~ X1 + | f1"])
+def test_one_part_of_fixed_effects_gives_no_hint_about_them(formula):
+    with pytest.raises(FormulaSyntaxError) as error:
+        feols(formula, data=get_data())
+    assert "fixed effects" not in str(error.value)
+
+
+def test_a_number_is_not_taken_for_a_column_with_a_dot():
+    with pytest.raises(FormulaSyntaxError) as error:
+        feols("Y ~ X1 + 1.5", data=get_data())
+    assert "backticks" not in str(error.value)
+
+
+def test_column_of_mixed_types_is_named():
+    data = get_data()
+    data["f1"] = data["f1"].astype(str).astype(object)
+    data.loc[0, "f1"] = True
+    with pytest.raises(
+        FactorEvaluationError,
+        match=r"column `f1` with dtype object.*astype\('string'\)",
+    ):
+        feols("Y ~ X1 | f1", data)
 
 
 @pytest.mark.skip("Not yet implemented.")
@@ -616,12 +673,20 @@ def test_poisson_offset_errors():
     # offset expression is not numeric
     data_str = data.copy()
     data_str["offset_str"] = "a"
-    with pytest.raises(TypeError, match="must be numeric"):
+    with pytest.raises(TypeError, match="offset must be one numeric column"):
         pf.fepois("Y ~ X1", data=data_str, offset="offset_str")
 
     # offset expression must evaluate to one column
-    with pytest.raises(ValueError, match="exactly one column"):
-        pf.fepois("Y ~ X1", data=data, offset="X1 + X2")
+    for offset, solution in [
+        ("X1 + X2", r"write a sum as `I\(x1 \+ x2\)`"),
+        # Not the column `X1`
+        ("X1 - X2", "must be one numeric expression"),
+        ("I(1)", "must be one numeric expression"),
+        ("my offset", "in backticks"),
+        ("np.log(X1)", r"Write `log\(...\)` without `np.`"),
+    ]:
+        with pytest.raises(FormulaSyntaxError, match=solution):
+            pf.fepois("Y ~ X1", data=data, offset=offset)
 
     # predict(newdata=...) with offset variable missing in newdata
     data = data.copy()
@@ -640,9 +705,17 @@ def test_poisson_offset_errors():
 def test_all_variables_multicollinear():
     data = get_data()
     with pytest.raises(
-        ValueError, match=r"All regressors are collinear at collin_tol=.*f1"
+        ValueError,
+        match=r"All regressors of .* are collinear with its fixed effects: \['f1'\]",
     ):
         feols("Y ~ f1 | f1", data=data)
+
+
+def test_no_regressor_left_without_fixed_effects():
+    data = get_data().assign(constant="only")
+    with pytest.raises(ValueError, match="All regressors") as error:
+        feols("Y ~ C(constant)", data=data, drop_intercept=True)
+    assert "fixed effects" not in str(error.value)
 
 
 @pytest.mark.parametrize(
@@ -710,10 +783,9 @@ def test_wls_errors():
     with pytest.raises(ValueError):
         feols("Y ~ X1", data=data, weights="weights", vcov="iid")
 
-    # test for ValueError when weights are not numeric
+    # numbers stored as text are not converted
     data["weights"] = data["weights"].astype("str")
-    data.loc[10, "weights"] = "a"
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError, match="weights must be one numeric column"):
         feols("Y ~ X1", data=data, weights="weights", vcov="iid")
 
     data = get_data()
@@ -771,37 +843,37 @@ def test_multcomp_ri_does_not_enumerate(multcomp, pval_row):
     assert np.all((pvals >= 0) & (pvals <= 1))
 
 
-def test_predict_fe_dtype_mismatch():
-    """Prediction requires the fitted FE dtype; unseen labels still warn."""
-    data = get_data()
+@pytest.mark.parametrize("n_unseen", [1, 100])
+def test_predict_warns_about_unseen_fixed_effect_levels(n_unseen):
+    data = get_data().dropna()
     fit = feols("Y ~ X1 | f1", data=data)
 
-    # Equal numeric labels still require the fitted dtype.
-    newdata = data.dropna(subset=["f1"]).iloc[0:100].copy()
-    newdata["f1"] = newdata["f1"].astype(int)
-    with pytest.raises(
-        FixedEffectEvaluationError, match=r"`f1` has dtype .* fitted on dtype"
-    ):
+    newdata = data.iloc[0:100].copy()
+    newdata.loc[newdata.index[:n_unseen], "f1"] += 1000
+    with pytest.warns(UserWarning, match=f"{n_unseen} of 100 predictions are NaN"):
+        prediction = fit.predict(newdata=newdata)
+    assert np.isnan(prediction[:n_unseen]).all()
+    assert np.isfinite(prediction[n_unseen:]).all()
+
+
+@pytest.mark.parametrize("dtype", ["string", "bool"])
+@pytest.mark.parametrize("formula", ["Y ~ X1 + f1", "Y ~ X1 + C(f1)", "Y ~ X1 | f1"])
+def test_predict_rejects_text_and_booleans_for_numbers(formula, dtype):
+    data = get_data().dropna()
+    fit = feols(formula, data=data)
+    newdata = data.iloc[0:10].astype({"f1": dtype})
+    with pytest.raises(FactorEvaluationError, match="`f1`: expected f64"):
         fit.predict(newdata=newdata)
 
-    # Explicit string dtype is also a mismatch.
-    newdata_str = data.dropna(subset=["f1"]).iloc[0:100].copy()
-    newdata_str["f1"] = newdata_str["f1"].astype("string")
-    with pytest.raises(
-        FixedEffectEvaluationError,
-        match=r"`f1` has dtype .* fitted on dtype",
-    ):
-        fit.predict(newdata=newdata_str)
 
-    # no matching FE level at all: warning + all-NaN predictions
-    newdata_shift = data.dropna(subset=["f1"]).iloc[0:100].copy()
-    newdata_shift["f1"] = newdata_shift["f1"] + 1000
-    with pytest.warns(
-        UserWarning,
-        match=f"{newdata_shift['f1'].dropna().nunique()} unseen level",
-    ):
-        pred_shift = fit.predict(newdata=newdata_shift)
-    assert np.all(np.isnan(pred_shift))
+@pytest.mark.parametrize("formula", ["Y ~ X1 + f1", "Y ~ X1 | f1"])
+def test_predict_rejects_numbers_for_categories_and_categories_for_numbers(formula):
+    numbers = get_data().dropna()
+    categories = numbers.astype({"f1": "category"})
+    for data, newdata in [(numbers, categories), (categories, numbers)]:
+        fit = feols(formula, data=data)
+        with pytest.raises(FactorEvaluationError, match="`f1`: expected"):
+            fit.predict(newdata=newdata)
 
 
 def test_wildboottest_errors():
@@ -1079,56 +1151,34 @@ def test_errors_confint():
         fit.confint(alpha=0.5, keep=["abababa"])
 
 
-def test_i_error():
-    data = get_data()
-    data["f2"] = pd.Categorical(data["f2"])
-
-    with pytest.raises(FactorEvaluationError):
-        # Incorrectly specified reference (a instead of 'a')
-        feols("Y ~ i(f1, X1, ref=a)", data)
-
-    with pytest.raises(ValueError):
-        # Reference level not in data
-        feols("Y ~ i(f1, X1, ref='a')", data)
-
-
 @pytest.mark.parametrize(
     "fml,match",
     [
         # Mistyped level, alone or next to a valid one.
-        ("Y ~ i(f_str, bin={'ax': 'a12'})", r"No match was found for \['a12'\]"),
+        ("Y ~ i(f_str, bin={'ax': 'a12'})", "'a12' is not among the fitted levels"),
         (
-            "Y ~ i(f_str, bin={'ax': ['a1', 'a12', 'a99']})",
-            r"No match was found for \['a12', 'a99'\]",
+            "Y ~ i(f_str, bin={'ax': ['a1', 'a12']})",
+            "'a12' is not among the fitted levels",
         ),
         # String levels do not match a numeric variable.
-        ("Y ~ i(f1, bin={'pre': ['-5', '-4']})", r"No match was found for \['-5', "),
+        ("Y ~ i(f1, bin={'pre': ['-5', '-4']})", "'-5' has dtype String"),
+        ("Y ~ i(f1, X1, ref='a')", "'a' has dtype String"),
         # The same level in two bins.
         (
             "Y ~ i(f_str, bin={'ax': ['a1', 'a2'], 'ay': 'a1'})",
-            r"assigns the values \['a1'\] of the variable `f_str` to more than one",
+            "level 'a1' is in bins 'ax' and 'ay'",
         ),
-        # Empty mappings and empty bins.
-        ("Y ~ i(f_str, bin={})", r"for the variable `f_str` is empty"),
-        (
-            "Y ~ i(f_str, bin={'ax': []})",
-            r"assigns no values of the variable `f_str` to the bin 'ax'",
-        ),
+        # A bin with the name of a level that is not in it.
+        ("Y ~ i(f_str, bin={'a3': ['a1', 'a2']})", "add 'a3' to the bin"),
         # Mistyped level of the second variable.
-        (
-            "Y ~ i(f1, f_str, bin2={'ax': 'a12'})",
-            r"do not occur in the variable `f_str`. No match was found for \['a12'\]",
-        ),
-        # A numeric second variable gives slopes; factor options need C().
-        ("Y ~ i(f_str, f1, ref2=1)", r"`f1` is numeric.*`i\(f_str, C\(f1\), ref2"),
-        ("Y ~ i(f_str, X1, bin2={'lo': [1]})", r"`X1` is numeric.*C\(X1\)"),
+        ("Y ~ i(f1, f_str, bin2={'ax': 'a12'})", "'a12' is not among the fitted"),
     ],
 )
-def test_i_bin_invalid_values(fml, match):
+def test_i_invalid_levels(fml, match):
     """Invalid i() bins and references raise instead of fitting another model."""
     data = get_data()
     data["f_str"] = np.random.default_rng(1).choice(["a1", "a2", "a3"], len(data))
-    with pytest.raises(ValueError, match=match):
+    with pytest.raises(FactorEvaluationError, match=match):
         feols(fml, data)
 
 
@@ -1156,6 +1206,16 @@ def test_ritest_error(data):
         ValueError, match=r"resampvar='X2' is absent from the fitted coefficients"
     ):
         fit.ritest(resampvar="X2", reps=1000)
+
+    with pytest.raises(ValueError, match=r"resampvar='no\.col' is absent"):
+        fit.ritest(resampvar="no.col", reps=1000)
+
+    fit_terms = pf.feols("Y ~ X2:Z2 + log(f1 + 1) + C(f2)", data=data)
+    for name in ["X2:Z2", "Intercept", fit_terms.coef().index[-1]]:
+        with pytest.raises(ValueError, match="is not a single column of the data"):
+            fit_terms.ritest(resampvar=name, reps=10)
+        with pytest.raises(ValueError, match="is not a single column of the data"):
+            fit_terms.ccv(treatment=name, cluster="f1")
 
     with pytest.raises(
         ValueError, match="cluster='CLUST' is absent from the model's estimation sample"
@@ -1291,7 +1351,7 @@ def test_optional_dependency_fallbacks(data, monkeypatch):
                 plot_backend="matplotlib",
             ),
             UserWarning,
-            "The `labels` key 'not_a_coef' is not the name of a plotted coefficient",
+            "The `labels` key 'not_a_coef' is not part of the name of a plotted",
         ),
         (
             lambda d: pf.coefplot(
@@ -1515,6 +1575,33 @@ def test_errors_panelview():
 def test_split_fsplit_errors(data, split, fsplit, expected_exception, error_message):
     with pytest.raises(expected_exception, match=error_message):
         pf.feols("Y~X1", data=data, split=split, fsplit=fsplit)
+
+
+def test_models_without_common_complete_rows_raise():
+    data = get_data().dropna().reset_index(drop=True)
+    is_even = data.index % 2 == 0
+    data["even"] = data["X1"].where(is_even)
+    data["odd"] = data["X1"].where(~is_even)
+    with (
+        pytest.warns(UserWarning, match="at least one of the 2 models"),
+        pytest.raises(
+            EmptyEstimationSampleError,
+            match=rf"the 2 models of this call\. .*missing values={len(data)}\b",
+        ),
+    ):
+        feols("Y ~ sw(even, odd)", data=data)
+
+
+def test_models_without_common_defined_rows_raise():
+    data = get_data().dropna().assign(negative=-1.0)
+    with (
+        pytest.warns(UserWarning, match="infinite or undefined"),
+        pytest.raises(
+            EmptyEstimationSampleError,
+            match=rf"the 2 models of this call\. .*infinite values={len(data)}\b",
+        ),
+    ):
+        feols("Y ~ sw(X1, log(negative))", data=data)
 
 
 @pytest.mark.parametrize(
@@ -2572,6 +2659,7 @@ def test_estimation_rejects_nan_tolerances_and_bool_iwls_maxiter():
 
 def test_invalid_weights_report_the_column_and_count():
     data = pf.get_data(N=20).assign(weight=-1.0)
+    data.loc[:9, "X1"] = np.nan
     with pytest.raises(ValueError, match=r"weights column 'weight'.*20 negative"):
         pf.feols("Y ~ X1", data, weights="weight")
 
@@ -2715,15 +2803,6 @@ def test_did2s_requires_formula_for_each_stage():
             treatment="treat",
             cluster="unit",
         )
-
-
-def test_prediction_explains_required_fixed_effects():
-    data = pf.get_data(N=80)
-    fit = pf.feols("Y ~ X1 | f1", data)
-    with pytest.raises(
-        FactorEvaluationError, match=r"f1[\s\S]*fixed-effect columns.*newdata"
-    ):
-        fit.predict(data.drop(columns="f1"))
 
 
 def test_etable_names_bad_significance_code():

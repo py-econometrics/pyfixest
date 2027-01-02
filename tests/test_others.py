@@ -5,26 +5,23 @@ import pandas as pd
 import polars as pl
 import pytest
 
-from pyfixest.errors import FeatureDeprecationError, PyfixestDeprecationWarning
+from pyfixest.errors import FeatureDeprecationError
 from pyfixest.estimation import feglm, feols, fepois, quantreg
-from pyfixest.report.utils import (
-    rename_categoricals,
-    rename_event_study_coefs,
-)
 from pyfixest.utils.utils import get_data, ssc
 
 
 def test_multicol_overdetermined_iv():
     data = get_data()
-    fit = feols(
-        fml="Y ~ X2 +  f1 + [X1 ~ Z1 + Z2] | f1",
-        data=data,
-        ssc=ssc(k_adj=False),
-        vcov={"CRV1": "f1"},
-    )
+    with pytest.warns(UserWarning, match=r"\['f1'\] of .* have no coefficient"):
+        fit = feols(
+            fml="Y ~ X2 +  f1 + [X1 ~ Z1 + Z2] | f1",
+            data=data,
+            ssc=ssc(k_adj=False),
+            vcov={"CRV1": "f1"},
+        )
 
-    assert fit.collinearity.dropped_coef_names == ("f1",)
-    assert fit.collinearity_instruments.dropped_coef_names == ("f1",)
+    assert fit.coef().index.tolist() == ["X2", "X1"]
+    assert fit.first_stage.instruments == ("Z1", "Z2")
 
     np.testing.assert_allclose(
         fit._beta_hat, np.array([-0.174227, -0.993607], dtype=float), rtol=1e-5
@@ -86,8 +83,8 @@ def test_log_nullable_dtype(dtype):
 
 @pytest.mark.filterwarnings("ignore::RuntimeWarning")
 def test_log_drop_stages():
-    # log() is np.log: zero and inf rows drop as infinite, negative and NaN
-    # rows as missing, and predict() returns -inf/NaN like fixest (#1806).
+    # A row drops as missing only if an input is missing, and as infinite if
+    # `log()` is infinite or undefined. `predict()` returns NaN for all of them.
     data = get_data().dropna(subset=["Y", "X2"]).reset_index(drop=True)
     data["Xp"] = data["X2"].abs() + 1
     data.loc[[0, 1, 2], "Xp"] = 0.0
@@ -97,13 +94,13 @@ def test_log_drop_stages():
 
     fit = feols("Y ~ log(Xp)", data=data)
 
-    assert fit.sample_info.dropped_by_stage.missing == 3
-    assert fit.sample_info.dropped_by_stage.infinite == 4
+    assert fit.sample_info.dropped_by_stage.missing == 1
+    assert fit.sample_info.dropped_by_stage.infinite == 6
     assert fit.sample_info.n_obs == len(data) - 7
 
-    y_hat = fit.predict(newdata=data.head(7))
-    assert np.isinf(y_hat[[0, 1, 2, 6]]).all()
-    assert np.isnan(y_hat[[3, 4, 5]]).all()
+    with pytest.warns(UserWarning, match="6 of 7 predictions are NaN"):
+        y_hat = fit.predict(newdata=data.head(7))
+    assert np.isnan(y_hat).all()
 
 
 def test_coef_update():
@@ -131,109 +128,6 @@ def test_coef_update():
     )
 
     np.testing.assert_allclose(updated_coefs, full_coefs)
-
-
-def test_rename_categoricals():
-    coefnames = ["C(var)[T.1]", "C(var)[T.2]", "C(var2)[T.1]", "C(var2)[T.2]"]
-    with pytest.warns(PyfixestDeprecationWarning, match="_relabel_expvar"):
-        renamed = rename_categoricals(coefnames)
-    assert renamed == {
-        "C(var)[T.1]": "var::1",
-        "C(var)[T.2]": "var::2",
-        "C(var2)[T.1]": "var2::1",
-        "C(var2)[T.2]": "var2::2",
-    }
-
-    # with strings:
-    coefnames = ["Intercept", "C(f4)[T.B]", "C(f4)[T.C]"]
-    renamed = rename_categoricals(coefnames)
-    assert renamed == {
-        "Intercept": "Intercept",
-        "C(f4)[T.B]": "f4::B",
-        "C(f4)[T.C]": "f4::C",
-    }
-
-    # with reference levels:
-    coefnames = [
-        "Intercept",
-        "C(f4, contr.treatment(base='A'))[T.B]",
-        "C(f4, contr.treatment(base='A'))[T.C]",
-    ]
-    renamed = rename_categoricals(coefnames)
-    assert renamed == {
-        "Intercept": "Intercept",
-        "C(f4, contr.treatment(base='A'))[T.B]": "f4::B",
-        "C(f4, contr.treatment(base='A'))[T.C]": "f4::C",
-    }
-
-    # without 'T.' in the categorical notation:
-    coefnames = [
-        "C(f4)[B]",
-        "C(f4)[C]",
-    ]
-    renamed = rename_categoricals(coefnames)
-    assert renamed == {
-        "C(f4)[B]": "f4::B",
-        "C(f4)[C]": "f4::C",
-    }
-
-    # without C() and no 'T.' notation
-    coefnames = [
-        "f4[B]",
-        "f4[C]",
-    ]
-    renamed = rename_categoricals(coefnames)
-    assert renamed == {
-        "f4[B]": "f4::B",
-        "f4[C]": "f4::C",
-    }
-
-    # with categoricals:
-    coefnames = ["Intercept", "variable1[T.value1]", "variable1[T.value2]"]
-    renamed = rename_categoricals(coefnames)
-    assert renamed == {
-        "Intercept": "Intercept",
-        "variable1[T.value1]": "variable1::value1",
-        "variable1[T.value2]": "variable1::value2",
-    }
-
-    # Test with labels
-    coefnames = ["C(variable1)[T.value1]", "variable2[T.value2]"]
-    labels = {"variable1": "var1", "variable2": "var2"}
-    renamed = rename_categoricals(coefnames, labels=labels)
-    assert renamed == {
-        "C(variable1)[T.value1]": "var1::value1",
-        "variable2[T.value2]": "var2::value2",
-    }
-
-    # Test with custom template
-    coefnames = ["C(variable1)[T.value1]", "variable2[T.value2]"]
-    template = "{variable}--{value}"
-    renamed = rename_categoricals(coefnames, template=template)
-    assert renamed == {
-        "C(variable1)[T.value1]": "variable1--value1",
-        "variable2[T.value2]": "variable2--value2",
-    }
-
-
-def test_rename_event_study_coefs():
-    coefnames = [
-        "C(rel_year, contr.treatment(base=-1.0))[T.-20.0]",
-        "C(rel_year, contr.treatment(base=-1.0))[T.-19.0]",
-        "Intercept",
-    ]
-
-    with pytest.warns(PyfixestDeprecationWarning, match="_relabel_expvar") as record:
-        renamed = rename_event_study_coefs(coefnames)
-    assert (
-        sum(1 for w in record if issubclass(w.category, PyfixestDeprecationWarning))
-        == 1
-    )
-    assert renamed == {
-        "C(rel_year, contr.treatment(base=-1.0))[T.-20.0]": "rel_year::-20.0",
-        "C(rel_year, contr.treatment(base=-1.0))[T.-19.0]": "rel_year::-19.0",
-        "Intercept": "Intercept",
-    }
 
 
 @pytest.mark.parametrize(
@@ -312,7 +206,7 @@ def test_predict_newdata_unseen_category(fml):
     """
     Rows whose categorical level was not seen during fitting must predict NaN.
 
-    Otherwise formulaic/i() silently encode the unseen level as the reference
+    Otherwise `i()` would silently encode the unseen level as the reference
     level, yielding a finite-but-wrong prediction.
     """
     data = get_data(N=500, seed=42).dropna()
@@ -345,23 +239,6 @@ def test_i_bin_bin2_separate_state():
     f2_binned = any("hi" in c for c in coefnames)
     assert f1_binned, f"f1 should be binned to 'low', got: {coefnames}"
     assert f2_binned, f"f2 should be binned to 'hi', got: {coefnames}"
-
-
-def test_predict_decoy_column_not_flagged_unseen():
-    """A data column named like a contrast keyword arg must not cause NaN.
-
-    Regression test: _categorical_levels used regex to extract identifiers from
-    factor expressions, so with a formula like `C(f1, contr.treatment(base=1.0))`
-    the keyword-arg name `base` was treated as a model variable. A continuous
-    data column named `base` was then checked against f1's categories and
-    flagged every row as unseen -> all predictions NaN. The formula must
-    contain the keyword argument for this test to pin the bug.
-    """
-    data = get_data(N=500, seed=42).dropna()
-    data["base"] = np.random.default_rng(99).normal(size=len(data))
-    fit = feols("Y ~ X1 + C(f1, contr.treatment(base=1.0))", data=data)
-    pred = fit.predict(newdata=data.iloc[:100])
-    assert np.all(np.isfinite(pred)), "decoy column should not cause NaN predictions"
 
 
 def test_predict_binned_i_not_flagged_unseen():
@@ -489,7 +366,7 @@ def test_fixef_interacted_labels():
 
     newdata = df.iloc[:2].copy()
     newdata.iloc[0, newdata.columns.get_loc("g")] = "unseen"
-    with pytest.warns(UserWarning, match=r"fixed effect `g:h`"):
+    with pytest.warns(UserWarning, match="1 of 2 predictions are NaN"):
         prediction = fit.predict(newdata=newdata)
     assert np.isnan(prediction[0])
 

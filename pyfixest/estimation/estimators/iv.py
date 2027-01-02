@@ -96,13 +96,8 @@ def estimate_iv(
 
     # Estimation sample
     model_matrix = single_model_matrix(model_matrices, model_name=model_name)
-    dependent, design = model_matrix.dependent, model_matrix.independent
-    endogenous, instruments = model_matrix.endogenous, model_matrix.instruments
-    if endogenous is None or instruments is None:
-        raise RuntimeError(
-            f"The model matrix of {model_name!r} has no instruments. "
-            "Please report this pyfixest bug."
-        )
+    dependent = model_matrix.dependent
+    design_names = model_matrix.coefficient_names("independent")
     model, capabilities = describe_linear_model(spec, model_matrix, vcov=vcov)
     data = estimation_data(spec, model_matrix)
     observation_weights = collect_observation_weights(model_matrix, options=options)
@@ -111,18 +106,16 @@ def estimate_iv(
     fixef_counts = _fixed_effect_counts(model_matrix)
 
     # Demeaned columns
-    demeaned_values_of = partial(
-        look_up_demeaned_values, model_matrix=model_matrix, demeaned=demeaned
-    )
-    response_demeaned = demeaned_values_of(dependent)
-    design_demeaned = demeaned_values_of(design)
-    endogenous_demeaned = demeaned_values_of(endogenous)
-    instruments_demeaned = demeaned_values_of(instruments)
+    demeaned_values_of = partial(look_up_demeaned_values, model_matrix, demeaned)
+    response_demeaned = demeaned_values_of("dependent")
+    design_demeaned = demeaned_values_of("independent")
+    endogenous_demeaned = demeaned_values_of("endogenous")
+    instruments_demeaned = demeaned_values_of("instruments")
 
     # Projection of the regressors onto the instruments
     instruments_demeaned, collinearity_instruments = drop_multicollinear_variables(
         instruments_demeaned,
-        instruments.columns.tolist(),
+        model_matrix.coefficient_names("instruments"),
         options.collin_tol,
         matrix="instrument",
     )
@@ -142,8 +135,8 @@ def estimate_iv(
     check_iv_identification(
         within_data,
         projected_design=projected_design,
-        design_names=design.columns,
-        endogenous_names=endogenous.columns,
+        design_names=pd.Index(design_names),
+        endogenous_names=pd.Index(model_matrix.coefficient_names("endogenous")),
         sqrt_weights=sqrt_weights,
         options=options,
         model_name=model_name,
@@ -151,7 +144,7 @@ def estimate_iv(
 
     # Rank check on the unweighted demeaned regressors
     design_demeaned, collinearity = drop_multicollinear_variables(
-        design_demeaned, design.columns.tolist(), options.collin_tol
+        design_demeaned, design_names, options.collin_tol
     )
     within_data = replace(within_data, design=design_demeaned)
 
@@ -320,7 +313,7 @@ def fit_first_stage(
     """
     model = refit_model(
         method="feols",
-        formula=formula.as_first_stage(),
+        formula=Formula(str(formula.parsed.first_stages()[0])),
         options=options,
         data=data,
         vcov=vcov,

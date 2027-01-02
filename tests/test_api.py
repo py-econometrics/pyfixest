@@ -232,31 +232,31 @@ def test_within_preconditioner_reuse_across_estimators(data_fn, fit_fn):
 
 
 @pytest.mark.parametrize("estimator", [pf.feols, pf.fepois])
-def test_fixest_multi_shares_preconditioners_by_na_index(estimator):
+def test_fixest_multi_shares_the_sample_and_the_preconditioner(estimator):
     data = pf.get_data(model="Fepois" if estimator is pf.fepois else "Feols").copy()
     data["X3"] = data["X2"] ** 2 + 0.1 * data["X1"]
     complete = data[["Y", "X1", "X2", "X3", "f1", "f2"]].notna().all(axis=1)
     extra_na_index = data.index[complete][0]
     data.loc[extra_na_index, "X3"] = np.nan
 
-    fit = estimator(
-        "Y ~ csw(X1, X2, X3) | f1 + f2",
-        data=data,
-        demeaner=pf.LsmrDemeaner(backend="within"),
-    )
+    with pytest.warns(UserWarning, match="at least one of the 3 models of this call"):
+        fit = estimator(
+            "Y ~ csw(X1, X2, X3) | f1 + f2",
+            data=data,
+            demeaner=pf.LsmrDemeaner(backend="within"),
+        )
     models = list(fit.all_fitted_models.values())
 
     assert len(models) == 3
 
     first, second, third = models
-    assert first.sample_info.dropped_row_index == second.sample_info.dropped_row_index
-    assert extra_na_index not in first.sample_info.dropped_row_index
-    assert extra_na_index in third.sample_info.dropped_row_index
-
+    assert extra_na_index in first.sample_info.dropped_row_index
     assert isinstance(first.preconditioner, pf.Preconditioner)
-    assert first.preconditioner is second.preconditioner
-    assert isinstance(third.preconditioner, pf.Preconditioner)
-    assert third.preconditioner is not first.preconditioner
+    for other in (second, third):
+        assert (
+            other.sample_info.dropped_row_index == first.sample_info.dropped_row_index
+        )
+        assert other.preconditioner is first.preconditioner
 
 
 @pytest.mark.parametrize(("data_fn", "fit_fn"), _REUSE_ESTIMATORS)

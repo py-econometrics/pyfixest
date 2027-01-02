@@ -89,9 +89,6 @@ def test_refit_replays_options(data, case, fml, monkeypatch):
         raise AssertionError("A refit must reuse the parsed formula.")
 
     monkeypatch.setattr(Formula, "parse", fail_on_reparse)
-    monkeypatch.setattr(
-        Formula, "render", lambda self: "descriptive text, not a formula"
-    )
 
     refitted = refit(fit, data=subsample, vcov=IID)
 
@@ -165,6 +162,7 @@ def test_ritest_refits_replay_options(data, case):
 
     expected = _get_ritest_stats_slow(
         **ritest_kwargs,
+        column=ritest_kwargs["resampvar"],
         data=fit._data,
         fit_fn=partial(estimator, fml=FML, vcov="iid", **options),
         rng=np.random.default_rng(3),

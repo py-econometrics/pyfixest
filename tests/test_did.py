@@ -628,6 +628,35 @@ def test_saturated_event_study_int_vs_float_dtypes():
     )
 
 
+def test_saturated_event_study_ignores_event_times_of_other_covariates():
+    """Event times by region in `xfml` do not count as cohort effects."""
+    rng = np.random.default_rng(3)
+    data = pd.DataFrame({"unit": np.repeat(range(60), 12), "year": [*range(12)] * 60})
+    data["g"] = rng.choice([0, 4, 6, 8], 60)[data["unit"]]
+    data["region"] = rng.integers(0, 2, 60)[data["unit"]]
+    data["is_region_1"] = data["region"].astype(float)
+    data["y"] = rng.normal(size=len(data)) + (data["g"] > 0) * (data.year >= data.g)
+
+    factor, dummy = (
+        event_study(
+            data,
+            yname="y",
+            idname="unit",
+            tname="year",
+            gname="g",
+            estimator="saturated",
+            xfml=xfml,
+        )
+        for xfml in ("C(region, omit=0):C(rel_time)", "is_region_1:C(rel_time)")
+    )
+    pd.testing.assert_frame_equal(
+        factor.aggregate().astype(float), dummy.aggregate().astype(float)
+    )
+    assert factor.test_treatment_heterogeneity().stat == pytest.approx(
+        dummy.test_treatment_heterogeneity().stat
+    )
+
+
 def _get_r_did2s_results(data, weights):
     """Test the did2s() function."""
     all_did2s_dict = {}

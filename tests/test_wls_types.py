@@ -257,7 +257,7 @@ def test_fweights_glm_sample_sizes_after_separation():
     )
 
 
-@pytest.mark.parametrize("weights_name", ["my w", "w-x", "w+1"])
+@pytest.mark.parametrize("weights_name", ["my w", "w-x", "w+1", "a`b", "exp(X1)"])
 def test_weights_column_names_are_literal(weights_name):
     data = pf.get_data()
     data[weights_name] = data["weights"]

@@ -6,14 +6,15 @@ Numerical results are compared with R fixest in
 
 from __future__ import annotations
 
-import re
-
 import numpy as np
 import pandas as pd
 import pytest
 
 import pyfixest as pf
-from pyfixest.errors import FormulaSyntaxError, VcovTypeNotSupportedError
+from pyfixest.errors import (
+    FactorEvaluationError,
+    VcovTypeNotSupportedError,
+)
 
 
 @pytest.fixture(scope="module")
@@ -34,7 +35,7 @@ def multiple_estimation_data(request):
         )
         fit_model = pf.fepois
         kwargs = {"iwls_tol": 1e-10, "iwls_maxiter": 100}
-    return data, fit_model, kwargs
+    return data.dropna(), fit_model, kwargs
 
 
 @pytest.mark.parametrize(
@@ -71,9 +72,7 @@ def test_varying_slopes_reject_unsupported_post_estimation(data, call):
 def test_varying_slopes_reject_categorical_slopes(data, slope):
     data = data.assign(f2_str=data["f2"].astype(str))
 
-    with pytest.raises(
-        FormulaSyntaxError, match=rf"`{re.escape(slope)}` must evaluate to one numeric"
-    ):
+    with pytest.raises(FactorEvaluationError):
         pf.feols(f"Y ~ X1 | f1[{slope}]", data=data)
 
 
@@ -165,7 +164,6 @@ def test_varying_slopes_multiple_estimation_matches_single_fits(
 ):
     """Multiple fits match single fits, including slopes sharing group levels."""
     data, fit_model, kwargs = multiple_estimation_data
-    data = data.dropna()
     multi = fit_model(fml, data=data, **kwargs)
     singles = [fit_model(single, data=data, **kwargs) for single in single_fmls]
 

@@ -19,14 +19,12 @@ from pyfixest.errors import (
     PyfixestDeprecationWarning,
     VcovTypeNotSupportedError,
 )
-from pyfixest.estimation.formula.model_matrix import (
-    ModelMatrix,
-    create_design_with_fixed_effects_as_regressors,
-)
+from pyfixest.estimation.formula.model_matrix import ModelMatrix
 from pyfixest.estimation.formula.model_spec import (
-    fixed_effect_encodings,
-    replay_design_matrix_with_unseen_levels,
-    replay_fixed_effect_codes,
+    find_regressor,
+    fixed_effect_level_names,
+    fixed_effect_levels,
+    replay_design,
     replay_offset,
 )
 from pyfixest.estimation.internals.fit_statistics import FitStatistics
@@ -77,6 +75,7 @@ from pyfixest.estimation.post_estimation.decomposition import (
 )
 from pyfixest.estimation.post_estimation.fixed_effects import (
     FixedEffectEstimates,
+    build_dummy_design,
     build_fixed_effect_dummies,
     build_fixed_effects,
     fixed_effects_to_frame,
@@ -95,6 +94,19 @@ if TYPE_CHECKING:
 
 decomposition_type = Literal["gelbach"]
 prediction_type = Literal["response", "link"]
+
+
+def _warn_undefined_predictions(y_hat: np.ndarray, inputs: pd.DataFrame) -> None:
+    """Warn if a prediction is `NaN` although no input of its row is missing."""
+    n_undefined = int((np.isnan(y_hat) & inputs.notna().all(axis="columns")).sum())
+    if n_undefined:
+        warnings.warn(
+            f"{n_undefined} of {len(y_hat)} predictions are NaN although no value is "
+            "missing in these rows. Check for levels that the model was not fitted "
+            "on, and for infinite or undefined values such as `log(0)`.",
+            UserWarning,
+            stacklevel=_find_stack_level(),
+        )
 
 
 def _fixed_effect_names(model_matrix: ModelMatrix) -> tuple[str, ...]:
@@ -944,11 +956,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 "The causal cluster variance estimator is currently not supported for models with weights."
             )
 
-        if treatment not in self._coefnames:
-            raise ValueError(
-                f"ccv() treatment={treatment!r} is absent from the fitted coefficients. "
-                "Choose a treatment coefficient from fit.coef().index."
-            )
+        treatment, treatment_column = self._regressor_in_data(
+            treatment, argument="ccv() treatment"
+        )
 
         if cluster is None:
             clustervar = self.variance_covariance.spec.clustervar
@@ -986,11 +996,12 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         data = self._data
         Y = self.within_data.response.flatten()
-        W = data[treatment].to_numpy()
+        W = data[treatment_column].to_numpy()
         if not np.all(np.isin(W, [0, 1])):
             raise ValueError(
-                f"Treatment variable '{treatment}' must be binary with values 0 and 1. "
-                f"Observed values include {np.unique(W)[:5].tolist()!r}. Check the coding."
+                f"Treatment variable '{treatment_column}' must be binary with values "
+                f"0 and 1. Observed values include {np.unique(W)[:5].tolist()!r}. "
+                "Check the coding."
             )
         X = self.within_data.design
         cluster_vec = data[cluster].to_numpy()
@@ -1088,24 +1099,24 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             A tuple with the dependent variable, the model matrix, and the column names.
         """
         if self.model.has_fixef:
-            Y, X, xnames = create_design_with_fixed_effects_as_regressors(
-                self.model.formula,
-                self._data,
-                output=output,
+            # model_matrix keeps the columns the collinearity check dropped;
+            # _coefnames names the estimated ones.
+            X, xnames = build_dummy_design(
+                self.model_matrix.independent[self._coefnames],
+                codes=cast(pd.DataFrame, self.model_matrix.fixed_effects),
+                levels_by_name=fixed_effect_levels(self.model_matrix.model_spec),
+                level_names_by_name=fixed_effect_level_names(
+                    self.model_matrix.model_spec
+                ),
             )
-
-            collinear = set(self.collinearity.dropped_coef_names)
-            if collinear:
-                keep = [i for i, name in enumerate(xnames) if name not in collinear]
-                X = X[:, keep]
-                xnames = [xnames[i] for i in keep]
+            Y = self.model_matrix.dependent.to_numpy().flatten()
+            X = X if output == "sparse" else X.toarray(order="C")
 
         else:
             Y = self.within_data.response.flatten()
             X = self.within_data.design
+            X = csc_matrix(X) if output == "sparse" else X
             xnames = self._coefnames
-
-        X = csc_matrix(X) if output == "sparse" else X
 
         return Y, X, xnames
 
@@ -1542,8 +1553,6 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         require_retained(self, "fixef", "model_matrix")
 
-        encodings = fixed_effect_encodings(self.model_matrix.model_spec)
-
         # flatten() copies: the weighting below scales uhat in place and must
         # not touch the fitted values the GLM hook may return.
         uhat = self._fixef_dependent().flatten()
@@ -1556,9 +1565,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         # the second and subsequent FEs under treatment normalization.
         # has_fixef guarantees that the retained matrix contains FE codes.
         fixed_effect_codes = cast(pd.DataFrame, self.model_matrix.fixed_effects)
-        dummies = build_fixed_effect_dummies(
-            codes=fixed_effect_codes, encodings=encodings
-        )
+        dummies = build_fixed_effect_dummies(fixed_effect_codes)
         D = dummies.matrix
         D_w = D
         observation_weights = self.observation_weights.values
@@ -1575,7 +1582,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             fixed_effects=build_fixed_effects(
                 alpha=alpha,
                 dummies=dummies,
-                encodings=encodings,
+                levels_by_name=fixed_effect_levels(self.model_matrix.model_spec),
             ),
             alpha=alpha,
             sumFE=D.dot(alpha),
@@ -1701,41 +1708,24 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 drop=True
             )
             n_observations = newdata.shape[0]
-            # Each role is replayed on its own because the dependent variable
-            # may not be available in newdata; the row indices are then
-            # intersected so a NaN in *any* variable (covariate or FE) marks
-            # the whole row as NaN in the output.
             model_spec = self.model.model_spec
             assert model_spec is not None, (
                 "predict() runs after the model matrix is built"
             )
-            X_mm, unseen = replay_design_matrix_with_unseen_levels(model_spec, newdata)
+            # Rows with a missing value, or with a level that the fit did not see,
+            # are left out here and stay NaN in the output.
+            X_mm, fe_mm = replay_design(model_spec, newdata)
             valid_idx = X_mm.index.to_numpy()
-            # rows with a categorical level unseen during fitting (in C()/i()) would
-            # be silently encoded as the reference level -> drop them to NaN instead,
-            # matching how unseen fixed-effect levels are handled below.
-            valid_idx = valid_idx[~unseen[valid_idx]]
             if self.model.has_fixef:
-                # unseen-level rows are kept, as NaN codes
-                fe_mm = replay_fixed_effect_codes(
-                    model_spec,
-                    newdata,
-                    hint=(
-                        f"While predicting from {self.model.model_name!r}, "
-                        "include the fixed-effect columns used during fitting in newdata."
-                    ),
-                )
-                valid_fixed_effects = fe_mm.notna().all(axis="columns").to_numpy()
-                valid_idx = valid_idx[valid_fixed_effects[valid_idx]]
                 if not hasattr(self, "fixef_estimates"):
                     require_retained(self, "predict", "_data")
                     self.fixef(atol, btol)
                 fe_hat = sum_fixed_effects(
-                    codes=fe_mm.loc[valid_idx],
+                    codes=fe_mm,
                     fixed_effects=self.fixef_estimates.fixed_effects,
                 )
 
-            X_coef = X_mm.loc[valid_idx, self._coefnames].to_numpy()
+            X_coef = X_mm[self._coefnames].to_numpy()
             y_hat = np.full(n_observations, np.nan)
             y_hat[valid_idx] = X_coef @ self._beta_hat
             if self.model.has_fixef:
@@ -1744,22 +1734,16 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             X = np.full((n_observations, X_coef.shape[1]), np.nan)
             X[valid_idx] = X_coef
             if self.options.offset is not None:
-                offset_mm = replay_offset(
-                    model_spec,
-                    newdata,
-                    hint=(
-                        f"predict() could not evaluate offset={self.options.offset!r}. "
-                        "Include the columns needed to calculate this offset in newdata."
-                    ),
-                )
-                if not offset_mm.index.equals(newdata.index):
+                offset = replay_offset(model_spec, newdata)
+                n_missing = int((~np.isfinite(offset)).sum())
+                if n_missing:
                     raise ValueError(
                         f"Offset expression '{self.options.offset}' evaluates to missing "
-                        f"values for {len(newdata) - len(offset_mm)} of {len(newdata)} "
-                        "rows in `newdata`."
+                        f"values for {n_missing} of {len(newdata)} rows in `newdata`."
                     )
 
-                y_hat += offset_mm.iloc[:, 0].to_numpy()
+                y_hat += offset
+            _warn_undefined_predictions(y_hat, newdata[[*model_spec.input_names]])
 
         if se_fit or interval == "prediction":
             prediction_df = _compute_prediction_error(
@@ -1775,6 +1759,27 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
                 return prediction_df["se_fit"].to_numpy()
         else:
             return y_hat
+
+    def _regressor_in_data(self, name: str, *, argument: str) -> tuple[str, str]:
+        """Return the coefficient and the data column of a regressor, by either name.
+
+        `argument` names the argument that `name` comes from, for the errors.
+        """
+        model_spec = self.model.model_spec
+        assert model_spec is not None, "a fitted model has a design matrix"
+        regressor = find_regressor(model_spec, name)
+        if regressor is not None and regressor[0] in self._coefnames:
+            return regressor
+        if name in self._coefnames:
+            raise ValueError(
+                f"{argument}={name!r} is not a single column of the data. Choose a "
+                "regressor that is one, not an interaction, a transformation or a "
+                "level of a categorical variable."
+            )
+        raise ValueError(
+            f"{argument}={name!r} is absent from the fitted coefficients. Choose a "
+            "name from fit.coef().index."
+        )
 
     def ritest(
         self,
@@ -1884,21 +1889,18 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             _get_ritest_stats_slow,
         )
 
+        self._require_capability(capability="randomization_inference", method="ritest")
+
         if not isinstance(resampvar, str):
             raise TypeError(
                 f"ritest() needs a coefficient name or hypothesis in resampvar; "
                 f"got {resampvar.__class__.__name__}. Use a string such as 'x=0'."
             )
-        resampvar = resampvar.replace(" ", "")
         resampvar_, h0_value, hypothesis, test_type = _decode_resampvar(resampvar)
 
-        self._require_capability(capability="randomization_inference", method="ritest")
-
-        if resampvar_ not in self._coefnames:
-            raise ValueError(
-                f"ritest() resampvar={resampvar_!r} is absent from the fitted "
-                "coefficients. Choose a name from fit.coef().index."
-            )
+        resampvar_, resampvar_column = self._regressor_in_data(
+            resampvar_, argument="ritest() resampvar"
+        )
 
         if self.options.has_weights:
             raise NotImplementedError(
@@ -1927,10 +1929,10 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
 
         if (
             cluster is not None
-            and self._data.groupby(cluster)[resampvar_].nunique().gt(1).any()
+            and self._data.groupby(cluster)[resampvar_column].nunique().gt(1).any()
         ):
             raise ValueError(
-                f"`{resampvar_}` varies within clusters of `{cluster}`. Cluster "
+                f"`{resampvar_column}` varies within clusters of `{cluster}`. Cluster "
                 "random assignment requires a treatment that is constant within "
                 "each cluster."
             )
@@ -1975,7 +1977,9 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
         # The fast solver replaces only the bare treatment column. Formula
         # refits must rebuild interactions, transforms, and a response that
         # depends on the assignment.
-        if self.model.parsed_formula.needs_variable_beyond_its_own_term(resampvar_):
+        if self.model.parsed_formula.needs_variable_beyond_its_own_term(
+            resampvar_column
+        ):
             choose_algorithm = "slow"
 
         if choose_algorithm == "slow" or not self._closed_form_ols:
@@ -1993,6 +1997,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             ri_stats = _get_ritest_stats_slow(
                 data=self._data,
                 resampvar=resampvar_,
+                column=resampvar_column,
                 clustervar_arr=clustervar_arr,
                 reps=reps,
                 type=type,
@@ -2014,7 +2019,7 @@ class Feols(ResultAccessorMixin, DeprecatedAttributes):
             )
             # encoded fixed effects also cover interactions and expressions
             fval_df = self.model_matrix.fixed_effects
-            D = self._data[resampvar_].to_numpy()
+            D = self._data[resampvar_column].to_numpy()
 
             ri_stats = _get_ritest_stats_fast(
                 Y=self.within_data.response,

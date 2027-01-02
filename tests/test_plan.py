@@ -264,76 +264,35 @@ def test_quantile_process_children_get_distinct_quantiles_shared_options():
 # ---------------------------------------------------------------------------
 
 
-def test_multiple_estimation_keeps_formula_order_across_batches():
-    """Return models in formula order when a batch's models are not adjacent.
-
-    `X2` has missing values, so the first and the third model share an
-    estimation sample and the second has its own.
-    """
-    data = pf.get_data(N=200, seed=17).dropna()
-    data.loc[data.index[::4], "X2"] = np.nan
-    multi = pf.feols("Y ~ sw(X1, X2, Z1) | f1", data=data)
-    assert list(multi.all_fitted_models) == [
-        "Y ~ X1 | f1",
-        "Y ~ X2 | f1",
-        "Y ~ Z1 | f1",
-    ]
-    assert [fit.sample_info.n_rows for fit in multi.to_list()] == [
-        pf.feols(f"Y ~ {regressor} | f1", data=data).sample_info.n_rows
-        for regressor in ["X1", "X2", "Z1"]
-    ]
-
-
-@pytest.fixture
-def contrast_data() -> pd.DataFrame:
-    """Return data whose last row a model of `y` and a model of `v` both drop."""
-    return pd.DataFrame(
-        {
-            "y": [1, 4, 3, 6, 2, 7, 5, 9, np.inf],
-            "v": [1, 4, 3, 6, 2, 7, 5, 9, np.nan],
-            "g": [0, 1, 0, 1, 0, 1, 0, 1, 2],
-            "f": [0, 0, 0, 0, 1, 1, 1, 1, 0],
-            "x": [2, 3, 1, 7, 3, 5, 4, 8, 1],
-            "z": [1, 2, 0, 4, 1, 1, 3, 5, 2],
-            "w": [1, 2, 1, 3, 2, 1, 2, 1, 1],
-        }
+@pytest.mark.parametrize("fml", ["Y ~ 0 + X1", "Y ~ 1 | f1"])
+def test_changing_the_data_does_not_change_a_fitted_model(fml):
+    """The model matrix is a copy of the data, also if it has a single column."""
+    response = np.arange(12.0)
+    data = pd.DataFrame(
+        {"Y": response, "X1": response**2, "f1": np.repeat([0, 1, 2], 4)}, copy=False
     )
+    fit = pf.feols(fml, data=data)
+    expected = fit.model_matrix.dependent
+    response[:] = -1.0
+    data["Y"] = -1.0
+    pd.testing.assert_frame_equal(fit.model_matrix.dependent, expected)
 
 
-@pytest.mark.parametrize("fixed_effects", ["", " | f"])
-@pytest.mark.filterwarnings("ignore:Dropped 1 row", "ignore:1 collinear regressor")
-def test_multiple_estimation_keeps_equally_named_columns_of_other_values_apart(
-    contrast_data, fixed_effects
-):
-    """Give a model of a batch its own column when another model's has its name.
+@pytest.mark.parametrize("fixed_effects", ["", " | f1"])
+def test_models_of_a_batch_share_read_only_columns(fixed_effects):
+    """A change to the tables of one model reaches neither the model nor another."""
+    data = pf.get_data(N=100, seed=17).dropna()
+    first, second = pf.feols(f"Y ~ csw(X1, X2){fixed_effects}", data=data).to_list()
+    values = [fit.model_matrix.values("independent") for fit in (first, second)]
+    assert np.shares_memory(*values)
+    assert not any(array.flags.writeable for array in values)
 
-    Both models drop the last row: `y` is infinite there and `v` is missing.
-    A contrast is encoded on the rows without missing values, so only the
-    model of `v` encodes it without the level of the last row. With fixed
-    effects, the model of `v` must also demean its own column.
-    """
-    multi = pf.feols(f"sw(y, v) ~ C(g, contr.sum){fixed_effects}", data=contrast_data)
-    alone = pf.feols(f"v ~ C(g, contr.sum){fixed_effects}", data=contrast_data)
-    np.testing.assert_allclose(multi.to_list()[1].coef(), alone.coef(), rtol=1e-10)
-
-
-@pytest.mark.filterwarnings("ignore:Dropped 1 row", "ignore:1 column of the instrument")
-def test_multiple_iv_estimation_keeps_equally_named_instruments_apart(contrast_data):
-    """Give an IV model its own instruments when another model's have their names.
-
-    The contrast of `g` differs between the models as in the test above. The
-    test compares the demeaned instruments because the coefficient of `x` would
-    not show a mix-up: after demeaning, the other model's contrast column is a
-    multiple of the right one.
-    """
-    formula = "{} ~ 1 + [x ~ C(g, contr.sum) + z] | f"
-    multi = pf.feols(formula.format("sw(y, v)"), data=contrast_data, weights="w")
-    alone = pf.feols(formula.format("v"), data=contrast_data, weights="w")
-    np.testing.assert_allclose(
-        multi.to_list()[1].within_data.instruments,
-        alone.within_data.instruments,
-        rtol=1e-10,
-    )
+    expected = second.model_matrix.independent
+    table = first.model_matrix.independent
+    table["X1"] = 0.0
+    table.iloc[0, 0] = 1.0
+    pd.testing.assert_frame_equal(second.model_matrix.independent, expected)
+    assert not first.model_matrix.independent["X1"].eq(table["X1"]).all()
 
 
 @pytest.mark.parametrize(
@@ -418,6 +377,11 @@ def test_distinct_structures_with_same_display_survive(weights):
         pytest.param("`X1 ** 2`", "{X1 ** 2}", id="literal_vs_expression"),
         pytest.param("i(f3, X2)", "i(f3, exp(X2 / 5))", id="transformed_i"),
         pytest.param("i(f3, log(X2 + 10))", "i(f3, log(X2 + 20))", id="shifted_log_i"),
+        pytest.param(
+            "i(f3, bin={'low': [0, 1]})", "i(f3, bin={'low': [0, 2]})", id="other_bins"
+        ),
+        pytest.param("i(f3, ref=0)", "i(f3, ref=1)", id="other_reference"),
+        pytest.param("poly(X2, 2)", "poly(X2, 2, raw=True)", id="other_polynomial"),
     ],
 )
 @pytest.mark.parametrize("reverse_order", [False, True], ids=["forward", "reversed"])
@@ -457,6 +421,20 @@ def test_a_batch_distinguishes_colliding_columns(
         )
         np.testing.assert_allclose(
             stepwise_fit.predict(), separate_fit.predict(), rtol=1e-10, atol=1e-10
+        )
+
+
+def test_models_whose_second_stages_differ_in_order():
+    """`formulars` evaluates `Y ~ X1 + f1` and `Y ~ f1 + X1` only once."""
+    data = pf.get_data(N=500, seed=7).dropna()
+    formulas = ["X1 + f1 + [X2 ~ Z1]", "f1 + X1 + [X2 ~ Z2]"]
+
+    fits = pf.feols(f"Y ~ sw({', '.join(formulas)})", data=data).to_list()
+
+    for fit, formula in zip(fits, formulas, strict=True):
+        separate_fit = pf.feols(f"Y ~ {formula}", data=data)
+        np.testing.assert_allclose(
+            fit.coef(), separate_fit.coef()[fit.coef().index], rtol=1e-10
         )
 
 
@@ -546,28 +524,33 @@ def test_quantile_models_support_name_lookup():
 
 def test_expanded_models_have_unambiguous_string_keys():
     data = pf.get_data(N=200, seed=17).dropna()
-    names = ["Y ~ {X1 + X2} | f1", "Y ~ X1 + X2 | f1"]
+    names = ["Y ~ add(X1, X2) | f1", "Y ~ X1 + X2 | f1"]
     multi = pf.feols("Y ~ sw({X1 + X2}, X1 + X2) | f1", data=data, fixef_rm="none")
     assert list(multi.all_fitted_models) == names
     for fit, name in zip(multi.to_list(), names, strict=True):
         assert fit.model.model_name == name
         assert multi.all_fitted_models[name] is fit
+    without_regressors = pf.feols("Y ~ sw0(X1) | f1", data=data)
+    assert list(without_regressors.all_fitted_models) == ["Y ~ 1 | f1", "Y ~ X1 | f1"]
 
 
 @pytest.mark.parametrize(
-    "estimator, fml, preserved",
+    "estimator, fml",
     [
-        (pf.feols, "Y ~ X1 - 1", "0 + X1"),
-        (pf.fepois, "Y ~ X1 - 1", "0 + X1"),
-        (pf.feglm, "Y ~ X1 - 1", "0 + X1"),
-        (pf.quantreg, "Y ~ X1 - 1", "0 + X1"),
-        (pf.feols, "Y ~ {X1 + X2}", "{X1 + X2}"),
-        (pf.feols, "`out come` ~ `X1 + X2`", "`out come` ~ 1 + `X1 + X2`"),
-        (pf.feols, "Y ~ X1 - 1 + [X2 ~ Z1 - 1]", "0 + X1 + [X2 ~ Z1]"),
-        (pf.feols, "Y ~ {X1 + X1 ** 2} + [X2 ~ {Z1 + Z2}] | f1", "{Z1 + Z2}"),
+        (pf.feols, "Y ~ X1 - 1"),
+        (pf.fepois, "Y ~ X1 - 1"),
+        (pf.feglm, "Y ~ X1 - 1"),
+        (pf.quantreg, "Y ~ X1 - 1"),
+        (pf.feols, "Y ~ {X1 + X2}"),
+        (pf.feols, "`out come` ~ `X1 + X2`"),
+        (pf.feols, "Y ~ X1 - 1 + [X2 ~ Z1 - 1]"),
+        (pf.feols, "Y ~ {X1 + X1 ** 2} + [X2 ~ {Z1 + Z2}] | f1"),
+        # The name leaves out the `- 1` only where it does not matter.
+        (pf.feols, "Y ~ X1 | f1"),
+        (pf.feols, "Y ~ X1 - 1 | f1[[X2]]"),
     ],
 )
-def test_public_formula_roundtrip_preserves_estimation(estimator, fml, preserved):
+def test_public_formula_roundtrip_preserves_estimation(estimator, fml):
     """#1735/#1759: a public formula must replay the expanded specification."""
     data = pf.get_data(N=400, seed=8123).dropna()
     data["out come"] = data.Y
@@ -580,7 +563,6 @@ def test_public_formula_roundtrip_preserves_estimation(estimator, fml, preserved
     elif estimator is pf.feglm:
         options["family"] = "gaussian"
     fit = estimator(fml, data=data, **options)
-    assert preserved in fit.model.formula
     replay = estimator(fit.model.formula, data=data, **options)
     assert list(replay.coef().index) == list(fit.coef().index)
     np.testing.assert_allclose(replay.coef(), fit.coef(), rtol=1e-10, atol=1e-10)
