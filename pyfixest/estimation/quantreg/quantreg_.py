@@ -8,7 +8,6 @@ from pyfixest.estimation.internals.inference import (
     InferenceUpdate,
     QuantileVcovInputs,
 )
-from pyfixest.estimation.internals.literals import QuantregMethodOptions
 from pyfixest.estimation.internals.model_state import (
     Capabilities,
     QuantregEstimationOptions,
@@ -121,7 +120,7 @@ class Quantreg(Feols):
             coefficients=self._beta_hat,
             quantile=self.options.quantile,
             n_rows=self.sample_info.n_rows,
-            method=cast(QuantregMethodOptions, self.model.method),
+            method=self.options.method,
             fit=self._fit,
         )
 

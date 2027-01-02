@@ -31,7 +31,6 @@ from pyfixest.estimation.internals.inference import (
     compute_inference,
     vcov_columns,
 )
-from pyfixest.estimation.internals.literals import QuantregMethodOptions
 from pyfixest.estimation.internals.model_checks import (
     check_vcov_support,
     raise_empty_sample,
@@ -416,7 +415,7 @@ def construct_quantreg(
             coefficients=coefficients,
             quantile=options.quantile,
             n_rows=sample_info.n_rows,
-            method=cast(QuantregMethodOptions, model.method),
+            method=options.method,
             fit=problem.solver_by_method[options.method],
         ),
         columns=vcov_columns(spec=vcov, data=data),
