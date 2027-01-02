@@ -145,6 +145,7 @@ def estimate_iv(
         design_names=design.columns,
         endogenous_names=endogenous.columns,
         sqrt_weights=sqrt_weights,
+        has_fixed_effects=model_matrix.fixed_effects is not None,
         options=options,
         model_name=model_name,
     )
@@ -228,6 +229,7 @@ def check_iv_identification(
     design_names: pd.Index,
     endogenous_names: pd.Index,
     sqrt_weights: NDArray[np.float64] | None,
+    has_fixed_effects: bool,
     options: EstimationOptions,
     model_name: str,
 ) -> None:
@@ -263,8 +265,16 @@ def check_iv_identification(
 
     residuals = endogenous - fitted_endogenous
 
-    if exogenous.shape[1] == 0:
+    if exogenous.shape[1] == 0 and has_fixed_effects:
         residuals_without_instruments = endogenous
+    elif exogenous.shape[1] == 0:
+        # Without regressors or fixed effects, compare against the
+        # endogenous regressor's (weighted) mean, as fixest does.
+        residuals_without_instruments = endogenous - np.average(
+            endogenous,
+            axis=0,
+            weights=None if sqrt_weights is None else sqrt_weights.ravel() ** 2,
+        )
     else:
         fitted_without_instruments = project_onto_design(
             response=endogenous,
