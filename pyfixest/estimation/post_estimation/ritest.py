@@ -321,8 +321,11 @@ def _get_ritest_pvalue(
         )
 
     p_value = probs.mean()
-    se_pval = norm.ppf(level) * np.std(probs) / np.sqrt(reps)
-    ci_margin = norm.ppf(level) * se_pval
+    # Monte Carlo standard error of the p-value, and a normal interval with the
+    # two-sided coverage its 2.5% / 97.5% labels name. R's ritest multiplies by
+    # qnorm(level) twice, once in each.
+    se_pval = np.std(probs) / np.sqrt(reps)
+    ci_margin = norm.ppf((1 + level) / 2) * se_pval
     ci_pval = p_value + np.array([-ci_margin, ci_margin])[ci_sides]
 
     return p_value, se_pval, ci_pval
