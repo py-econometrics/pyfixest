@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING
 
 import numpy as np
+import pandas as pd
 from numpy.typing import NDArray
 
+from pyfixest.core.detect_singletons import detect_singletons
 from pyfixest.estimation.estimators.ols import (
     EstimationComponents,
     collect_observation_weights,
@@ -53,6 +56,7 @@ from pyfixest.estimation.internals.model_state import (
 from pyfixest.estimation.internals.separation import check_for_separation
 from pyfixest.estimation.models.feglm_ import Feglm
 from pyfixest.estimation.models.feols_ import _fixed_effect_counts
+from pyfixest.utils.dev_utils import _find_stack_level
 
 if TYPE_CHECKING:
     from pyfixest.estimation.plan_ import ModelSpec
@@ -270,26 +274,59 @@ def drop_separated_rows(
     options: GlmEstimationOptions,
     family: GlmFamily,
 ) -> ModelMatrix:
-    """Return the model matrix without the rows that a separation check finds."""
+    """Return the model matrix without the rows that a separation check finds.
+
+    Dropping separated rows can leave singletons, and dropping those can
+    separate other rows. With `drop_singletons`, both filters repeat until
+    neither drops a row, as in fixest.
+    """
     # Families without outcome bounds, such as Gaussian, cannot separate.
     if not (family.outcome_bounds and options.separation_check):
         return model_matrix
-    fixed_effects = model_matrix.fixed_effects
-    effects = fixed_effects_for_demeaning(model_matrix, formula=formula)
-    if fixed_effects is None or effects is None:
-        return model_matrix
-    has_intercept = [
-        specification.intercept
-        for specification in model_matrix.fixed_effect_specifications
+    while True:
+        effects = fixed_effects_for_demeaning(model_matrix, formula=formula)
+        if model_matrix.fixed_effects is None or effects is None:
+            return model_matrix
+        separated_rows = check_for_separation(
+            Y=model_matrix.dependent,
+            X=model_matrix.independent,
+            fe=_intercept_fixed_effects(model_matrix),
+            effects=effects,
+            outcome_bounds=family.outcome_bounds,
+            demeaner=options.demeaner,
+            collin_tol=options.collin_tol,
+            methods=options.separation_check,
+        )
+        if not separated_rows:
+            return model_matrix
+        model_matrix = model_matrix.without_rows(separated_rows, stage="separation")
+        if not options.drop_singletons:
+            return model_matrix
+        singleton_rows = _singleton_rows(model_matrix)
+        if not singleton_rows:
+            return model_matrix
+        n_singletons = len(singleton_rows)
+        rows, them = ("row", "it") if n_singletons == 1 else ("rows", "them")
+        warnings.warn(
+            f"Dropped {n_singletons} {rows} in singleton fixed-effect levels "
+            f'left by dropping separated rows. Set fixef_rm="none" to keep {them}.',
+            UserWarning,
+            stacklevel=_find_stack_level(),
+        )
+        model_matrix = model_matrix.without_rows(singleton_rows, stage="singleton")
+
+
+def _intercept_fixed_effects(model_matrix: ModelMatrix) -> pd.DataFrame:
+    """Return the codes of the fixed effects that have level intercepts."""
+    assert model_matrix.fixed_effects is not None
+    return model_matrix.fixed_effects.loc[
+        :, [spec.intercept for spec in model_matrix.fixed_effect_specifications]
     ]
-    separated_rows = check_for_separation(
-        Y=model_matrix.dependent,
-        X=model_matrix.independent,
-        fe=fixed_effects.loc[:, has_intercept],
-        effects=effects,
-        outcome_bounds=family.outcome_bounds,
-        demeaner=options.demeaner,
-        collin_tol=options.collin_tol,
-        methods=options.separation_check,
-    )
-    return model_matrix.without_rows(separated_rows, stage="separation")
+
+
+def _singleton_rows(model_matrix: ModelMatrix) -> list[int]:
+    """Return the labels of the rows alone in a level of an intercept effect."""
+    fe = _intercept_fixed_effects(model_matrix)
+    if fe.shape[1] == 0:
+        return []
+    return fe.index[detect_singletons(fe.to_numpy())].tolist()
