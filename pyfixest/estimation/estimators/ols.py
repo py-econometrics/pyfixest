@@ -35,7 +35,7 @@ from pyfixest.estimation.internals.inference import (
     linear_vcov_inputs,
     vcov_columns,
 )
-from pyfixest.estimation.internals.literals import EstimationMethod
+from pyfixest.estimation.internals.literals import EstimationMethod, ModelMethod
 from pyfixest.estimation.internals.model_checks import (
     check_varying_slopes_support,
     check_vcov_support,
@@ -343,7 +343,7 @@ def describe_model(
     model_matrix: ModelMatrix,
     *,
     model_name: str,
-    method: str,
+    method: ModelMethod,
     inference_dist: InferenceDist,
     is_iv: bool = False,
 ) -> ModelDescription:
