@@ -305,7 +305,9 @@ def test_step_halving_forces_follow_up_wls(monkeypatch):
     )
 
     assert step_calls == 2
-    assert demean_calls == 3
+    # Three IWLS solves, plus the final pass that evaluates the working state at
+    # the reported fitted mean.
+    assert demean_calls == 4
     assert X.flags.writeable
     assert Y.flags.writeable
 
@@ -413,3 +415,47 @@ def test_glm_resid_types(family):
 
     with pytest.raises(ValueError, match="type must be one of 'response' or 'working'"):
         mod.resid(type="deviance")
+
+
+def test_poisson_sandwich_is_evaluated_at_the_reported_mean():
+    """The Poisson covariance is the sandwich at the reported mean (GH 2006).
+
+    IWLS used to keep the working weights and design of the iterate before the
+    last update, so the covariance trailed the reported fit by one step, a
+    relative error of about 2e-5 in the variance here at the default iwls_tol.
+    The reference projects x off the fixed effects with weights V(mu) at the
+    reported mu, independently of pyfixest's working state; with a canonical
+    link the score is x_within * (y - mu) and the Hessian x_within' V x_within.
+    """
+    rng = np.random.default_rng(42)
+    n = 400
+    a = np.arange(n) % 10
+    b = (np.arange(n) // 10) % 10
+    x = rng.normal(size=n)
+    y = np.exp(0.4 + 0.3 * x + np.sin(a) / 2 + np.cos(b) / 3) * rng.gamma(2, 0.5, n)
+    data = pd.DataFrame({"y": y, "x": x, "a": a, "b": b})
+    no_adjustment = pf.ssc(k_adj=False, G_adj=False)
+
+    fits = {
+        vcov: pf.fepois("y ~ x | a + b", data, vcov=vcov, ssc=no_adjustment)
+        for vcov in ("iid", "hetero")
+    }
+    mu = np.asarray(fits["hetero"].predict(type="response"))
+    variance = mu
+    np.testing.assert_allclose(
+        fits["hetero"].working_state.working_weights, variance, rtol=1e-12
+    )
+
+    dummies = np.column_stack(
+        [pd.get_dummies(a, dtype=float), pd.get_dummies(b, dtype=float)]
+    )
+    root_v = np.sqrt(variance)
+    projection = np.linalg.lstsq(dummies * root_v[:, None], x * root_v, rcond=None)[0]
+    x_within = x - dummies @ projection
+    hessian = x_within @ (variance * x_within)
+    np.testing.assert_allclose(fits["iid"]._vcov[0, 0], 1 / hessian, rtol=1e-6)
+    np.testing.assert_allclose(
+        fits["hetero"]._vcov[0, 0],
+        np.sum((x_within * (y - mu)) ** 2) / hessian**2,
+        rtol=1e-6,
+    )
